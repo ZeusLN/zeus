@@ -1,12 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import isEqual from 'lodash/isEqual';
 
-import {
-    optimizeNeutrinoPeers,
-    createLndWallet,
-    stopLnd,
-    waitForRpcReady
-} from './LndMobileUtils';
+import { createLndWallet, stopLnd, waitForRpcReady } from './LndMobileUtils';
+import { optimizeNeutrinoPeers } from './NeutrinoPeersUtils';
 import {
     createLdkNodeWallet,
     DEFAULT_SCORER_URL,
