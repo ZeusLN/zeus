@@ -116,6 +116,7 @@ import Display from './views/Settings/Display';
 import DateTime from './views/Settings/DateTime';
 import ThemePicker from './views/Settings/ThemePicker';
 import ThemeDetails from './views/Settings/ThemeDetails';
+import AppIcon from './views/Settings/AppIcon';
 import CertInstallInstructions from './views/Settings/CertInstallInstructions';
 import Support from './views/Settings/Support';
 import Help from './views/Settings/Help';
@@ -809,6 +810,12 @@ export default class App extends React.PureComponent {
                                                                 name="ThemeDetails" // @ts-ignore:next-line
                                                                 component={
                                                                     ThemeDetails
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="AppIcon" // @ts-ignore:next-line
+                                                                component={
+                                                                    AppIcon
                                                                 }
                                                             />
                                                             <Stack.Screen
