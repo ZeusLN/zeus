@@ -68,6 +68,7 @@ export default class Channel extends BaseModel {
     declare close_cause: string;
 
     declare channel_id?: string;
+    declare user_channel_id?: string;
     declare alias?: string;
     // pending
     declare remote_node_pub?: string;
