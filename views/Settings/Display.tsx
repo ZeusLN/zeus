@@ -1,5 +1,11 @@
 import * as React from 'react';
-import { ScrollView, TouchableOpacity, View } from 'react-native';
+import {
+    Image,
+    Platform,
+    ScrollView,
+    TouchableOpacity,
+    View
+} from 'react-native';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -7,6 +13,10 @@ import ClockIcon from '../../assets/images/SVG/Clock.svg';
 import ForwardIcon from '../../assets/images/SVG/Caret Right-3.svg';
 
 import SettingsStore, { DEFAULT_VIEW_KEYS } from '../../stores/SettingsStore';
+import AppIconUtils, {
+    AppIconVariant,
+    platformDefaultAppIcon
+} from '../../utils/AppIconUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
@@ -31,6 +41,7 @@ interface DisplayState {
     removeDecimalSpaces: boolean;
     showMillisatoshiAmounts: boolean;
     selectNodeOnStartup: boolean;
+    appIcon: AppIconVariant;
 }
 
 @inject('SettingsStore')
@@ -39,6 +50,8 @@ export default class Display extends React.Component<
     DisplayProps,
     DisplayState
 > {
+    private focusUnsubscribe: (() => void) | null = null;
+
     state = {
         defaultView: 'Keypad',
         displayNickname: false,
@@ -46,13 +59,21 @@ export default class Display extends React.Component<
         showAllDecimalPlaces: false,
         removeDecimalSpaces: false,
         showMillisatoshiAmounts: false,
-        selectNodeOnStartup: false
+        selectNodeOnStartup: false,
+        appIcon: platformDefaultAppIcon()
     };
 
-    async componentDidMount() {
+    loadSettings = async () => {
         const { SettingsStore } = this.props;
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
+
+        const storedAppIcon = settings.display && settings.display.appIcon;
+        const appIcon = AppIconUtils.availableVariants().some(
+            (v) => v.key === storedAppIcon
+        )
+            ? (storedAppIcon as AppIconVariant)
+            : platformDefaultAppIcon();
 
         this.setState({
             defaultView:
@@ -72,8 +93,25 @@ export default class Display extends React.Component<
                 (settings.display &&
                     settings.display.showMillisatoshiAmounts) ||
                 false,
-            selectNodeOnStartup: settings.selectNodeOnStartup || false
+            selectNodeOnStartup: settings.selectNodeOnStartup || false,
+            appIcon
         });
+    };
+
+    async componentDidMount() {
+        await this.loadSettings();
+
+        // Refresh when returning from the App icon picker
+        this.focusUnsubscribe = this.props.navigation.addListener(
+            'focus',
+            this.loadSettings
+        );
+    }
+
+    componentWillUnmount() {
+        if (this.focusUnsubscribe) {
+            this.focusUnsubscribe();
+        }
     }
 
     renderSeparator = () => (
@@ -94,9 +132,14 @@ export default class Display extends React.Component<
             showAllDecimalPlaces,
             removeDecimalSpaces,
             showMillisatoshiAmounts,
-            selectNodeOnStartup
+            selectNodeOnStartup,
+            appIcon
         } = this.state;
         const { updateSettings, updateSettingsGroup } = SettingsStore;
+
+        const selectedAppIconSpec = AppIconUtils.availableVariants().find(
+            (v) => v.key === appIcon
+        );
 
         return (
             <Screen>
@@ -184,6 +227,19 @@ export default class Display extends React.Component<
                                 {localeString('views.Settings.Display.appIcon')}
                             </Text>
                         </View>
+                        {selectedAppIconSpec && (
+                            <Image
+                                source={selectedAppIconSpec.thumbnail}
+                                style={{
+                                    width: 30,
+                                    height: 30,
+                                    borderRadius:
+                                        Platform.OS === 'android' ? 15 : 7,
+                                    marginRight: 10
+                                }}
+                                resizeMode="contain"
+                            />
+                        )}
                         <ForwardIcon stroke={themeColor('secondaryText')} />
                     </TouchableOpacity>
 
