@@ -130,7 +130,8 @@ describe('LdkNode on-chain max amounts', () => {
             expect(mockSendAllWithUtxos).toHaveBeenCalledWith({
                 address: 'bcrt1qdest',
                 retainReserve: false,
-                utxos: confirmedOutpoints
+                utxos: confirmedOutpoints,
+                satPerVbyte: -1
             });
         });
 
@@ -157,7 +158,7 @@ describe('LdkNode on-chain max amounts', () => {
 
             await node.sendCoins({ addr: 'bcrt1qdest', send_all: true });
 
-            expect(mockSendAll).toHaveBeenCalledWith('bcrt1qdest');
+            expect(mockSendAll).toHaveBeenCalledWith('bcrt1qdest', false, -1);
             expect(mockSendAllWithUtxos).not.toHaveBeenCalled();
         });
 
@@ -195,7 +196,8 @@ describe('LdkNode on-chain max amounts', () => {
             expect(mockSendAllWithUtxos).toHaveBeenCalledWith({
                 address: 'bcrt1qdest',
                 retainReserve: false,
-                utxos: [{ txid: 'change', vout: 1 }]
+                utxos: [{ txid: 'change', vout: 1 }],
+                satPerVbyte: -1
             });
         });
     });
