@@ -50,9 +50,10 @@ export default class LND {
         url: string,
         method: any,
         data?: any,
-        certVerification: boolean = false,
+        certVerification: boolean = true,
         useTor?: boolean,
-        timeout?: number
+        timeout?: number,
+        pinnedCerts?: string[]
     ) =>
         executeRestRequest({
             calls,
@@ -63,6 +64,7 @@ export default class LND {
             certVerification,
             useTor,
             timeout,
+            pinnedCerts,
             defaultTimeout: this.defaultTimeout,
             parseErrorResponse: (response: any) => {
                 let grpcCode: unknown;
@@ -152,7 +154,8 @@ export default class LND {
             macaroonHex,
             accessToken,
             certVerification,
-            enableTor
+            enableTor,
+            pinnedCerts
         } = settingsStore;
 
         if (params) {
@@ -172,7 +175,8 @@ export default class LND {
             data,
             certVerification,
             enableTor,
-            timeout
+            timeout,
+            pinnedCerts
         );
     };
 

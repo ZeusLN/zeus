@@ -234,4 +234,54 @@ describe('executeRestRequest', () => {
             }
         );
     });
+
+    describe('TLS settings passed to the transport', () => {
+        const run = (opts: {
+            certVerification?: boolean;
+            pinnedCerts?: string[];
+        }) => {
+            mockFetch.mockResolvedValue(response(200, '{"ok":true}'));
+            return executeRestRequest({
+                calls,
+                headers: { Rune: 'r' },
+                url: 'https://node.example.com/v1/getinfo',
+                method: 'post',
+                parseErrorResponse: () => new Error('err'),
+                ...opts
+            });
+        };
+
+        it('verifies certificates when certVerification is not given', async () => {
+            await run({});
+
+            expect(mockConfig.mock.calls[0][0].trusty).toBe(false);
+            expect(mockConfig.mock.calls[0][0]).not.toHaveProperty(
+                'pinnedCerts'
+            );
+        });
+
+        it('trusts any certificate only when verification is turned off', async () => {
+            await run({ certVerification: false });
+
+            expect(mockConfig.mock.calls[0][0].trusty).toBe(true);
+        });
+
+        it('passes pinned certs and verifies even with verification off', async () => {
+            await run({ certVerification: false, pinnedCerts: ['MIIBpin'] });
+
+            expect(mockConfig.mock.calls[0][0].trusty).toBe(false);
+            expect(mockConfig.mock.calls[0][0].pinnedCerts).toEqual([
+                'MIIBpin'
+            ]);
+        });
+
+        it('treats an empty pin list as no pins', async () => {
+            await run({ certVerification: false, pinnedCerts: [] });
+
+            expect(mockConfig.mock.calls[0][0].trusty).toBe(true);
+            expect(mockConfig.mock.calls[0][0]).not.toHaveProperty(
+                'pinnedCerts'
+            );
+        });
+    });
 });
