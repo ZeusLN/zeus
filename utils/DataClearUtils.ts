@@ -87,6 +87,8 @@ import {
 } from './LdkNodeUtils';
 import { isValidNodeDir } from './NodeDirUtils';
 import { SETTINGS_ICLOUD_COPY_KEYS } from './KeychainPurgeUtils';
+import { purgeLegacyActivityCsvExports } from './ActivityCsvUtils';
+import { purgeLegacyNodeConfigExports } from './NodeConfigUtils';
 import { sleep } from './SleepUtils';
 import { forgetCredentials } from '../backends/LNC/credentialStore';
 import { sha256StringToHex } from './HashingUtils';
@@ -1167,12 +1169,19 @@ export async function clearAllData(): Promise<void> {
     // them still exist (step 3 clears the lists)
     await clearPosOrderRecords();
 
-    // 2f. Delete channel database copies that the channel import, export and
+    // 2f. Delete legacy export artifacts older builds wrote to shared
+    // storage (activity CSVs and credential-bearing wallet config backups).
+    // These live outside the app-private keys cleared below, so they must
+    // be unlinked explicitly.
+    await purgeLegacyActivityCsvExports();
+    await purgeLegacyNodeConfigExports();
+
+    // 2g. Delete channel database copies that the channel import, export and
     // Olympus flows staged in app cache, outside the node directories
     // deleted in 2c.
     await purgeChannelDbStagingFiles();
 
-    // 2g. Delete any exported channel backups still in the export staging
+    // 2h. Delete any exported channel backups still in the export staging
     // dir, plus the zips older builds left in the Files-visible iOS
     // Documents directory. A panic/duress wipe must not leave a channel
     // database - which names every peer and balance - sitting on the device.
