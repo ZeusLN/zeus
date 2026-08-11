@@ -961,6 +961,55 @@ describe('MigrationUtils', () => {
         });
     });
 
+    describe('applyCertVerificationDefault', () => {
+        it('normalizes nodes missing certVerification to explicit false, leaving set values untouched', () => {
+            const settings: any = {
+                nodes: [
+                    { implementation: 'lnd', host: 'a' },
+                    { implementation: 'lnd', certVerification: true },
+                    { implementation: 'cln-rest', certVerification: false },
+                    { implementation: 'embedded-lnd' }
+                ]
+            };
+
+            expect(MigrationUtils.applyCertVerificationDefault(settings)).toBe(
+                true
+            );
+            expect(settings.nodes[0].certVerification).toBe(false);
+            expect(settings.nodes[1].certVerification).toBe(true);
+            expect(settings.nodes[2].certVerification).toBe(false);
+            expect(settings.nodes[3].certVerification).toBe(false);
+        });
+
+        it('is idempotent: a repeat run mutates nothing further', () => {
+            const settings: any = {
+                nodes: [
+                    { implementation: 'lnd' },
+                    { implementation: 'lnd', certVerification: true }
+                ]
+            };
+
+            expect(MigrationUtils.applyCertVerificationDefault(settings)).toBe(
+                true
+            );
+            const afterFirst = JSON.parse(JSON.stringify(settings));
+            expect(MigrationUtils.applyCertVerificationDefault(settings)).toBe(
+                false
+            );
+
+            expect(settings).toEqual(afterFirst);
+        });
+
+        it('handles settings without nodes', () => {
+            const settings: any = { fiat: 'USD' };
+
+            expect(MigrationUtils.applyCertVerificationDefault(settings)).toBe(
+                false
+            );
+            expect(settings).toEqual({ fiat: 'USD' });
+        });
+    });
+
     describe('applyRgsDefaultsToV2', () => {
         it('rewrites both v1 default endpoints on mainnet nodes', () => {
             const settings: any = {
@@ -1750,7 +1799,7 @@ describe('MigrationUtils', () => {
             expect(settings.settingsVersion).toBe(SETTINGS_VERSION);
         });
 
-        it('skips every block for a blob already stamped at 4', async () => {
+        it('skips the v1 to v4 blocks for a blob already stamped at 4', async () => {
             // a user who turned the request back on after the v4 change
             // keeps it on
             const settings: any = {
@@ -1766,6 +1815,53 @@ describe('MigrationUtils', () => {
             expect(changed).toBe(false);
             expect(settings.requestSimpleTaproot).toBe(true);
             expect(settings.display.theme).toBe('mint');
+        });
+
+        it('applies the v5 cert default to a blob already stamped at 4', async () => {
+            // the earlier blocks already ran for these installs, so the
+            // cert normalization is the only thing the pass changes
+            const settings: any = {
+                settingsVersion: 4,
+                requestSimpleTaproot: true,
+                display: { theme: 'mint' },
+                swaps: { hostMainnet: 'https://satsrouting.exchange/v2' },
+                nodes: [{ implementation: 'lnd' }]
+            };
+
+            const changed = await MigrationUtils.applySettingsMigrations(
+                settings
+            );
+
+            expect(changed).toBe(true);
+            expect(settings.nodes[0].certVerification).toBe(false);
+            expect(settings.requestSimpleTaproot).toBe(true);
+            expect(settings.display.theme).toBe('mint');
+            expect(EncryptedStorage.getItem).not.toHaveBeenCalled();
+            expect(settings.settingsVersion).toBe(5);
+        });
+
+        it('skips every block for a blob already stamped at 5', async () => {
+            const settings: any = {
+                settingsVersion: 5,
+                requestSimpleTaproot: true,
+                display: { theme: 'watermelon' },
+                swaps: { hostMainnet: 'https://api.boltz.exchange/v2' },
+                nodes: [{ implementation: 'lnd' }]
+            };
+
+            const changed = await MigrationUtils.applySettingsMigrations(
+                settings
+            );
+
+            expect(changed).toBe(false);
+            expect(settings.requestSimpleTaproot).toBe(true);
+            expect(settings.display.theme).toBe('watermelon');
+            expect(settings.swaps.hostMainnet).toBe(
+                'https://api.boltz.exchange/v2'
+            );
+            // and a node they explicitly left key-less is not normalized
+            // a second time
+            expect(settings.nodes[0].certVerification).toBeUndefined();
         });
     });
 
