@@ -41,6 +41,7 @@ jest.mock('../utils/MigrationUtils', () => ({
     purgeRescueKeyFiles: jest.fn().mockResolvedValue(undefined),
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined),
     purgeChannelExportFiles: jest.fn().mockResolvedValue(undefined),
+    purgeLegacyExportFiles: jest.fn().mockResolvedValue(undefined),
     // getSettings adopts the return value (the queue's authoritative
     // object when consolidation routes through updateSettings), so the
     // stub must hand the settings back rather than resolve undefined
