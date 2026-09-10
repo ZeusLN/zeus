@@ -12,6 +12,7 @@ jest.mock('../../../components/Screen', () => {
 });
 jest.mock('../../../components/Header', () => () => null);
 jest.mock('../../../components/Button', () => () => null);
+jest.mock('../../../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: () => null
