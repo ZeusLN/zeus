@@ -40,6 +40,7 @@ jest.mock('../utils/MigrationUtils', () => ({
     keychainCloudSyncMigration: jest.fn().mockResolvedValue(undefined),
     purgeRescueKeyFiles: jest.fn().mockResolvedValue(undefined),
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined),
+    purgeChannelExportFiles: jest.fn().mockResolvedValue(undefined),
     // getSettings adopts the return value (the queue's authoritative
     // object when consolidation routes through updateSettings), so the
     // stub must hand the settings back rather than resolve undefined
@@ -2322,11 +2323,13 @@ describe('SettingsStore write guards', () => {
             new Error('EncryptedStorage unavailable')
         );
         MigrationUtils.purgeRescueKeyFiles.mockClear();
+        MigrationUtils.purgeChannelExportFiles.mockClear();
         const store = new SettingsStore();
 
         await store.getSettings();
 
         expect(MigrationUtils.purgeRescueKeyFiles).toHaveBeenCalledTimes(1);
+        expect(MigrationUtils.purgeChannelExportFiles).toHaveBeenCalledTimes(1);
         expect(store.settings.nodes).toHaveLength(1);
     });
 

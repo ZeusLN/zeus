@@ -155,6 +155,13 @@ jest.mock('../utils/SwapUtils', () => ({
 jest.mock('../utils/NodeConfigStagingUtils', () => ({
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined)
 }));
+jest.mock('../utils/ChannelExportStagingUtils', () => ({
+    CHANNEL_DB_EXPORT_REGEX: jest.requireActual(
+        '../utils/ChannelExportStagingUtils'
+    ).CHANNEL_DB_EXPORT_REGEX,
+    purgeChannelExportStaging: jest.fn().mockResolvedValue(undefined),
+    purgeLegacyChannelExports: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock('../stores/NostrWalletConnectStore', () => ({
     NWC_CONNECTIONS_KEY: 'zeus-nwc-connections',
     NWC_CLIENT_KEYS: 'zeus-nwc-client-keys',
@@ -291,6 +298,28 @@ describe('clearAllData node-config staging purge', () => {
             (purgeNodeConfigStagingFiles as jest.Mock).mock
                 .invocationCallOrder[0]
         ).toBeLessThan(mockedStorageGetItem.mock.invocationCallOrder[0]);
+    });
+});
+
+describe('clearAllData export artifact sweep', () => {
+    const {
+        purgeChannelExportStaging,
+        purgeLegacyChannelExports
+    } = require('../utils/ChannelExportStagingUtils');
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockedStorageGetItem.mockResolvedValue(null);
+    });
+
+    // A channel backup names every peer and balance, so a panic/duress wipe
+    // must not leave one staged in cache or sitting in iOS Documents from an
+    // older build
+    it('sweeps staged and legacy channel backups', async () => {
+        await clearAllData();
+
+        expect(purgeChannelExportStaging).toHaveBeenCalled();
+        expect(purgeLegacyChannelExports).toHaveBeenCalled();
     });
 });
 
