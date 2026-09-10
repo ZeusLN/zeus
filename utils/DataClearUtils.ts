@@ -87,7 +87,10 @@ import {
 } from './LdkNodeUtils';
 import { isValidNodeDir } from './NodeDirUtils';
 import { SETTINGS_ICLOUD_COPY_KEYS } from './KeychainPurgeUtils';
-import { purgeLegacyActivityCsvExports } from './ActivityCsvUtils';
+import {
+    purgeLegacyActivityCsvExports,
+    purgeCsvShareStaging
+} from './ActivityCsvUtils';
 import { purgeLegacyNodeConfigExports } from './NodeConfigUtils';
 import { sleep } from './SleepUtils';
 import { forgetCredentials } from '../backends/LNC/credentialStore';
@@ -1172,8 +1175,11 @@ export async function clearAllData(): Promise<void> {
     // 2f. Delete legacy export artifacts older builds wrote to shared
     // storage (activity CSVs and credential-bearing wallet config backups).
     // These live outside the app-private keys cleared below, so they must
-    // be unlinked explicitly.
-    await purgeLegacyActivityCsvExports();
+    // be unlinked explicitly. Unlike the startup migration, the wipe also
+    // sweeps Android Downloads CSVs and the share-staging cache dir: a
+    // panic/duress wipe should not leave a transaction history behind.
+    await purgeLegacyActivityCsvExports(true);
+    await purgeCsvShareStaging();
     await purgeLegacyNodeConfigExports();
 
     // 2g. Delete channel database copies that the channel import, export and
