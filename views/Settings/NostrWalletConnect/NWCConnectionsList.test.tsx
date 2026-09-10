@@ -18,6 +18,7 @@ jest.mock('../../../components/Button', () => {
         <Pressable accessibilityLabel={title} onPress={onPress} />
     );
 });
+jest.mock('../../../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: () => null
