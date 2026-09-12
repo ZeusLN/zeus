@@ -29,11 +29,14 @@ jest.mock('../../models/CashuInvoice', () => class {});
 jest.mock('../../models/CashuPayment', () => class {});
 jest.mock('../../models/CashuToken', () => class {});
 jest.mock('../../models/Splice', () => class {});
+jest.mock('../../models/Transaction', () => class {});
 jest.mock('../../models/Swap', () => ({
     SwapType: { Submarine: 'Submarine', Reverse: 'Reverse' }
 }));
 jest.mock('../../stores/SwapStore', () => ({}));
 jest.mock('../../assets/images/SVG/Nostrich.svg', () => 'NostrichIcon');
+// covered by ActivityIcon.test.ts
+jest.mock('./ActivityIcon', () => () => null);
 
 import ActivityListItem from './ActivityListItem';
 import Invoice from '../../models/Invoice';
@@ -53,6 +56,7 @@ const renderOrder = (model: string, state: any) =>
             }}
             onItemPress={jest.fn()}
             swapStore={{} as any}
+            imageCache={new Map()}
         />
     );
 
@@ -94,6 +98,7 @@ describe('ActivityListItem invoices', () => {
                 })}
                 onItemPress={jest.fn()}
                 swapStore={{} as any}
+                imageCache={new Map()}
             />
         );
 
