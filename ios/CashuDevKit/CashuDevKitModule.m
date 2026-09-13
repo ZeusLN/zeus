@@ -209,7 +209,4 @@ RCT_EXTERN_METHOD(tailCashuLog:(nonnull NSNumber *)numLines
                   resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
-RCT_EXTERN_METHOD(observeCashuLogFile:(RCTPromiseResolveBlock)resolve
-                  rejecter:(RCTPromiseRejectBlock)reject)
-
 @end
