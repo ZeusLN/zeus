@@ -69,6 +69,7 @@ export default class Channel extends BaseModel {
 
     declare channel_id?: string;
     declare user_channel_id?: string;
+    declare is_channel_ready?: boolean;
     declare alias?: string;
     // pending
     declare remote_node_pub?: string;
@@ -144,6 +145,12 @@ export default class Channel extends BaseModel {
             !this.closing &&
             !this.close_cause
         );
+    }
+
+    // LDK Node route hints can only reference open, ready channels
+    @computed
+    public get canBeRouteHint(): boolean {
+        return !!this.user_channel_id && this.is_channel_ready === true;
     }
 
     @computed
