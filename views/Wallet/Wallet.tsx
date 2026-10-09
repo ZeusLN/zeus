@@ -105,6 +105,7 @@ import ChannelBackupStore, {
     NO_BACKUP_FOUND
 } from '../../stores/ChannelBackupStore';
 import ChannelsStore from '../../stores/ChannelsStore';
+import ConnectivityStore from '../../stores/ConnectivityStore';
 import TransactionsStore from '../../stores/TransactionsStore';
 import FiatStore from '../../stores/FiatStore';
 import LightningAddressStore from '../../stores/LightningAddressStore';
@@ -158,6 +159,7 @@ interface WalletProps {
     ContactStore: ContactStore;
     ModalStore: ModalStore;
     SyncStore: SyncStore;
+    ConnectivityStore: ConnectivityStore;
     LSPStore: LSPStore;
     NotesStore: NotesStore;
     SwapStore: SwapStore;
@@ -180,6 +182,7 @@ interface WalletState {
     'BalanceStore',
     'CashuStore',
     'ChannelsStore',
+    'ConnectivityStore',
     'TransactionsStore',
     'NodeInfoStore',
     'SettingsStore',
@@ -676,6 +679,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             BalanceStore,
             CashuStore,
             ChannelsStore,
+            ConnectivityStore,
             TransactionsStore,
             UTXOsStore,
             ContactStore,
@@ -802,6 +806,14 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 await stopLdkNode();
                 SettingsStore.ldkNodeStarted = false;
                 if (!isCurrent()) return;
+            }
+
+            // LDK Node and Cashu skip network-bound init work (VSS, chain
+            // sync, Nostr mint restore) while offline, so isOffline has to
+            // be current before they start
+            if (implementation === 'ldk-node' || settings?.ecash?.enableCashu) {
+                ConnectivityStore.start();
+                await ConnectivityStore.checkNow();
             }
         }
 
