@@ -618,7 +618,7 @@ export async function startLdkNodeWallet({
     superseded?: boolean;
 }> {
     const {
-        result: { vssError, esploraError: startEsploraError, nodeStarted },
+        result: { vssError },
         generation
     } = await ldkNodeLifecycle.start(nodeDir, async (gen) => {
         const { buildControl } = buildControlFor(nodeDir, gen);
@@ -694,11 +694,6 @@ export async function startLdkNodeWallet({
             }
         }
 
-        // Start the node — start() kicks off background tasks (including fee estimation)
-        // that can reject asynchronously, so we catch those too
-        let initEsploraError: string | undefined;
-        let started = false;
-
         try {
             await retry({
                 fn: async () => {
@@ -714,42 +709,31 @@ export async function startLdkNodeWallet({
                     return errMsg.includes(LDK_NODE_NOT_INITIALIZED);
                 }
             });
-            started = true;
             console.log('LDK Node: Started successfully');
         } catch (e: any) {
+            // start() fails before the node is marked running, so there is no
+            // node to sync or wait for. This includes FeerateEstimation errors
+            // from binaries that still fail the start on a fee rate update;
+            // treating those as a running node made waitForLdkNodeReady wait
+            // 60s and then report "LDK Node not running yet".
             const errorMsg = e?.message || e?.toString?.() || String(e);
             console.warn('LDK Node: Start error:', errorMsg);
-            if (
-                errorMsg.includes('FeerateEstimation') ||
-                errorMsg.includes('fee rate')
-            ) {
-                initEsploraError = errorMsg;
-                // Node may still be running despite fee estimation failure —
-                // attempt sync to detect RGS errors too
-                started = true;
-            } else {
-                // Surface non-fee-rate failures to the caller instead of
-                // returning silently — a phantom-success makes the downstream
-                // waitForLdkNodeReady timeout in 60s with a misleading error.
-                throw e;
-            }
+            throw e;
         }
 
         return {
-            vssError: initVssError,
-            esploraError: initEsploraError,
-            nodeStarted: started
+            vssError: initVssError
         };
     });
 
-    let esploraError: string | undefined = startEsploraError;
+    let esploraError: string | undefined;
     let rgsError: string | undefined;
 
     // Run network sync outside the lifecycle queue so a slow Esplora/RGS
     // response cannot block a subsequent stop/switch/delete. Gate each step
     // on the generation token so a superseded start exits without touching
     // a newer wallet's native instance.
-    if (nodeStarted && ldkNodeLifecycle.isCurrentGeneration(generation)) {
+    if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
         onSyncStart?.();
         try {
             await LdkNode.node.syncWallets();
