@@ -726,6 +726,18 @@ export async function startLdkNodeWallet({
         };
     });
 
+    if (!ldkNodeLifecycle.isCurrentGeneration(generation)) {
+        return { superseded: true };
+    }
+
+    // Offline, syncWallets() would wait out its Esplora and RGS timeouts,
+    // and the RGS check below would report an empty graph that was never
+    // fetched. The node's background sync picks up once we're online.
+    if (offline) {
+        console.log('LDK Node: Offline, skipping wallet sync');
+        return { vssError };
+    }
+
     let esploraError: string | undefined;
     let rgsError: string | undefined;
 
@@ -733,47 +745,43 @@ export async function startLdkNodeWallet({
     // response cannot block a subsequent stop/switch/delete. Gate each step
     // on the generation token so a superseded start exits without touching
     // a newer wallet's native instance.
-    if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
-        onSyncStart?.();
-        try {
-            await LdkNode.node.syncWallets();
-            console.log('LDK Node: Sync complete');
-        } catch (e: any) {
-            if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
-                const errorMsg = e?.message || e?.toString?.() || String(e);
-                console.warn('LDK Node: Sync error:', errorMsg);
+    onSyncStart?.();
+    try {
+        await LdkNode.node.syncWallets();
+        console.log('LDK Node: Sync complete');
+    } catch (e: any) {
+        if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
+            const errorMsg = e?.message || e?.toString?.() || String(e);
+            console.warn('LDK Node: Sync error:', errorMsg);
 
-                if (
-                    errorMsg.includes('FeerateEstimation') ||
-                    errorMsg.includes('Esplora') ||
-                    errorMsg.includes('fee rate')
-                ) {
-                    esploraError = errorMsg;
-                } else if (
-                    errorMsg.includes('RapidGossipSync') ||
-                    errorMsg.includes('Rgs') ||
-                    errorMsg.includes('gossip')
-                ) {
-                    rgsError = errorMsg;
-                } else if (!errorMsg.includes('NotRunning')) {
-                    esploraError = errorMsg;
-                }
+            if (
+                errorMsg.includes('FeerateEstimation') ||
+                errorMsg.includes('Esplora') ||
+                errorMsg.includes('fee rate')
+            ) {
+                esploraError = errorMsg;
+            } else if (
+                errorMsg.includes('RapidGossipSync') ||
+                errorMsg.includes('Rgs') ||
+                errorMsg.includes('gossip')
+            ) {
+                rgsError = errorMsg;
+            } else if (!errorMsg.includes('NotRunning')) {
+                esploraError = errorMsg;
             }
         }
+    }
 
-        // Check if RGS actually populated — use the node status timestamp
-        // rather than graph counts, which can race with background RGS sync
-        if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
-            try {
-                const status = await LdkNode.node.status();
-                if (!status.latestRgsSnapshotTimestamp && !rgsError) {
-                    rgsError = localeString(
-                        'components.AlertModal.rgsEmptyGraph'
-                    );
-                }
-            } catch (e) {
-                console.log('LDK Node: Could not fetch node status:', e);
+    // Check if RGS actually populated — use the node status timestamp
+    // rather than graph counts, which can race with background RGS sync
+    if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
+        try {
+            const status = await LdkNode.node.status();
+            if (!status.latestRgsSnapshotTimestamp && !rgsError) {
+                rgsError = localeString('components.AlertModal.rgsEmptyGraph');
             }
+        } catch (e) {
+            console.log('LDK Node: Could not fetch node status:', e);
         }
     }
 
