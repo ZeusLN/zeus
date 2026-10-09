@@ -16,7 +16,8 @@ jest.mock('react-native-fs', () => ({
     DocumentDirectoryPath: '/mock/documents',
     mkdir: (...args: any[]) => mockMkdir(...args),
     exists: (...args: any[]) => mockExists(...args),
-    unlink: (...args: any[]) => mockUnlink(...args)
+    unlink: (...args: any[]) => mockUnlink(...args),
+    writeFile: jest.fn()
 }));
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
@@ -43,7 +44,8 @@ jest.mock('./LocaleUtils', () => ({
 
 jest.mock('./VssAuthUtils', () => ({
     deriveVssSigningKeyFromSeed: jest.fn(() => ({
-        publicKey: new Uint8Array([1, 2, 3, 4])
+        privateKey: new Uint8Array([1]),
+        publicKey: new Uint8Array([2])
     }))
 }));
 
@@ -183,6 +185,75 @@ describe('LdkNodeUtils', () => {
                 mockStart.mock.invocationCallOrder[0]
             );
             warnSpy.mockRestore();
+        });
+
+        describe('VSS while offline', () => {
+            const start = (offline: boolean) =>
+                startLdkNodeWallet({
+                    nodeDir: 'abc-123',
+                    seedMnemonic: 'x',
+                    network: 'mainnet',
+                    vssServerUrl: 'https://vss.example.com',
+                    offline
+                });
+
+            beforeEach(() => {
+                jest.spyOn(console, 'log').mockImplementation(() => {});
+                mockMkdir.mockResolvedValue(undefined);
+                mockInitializeNode.mockResolvedValue({});
+                mockMnemonicToSeed.mockResolvedValue('00');
+                mockStart.mockResolvedValue(undefined);
+                mockSyncWallets.mockResolvedValue(undefined);
+                mockStatus.mockResolvedValue({
+                    latestRgsSnapshotTimestamp: 1
+                });
+            });
+
+            afterEach(() => jest.restoreAllMocks());
+
+            it('builds an existing node without VSS when offline', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+
+                await start(true);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toBeUndefined();
+                expect(args.vssKey).toBeUndefined();
+                expect(args.failOnVssError).toBe(false);
+                expect(mockMnemonicToSeed).not.toHaveBeenCalled();
+            });
+
+            it('keeps VSS and the hard failure when offline without a local DB', async () => {
+                mockExists.mockResolvedValue(false);
+
+                await start(true);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toEqual({
+                    url: 'https://vss.example.com',
+                    storeId: '02'
+                });
+                expect(args.failOnVssError).toBe(true);
+            });
+
+            it('builds an existing node with VSS when online', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+
+                await start(false);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toEqual({
+                    url: 'https://vss.example.com',
+                    storeId: '02'
+                });
+                expect(args.failOnVssError).toBe(false);
+            });
         });
     });
 
