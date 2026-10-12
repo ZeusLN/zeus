@@ -70,6 +70,7 @@ export default class Channel extends BaseModel {
     declare channel_id?: string;
     declare user_channel_id?: string;
     declare is_channel_ready?: boolean;
+    declare has_counterparty_forwarding_info?: boolean;
     declare alias?: string;
     // pending
     declare remote_node_pub?: string;
@@ -147,10 +148,15 @@ export default class Channel extends BaseModel {
         );
     }
 
-    // LDK Node route hints can only reference open, ready channels
+    // LDK Node route hints can only reference ready channels whose peer has
+    // sent its forwarding policy (otherwise invoice creation fails)
     @computed
     public get canBeRouteHint(): boolean {
-        return !!this.user_channel_id && this.is_channel_ready === true;
+        return (
+            !!this.user_channel_id &&
+            this.is_channel_ready === true &&
+            this.has_counterparty_forwarding_info === true
+        );
     }
 
     @computed
