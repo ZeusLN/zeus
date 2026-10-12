@@ -17,6 +17,8 @@ const mockLsps1RequestChannel = jest.fn();
 const mockNewOnchainAddress = jest.fn();
 const mockSpliceOut = jest.fn();
 const mockSpliceIn = jest.fn();
+const mockSendToOnchainAddress = jest.fn();
+const mockSendAllToOnchainAddress = jest.fn();
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
     __esModule: true,
@@ -31,7 +33,11 @@ jest.mock('../ldknode/LdkNodeInjection', () => ({
         },
         onchain: {
             newOnchainAddress: (...args: any[]) =>
-                mockNewOnchainAddress(...args)
+                mockNewOnchainAddress(...args),
+            sendToOnchainAddress: (...args: any[]) =>
+                mockSendToOnchainAddress(...args),
+            sendAllToOnchainAddress: (...args: any[]) =>
+                mockSendAllToOnchainAddress(...args)
         },
         payments: {
             listPayments: (...args: any[]) => mockListPayments(...args)
@@ -1921,5 +1927,48 @@ describe('LdkNode.spliceOut', () => {
             })
         ).rejects.toThrow('Node not initialized');
         expect(mockSpliceOut).not.toHaveBeenCalled();
+    });
+});
+
+describe('LdkNode on-chain fee rate', () => {
+    let ldk: LdkNode;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        ldk = new LdkNode();
+        mockSendToOnchainAddress.mockResolvedValue('txid');
+        mockSendAllToOnchainAddress.mockResolvedValue('txid');
+    });
+
+    it('lets the user set a fee rate for on-chain sends', () => {
+        expect(ldk.supportsOnchainSendFeeRate()).toBe(true);
+    });
+
+    it('keeps the channel open fee rate hidden until channel opens apply it', () => {
+        expect(ldk.supportsChannelOpenFeeRate()).toBe(false);
+    });
+
+    it('passes the user fee rate to sendToOnchainAddress', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            amount: '1000',
+            sat_per_vbyte: '7'
+        });
+        expect(mockSendToOnchainAddress).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerVbyte: 7 })
+        );
+    });
+
+    it('passes the user fee rate to sendAllToOnchainAddress', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            send_all: true,
+            sat_per_vbyte: '3'
+        });
+        expect(mockSendAllToOnchainAddress).toHaveBeenCalledWith(
+            'bcrt1q...',
+            false,
+            3
+        );
     });
 });
