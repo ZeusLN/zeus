@@ -54,7 +54,8 @@ jest.mock('../utils/MigrationUtils', () => ({
         .mockImplementation(async (settings: any) => settings),
     migrateScbBackupFormat: jest.fn().mockResolvedValue(undefined),
     legacySettingsMigrations: jest.fn().mockResolvedValue({}),
-    storageMigrationV2: jest.fn().mockResolvedValue(undefined)
+    storageMigrationV2: jest.fn().mockResolvedValue(undefined),
+    retryLegacySiblingMigration: jest.fn().mockResolvedValue(undefined)
 }));
 jest.mock('../utils/TorUtils', () => ({
     doTorRequest: jest.fn(),
@@ -1642,6 +1643,21 @@ describe('SettingsStore.getSettings', () => {
                 MigrationUtilsMock.restampKeychainAccessibility
             ).not.toHaveBeenCalled();
         });
+    });
+
+    it('retries the legacy storage migration on the modern path', async () => {
+        const MigrationUtilsMock: any = jest.requireMock(
+            '../utils/MigrationUtils'
+        );
+        MigrationUtilsMock.retryLegacySiblingMigration.mockClear();
+        seedSettings({ fiat: 'USD', locale: 'en' });
+        const store = new SettingsStore();
+
+        await store.getSettings();
+
+        expect(
+            MigrationUtilsMock.retryLegacySiblingMigration
+        ).toHaveBeenCalledWith(store.settings);
     });
 });
 
