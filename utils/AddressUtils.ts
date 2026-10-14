@@ -95,7 +95,7 @@ export const CUSTODIAL_LNDHUBS = [
 const bip21Amount = /^(\d+\.?\d*|\.\d+)$/;
 
 const bitcoinQrParser = (input: string, prefix: string) => {
-    let satAmount, lightning, offer, clinkNoffer;
+    let satAmount, lightning, offer, clinkNoffer, creq;
     // The query is everything after the first '?'. Splitting on the prefix
     // or on every '?' would drop params that follow a second one.
     const btcAddressAndParams = input.slice(prefix.length);
@@ -156,12 +156,16 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         clinkNoffer = result.noffer || result.NOFFER;
     }
 
-    return [value, satAmount, lightning, offer, clinkNoffer];
+    if (result.creq || result.CREQ) {
+        creq = result.creq || result.CREQ;
+    }
+
+    return [value, satAmount, lightning, offer, clinkNoffer, creq];
 };
 
 class AddressUtils {
     processBIP21Uri = (input: string) => {
-        let value, satAmount, lightning, offer, clinkNoffer;
+        let value, satAmount, lightning, offer, clinkNoffer, creq;
 
         // handle addresses prefixed with 'bitcoin:' and
         // payment requests prefixed with 'lightning:'
@@ -180,7 +184,8 @@ class AddressUtils {
                 parsedSatAmount,
                 parsedLightning,
                 parsedOffer,
-                parsedClinkNoffer
+                parsedClinkNoffer,
+                parsedCreq
             ] = bitcoinQrParser(trimmed, scheme);
             value = parsedValue;
 
@@ -199,6 +204,10 @@ class AddressUtils {
             if (parsedClinkNoffer) {
                 clinkNoffer = parsedClinkNoffer;
             }
+
+            if (parsedCreq) {
+                creq = parsedCreq;
+            }
         } else if (input.includes('lightning:')) {
             value = input.split('lightning:')[1];
         } else if (input.includes('LIGHTNING:')) {
@@ -209,7 +218,7 @@ class AddressUtils {
             value = input;
         }
 
-        return { value, satAmount, lightning, offer, clinkNoffer };
+        return { value, satAmount, lightning, offer, clinkNoffer, creq };
     };
 
     // Returns the BOLT 12 offer from a bare lno1... or a Bitcoin URI
