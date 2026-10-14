@@ -13,6 +13,7 @@ import Amount from '../Amount';
 
 import BackendUtils from '../../utils/BackendUtils';
 import { decodeNoffer, NofferPriceType } from '../../utils/ClinkUtils';
+import { CREQParams } from '../../utils/CREQUtils';
 import { getLnurlHost } from '../../utils/LnurlPayUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
@@ -33,6 +34,8 @@ interface PaymentMethodListProps {
     ecash?: string;
     offer?: string;
     clinkNoffer?: string;
+    creqParams?: CREQParams;
+    creqString?: string;
     lnurlParams?: LNURLWithdrawParams | undefined;
     lightningBalance?: number | string;
     lightningBalanceLabel?: string;
@@ -76,7 +79,8 @@ const LAYER_LOCALE_MAP: Record<string, string> = {
     'Lightning address': 'general.lightningAddress',
     Offer: 'views.Settings.Bolt12Offer',
     CLINK: 'views.Settings.Noffer',
-    'On-chain': 'general.onchain'
+    'On-chain': 'general.onchain',
+    'Ecash (CREQ)': 'components.LayerBalances.ecashCreq'
 };
 
 const getGradientColors = (): [string, string] => {
@@ -87,7 +91,8 @@ const getGradientColors = (): [string, string] => {
 };
 
 const LayerIcon = ({ layer }: { layer: string }) => {
-    if (layer === 'Lightning via ecash') return <EcashSvg />;
+    if (layer === 'Lightning via ecash' || layer === 'Ecash (CREQ)')
+        return <EcashSvg />;
     if (layer === 'On-chain') return <OnChainSvg />;
     if (['Lightning', 'Lightning address', 'Offer', 'CLINK'].includes(layer))
         return <LightningSvg />;
@@ -203,6 +208,8 @@ const SwipeableRow = ({
     lightningAddress,
     offer,
     clinkNoffer,
+    creqParams,
+    creqString,
     lnurlParams
 }: {
     item: DataRow;
@@ -215,6 +222,8 @@ const SwipeableRow = ({
     lightningAddress?: string;
     offer?: string;
     clinkNoffer?: string;
+    creqParams?: CREQParams;
+    creqString?: string;
     lnurlParams?: LNURLWithdrawParams | undefined;
 }) => {
     const insufficient = isRowInsufficient(item);
@@ -291,6 +300,23 @@ const SwipeableRow = ({
         );
     }
 
+    if (item.layer === 'Ecash (CREQ)' && creqParams && creqString) {
+        return (
+            <RectButton
+                style={[styles.rectButton, rowDisabled && { opacity: 0.5 }]}
+                onPress={() => {
+                    if (rowDisabled) return;
+                    navigation.navigate('CREQPayment', {
+                        creqParams,
+                        creqString
+                    });
+                }}
+            >
+                <Row item={item} />
+            </RectButton>
+        );
+    }
+
     if (item.layer === 'On-chain' || item.account) {
         return (
             <OnchainSwipeableRow
@@ -320,6 +346,7 @@ export default class PaymentMethodList extends Component<
             lightningAddress,
             offer,
             clinkNoffer,
+            creqString,
             lnurlParams,
             lightningBalance,
             lightningEligibilityBalance,
@@ -385,6 +412,20 @@ export default class PaymentMethodList extends Component<
                 balance: lightningBalance,
                 balanceLabel: this.props.lightningBalanceLabel,
                 eligibilityBalance: lightningEligibility,
+                satAmount
+            });
+        }
+
+        if (
+            creqString &&
+            BackendUtils.supportsCashuWallet() &&
+            settingsStore?.settings?.ecash?.enableCashu
+        ) {
+            DATA.push({
+                layer: 'Ecash (CREQ)',
+                subtitle: creqString.substring(0, 30) + '...',
+                balance: ecashBalance,
+                disabled: false,
                 satAmount
             });
         }
@@ -482,6 +523,8 @@ export default class PaymentMethodList extends Component<
             lightningAddress,
             offer,
             clinkNoffer,
+            creqParams,
+            creqString,
             lnurlParams
         } = this.props;
         const satAmountNum =
@@ -510,6 +553,8 @@ export default class PaymentMethodList extends Component<
                             lightningAddress={lightningAddress}
                             offer={offer}
                             clinkNoffer={clinkNoffer}
+                            creqParams={creqParams}
+                            creqString={creqString}
                             lnurlParams={lnurlParams}
                         />
                     )}
