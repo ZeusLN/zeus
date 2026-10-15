@@ -942,6 +942,7 @@ export default class CLNRest {
     supportsTaproot = () => true;
     supportsBumpFee = () => false;
     supportsOnchainSendFeeRate = () => true;
+    supportsOnchainSendAutoFeeRate = () => false;
     supportsChannelOpenFeeRate = () => true;
     supportsChannelOpenMinConfs = () => true;
     supportsFlowLSP = () => false;
