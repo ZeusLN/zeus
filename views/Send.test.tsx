@@ -37,6 +37,7 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsOnchainSendMax: () => true,
     supportsOnchainSendFeeRate: jest.fn(() => false),
     supportsOnchainSendAutoFeeRate: jest.fn(() => false),
+    supportsOnchainSendSubSatFeeRate: jest.fn(() => false),
     supportsOnchainBatching: jest.fn(() => false),
     supportsCoinControl: () => false,
     supportsKeysend: jest.fn(() => false),
@@ -562,57 +563,84 @@ describe('Send on-chain fee validation', () => {
         BackendUtils.supportsOnchainSendFeeRate as jest.Mock;
     const supportsOnchainSendAutoFeeRate =
         BackendUtils.supportsOnchainSendAutoFeeRate as jest.Mock;
+    const supportsOnchainSendSubSatFeeRate =
+        BackendUtils.supportsOnchainSendSubSatFeeRate as jest.Mock;
+
+    const feePicker = () => hosts('OnchainFeePicker')[0];
+    const setFee = (rate: string) => fireEvent(feePicker(), 'changeFee', rate);
+
+    const renderWithFee = async (fee: string) => {
+        await renderView();
+        await enterAmount('50000', 50000);
+        await setFee(fee);
+    };
 
     beforeEach(() => supportsOnchainSendFeeRate.mockReturnValue(true));
     afterEach(() => {
         supportsOnchainSendFeeRate.mockReturnValue(false);
         supportsOnchainSendAutoFeeRate.mockReturnValue(false);
+        supportsOnchainSendSubSatFeeRate.mockReturnValue(false);
     });
 
-    const feePicker = () => hosts('OnchainFeePicker')[0];
-    const setFee = (rate: string) => fireEvent(feePicker(), 'changeFee', rate);
+    describe('on a backend that needs a whole sat/vB fee rate', () => {
+        it.each([[''], ['0'], ['0.5'], ['5000'], ['-1'], ['abc']])(
+            'disables Proceed when the fee rate is %p',
+            async (rate) => {
+                await renderWithFee(rate);
+                expect(isProceedDisabled()).toBe(true);
+            }
+        );
 
-    it.each([[''], ['0'], ['0.5'], ['5000'], ['-1'], ['abc']])(
-        'disables Proceed when the fee rate is %p',
-        async (rate) => {
-            await renderView();
-            await enterAmount('50000', 50000);
+        it.each([['1'], ['5'], ['2000']])(
+            'enables Proceed and passes %p sat/vB to VerifyOnChain',
+            async (rate) => {
+                const { navigation } = await renderView();
+                await enterAmount('50000', 50000);
 
-            await setFee(rate);
+                await setFee(rate);
 
-            expect(isProceedDisabled()).toBe(true);
+                expect(isProceedDisabled()).toBe(false);
+                await fireEvent.press(button('general.proceed'));
+                expect(navigation.navigate).toHaveBeenCalledWith(
+                    'VerifyOnChain',
+                    expect.objectContaining({ fee: rate })
+                );
+            }
+        );
+
+        it('tells the fee picker that empty and sub-sat rates are not allowed', async () => {
+            await renderWithFee('');
             expect(feePicker().props.autoFeeRate).toBe(false);
-        }
-    );
+            expect(feePicker().props.subSatFeeRate).toBe(false);
+        });
+    });
 
-    it.each([['1'], ['5'], ['2000']])(
-        'enables Proceed and passes %p sat/vB to VerifyOnChain',
-        async (rate) => {
-            const { navigation } = await renderView();
-            await enterAmount('50000', 50000);
+    describe('on a backend that estimates the fee and takes sub-sat rates', () => {
+        beforeEach(() => {
+            supportsOnchainSendAutoFeeRate.mockReturnValue(true);
+            supportsOnchainSendSubSatFeeRate.mockReturnValue(true);
+        });
 
-            await setFee(rate);
+        it.each(['', '0', '0.1', '0.5', '5'])(
+            'allows Proceed when the fee is %p',
+            async (fee) => {
+                await renderWithFee(fee);
+                expect(isProceedDisabled()).toBe(false);
+            }
+        );
 
-            expect(isProceedDisabled()).toBe(false);
-            await fireEvent.press(button('general.proceed'));
-            expect(navigation.navigate).toHaveBeenCalledWith(
-                'VerifyOnChain',
-                expect.objectContaining({ fee: rate })
-            );
-        }
-    );
+        it.each(['0.05', '2001'])(
+            'blocks Proceed when the fee is %p',
+            async (fee) => {
+                await renderWithFee(fee);
+                expect(isProceedDisabled()).toBe(true);
+            }
+        );
 
-    describe('on a backend that estimates the fee itself', () => {
-        beforeEach(() => supportsOnchainSendAutoFeeRate.mockReturnValue(true));
-
-        it.each(['', '0'])('allows Proceed when the fee is %p', async (fee) => {
-            await renderView();
-            await enterAmount('50000', 50000);
-
-            await setFee(fee);
-
-            expect(isProceedDisabled()).toBe(false);
+        it('tells the fee picker that empty and sub-sat rates are allowed', async () => {
+            await renderWithFee('');
             expect(feePicker().props.autoFeeRate).toBe(true);
+            expect(feePicker().props.subSatFeeRate).toBe(true);
         });
     });
 });

@@ -14,8 +14,9 @@ import {
     FeePreset,
     isPlausibleSatPerVbyte,
     MAX_SAT_PER_VBYTE,
-    MIN_SAT_PER_VBYTE,
-    presetForFee
+    minSatPerVbyte,
+    presetForFee,
+    sanitizeFeeRateInput
 } from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -27,6 +28,8 @@ interface OnchainFeePickerProps {
     // the backend picks its own fee rate when none is set, so an empty
     // field is valid
     autoFeeRate?: boolean;
+    // the backend accepts rates below 1 sat/vB (down to MIN_SUB_SAT_PER_VBYTE)
+    subSatFeeRate?: boolean;
 }
 
 // The same labels EditFee and the preferred rate setting use
@@ -37,8 +40,10 @@ function OnchainFeePicker({
     fee,
     onChangeFee,
     title,
-    autoFeeRate
+    autoFeeRate,
+    subSatFeeRate
 }: OnchainFeePickerProps) {
+    const minRate = minSatPerVbyte(subSatFeeRate);
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferred = settings?.payments?.preferredMempoolRate || 'fastestFee';
@@ -175,15 +180,23 @@ function OnchainFeePicker({
                               )
                     }
                     value={value}
-                    onChangeText={onChange}
+                    onChangeText={(text: string) =>
+                        onChange(
+                            subSatFeeRate
+                                ? sanitizeFeeRateInput(text, true)
+                                : text
+                        )
+                    }
                     error={
-                        isUnset ? !autoFeeRate : !isPlausibleSatPerVbyte(value)
+                        isUnset
+                            ? !autoFeeRate
+                            : !isPlausibleSatPerVbyte(value, minRate)
                     }
                     style={{ backgroundColor: themeColor('background') }}
                 />
                 {!!value &&
                     !(autoFeeRate && value === '0') &&
-                    !isPlausibleSatPerVbyte(value) && (
+                    !isPlausibleSatPerVbyte(value, minRate) && (
                         <Text
                             style={{
                                 ...styles.text,
@@ -191,7 +204,7 @@ function OnchainFeePicker({
                             }}
                         >
                             {localeString('views.EditFee.customFeeOutOfRange')
-                                .replace('{min}', String(MIN_SAT_PER_VBYTE))
+                                .replace('{min}', String(minRate))
                                 .replace('{max}', String(MAX_SAT_PER_VBYTE))}
                         </Text>
                     )}
@@ -216,7 +229,7 @@ function OnchainFeePicker({
                 </Text>
             );
         }
-        if (!fee || !isPlausibleSatPerVbyte(fee)) {
+        if (!fee || !isPlausibleSatPerVbyte(fee, minRate)) {
             return (
                 <Text style={{ ...styles.text, color: themeColor('warning') }}>
                     {localeString(

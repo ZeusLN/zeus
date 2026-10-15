@@ -56,7 +56,10 @@ import UTXOPicker from '../components/UTXOPicker';
 import AddressUtils from '../utils/AddressUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
-import FeeUtils, { isPlausibleSatPerVbyte } from '../utils/FeeUtils';
+import FeeUtils, {
+    isPlausibleSatPerVbyte,
+    minSatPerVbyte
+} from '../utils/FeeUtils';
 import { scanNfcTag, payViaNfcTap } from '../utils/NFCUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -901,12 +904,17 @@ export default class Send extends React.Component<SendProps, SendState> {
             BackendUtils.supportsOnchainSendFeeRate();
         const supportsOnchainSendAutoFeeRate =
             BackendUtils.supportsOnchainSendAutoFeeRate();
+        const supportsOnchainSendSubSatFeeRate =
+            BackendUtils.supportsOnchainSendSubSatFeeRate();
         const isFeeUnset = !fee || fee === '0';
         const isInvalidFee =
             supportsOnchainSendFeeRate &&
             (isFeeUnset
                 ? !supportsOnchainSendAutoFeeRate
-                : !isPlausibleSatPerVbyte(fee));
+                : !isPlausibleSatPerVbyte(
+                      fee,
+                      minSatPerVbyte(supportsOnchainSendSubSatFeeRate)
+                  ));
         // on-chain outputs cannot carry millisats, and VerifyOnChain shows the
         // amount rounded, so stop here rather than fail after the slide
         const isFractionalOnchainAmount =
@@ -1431,6 +1439,9 @@ export default class Send extends React.Component<SendProps, SendState> {
                                         }
                                         autoFeeRate={
                                             supportsOnchainSendAutoFeeRate
+                                        }
+                                        subSatFeeRate={
+                                            supportsOnchainSendSubSatFeeRate
                                         }
                                     />
                                 ) : (
