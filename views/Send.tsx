@@ -899,8 +899,14 @@ export default class Send extends React.Component<SendProps, SendState> {
 
         const supportsOnchainSendFeeRate =
             BackendUtils.supportsOnchainSendFeeRate();
+        const supportsOnchainSendAutoFeeRate =
+            BackendUtils.supportsOnchainSendAutoFeeRate();
+        const isFeeUnset = !fee || fee === '0';
         const isInvalidFee =
-            supportsOnchainSendFeeRate && !isPlausibleSatPerVbyte(fee);
+            supportsOnchainSendFeeRate &&
+            (isFeeUnset
+                ? !supportsOnchainSendAutoFeeRate
+                : !isPlausibleSatPerVbyte(fee));
         // on-chain outputs cannot carry millisats, and VerifyOnChain shows the
         // amount rounded, so stop here rather than fail after the slide
         const isFractionalOnchainAmount =
@@ -1422,6 +1428,9 @@ export default class Send extends React.Component<SendProps, SendState> {
                                         fee={fee}
                                         onChangeFee={(text: string) =>
                                             this.setState({ fee: text })
+                                        }
+                                        autoFeeRate={
+                                            supportsOnchainSendAutoFeeRate
                                         }
                                     />
                                 ) : (

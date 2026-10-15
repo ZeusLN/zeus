@@ -24,13 +24,21 @@ interface OnchainFeePickerProps {
     fee?: string;
     onChangeFee: (fee: string) => void;
     title?: string;
+    // the backend picks its own fee rate when none is set, so an empty
+    // field is valid
+    autoFeeRate?: boolean;
 }
 
 // The same labels EditFee and the preferred rate setting use
 const presetLabel = (preset: FeePreset) =>
     localeString(`views.EditFee.${preset}`);
 
-function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
+function OnchainFeePicker({
+    fee,
+    onChangeFee,
+    title,
+    autoFeeRate
+}: OnchainFeePickerProps) {
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferred = settings?.payments?.preferredMempoolRate || 'fastestFee';
@@ -152,33 +160,44 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             ]
         });
 
-    const rateInput = (value: string, onChange: (text: string) => void) => (
-        <>
-            <TextInput
-                ref={rateInputRef}
-                keyboardType="numeric"
-                placeholder={localeString(
-                    'components.OnchainFeeInput.placeholder'
-                )}
-                value={value}
-                onChangeText={onChange}
-                error={!value || !isPlausibleSatPerVbyte(value)}
-                style={{ backgroundColor: themeColor('background') }}
-            />
-            {!!value && !isPlausibleSatPerVbyte(value) && (
-                <Text
-                    style={{
-                        ...styles.text,
-                        color: themeColor('warning')
-                    }}
-                >
-                    {localeString('views.EditFee.customFeeOutOfRange')
-                        .replace('{min}', String(MIN_SAT_PER_VBYTE))
-                        .replace('{max}', String(MAX_SAT_PER_VBYTE))}
-                </Text>
-            )}
-        </>
-    );
+    const rateInput = (value: string, onChange: (text: string) => void) => {
+        const isUnset = !value || value === '0';
+        return (
+            <>
+                <TextInput
+                    ref={rateInputRef}
+                    keyboardType="numeric"
+                    placeholder={
+                        autoFeeRate
+                            ? localeString('general.automatic')
+                            : localeString(
+                                  'components.OnchainFeeInput.placeholder'
+                              )
+                    }
+                    value={value}
+                    onChangeText={onChange}
+                    error={
+                        isUnset ? !autoFeeRate : !isPlausibleSatPerVbyte(value)
+                    }
+                    style={{ backgroundColor: themeColor('background') }}
+                />
+                {!!value &&
+                    !(autoFeeRate && value === '0') &&
+                    !isPlausibleSatPerVbyte(value) && (
+                        <Text
+                            style={{
+                                ...styles.text,
+                                color: themeColor('warning')
+                            }}
+                        >
+                            {localeString('views.EditFee.customFeeOutOfRange')
+                                .replace('{min}', String(MIN_SAT_PER_VBYTE))
+                                .replace('{max}', String(MAX_SAT_PER_VBYTE))}
+                        </Text>
+                    )}
+            </>
+        );
+    };
 
     const summary = () => {
         if (loading) {
@@ -186,6 +205,15 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 <View style={styles.summaryLoadingPlaceholder} />
             ) : (
                 <LoadingIndicator size={30} />
+            );
+        }
+        if ((!fee || fee === '0') && autoFeeRate) {
+            return (
+                <Text
+                    style={{ ...styles.summaryText, color: themeColor('text') }}
+                >
+                    {localeString('general.automatic')}
+                </Text>
             );
         }
         if (!fee || !isPlausibleSatPerVbyte(fee)) {

@@ -36,6 +36,7 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsOnchainSends: jest.fn(() => true),
     supportsOnchainSendMax: () => true,
     supportsOnchainSendFeeRate: jest.fn(() => false),
+    supportsOnchainSendAutoFeeRate: jest.fn(() => false),
     supportsOnchainBatching: jest.fn(() => false),
     supportsCoinControl: () => false,
     supportsKeysend: jest.fn(() => false),
@@ -559,12 +560,17 @@ describe('Send on-chain amount card', () => {
 describe('Send on-chain fee validation', () => {
     const supportsOnchainSendFeeRate =
         BackendUtils.supportsOnchainSendFeeRate as jest.Mock;
+    const supportsOnchainSendAutoFeeRate =
+        BackendUtils.supportsOnchainSendAutoFeeRate as jest.Mock;
 
     beforeEach(() => supportsOnchainSendFeeRate.mockReturnValue(true));
-    afterEach(() => supportsOnchainSendFeeRate.mockReturnValue(false));
+    afterEach(() => {
+        supportsOnchainSendFeeRate.mockReturnValue(false);
+        supportsOnchainSendAutoFeeRate.mockReturnValue(false);
+    });
 
-    const setFee = (rate: string) =>
-        fireEvent(hosts('OnchainFeePicker')[0], 'changeFee', rate);
+    const feePicker = () => hosts('OnchainFeePicker')[0];
+    const setFee = (rate: string) => fireEvent(feePicker(), 'changeFee', rate);
 
     it.each([[''], ['0'], ['0.5'], ['5000'], ['-1'], ['abc']])(
         'disables Proceed when the fee rate is %p',
@@ -575,6 +581,7 @@ describe('Send on-chain fee validation', () => {
             await setFee(rate);
 
             expect(isProceedDisabled()).toBe(true);
+            expect(feePicker().props.autoFeeRate).toBe(false);
         }
     );
 
@@ -594,6 +601,20 @@ describe('Send on-chain fee validation', () => {
             );
         }
     );
+
+    describe('on a backend that estimates the fee itself', () => {
+        beforeEach(() => supportsOnchainSendAutoFeeRate.mockReturnValue(true));
+
+        it.each(['', '0'])('allows Proceed when the fee is %p', async (fee) => {
+            await renderView();
+            await enterAmount('50000', 50000);
+
+            await setFee(fee);
+
+            expect(isProceedDisabled()).toBe(false);
+            expect(feePicker().props.autoFeeRate).toBe(true);
+        });
+    });
 });
 
 describe('Send BOLT 12 Proceed', () => {

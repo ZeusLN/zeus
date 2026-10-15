@@ -131,7 +131,7 @@ describe('LdkNode on-chain max amounts', () => {
                 address: 'bcrt1qdest',
                 retainReserve: false,
                 utxos: confirmedOutpoints,
-                satPerVbyte: -1
+                satPerKwu: -1
             });
         });
 
@@ -197,7 +197,7 @@ describe('LdkNode on-chain max amounts', () => {
                 address: 'bcrt1qdest',
                 retainReserve: false,
                 utxos: [{ txid: 'change', vout: 1 }],
-                satPerVbyte: -1
+                satPerKwu: -1
             });
         });
     });
