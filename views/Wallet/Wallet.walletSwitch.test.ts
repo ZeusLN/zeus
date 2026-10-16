@@ -32,8 +32,7 @@ const deferred = <T = void>() => {
     return { promise, resolve, reject };
 };
 
-const getLspConfigForNetwork = jest.fn((): any => ({}));
-const getTrustedZeroConfPeers = jest.fn((): string[] => []);
+const getLdkNodeLspConfig = jest.fn((): any => ({ trustedPeers0conf: [] }));
 
 const nodes = [
     { implementation: 'ldk-node', ldkMnemonic: 'm', ldkNodeDir: 'a' },
@@ -154,8 +153,7 @@ function setup(
             BackendUtils,
             ...ldk,
             ...lnd,
-            getLspConfigForNetwork,
-            getTrustedZeroConfPeers,
+            getLdkNodeLspConfig,
             DEFAULT_SCORER_URL: 'scorer',
             DEFAULT_VSS_SERVER: 'vss',
             localeString: (s: string) => s,
@@ -1124,17 +1122,17 @@ describe('a node left running by a wallet creation or restore', () => {
         const { settings, runner, refresh, ldk } = setup(0);
         settings.ldkNetwork = 'regtest';
         ldk.startLdkNodeWallet.mockResolvedValue({});
-        const lspConfig = { lsps1Pubkey: '', lsps1Host: '' };
-        getLspConfigForNetwork.mockReturnValueOnce(lspConfig);
-        getTrustedZeroConfPeers.mockReturnValueOnce(['peer-for-regtest']);
+        getLdkNodeLspConfig.mockReturnValueOnce({
+            lsps1Config: undefined,
+            trustedPeers0conf: ['peer-for-regtest']
+        });
 
         await runner.run(refresh);
 
-        expect(getLspConfigForNetwork).toHaveBeenLastCalledWith(
+        expect(getLdkNodeLspConfig).toHaveBeenLastCalledWith(
             settings.settings,
             'regtest'
         );
-        expect(getTrustedZeroConfPeers).toHaveBeenLastCalledWith(lspConfig);
         expect(ldk.startLdkNodeWallet).toHaveBeenCalledWith(
             expect.objectContaining({
                 lsps1Config: undefined,

@@ -1541,6 +1541,36 @@ export function isOlympusPeer(
     );
 }
 
+export interface LdkNodeLspConfig {
+    lsps1Config?: {
+        nodeId: string;
+        address: string;
+        token: string | null;
+    };
+    trustedPeers0conf: string[];
+}
+
+export function getLdkNodeLspConfig(
+    settings: Settings,
+    network: string
+): LdkNodeLspConfig {
+    const lspConfig = getLspConfigForNetwork(settings, network);
+
+    const lsps1Config =
+        lspConfig.lsps1Pubkey && lspConfig.lsps1Host
+            ? {
+                  nodeId: lspConfig.lsps1Pubkey,
+                  address: lspConfig.lsps1Host,
+                  token: settings.lsps1Token || null
+              }
+            : undefined;
+
+    return {
+        lsps1Config,
+        trustedPeers0conf: getTrustedZeroConfPeers(lspConfig)
+    };
+}
+
 // Swaps
 export const DEFAULT_SWAP_HOST_MAINNET = 'https://satsrouting.exchange/v2';
 export const DEFAULT_SWAP_HOST_TESTNET =
