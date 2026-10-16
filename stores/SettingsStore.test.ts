@@ -125,6 +125,7 @@ import SettingsStore, {
     SETTINGS_WRITE_DEBOUNCE_MS,
     STORAGE_KEY,
     THEME_KEYS,
+    getLdkNodeLspConfig,
     getLspConfigForNetwork,
     getTrustedZeroConfPeers,
     isOlympusPeer
@@ -2142,6 +2143,49 @@ describe('getTrustedZeroConfPeers', () => {
         ).toEqual([DEFAULT_LSPS1_PUBKEY_MAINNET]);
         expect(
             getTrustedZeroConfPeers(getLspConfigForNetwork(settings, 'regtest'))
+        ).toEqual([]);
+    });
+});
+
+describe('getLdkNodeLspConfig', () => {
+    const customPubkey =
+        '02aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+
+    it('uses the default LSPS1 node and trusts it once', () => {
+        expect(getLdkNodeLspConfig({} as any, 'mainnet')).toEqual({
+            lsps1Config: {
+                nodeId: DEFAULT_LSPS1_PUBKEY_MAINNET,
+                address: DEFAULT_LSPS1_HOST_MAINNET,
+                token: null
+            },
+            trustedPeers0conf: [DEFAULT_LSPS1_PUBKEY_MAINNET]
+        });
+    });
+
+    it('trusts a custom LSPS1 node alongside the default LSP', () => {
+        const config = getLdkNodeLspConfig(
+            {
+                lsps1PubkeyMutinynet: customPubkey,
+                lsps1HostMutinynet: '127.0.0.1:9735',
+                lsps1Token: 'token'
+            } as any,
+            'mutinynet'
+        );
+
+        expect(config.lsps1Config).toEqual({
+            nodeId: customPubkey,
+            address: '127.0.0.1:9735',
+            token: 'token'
+        });
+        expect(config.trustedPeers0conf).toEqual([
+            DEFAULT_LSPS1_PUBKEY_MUTINYNET,
+            customPubkey
+        ]);
+    });
+
+    it('trusts no one on plain signet, which has no LSP', () => {
+        expect(
+            getLdkNodeLspConfig({} as any, 'signet').trustedPeers0conf
         ).toEqual([]);
     });
 });
