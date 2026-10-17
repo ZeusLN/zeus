@@ -6991,26 +6991,32 @@ export default class CashuStore {
         nodeDir: string,
         reloadQueues: boolean
     ) => {
-        let stoppedAt = -1;
-
         try {
             // Inside the try, so a failed read still clears isSweeping
             if (reloadQueues) await this.loadOfflineQueues(session, nodeDir);
 
             const results = { claimed: 0, alreadySpent: 0, failed: 0 };
-            const remaining: CashuToken[] = [];
+            // Tokens that leave the queue: claimed, or already spent
+            const settled = new Set<string>();
             const spent: CashuToken[] = [];
 
             const tokensToProcess = [...this.offlinePendingTokens];
 
+            // Same configured-mint gate as checkPendingItems: claiming runs
+            // ensureMintAdded, which would add a mint the user never added
+            // (or has since removed) and hold ecash there
+            const knownMints = new Set(
+                this.mintUrls.map((url) => this.normalizeMintUrl(url))
+            );
+
             for (let i = 0; i < tokensToProcess.length; i++) {
-                if (session !== this.walletSession) {
-                    stoppedAt = i;
-                    break;
-                }
+                if (session !== this.walletSession) break;
                 const token = tokensToProcess[i];
-                if (!token.encodedToken) {
-                    remaining.push(token);
+                if (
+                    !token.encodedToken ||
+                    (token.mint &&
+                        !knownMints.has(this.normalizeMintUrl(token.mint)))
+                ) {
                     continue;
                 }
                 try {
@@ -7018,16 +7024,14 @@ export default class CashuStore {
                     if (token.mint) {
                         await this.ensureMintAdded(token.mint);
                     }
-                    if (session !== this.walletSession) {
-                        stoppedAt = i;
-                        break;
-                    }
+                    if (session !== this.walletSession) break;
 
                     await this.receiveTokenCDK(token.encodedToken, {
                         mintUrl: token.mint
                     });
 
                     // CDK records the transaction internally
+                    settled.add(token.encodedToken);
                     results.claimed++;
                 } catch (e: any) {
                     console.warn(
@@ -7037,7 +7041,6 @@ export default class CashuStore {
 
                     if (e.type === 'Network') {
                         // Abort sweep on network error to avoid failing all tokens
-                        remaining.push(...tokensToProcess.slice(i));
                         break;
                     }
 
@@ -7053,10 +7056,10 @@ export default class CashuStore {
                                 pendingClaim: false
                             })
                         );
+                        settled.add(token.encodedToken);
                         results.alreadySpent++;
                     } else {
                         // Keep in pending for retry
-                        remaining.push(token);
                         results.failed++;
                     }
                 }
@@ -7065,33 +7068,31 @@ export default class CashuStore {
             if (session !== this.walletSession) {
                 // The store now holds the next wallet's state. Only update
                 // the stored queues of the wallet this sweep was started for
-                const processed =
-                    stoppedAt === -1
-                        ? tokensToProcess
-                        : tokensToProcess.slice(0, stoppedAt);
                 // A later sweep that stopped waiting submits these tokens
                 // again, so "already spent" may be its own claim. Leave
                 // such tokens queued: the wallet's next claim of one
                 // either finds it gone from the stored queue or files it
                 const takenOver = this.takenOverSweeps.has(session);
-                const spentTokens = new Set(
-                    spent.map((token) => token.encodedToken)
-                );
+                if (takenOver) {
+                    spent.forEach((token) =>
+                        settled.delete(token.encodedToken!)
+                    );
+                }
                 await this.saveStoppedSweep(
                     nodeDir,
-                    processed.filter(
-                        (token) =>
-                            !remaining.includes(token) &&
-                            !(takenOver && spentTokens.has(token.encodedToken))
-                    ),
+                    settled,
                     takenOver ? [] : spent
                 );
                 return;
             }
 
             runInAction(() => {
-                this.offlinePendingTokens = remaining;
-                this.offlinePendingBalance = remaining.reduce(
+                // Filter the live queue rather than replacing it: tokens may
+                // have been queued or removed while we awaited the mint
+                this.offlinePendingTokens = this.offlinePendingTokens.filter(
+                    (t) => !t.encodedToken || !settled.has(t.encodedToken)
+                );
+                this.offlinePendingBalance = this.offlinePendingTokens.reduce(
                     (sum, t) => sum + t.getAmount,
                     0
                 );
@@ -7108,9 +7109,10 @@ export default class CashuStore {
             // during the first write loads the next wallet's lists into
             // the store
             const spentTokens = this.offlineSpentTokens;
+            const pendingTokens = this.offlinePendingTokens;
             await Storage.setItem(
                 `${nodeDir}-cashu-offline-pending-tokens`,
-                remaining
+                pendingTokens
             );
             if (spent.length > 0) {
                 await Storage.setItem(
@@ -7162,19 +7164,16 @@ export default class CashuStore {
      */
     private saveStoppedSweep = async (
         nodeDir: string,
-        settled: CashuToken[],
+        settled: Set<string>,
         spent: CashuToken[]
     ) => {
-        if (settled.length === 0) return;
-        const settledTokens = new Set(
-            settled.map((token) => token.encodedToken)
-        );
+        if (settled.size === 0) return;
         const pendingKey = `${nodeDir}-cashu-offline-pending-tokens`;
         const storedPending = await Storage.getItem(pendingKey);
         const pending: any[] = storedPending ? JSON.parse(storedPending) : [];
         await Storage.setItem(
             pendingKey,
-            pending.filter((token) => !settledTokens.has(token.encodedToken))
+            pending.filter((token) => !settled.has(token.encodedToken))
         );
         if (spent.length > 0) {
             const spentKey = `${nodeDir}-cashu-offline-spent-tokens`;
@@ -7197,6 +7196,16 @@ export default class CashuStore {
         // When offline, queue token for later claiming
         if (this.isOffline) {
             this.loading = false;
+            // The queue is swept with a plain receive, which would keep the
+            // token as ecash at a mint the user may never have added
+            if (toSelfCustody) {
+                return {
+                    success: false,
+                    errorMessage: localeString(
+                        'cashu.offlinePending.selfCustodyUnavailable'
+                    )
+                };
+            }
             return await this.claimTokenOffline(encodedToken, decoded);
         }
 
