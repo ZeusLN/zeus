@@ -210,8 +210,11 @@ export default class AddOrEditNWCConnection extends React.Component<
                 : NO_EXPIRY_PRESET;
             const showCustomExpiryInput = expiryPreset === 'custom';
             let customExpiryValue = connection.customExpiryValue || null;
-            let customExpiryUnit =
-                connection.customExpiryUnit || NostrConnectUtils.TIME_UNITS[1];
+            let customExpiryUnit = connection.customExpiryUnit
+                ? NostrConnectUtils.normalizeTimeUnit(
+                      connection.customExpiryUnit
+                  )
+                : NostrConnectUtils.TIME_UNITS[1];
             const isCustomRelay = !DEFAULT_NOSTR_RELAYS.find(
                 (relay) => relay === connection.relayUrl
             );
@@ -1506,12 +1509,7 @@ export default class AddOrEditNWCConnection extends React.Component<
                                                         selectedValue={
                                                             customExpiryUnit
                                                         }
-                                                        values={NostrConnectUtils.TIME_UNITS.map(
-                                                            (unit) => ({
-                                                                key: unit,
-                                                                value: unit
-                                                            })
-                                                        )}
+                                                        values={NostrConnectUtils.getTimeUnitOptions()}
                                                         onValueChange={(
                                                             value: string
                                                         ) => {
