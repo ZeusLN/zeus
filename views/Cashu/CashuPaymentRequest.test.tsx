@@ -43,6 +43,7 @@ jest.mock('../../utils/LnurlPayUtils', () => ({}));
 jest.mock('../../assets/images/SVG/Caret Down.svg', () => 'CaretDown');
 jest.mock('../../assets/images/SVG/Caret Right.svg', () => 'CaretRight');
 jest.mock('../../assets/images/SVG/QR.svg', () => 'QR');
+jest.mock('../../utils/NetworkUtils', () => ({}));
 
 import * as React from 'react';
 import { Platform } from 'react-native';
