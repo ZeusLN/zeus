@@ -32,7 +32,8 @@ import {
     calculateCustomTipSats,
     calculateTaxSats,
     calculateTotalSats,
-    formatDefaultCustomTipAmount
+    formatDefaultCustomTipAmount,
+    isPayableSatsAmount
 } from '../utils/PosUtils';
 import FiatStore from '../stores/FiatStore';
 import SettingsStore, { PosEnabled } from '../stores/SettingsStore';
@@ -1297,7 +1298,10 @@ export default class OrderView extends React.Component<OrderProps, OrderState> {
                                     }
                                 )
                             }
-                            disabled={isNaN(Number(totalSats))}
+                            disabled={
+                                !isPayableSatsAmount(totalSats) ||
+                                (units === 'fiat' && !(Number(rate) > 0))
+                            }
                         />
                     )}
 
