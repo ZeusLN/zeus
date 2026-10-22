@@ -75,6 +75,7 @@ interface ChoosePaymentMethodState {
     // the ecash melt fee for the invoice, from this screen's own quote
     ecashFee?: number;
     ecashFeeLoading: boolean;
+    amountMismatch: boolean;
 }
 
 @inject(
@@ -112,7 +113,8 @@ export default class ChoosePaymentMethod extends React.Component<
         lightningFee: undefined,
         lightningFeeLoading: false,
         ecashFee: undefined,
-        ecashFeeLoading: false
+        ecashFeeLoading: false,
+        amountMismatch: false
     };
 
     componentDidMount() {
@@ -163,10 +165,18 @@ export default class ChoosePaymentMethod extends React.Component<
             lnurlParams
         } = params ?? {};
 
+        const invoiceSatAmount = lightning
+            ? this.decodeSatAmount(lightning)
+            : undefined;
         const resolvedSatAmount =
-            !satAmount && lightning
-                ? this.decodeSatAmount(lightning)
-                : satAmount;
+            !satAmount && lightning ? invoiceSatAmount : satAmount;
+        // a BIP 21 URI can carry an amount that differs from the amount
+        // of its lightning invoice; the amount shown here is the former
+        const amountMismatch =
+            !!satAmount &&
+            !!invoiceSatAmount &&
+            Number(invoiceSatAmount) > 0 &&
+            Number(invoiceSatAmount) !== Number(satAmount);
 
         const stateUpdate: Partial<ChoosePaymentMethodState> = {
             ...(value && { value }),
@@ -179,7 +189,8 @@ export default class ChoosePaymentMethod extends React.Component<
             ...(clinkNoffer && { clinkNoffer }),
             ...(creqParams && { creqParams }),
             ...(creqString && { creqString }),
-            ...(lnurlParams && { lnurlParams })
+            ...(lnurlParams && { lnurlParams }),
+            ...(amountMismatch && { amountMismatch })
         };
         if (Object.keys(stateUpdate).length > 0) {
             this.setState((prev) => ({ ...prev, ...stateUpdate }));
@@ -377,7 +388,8 @@ export default class ChoosePaymentMethod extends React.Component<
             lightningFee,
             lightningFeeLoading,
             ecashFee,
-            ecashFeeLoading
+            ecashFeeLoading,
+            amountMismatch
         } = this.state;
 
         const { accounts } = UTXOsStore!;
@@ -459,6 +471,15 @@ export default class ChoosePaymentMethod extends React.Component<
                     <View style={styles.errorSection}>
                         <WarningMessage
                             message={localeString('general.qrAmountUnreadable')}
+                        />
+                    </View>
+                )}
+                {amountMismatch && (
+                    <View style={styles.errorSection}>
+                        <WarningMessage
+                            message={localeString(
+                                'views.ChoosePaymentMethod.amountMismatch'
+                            )}
                         />
                     </View>
                 )}
