@@ -1,4 +1,5 @@
 import isEqual from 'lodash/isEqual';
+import type { Node } from '../stores/SettingsStore';
 
 // Whether two wallet configs (settings nodes) are the same wallet. Shared by
 // the keychain purge, which deletes a legacy settings blob only when the live
@@ -82,4 +83,65 @@ export const isSameWallet = (node: any, other: any): boolean => {
         sameValue(walletIdentity(other), identity) &&
         secrets.every((field) => sameValue(other[field], node[field]))
     );
+};
+
+// Wallet configs carry no id of their own. isSameWallet above answers
+// whether two configs hold the same wallet, whatever their nickname or
+// settings. Finding where a config is stored needs a stricter test, since
+// two stored configs can hold the same wallet under different nicknames.
+// These fields tell two stored configs apart and are not changed by the per-wallet settings screens
+// (Esplora, RGS, scorer, VSS, custodial warning) or by the picture picker.
+// The data directories of embedded wallets are random UUIDs.
+const IDENTITY_FIELDS: string[] = [
+    'implementation',
+    'nickname',
+    'host',
+    'port',
+    'url',
+    'macaroonHex',
+    'rune',
+    'accessKey',
+    'lndhubUrl',
+    'username',
+    'pairingPhrase',
+    'nostrWalletConnectUrl',
+    'lndDir',
+    'ldkNodeDir'
+];
+
+// Missing, null and empty fields are the same: a config read back from
+// storage has lost its undefined keys, and the form saves cleared fields
+// as ''.
+const fieldValue = (node: any, field: string) => {
+    const value = node?.[field];
+    return value == null || value === '' ? '' : String(value);
+};
+
+export const isSameStoredConfig = (
+    a?: Node | null,
+    b?: Node | null
+): boolean => {
+    if (!a || !b) return false;
+    return IDENTITY_FIELDS.every(
+        (field) => fieldValue(a, field) === fieldValue(b, field)
+    );
+};
+
+// Where `node` is stored in `nodes` now, or -1. A list index taken earlier
+// can be stale (the list changed since it was read), so `hintIndex` is only
+// used while it still holds `node`. Otherwise the config is looked up, and
+// -1 is returned when it is gone or when several stored configs match.
+export const resolveWalletIndex = (
+    nodes: Array<Node> | undefined | null,
+    node?: Node | null,
+    hintIndex?: number | null
+): number => {
+    const list = nodes || [];
+    if (hintIndex != null && isSameStoredConfig(list[hintIndex], node)) {
+        return hintIndex;
+    }
+    const matches = list
+        .map((stored, i) => (isSameStoredConfig(stored, node) ? i : -1))
+        .filter((i) => i !== -1);
+    return matches.length === 1 ? matches[0] : -1;
 };
