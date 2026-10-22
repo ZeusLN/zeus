@@ -15,23 +15,37 @@ jest.mock('../../utils/BackendUtils', () => ({
         sendCoins: jest.fn()
     }
 }));
-jest.mock('../../utils/LocaleUtils', () => ({
-    localeString: (s: string) => s
-}));
 jest.mock('../../utils/UrlUtils', () => ({ __esModule: true, default: {} }));
-jest.mock('../../utils/ThemeUtils', () => ({ themeColor: () => '#000000' }));
 jest.mock('../../utils/AddressUtils', () => ({
-    __esModule: true,
-    default: { isValidBitcoinAddressForNode: () => true }
+    isValidBitcoinAddressForNode: () => true
 }));
-jest.mock('../../components/Screen', () => 'Screen');
-jest.mock('../../components/Header', () => 'Header');
+jest.mock('../../utils/LocaleUtils', () => ({
+    localeString: (key: string) =>
+        key === 'views.Sweep.confirm'
+            ? 'Send {amount} to {destination} at {fee}'
+            : key
+}));
+jest.mock('../../utils/ThemeUtils', () => ({ themeColor: () => '#000' }));
 jest.mock('../../components/Amount', () => 'Amount');
-jest.mock('../../components/TextInput', () => 'TextInput');
+// ignores `disabled` so a test can press as a tap landing in the same
+// frame the guard was taken would; the prop is checked on its own
+const mockButtonProps: { current: any } = { current: null };
+jest.mock('../../components/Button', () => {
+    const { Text, TouchableOpacity } = require('react-native');
+    return (props: any) => {
+        mockButtonProps.current = props;
+        return (
+            <TouchableOpacity
+                accessibilityRole="button"
+                onPress={props.onPress}
+            >
+                <Text>{props.title}</Text>
+            </TouchableOpacity>
+        );
+    };
+});
+jest.mock('../../components/Header', () => 'Header');
 jest.mock('../../components/OnchainFeeInput', () => 'OnchainFeeInput');
-jest.mock('../../components/SuccessErrorMessage', () => ({
-    WarningMessage: 'WarningMessage'
-}));
 jest.mock('../../components/OnchainSendInFlightNotice', () => {
     const { Text } = require('react-native');
     return ({ TransactionsStore }: any) =>
@@ -39,33 +53,118 @@ jest.mock('../../components/OnchainSendInFlightNotice', () => {
             <Text>OnchainSendInFlightNotice</Text>
         ) : null;
 });
-// ignores `disabled` so a test can press as a tap landing in the same
-// frame the guard was taken would; the prop is checked on its own
-const mockButtonProps: { current: any } = { current: null };
-jest.mock('../../components/Button', () => {
-    const { Pressable, Text } = require('react-native');
-    return (props: any) => {
-        mockButtonProps.current = props;
-        return (
-            <Pressable onPress={props.onPress}>
-                <Text>{props.title}</Text>
-            </Pressable>
-        );
-    };
+jest.mock('../../components/Screen', () => {
+    const { View } = require('react-native');
+    return ({ children }: any) => <View>{children}</View>;
 });
+jest.mock('../../components/SuccessErrorMessage', () => ({
+    WarningMessage: 'WarningMessage'
+}));
+jest.mock('../../components/TextInput', () => 'TextInput');
 
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-
+import { Alert } from 'react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Sweep from './Sweep';
-import TransactionsStore from '../../stores/TransactionsStore';
+import RealTransactionsStore from '../../stores/TransactionsStore';
 import BackendUtils from '../../utils/BackendUtils';
+
+const DESTINATION = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+
+const renderSweep = async (implementation = 'lnd') => {
+    const TransactionsStore = { sendCoins: jest.fn() };
+    const navigation = {
+        navigate: jest.fn(),
+        addListener: jest.fn(() => jest.fn())
+    };
+    await render(
+        <Sweep
+            {...({
+                navigation,
+                route: { params: { destination: DESTINATION } },
+                BalanceStore: {
+                    confirmedBlockchainBalance: 1500000,
+                    unconfirmedBlockchainBalance: 250000
+                },
+                SettingsStore: { implementation },
+                TransactionsStore,
+                InvoicesStore: {},
+                ModalStore: {}
+            } as any)}
+        />
+    );
+    await fireEvent.press(screen.getByText('views.Send.sendCoins'));
+    return { TransactionsStore, navigation };
+};
+
+// presses the Alert button with the given locale key
+const pressAlertButton = async (text: string) => {
+    const buttons = (Alert.alert as jest.Mock).mock.calls[0][2];
+    await act(async () => {
+        buttons.find((b: any) => b.text === text).onPress();
+    });
+};
+
+describe('Sweep', () => {
+    beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it('asks for confirmation with amount, destination and fee rate before sending', async () => {
+        const { TransactionsStore, navigation } = await renderSweep();
+
+        expect(TransactionsStore.sendCoins).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalledTimes(1);
+        expect((Alert.alert as jest.Mock).mock.calls[0][1]).toBe(
+            `Send 1,750,000 to ${DESTINATION} at 2`
+        );
+    });
+
+    it('sends everything once confirmed', async () => {
+        const { TransactionsStore, navigation } = await renderSweep();
+
+        await pressAlertButton('general.confirm');
+
+        expect(TransactionsStore.sendCoins).toHaveBeenCalledWith({
+            addr: DESTINATION,
+            sat_per_vbyte: '2',
+            send_all: true,
+            spend_unconfirmed: true
+        });
+        expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+    });
+
+    it('uses amount all on CLNRest once confirmed', async () => {
+        const { TransactionsStore } = await renderSweep('cln-rest');
+
+        await pressAlertButton('general.confirm');
+
+        expect(TransactionsStore.sendCoins).toHaveBeenCalledWith({
+            addr: DESTINATION,
+            sat_per_vbyte: '2',
+            amount: 'all',
+            spend_unconfirmed: true
+        });
+    });
+
+    it('sends nothing when cancelled', async () => {
+        const { TransactionsStore, navigation } = await renderSweep();
+
+        await pressAlertButton('general.cancel');
+
+        expect(TransactionsStore.sendCoins).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+});
 
 const sendCoins = BackendUtils.sendCoins as jest.Mock;
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 const newStore = () =>
-    new TransactionsStore(
+    new RealTransactionsStore(
         { implementation: 'lnd', settings: {} } as any,
         { nodeInfo: { currentBlockHeight: 800000 } } as any,
         { resetOpenChannel: jest.fn() } as any,
@@ -75,7 +174,7 @@ const newStore = () =>
 
 const focusListeners: Array<() => void> = [];
 const removeFocusListener = jest.fn();
-const navigation = {
+const guardNavigation = {
     navigate: jest.fn(),
     addListener: jest.fn((event: string, listener: () => void) => {
         if (event === 'focus') focusListeners.push(listener);
@@ -84,14 +183,14 @@ const navigation = {
 };
 const focus = () => focusListeners.forEach((listener) => listener());
 
-const renderSweep = (
-    store: TransactionsStore,
+const renderGuardedSweep = (
+    store: RealTransactionsStore,
     { implementation = 'lnd', confirmedBlockchainBalance = 100000 } = {}
 ) =>
     render(
         <Sweep
             {...({
-                navigation,
+                navigation: guardNavigation,
                 route: { params: { destination: 'bc1qdestination' } },
                 TransactionsStore: store,
                 SettingsStore: { implementation },
@@ -106,18 +205,26 @@ const renderSweep = (
 const pressSend = () =>
     fireEvent.press(screen.getByText('views.Send.sendCoins'));
 
-describe('Sweep', () => {
+// the confirmation is accepted at once, so these cover the send that
+// follows it
+describe('Sweep send guard', () => {
     beforeEach(() => {
+        jest.spyOn(Alert, 'alert').mockImplementation(
+            (_title, _message, buttons: any) =>
+                buttons.find((b: any) => b.text === 'general.confirm').onPress()
+        );
         sendCoins.mockReset();
-        navigation.navigate.mockReset();
+        guardNavigation.navigate.mockReset();
         removeFocusListener.mockReset();
         focusListeners.length = 0;
         mockButtonProps.current = null;
     });
 
+    afterEach(() => jest.restoreAllMocks());
+
     it('sweeps with send_all on LND', async () => {
         sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore());
+        await renderGuardedSweep(newStore());
 
         await pressSend();
 
@@ -127,12 +234,12 @@ describe('Sweep', () => {
             send_all: true,
             spend_unconfirmed: true
         });
-        expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+        expect(guardNavigation.navigate).toHaveBeenCalledWith('SendingOnChain');
     });
 
     it("sweeps with amount 'all' on CLN", async () => {
         sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore(), { implementation: 'cln-rest' });
+        await renderGuardedSweep(newStore(), { implementation: 'cln-rest' });
 
         await pressSend();
 
@@ -146,13 +253,13 @@ describe('Sweep', () => {
 
     it('sends once when Send Coins is pressed twice', async () => {
         sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore());
+        await renderGuardedSweep(newStore());
 
         await pressSend();
         await pressSend();
 
         expect(sendCoins).toHaveBeenCalledTimes(1);
-        expect(navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(guardNavigation.navigate).toHaveBeenCalledTimes(1);
     });
 
     // a local node can answer before SendingOnChain covers the screen; a
@@ -161,7 +268,7 @@ describe('Sweep', () => {
         sendCoins.mockResolvedValueOnce({ txid: 'txid1' });
         sendCoins.mockRejectedValueOnce(new Error('insufficient funds'));
         const store = newStore();
-        await renderSweep(store);
+        await renderGuardedSweep(store);
 
         await pressSend();
         await flush();
@@ -178,7 +285,7 @@ describe('Sweep', () => {
         sendCoins.mockRejectedValueOnce(new Error('insufficient funds'));
         sendCoins.mockResolvedValueOnce({ txid: 'txid2' });
         const store = newStore();
-        await renderSweep(store);
+        await renderGuardedSweep(store);
 
         await pressSend();
         await flush();
@@ -193,14 +300,14 @@ describe('Sweep', () => {
     it('disables Send Coins and explains why while a send is in flight', async () => {
         const store = newStore();
         store.onchainSendInFlight = true;
-        await renderSweep(store);
+        await renderGuardedSweep(store);
 
         expect(mockButtonProps.current.disabled).toBe(true);
         expect(screen.getByText('OnchainSendInFlightNotice')).toBeTruthy();
     });
 
     it('enables Send Coins when no send is in flight', async () => {
-        await renderSweep(newStore());
+        await renderGuardedSweep(newStore());
 
         expect(mockButtonProps.current.disabled).toBe(false);
         expect(screen.queryByText('OnchainSendInFlightNotice')).toBeNull();
@@ -223,12 +330,12 @@ describe('Sweep', () => {
             account: 'default'
         } as any);
         store.reset();
-        await renderSweep(store);
+        await renderGuardedSweep(store);
 
         await pressSend();
 
         expect(sendCoins).toHaveBeenCalledTimes(1);
-        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(guardNavigation.navigate).not.toHaveBeenCalled();
 
         // the earlier send settles and the screen can sweep
         resolveEarlier({ txid: 'txid-earlier' });
@@ -238,11 +345,11 @@ describe('Sweep', () => {
 
         expect(sendCoins).toHaveBeenCalledTimes(2);
         expect(sendCoins.mock.calls[1][0].addr).toBe('bc1qdestination');
-        expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+        expect(guardNavigation.navigate).toHaveBeenCalledWith('SendingOnChain');
     });
 
     it('removes the focus listener on unmount', async () => {
-        const { unmount } = await renderSweep(newStore());
+        const { unmount } = await renderGuardedSweep(newStore());
 
         await unmount();
 
