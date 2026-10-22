@@ -57,6 +57,9 @@ export default class Swap extends BaseModel {
     declare claimFeeRate?: number;
     declare failureReason?: string;
     declare imported?: boolean;
+    // set once this wallet has sent a submarine swap's on-chain payment from
+    // its pay button, so the swap is not offered for payment again
+    declare funded?: boolean;
     declare claimAddressFromWallet?: boolean;
     declare onchainAmountVerified?: boolean;
     declare keyIndex?: number;
