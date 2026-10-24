@@ -31,19 +31,15 @@ class DateTimeUtils {
 
     private fullMask = () =>
         `${this.numericDateMask() || "ddd, mmm d 'yy"}, ${this.timeMask()} Z`;
-
     private dateOnlyMask = (date: Date): string =>
         this.numericDateMask() ||
         (this.isCurrentYear(date) ? 'mmm d' : "mmm d, 'yy");
 
     formatDate = (date: Date | string | number | undefined) =>
         this.formatDateObject(date, (d) => this.dateOnlyMask(d));
-    private shortMask = (date: Date) => {
-        const dateMask =
-            this.numericDateMask() ||
-            (this.isCurrentYear(date) ? 'mmm d' : "mmm d, 'yy");
-        return `${dateMask}, ${this.timeMask()}`;
-    };
+
+    private shortMask = (date: Date) =>
+        `${this.dateOnlyMask(date)}, ${this.timeMask()}`;
 
     listDate = (timestamp: number | string | undefined) =>
         new Date(Number(timestamp) * 1000);
