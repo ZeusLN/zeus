@@ -32,6 +32,12 @@ class DateTimeUtils {
     private fullMask = () =>
         `${this.numericDateMask() || "ddd, mmm d 'yy"}, ${this.timeMask()} Z`;
 
+    private dateOnlyMask = (date: Date): string =>
+        this.numericDateMask() ||
+        (this.isCurrentYear(date) ? 'mmm d' : "mmm d, 'yy");
+
+    formatDate = (date: Date | string | number | undefined) =>
+        this.formatDateObject(date, (d) => this.dateOnlyMask(d));
     private shortMask = (date: Date) => {
         const dateMask =
             this.numericDateMask() ||
@@ -104,15 +110,6 @@ class DateTimeUtils {
             return localeString('general.notAvailable');
         }
         return dateFormat(parsed, mask(parsed));
-    };
-
-    formatDate = (date: Date) => {
-        const dateOptions: Intl.DateTimeFormatOptions = {
-            year: 'numeric',
-            month: 'short',
-            day: 'numeric'
-        };
-        return date.toLocaleDateString('en-US', dateOptions);
     };
 
     blocksToMonthsAndDays = (blocks: number) => {
