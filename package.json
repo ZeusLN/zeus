@@ -68,6 +68,7 @@
     "@noble/hashes": "2.5.1",
     "@noble/secp256k1": "1.6.3",
     "@nostr-dev-kit/ndk": "3.0.3",
+    "@op-engineering/op-sqlite": "18.2.5",
     "@react-native-async-storage/async-storage": "2.2.0",
     "@react-native-clipboard/clipboard": "1.17.2",
     "@react-native-community/datetimepicker": "9.3.1",
@@ -273,5 +274,8 @@
     "staticFeatureFlags": {
       "ENABLE_SHARED_ELEMENT_TRANSITIONS": true
     }
+  },
+  "op-sqlite": {
+    "sqlcipher": true
   }
 }
