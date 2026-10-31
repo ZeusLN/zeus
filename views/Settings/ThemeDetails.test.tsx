@@ -21,23 +21,32 @@ jest.mock('../../utils/LocaleUtils', () => ({
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: (key: string) => `#${key}`
 }));
+jest.mock('../../components/ThemeTransition', () => ({
+    switchThemeWithTransition: jest.fn(async (apply: () => Promise<void>) => {
+        await apply();
+    })
+}));
 jest.mock('../../components/Header', () => 'Header');
 jest.mock('../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
+let mockButtonOnPress: ((event?: any) => Promise<void>) | undefined;
 jest.mock('../../components/Button', () => {
     const { Pressable, Text } = require('react-native');
-    return ({ title, onPress, disabled }: any) => (
-        <Pressable
-            onPress={onPress}
-            disabled={disabled}
-            accessibilityRole="button"
-            accessibilityState={{ disabled }}
-        >
-            <Text>{title}</Text>
-        </Pressable>
-    );
+    return ({ title, onPress, disabled }: any) => {
+        mockButtonOnPress = onPress;
+        return (
+            <Pressable
+                onPress={onPress}
+                disabled={disabled}
+                accessibilityRole="button"
+                accessibilityState={{ disabled }}
+            >
+                <Text>{title}</Text>
+            </Pressable>
+        );
+    };
 });
 jest.mock('../../components/ThemePreview', () => {
     const { View } = require('react-native');
@@ -56,6 +65,7 @@ import * as React from 'react';
 import { StyleSheet } from 'react-native';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
+import { switchThemeWithTransition } from '../../components/ThemeTransition';
 import ThemeDetails from './ThemeDetails';
 
 const renderDetails = async ({
@@ -73,7 +83,7 @@ const renderDetails = async ({
             calls.push('updateSettingsGroup');
         })
     };
-    await render(
+    const view = await render(
         <ThemeDetails
             {...({
                 navigation,
@@ -88,7 +98,7 @@ const renderDetails = async ({
     await fireEvent(pager, 'layout', {
         nativeEvent: { layout: { width: 400, height: 640 } }
     });
-    return { calls, navigation, SettingsStore };
+    return { calls, navigation, SettingsStore, unmount: view.unmount };
 };
 
 const dotColors = () =>
@@ -154,6 +164,31 @@ describe('ThemeDetails', () => {
         expect(calls).toEqual(['updateSettingsGroup', 'goBack']);
     });
 
+    it('opens the new theme from where Apply was tapped', async () => {
+        await renderDetails();
+        await fireEvent.press(screen.getByText('views.Settings.Theme.apply'), {
+            nativeEvent: { pageX: 180, pageY: 760 }
+        });
+        expect(switchThemeWithTransition).toHaveBeenCalledWith(
+            expect.any(Function),
+            { x: 180, y: 760 }
+        );
+    });
+
+    it('goes back only after the transition has finished', async () => {
+        const order: string[] = [];
+        (switchThemeWithTransition as jest.Mock).mockImplementationOnce(
+            async (apply: () => Promise<void>) => {
+                await apply();
+                order.push('transition');
+            }
+        );
+        const { navigation } = await renderDetails();
+        navigation.goBack.mockImplementation(() => order.push('goBack'));
+        await fireEvent.press(screen.getByText('views.Settings.Theme.apply'));
+        expect(order).toEqual(['transition', 'goBack']);
+    });
+
     it('disables the button on the theme already in use', async () => {
         await renderDetails({ selected: 'ember' });
         expect(screen.queryByText('views.Settings.Theme.apply')).toBeNull();
@@ -164,5 +199,86 @@ describe('ThemeDetails', () => {
     it('disables the button while settings are being saved', async () => {
         await renderDetails({ settingsUpdateInProgress: true });
         expect(screen.getByRole('button')).toBeDisabled();
+    });
+
+    it('guards against a second tap and disables Apply until the transition finishes', async () => {
+        let resolveTransition!: () => void;
+        let pendingApply!: () => Promise<void>;
+        (switchThemeWithTransition as jest.Mock).mockImplementation(
+            (apply: () => Promise<void>) => {
+                pendingApply = apply;
+                return new Promise<void>((resolve) => {
+                    resolveTransition = resolve;
+                });
+            }
+        );
+
+        const { navigation, SettingsStore } = await renderDetails();
+
+        // Two calls before any re-render test the synchronous instance guard
+        let firstCall!: Promise<void>;
+        let secondCall!: Promise<void>;
+        await act(async () => {
+            firstCall = mockButtonOnPress!();
+            secondCall = mockButtonOnPress!();
+        });
+
+        expect(screen.getByRole('button')).toBeDisabled();
+        expect(switchThemeWithTransition).toHaveBeenCalledTimes(1);
+
+        await fireEvent.press(screen.getByRole('button'));
+        expect(switchThemeWithTransition).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            await pendingApply();
+            resolveTransition();
+            await Promise.all([firstCall, secondCall]);
+        });
+
+        expect(SettingsStore.updateSettingsGroup).toHaveBeenCalledTimes(1);
+        expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    });
+
+    it('re-enables Apply if the transition fails', async () => {
+        (switchThemeWithTransition as jest.Mock).mockRejectedValueOnce(
+            new Error('keychain write failed')
+        );
+
+        const { navigation } = await renderDetails();
+
+        let error: Error | undefined;
+        await act(async () => {
+            await mockButtonOnPress!().catch((e: Error) => {
+                error = e;
+            });
+        });
+
+        expect(error?.message).toBe('keychain write failed');
+        expect(navigation.goBack).not.toHaveBeenCalled();
+        expect(screen.getByRole('button')).not.toBeDisabled();
+    });
+
+    it('does not go back if unmounted before the transition finishes', async () => {
+        let resolveTransition!: () => void;
+        (switchThemeWithTransition as jest.Mock).mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveTransition = resolve;
+                })
+        );
+
+        const { navigation, unmount } = await renderDetails();
+
+        let call!: Promise<void>;
+        await act(async () => {
+            call = mockButtonOnPress!();
+        });
+        await unmount();
+        await act(async () => {
+            resolveTransition();
+            await call;
+        });
+
+        expect(navigation.goBack).not.toHaveBeenCalled();
     });
 });

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
     FlatList,
+    GestureResponderEvent,
     LayoutChangeEvent,
     NativeScrollEvent,
     NativeSyntheticEvent,
@@ -15,6 +16,7 @@ import { RouteProp } from '@react-navigation/native';
 import Button from '../../components/Button';
 import Header from '../../components/Header';
 import Screen from '../../components/Screen';
+import { switchThemeWithTransition } from '../../components/ThemeTransition';
 import ThemePreview, {
     PREVIEW_ASPECT_RATIO,
     THEME_PREVIEW_VIEWS,
@@ -49,6 +51,7 @@ interface ThemeDetailsState {
     width: number;
     height: number;
     page: number;
+    applying: boolean;
 }
 
 @inject('SettingsStore')
@@ -60,8 +63,16 @@ export default class ThemeDetails extends React.Component<
     state = {
         width: 0,
         height: 0,
-        page: 0
+        page: 0,
+        applying: false
     };
+
+    private applying = false;
+    private unmounted = false;
+
+    componentWillUnmount() {
+        this.unmounted = true;
+    }
 
     onLayout = (event: LayoutChangeEvent) => {
         const { width, height } = event.nativeEvent.layout;
@@ -76,19 +87,39 @@ export default class ThemeDetails extends React.Component<
         });
     };
 
-    applyTheme = async () => {
+    applyTheme = async (event?: GestureResponderEvent) => {
+        if (this.applying) return;
+        this.applying = true;
+        this.setState({ applying: true });
+
         const { navigation, route, SettingsStore } = this.props;
         const { theme } = route.params;
 
-        await SettingsStore.updateSettingsGroup('display', { theme });
-        applySystemNavigationBarTheme();
-        navigation.goBack();
+        // The new theme opens out from where the button was tapped
+        const origin = event?.nativeEvent
+            ? { x: event.nativeEvent.pageX, y: event.nativeEvent.pageY }
+            : undefined;
+
+        try {
+            await switchThemeWithTransition(async () => {
+                await SettingsStore.updateSettingsGroup('display', { theme });
+                applySystemNavigationBarTheme();
+            }, origin);
+            if (!this.unmounted) {
+                navigation.goBack();
+            }
+        } finally {
+            this.applying = false;
+            if (!this.unmounted) {
+                this.setState({ applying: false });
+            }
+        }
     };
 
     render() {
         const { navigation, route, SettingsStore } = this.props;
         const { theme } = route.params;
-        const { width, height, page } = this.state;
+        const { width, height, page, applying } = this.state;
         const selected = SettingsStore.settings.display?.theme === theme;
 
         // Largest preview that fits the page with room for its caption
@@ -173,7 +204,9 @@ export default class ThemeDetails extends React.Component<
                         }
                         onPress={this.applyTheme}
                         disabled={
-                            selected || SettingsStore.settingsUpdateInProgress
+                            selected ||
+                            applying ||
+                            SettingsStore.settingsUpdateInProgress
                         }
                     />
                 </View>
