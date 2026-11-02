@@ -55,6 +55,7 @@ export default class CreateNWCLightningAddress extends React.Component<
 > {
     focusListener: any = null;
     leaveOnFocus = false;
+    private unmounted = false;
 
     state = {
         nwcConnectionString: '',
@@ -74,6 +75,8 @@ export default class CreateNWCLightningAddress extends React.Component<
         const { status, methods } = await checkNWCConnectionScope(
             nwcConnectionString
         );
+        // the user left while get_info was pending
+        if (this.unmounted) return false;
         this.setState({ loading: false });
 
         if (status === 'receiveOnly') return true;
@@ -113,6 +116,7 @@ export default class CreateNWCLightningAddress extends React.Component<
     }
 
     componentWillUnmount() {
+        this.unmounted = true;
         if (this.focusListener) {
             this.focusListener();
         }
