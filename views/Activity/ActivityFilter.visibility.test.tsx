@@ -16,7 +16,8 @@ jest.mock('../../utils/BackendUtils', () => ({
     supportsLSPS1native: jest.fn(),
     supportsLSPScustomMessage: jest.fn(),
     supportsLSPS1rest: jest.fn(),
-    supportsLSPS7native: jest.fn()
+    supportsLSPS7native: jest.fn(),
+    supportsSplicing: jest.fn()
 }));
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -120,6 +121,7 @@ const ZEUS_PAY = 'ZEUS Pay';
 const ON_CHAIN = 'views.ActivityFilter.onChainPayments';
 const UNCONFIRMED = 'general.unconfirmed';
 const CASHU = 'views.ActivityFilter.cashuPayments';
+const SPLICES = 'views.ActivityFilter.splices';
 
 const filtersWith = (override: any = {}) => ({
     ...cloneDeep(DEFAULT_FILTERS),
@@ -292,6 +294,18 @@ describe('ActivityFilter visibility', () => {
         expect(shown(SWAPS)).toBe(false);
         expect(shown(LSPS1)).toBe(false);
         expect(shown(LSPS7)).toBe(true);
+    });
+
+    it('shows the splices row on LDK Node', async () => {
+        setBackend(LDK_NODE);
+        await renderFilter();
+        expect(shown(SPLICES)).toBe(true);
+    });
+
+    it('hides the splices row on a node that cannot splice', async () => {
+        setBackend(LND);
+        await renderFilter();
+        expect(shown(SPLICES)).toBe(false);
     });
 
     it('shows the on-chain rows on LND', async () => {
