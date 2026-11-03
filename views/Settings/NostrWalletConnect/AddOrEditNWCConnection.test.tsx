@@ -46,7 +46,10 @@ jest.mock('../../../utils/ThemeUtils', () => ({
     themeColor: jest.fn(() => '#000')
 }));
 jest.mock('../../../utils/LocaleUtils', () => ({
-    localeString: jest.fn((key: string) => key)
+    localeString: jest.fn((key: string) => key),
+    allLocaleStrings: jest.fn((key: string) =>
+        key === 'time.hours' ? ['Hours', 'Stunden'] : []
+    )
 }));
 jest.mock('../../../utils/BackendUtils', () => ({
     __esModule: true,
@@ -367,5 +370,21 @@ describe('AddOrEditNWCConnection editing the expiry', () => {
 
         expect(params.expiryPreset).toBe('custom');
         expect(params.customExpiryValue).toBe(3);
+    });
+});
+
+describe('AddOrEditNWCConnection change tracking', () => {
+    it('sees no change for a custom expiry unit saved as a translated label', async () => {
+        const createdAt = new Date();
+        const { ref } = await renderScreen(['pay_invoice'], undefined, {
+            createdAt,
+            expiresAt: new Date(createdAt.getTime() + 72 * 60 * 60 * 1000),
+            customExpiryValue: 72,
+            customExpiryUnit: 'Stunden'
+        });
+
+        expect(ref.current.state.showCustomExpiryInput).toBe(true);
+        expect(ref.current.state.customExpiryUnit).toBe('Hours');
+        expect(ref.current.checkForChanges()).toBe(false);
     });
 });
