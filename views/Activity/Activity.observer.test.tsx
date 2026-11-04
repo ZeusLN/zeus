@@ -119,7 +119,8 @@ const setup = async () => {
         FiatStore: {},
         SwapStore: {},
         ChannelsStore: { enrichedChannels: [] },
-        NodeInfoStore: nodeInfoStore
+        NodeInfoStore: nodeInfoStore,
+        SpliceStore: {}
     };
     await render(<Activity {...props} />);
     await waitFor(() => expect(screen.queryByText(/^filter:/)).not.toBeNull());
