@@ -10,6 +10,7 @@ export default class Splice extends BaseModel {
     public declare userChannelId: string;
     public declare channelId: string;
     public declare txid: string;
+    public declare vout?: number;
     public declare initiator: 'local' | 'remote';
     public declare direction?: SpliceDirection;
     public declare amountSats?: number;
@@ -19,6 +20,7 @@ export default class Splice extends BaseModel {
     public declare lockedAt?: number;
     public declare capacityBefore?: number;
     public declare capacityAfter?: number;
+    public declare confirmationHeight?: number;
 
     @computed public get model(): string {
         return 'Splice';
@@ -28,7 +30,7 @@ export default class Splice extends BaseModel {
         return this.status !== 'locked';
     }
 
-    // only known once the splice has locked
+    // known once the splice transaction has been read from the chain
     @computed public get capacityChange(): number | undefined {
         if (this.capacityBefore == null || this.capacityAfter == null) {
             return undefined;
