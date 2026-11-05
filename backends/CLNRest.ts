@@ -1084,6 +1084,9 @@ export default class CLNRest {
     // but before v26.06.8 a splice-in aborts over its own fee (#9105) and
     // a force close after a splice can broadcast a revoked commitment (#9578)
     supportsSplicing = () => this.supports('v26.06.8');
+    // its splice plugin refuses to pay a Bitcoin address (still so in
+    // v26.04), so splice-outs go to the node's own wallet
+    supportsSpliceOutToAddress = () => false;
     supportsOnchainSendMax = () => true;
     supportsChannelMemo = () => false;
     supportsOnchainBatching = () => false;
