@@ -195,6 +195,12 @@ const SWAP_STATUS_TIMEOUT_MS = 10000;
 // swap created here, `lockupAddress` on reverse and rescued swaps
 const lockupAddressOf = (swap: any) => swap?.address || swap?.lockupAddress;
 
+// A refund this wallet broadcast: updateSwapOnRefund stores it with its
+// txid. The host is not told about it, so a status it sends later (such as
+// swap.expired) must not replace it and offer the refund again.
+const isRefundedByWallet = (swap: any) =>
+    swap?.status === SwapState.TransactionRefunded && !!swap?.txid;
+
 /**
  * Whether two stored entries are copies of one swap. The host picks the ID
  * and can give a later swap the ID of an earlier one, so entries with one
@@ -1845,7 +1851,11 @@ export default class SwapStore {
                         ? JSON.parse(latestReverseSwaps)
                         : [])
                 ].map((swap: any) => {
-                    if (swap?.id && statuses.has(swap.id)) {
+                    if (
+                        swap?.id &&
+                        statuses.has(swap.id) &&
+                        !isRefundedByWallet(swap)
+                    ) {
                         return { ...swap, status: statuses.get(swap.id) };
                     }
                     // stored before only strings were accepted as a status
@@ -1924,7 +1934,7 @@ export default class SwapStore {
                 const swaps = storedSwaps ? JSON.parse(storedSwaps) : [];
 
                 const updatedSwaps = swaps.map((swap: any) =>
-                    swap.id === swapId
+                    swap.id === swapId && !isRefundedByWallet(swap)
                         ? {
                               ...swap,
                               status,
