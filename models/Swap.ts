@@ -59,6 +59,9 @@ export default class Swap extends BaseModel {
     declare imported?: boolean;
     declare claimAddressFromWallet?: boolean;
     declare onchainAmountVerified?: boolean;
+    // a submarine swap's transaction.claimed was recorded after its invoice
+    // was confirmed paid
+    declare claimVerified?: boolean;
     declare keyIndex?: number;
     declare preimageHash?: string;
     declare serverPublicKey?: string;
