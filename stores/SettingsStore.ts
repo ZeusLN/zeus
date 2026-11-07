@@ -2177,14 +2177,14 @@ export default class SettingsStore {
             // store on its defaults with no latch set, the exact state
             // that then gets persisted over the user's wallet list. Each
             // runs in its own try so one failing cannot skip the next
-            // (purgeRescueKeyFiles, purgeChannelExportFiles and
-            // purgeLegacyExportFiles are security cleanup).
+            // (purgeRescueKeyFiles and purgeChannelExportFiles are security
+            // cleanup).
             const preLoadMigrations = [
                 MigrationsUtils.keychainDesyncMigration,
                 MigrationsUtils.keychainCloudSyncMigration,
                 MigrationsUtils.purgeRescueKeyFiles,
                 MigrationsUtils.purgeChannelExportFiles,
-                MigrationsUtils.purgeLegacyExportFiles
+                MigrationsUtils.checkLegacyExportFiles
             ];
             for (const migration of preLoadMigrations) {
                 try {
