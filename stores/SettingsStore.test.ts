@@ -2004,7 +2004,9 @@ describe('getLspConfigForNetwork', () => {
             defaultLsps1Rest: '',
             defaultLsps1Host: '',
             lsps2Pubkey: '',
-            lsps2Host: ''
+            lsps2Host: '',
+            defaultLsps2Pubkey: '',
+            defaultLsps2Host: ''
         };
         const flags = (network: any) => ({
             isMutinynet: false,
