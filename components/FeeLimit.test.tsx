@@ -43,7 +43,7 @@ const renderFeeLimit = async ({
     ...props
 }: {
     payments?: Record<string, string>;
-    feeEstimate?: string;
+    feeEstimate?: number | null;
     [prop: string]: any;
 } = {}) => {
     const onFeeLimitSatChange = jest.fn();
@@ -59,7 +59,7 @@ const renderFeeLimit = async ({
                 onMaxFeePercentChange,
                 onFeeOptionChange,
                 SettingsStore,
-                InvoicesStore: { feeEstimate },
+                feeEstimate,
                 ...props,
                 ...extra
             } as any)}
@@ -303,7 +303,7 @@ describe('FeeLimit fee estimate warning', () => {
 
     it('warns when the estimate is over the fixed limit', async () => {
         await renderFeeLimit({
-            feeEstimate: '150',
+            feeEstimate: 150,
             displayFeeRecommendation: true
         });
 
@@ -312,7 +312,7 @@ describe('FeeLimit fee estimate warning', () => {
 
     it('does not warn when the estimate fits', async () => {
         await renderFeeLimit({
-            feeEstimate: '100',
+            feeEstimate: 100,
             displayFeeRecommendation: true
         });
 
@@ -324,7 +324,7 @@ describe('FeeLimit fee estimate warning', () => {
     it('does not warn when the fixed limit is cleared and there is no amount', async () => {
         await renderFeeLimit({
             satAmount: 0,
-            feeEstimate: '150',
+            feeEstimate: 150,
             displayFeeRecommendation: true
         });
         expect(screen.getByText(warning)).toBeOnTheScreen();
@@ -339,7 +339,7 @@ describe('FeeLimit fee estimate warning', () => {
     it('warns when the fixed limit is cleared and the estimate is over the default fee', async () => {
         await renderFeeLimit({
             satAmount: 5_000,
-            feeEstimate: '300',
+            feeEstimate: 300,
             displayFeeRecommendation: true
         });
 
@@ -351,7 +351,7 @@ describe('FeeLimit fee estimate warning', () => {
     it('does not warn when the fixed limit is cleared and the estimate fits the default fee', async () => {
         await renderFeeLimit({
             satAmount: 5_000,
-            feeEstimate: '200',
+            feeEstimate: 200,
             displayFeeRecommendation: true
         });
         expect(screen.getByText(warning)).toBeOnTheScreen();
@@ -361,8 +361,20 @@ describe('FeeLimit fee estimate warning', () => {
         expect(screen.queryByText(warning)).not.toBeOnTheScreen();
     });
 
+    it.each([undefined, null])(
+        'does not warn without an estimate (%p)',
+        async (feeEstimate) => {
+            await renderFeeLimit({
+                feeEstimate,
+                displayFeeRecommendation: true
+            });
+
+            expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+        }
+    );
+
     it('does not warn unless asked to', async () => {
-        await renderFeeLimit({ feeEstimate: '150' });
+        await renderFeeLimit({ feeEstimate: 150 });
 
         expect(screen.queryByText(warning)).not.toBeOnTheScreen();
     });
@@ -374,7 +386,7 @@ describe('FeeLimit fee estimate warning', () => {
             satAmount: 5_000,
             feeOption: 'percent',
             payments: { defaultFeeFixed: '1000', defaultFeePercentage: '2' },
-            feeEstimate: '200',
+            feeEstimate: 200,
             displayFeeRecommendation: true
         });
 
@@ -386,7 +398,7 @@ describe('FeeLimit fee estimate warning', () => {
         await renderFeeLimit({
             satAmount: 10_000,
             feeOption: 'percent',
-            feeEstimate: '200',
+            feeEstimate: 200,
             displayFeeRecommendation: true
         });
 
@@ -397,7 +409,7 @@ describe('FeeLimit fee estimate warning', () => {
     it('updates the warning when the fee option is switched', async () => {
         await renderFeeLimit({
             satAmount: 10_000,
-            feeEstimate: '200',
+            feeEstimate: 200,
             displayFeeRecommendation: true
         });
         expect(screen.getByText(warning)).toBeOnTheScreen();
