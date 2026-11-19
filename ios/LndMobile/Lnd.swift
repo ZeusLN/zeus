@@ -68,7 +68,6 @@ class LndmobileReceiveStream: NSObject, LndmobileRecvStreamProtocol {
 open class Lnd {
   static let shared = Lnd()
 
-  var lndStarted = false
   var activeStreams: [String] = []
 
   static let syncMethods: [String: (Data?, (any LndmobileCallbackProtocol)?) -> Void] = [
@@ -188,7 +187,9 @@ open class Lnd {
     // Service is always bound on iOS
     var flags = LndStatusCodes.STATUS_SERVICE_BOUND.rawValue.int32Value
 
-    if (self.lndStarted) {
+    // Ask lnd itself: it stays running after StopDaemon returns, until it
+    // has fully shut down, and stops if it exits on its own
+    if (LndmobileIsRunning()) {
       flags += LndStatusCodes.STATUS_PROCESS_STARTED.rawValue.int32Value
     }
 
@@ -204,22 +205,40 @@ open class Lnd {
       lndArgs += " --tor.active"
     }
 
-    let started: Callback = {(data: Data?, error: Error?) in {
-      self.lndStarted = true
-      lndStartedCallback(data, error)
-    }()}
-
     LndmobileStart(
       lndArgs,
-      LndmobileCallback(method: "start", callback: started)
+      LndmobileCallback(method: "start", callback: lndStartedCallback)
     )
   }
 
   func stopLnd(_ callback: @escaping Callback) {
+    // StopDaemon never calls back when lnd is not running, so answer right
+    // away instead
+    if (!LndmobileIsRunning()) {
+      callback(nil, nil)
+      return
+    }
+
+    let stopped: Callback = { (data: Data?, error: Error?) in
+      if let error = error {
+        // lnd may have exited between the check above and this call
+        callback(nil, LndmobileIsRunning() ? error : nil)
+        return
+      }
+
+      // StopDaemon only requests the shutdown. Answer once lnd has fully
+      // exited, so the caller can start lnd again or touch its files
+      // straight away
+      LndmobileWaitForShutdown(LndmobileCallback(method: "waitForShutdown") { _, _ in
+        NSLog("lnd has fully shut down")
+        callback(data, nil)
+      })
+    }
+
     do {
       let stopRequest = Lnrpc_StopRequest()
       let payload = try stopRequest.serializedData()
-      LndmobileStopDaemon(payload, LndmobileCallback(method: "stopLnd", callback: callback))
+      LndmobileStopDaemon(payload, LndmobileCallback(method: "stopLnd", callback: stopped))
     } catch let error {
       callback(nil, error)
     }
