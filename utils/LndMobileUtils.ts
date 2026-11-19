@@ -66,13 +66,9 @@ export {
 const STATE_SUBSCRIPTION_SETTLE_MS = 500; // Delay to allow state subscription to settle after LND start
 const LISTENER_REGISTRATION_MS = 100; // Delay to allow event listener to fully register before subscribing
 const LND_RETRY_DELAY_MS = 3000; // Base delay between LND start retry attempts
-const ANDROID_PROCESS_CLEANUP_DELAY_MS = 4000; // Extra time Android needs for process cleanup (slower than iOS)
-const IOS_PROCESS_CLEANUP_DELAY_MS = 2000; // iOS process cleanup delay
-const GEN_SEED_STOP_DELAY_MS = 3000; // Delay after stopping LND before wallet creation restart attempts
 const GEN_SEED_MAX_RETRIES = 10; // Max retries when LND unlocks too quickly during wallet creation
 const GEN_SEED_RETRY_DELAY_MS = 500; // Delay between genSeed retry attempts (ms)
-export const STOP_LND_MAX_RETRIES = 10; // Stop LND: max polling attempts to verify shutdown
-export const STOP_LND_POLL_DELAY_MS = 500; // Stop LND: delay between polling attempts (ms)
+export const STOP_LND_TIMEOUT_MS = 60000; // Max wait for LND to fully shut down after StopDaemon
 const MAX_START_LND_RETRIES = 10; // Maximum start attempts for LND
 const LND_READY_TIMEOUT_MS = 60000; // Max wait for LND to reach ready state (wallet/RPC)
 
@@ -476,133 +472,86 @@ export async function initializeLnd({
 }
 
 /**
- * Stops the LND process gracefully with retry mechanism
- * @param maxRetries - Maximum number of polling attempts to verify shutdown (default: 10)
- * @param delayMs - Delay between polling attempts in milliseconds (default: 500)
- * @param forceStop - If true, skip status check and always call stopDaemon. Use when Go layer
- *   reports "already started" but Java checkStatus says not running (state mismatch).
- * @throws Error if LND fails to stop after max retries (unexpected errors only)
+ * Whether the LND daemon is running, according to LND itself. It stays
+ * running after StopDaemon returns, until it has fully shut down.
  */
-export async function stopLnd(
-    maxRetries = STOP_LND_MAX_RETRIES,
-    delayMs = STOP_LND_POLL_DELAY_MS,
-    forceStop = false
-) {
-    const { checkStatus, stopLnd } = lndMobile.index;
-
-    const runWithExpectedErrorHandling = async <T>(
-        fn: () => Promise<T>,
-        context: string
-    ): Promise<T | null> => {
-        try {
-            return await fn();
-        } catch (error) {
-            const msg = getErrorMessage(error);
-            if (isStopLndExpectedError(msg)) {
-                log.d(`${context}: ${msg} (expected, treating as success)`);
-                return null;
-            }
-            throw error;
-        }
-    };
+async function isLndRunning(): Promise<boolean> {
+    const { checkStatus } = lndMobile.index;
     try {
-        if (!forceStop) {
-            // Check if LND is currently running
-            const status = await runWithExpectedErrorHandling(
-                () => checkStatus(),
-                'checkStatus'
-            );
-
-            if (!status) {
-                log.d(
-                    'LND status check returned expected error - already stopped'
-                );
-                settingsStore.embeddedLndStarted = false;
-                return;
-            }
-
-            const isRunning =
-                (status & ELndMobileStatusCodes.STATUS_PROCESS_STARTED) ===
-                ELndMobileStatusCodes.STATUS_PROCESS_STARTED;
-
-            log.d(`LND running status: ${isRunning}`);
-
-            if (!isRunning) {
-                log.d('LND is not running, stop not required');
-                settingsStore.embeddedLndStarted = false;
-                return;
-            }
-        } else {
-            log.d('Force stop: skipping status check (Go state mismatch)');
-        }
-        // Initiate graceful shutdown - proceed to killLnd even if stopLnd fails
-        log.d('Stopping LND...');
-        try {
-            await runWithExpectedErrorHandling(() => stopLnd(), 'stopLnd');
-        } catch (stopError) {
-            const stopMsg = getErrorMessage(stopError);
-            if (
-                matchesLndErrorCode(
-                    stopMsg,
-                    LndErrorCode.WALLET_RECOVERY_IN_PROGRESS
-                )
-            ) {
-                log.d('Wallet recovery in progress - proceeding to force kill');
-            } else {
-                throw stopError;
-            }
-        }
-        const killResult = await runWithExpectedErrorHandling(
-            () => NativeModules.LndMobileTools.killLnd(),
-            'killLnd'
+        const status = await checkStatus();
+        return (
+            (status & ELndMobileStatusCodes.STATUS_PROCESS_STARTED) ===
+            ELndMobileStatusCodes.STATUS_PROCESS_STARTED
         );
-        if (killResult === null) {
-            log.d(
-                'killLnd returned expected error - LND may already be stopped'
-            );
-        }
-        settingsStore.embeddedLndStarted = false;
-
-        // Poll until LND process has fully stopped
-        await retry({
-            fn: async () => {
-                const currentStatus = await runWithExpectedErrorHandling(
-                    () => checkStatus(),
-                    'poll'
-                );
-                if (currentStatus === null) {
-                    log.d('LND stopped (status check returned expected error)');
-                    return;
-                }
-                const stillRunning =
-                    (currentStatus &
-                        ELndMobileStatusCodes.STATUS_PROCESS_STARTED) ===
-                    ELndMobileStatusCodes.STATUS_PROCESS_STARTED;
-                if (!stillRunning) {
-                    log.d('LND stopped successfully');
-                    return;
-                }
-                throw new Error(
-                    `LND failed to stop after ${maxRetries} attempts`
-                );
-            },
-            maxRetries,
-            delayMs,
-            onRetry: (attempt) => {
-                log.d(
-                    `Stop polling attempt ${attempt}/${maxRetries}, LND still running`
-                );
-            }
-        });
     } catch (error) {
-        const errorMessage = getErrorMessage(error);
-        if (isStopLndExpectedError(errorMessage)) {
-            log.d(`LND stop completed with expected state: ${errorMessage}`);
-            return;
+        const msg = getErrorMessage(error);
+        if (isStopLndExpectedError(msg)) {
+            log.d(`checkStatus: ${msg} (expected, treating as stopped)`);
+            return false;
         }
-        log.e('Error stopping LND', [error]);
         throw error;
     }
+}
+
+/**
+ * Stops LND and resolves once it has fully shut down.
+ *
+ * The native stopLnd answers only after LND has exited (Lndmobile
+ * WaitForShutdown), so once this resolves LND can be started again and its
+ * files can be touched straight away. No polling or settle delay is needed.
+ * @param forceStop - If true, skip the status check and always ask LND to stop
+ * @throws WALLET_RECOVERY_IN_PROGRESS if LND refuses to stop during a rescan,
+ *   LND_FAILED_TO_STOP if LND is still running afterwards or has not shut down
+ *   within STOP_LND_TIMEOUT_MS
+ */
+export async function stopLnd(forceStop = false) {
+    const { stopLnd } = lndMobile.index;
+
+    if (!forceStop && !(await isLndRunning())) {
+        log.d('LND is not running, stop not required');
+        settingsStore.embeddedLndStarted = false;
+        return;
+    }
+
+    log.d('Stopping LND...');
+    const stopStart = Date.now();
+    let timeout: ReturnType<typeof setTimeout> | undefined;
+    try {
+        await Promise.race([
+            stopLnd(),
+            new Promise<never>((_, reject) => {
+                timeout = setTimeout(
+                    () =>
+                        reject(createLndError(LndErrorCode.LND_FAILED_TO_STOP)),
+                    STOP_LND_TIMEOUT_MS
+                );
+            })
+        ]);
+    } catch (error) {
+        const msg = getErrorMessage(error);
+        if (
+            matchesLndErrorCode(msg, LndErrorCode.WALLET_RECOVERY_IN_PROGRESS)
+        ) {
+            log.d('LND refuses to stop while a wallet recovery is in progress');
+            throw createLndError(LndErrorCode.WALLET_RECOVERY_IN_PROGRESS);
+        }
+        if (!isStopLndExpectedError(msg)) {
+            log.e('Error stopping LND', [error]);
+            throw error;
+        }
+        log.d(`stopLnd: ${msg} (expected)`);
+    } finally {
+        clearTimeout(timeout);
+    }
+
+    // An expected error does not prove LND is gone, so ask LND itself
+    if (await isLndRunning()) {
+        log.e('LND is still running after stop');
+        throw createLndError(LndErrorCode.LND_FAILED_TO_STOP);
+    }
+
+    settingsStore.embeddedLndStarted = false;
+    log.d(`LND stopped in ${Date.now() - stopStart}ms`);
 }
 
 /**
@@ -720,11 +669,7 @@ async function startLndWithRetry({
             const MAX_RECOVERY_WAIT_ATTEMPTS = 60; // ~5 minutes
             for (let attempt = 1; ; attempt++) {
                 try {
-                    await stopLnd(
-                        STOP_LND_MAX_RETRIES,
-                        STOP_LND_POLL_DELAY_MS,
-                        true
-                    );
+                    await stopLnd(true);
                     break;
                 } catch (stopError: unknown) {
                     const stopMsg = getErrorMessage(stopError);
@@ -751,11 +696,17 @@ async function startLndWithRetry({
                     throw stopError;
                 }
             }
-            const delayMs =
-                Platform.OS === 'android'
-                    ? ANDROID_PROCESS_CLEANUP_DELAY_MS
-                    : IOS_PROCESS_CLEANUP_DELAY_MS;
-            await sleep(delayMs);
+
+            // stopLnd resolves once LND has fully shut down, so start the
+            // next attempt right away
+            await retryStartLnd({
+                startLnd,
+                startArgs,
+                walletPassword,
+                unlockWallet,
+                waitBeforeFirstAttempt: false
+            });
+            return;
         }
 
         log.w('Error starting LND, attempting retry', [error]);
@@ -763,7 +714,8 @@ async function startLndWithRetry({
             startLnd,
             startArgs,
             walletPassword,
-            unlockWallet
+            unlockWallet,
+            waitBeforeFirstAttempt: true
         });
     }
 }
@@ -772,7 +724,8 @@ async function retryStartLnd({
     startLnd,
     startArgs,
     walletPassword,
-    unlockWallet
+    unlockWallet,
+    waitBeforeFirstAttempt
 }: {
     startLnd: (opts: {
         args: string;
@@ -788,10 +741,15 @@ async function retryStartLnd({
     };
     walletPassword: string;
     unlockWallet: (password: string) => Promise<void>;
+    waitBeforeFirstAttempt: boolean;
 }) {
+    // No wait is needed right after stopping a running LND: the stop has
+    // already waited for it to shut down
+    let waitBeforeAttempt = waitBeforeFirstAttempt;
     for (let attempt = 1; attempt <= MAX_START_LND_RETRIES; attempt++) {
         try {
-            await sleep(LND_RETRY_DELAY_MS);
+            if (waitBeforeAttempt) await sleep(LND_RETRY_DELAY_MS);
+            waitBeforeAttempt = true;
             await startLnd(startArgs);
             log.d('LND started successfully after retry');
             return;
@@ -815,16 +773,8 @@ async function retryStartLnd({
             }
             if (matchesLndErrorCode(msg, LndErrorCode.LND_ALREADY_RUNNING)) {
                 log.d(`LND still running (attempt ${attempt}) - force stop`);
-                await stopLnd(
-                    STOP_LND_MAX_RETRIES,
-                    STOP_LND_POLL_DELAY_MS,
-                    true
-                );
-                await sleep(
-                    Platform.OS === 'android'
-                        ? ANDROID_PROCESS_CLEANUP_DELAY_MS
-                        : IOS_PROCESS_CLEANUP_DELAY_MS
-                );
+                await stopLnd(true);
+                waitBeforeAttempt = false;
                 continue;
             }
 
@@ -1179,8 +1129,8 @@ async function restartLndForWalletCreation(
     const { startLnd, decodeState, subscribeState } = lndMobile.index;
     const { unlockWallet } = lndMobile.wallet;
 
+    // stopLnd resolves once LND has fully shut down
     await stopLnd();
-    await sleep(GEN_SEED_STOP_DELAY_MS);
 
     try {
         await retry({
@@ -1212,7 +1162,6 @@ async function restartLndForWalletCreation(
                     }/${MAX_START_LND_RETRIES})`
                 );
                 await stopLnd();
-                await sleep(GEN_SEED_STOP_DELAY_MS + attempt * 1000);
             }
         });
     } catch (e) {
@@ -1362,8 +1311,8 @@ export async function createLndWallet({
         if (setStatus)
             setStatus(localeString('views.Tools.migration.export.stoppingLnd'));
         try {
-            await stopLnd(STOP_LND_MAX_RETRIES, STOP_LND_POLL_DELAY_MS, true);
-            await sleep(5000);
+            // Resolves once LND has fully shut down and closed its databases
+            await stopLnd(true);
         } catch (e: any) {
             if (e?.message?.includes?.('closed')) {
                 console.log('LND stopped successfully.');

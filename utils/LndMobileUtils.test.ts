@@ -82,8 +82,11 @@ import {
     expressGraphSync,
     initializeLnd,
     LndMobileEventEmitter,
-    startLnd
+    startLnd,
+    stopLnd,
+    STOP_LND_TIMEOUT_MS
 } from './LndMobileUtils';
+import { sleep } from './SleepUtils';
 
 const mockRandomBytes = jest.fn<Uint8Array, [number]>();
 const entropy = Uint8Array.from(
@@ -433,24 +436,44 @@ describe('startLnd while another LND cannot be stopped', () => {
         NativeModules.LndMobileTools = {
             killLnd: jest.fn().mockResolvedValue(true)
         } as any;
-        // LND refuses StopDaemon during a recovery rescan and killLnd only
-        // clears the native "started" flag
+        // LND refuses StopDaemon during a recovery rescan, and the native
+        // status keeps reporting it running
         jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(
             new Error(
                 'wallet recovery in progress, cannot shut down, please wait until rescan finishes'
             )
         );
-        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(1);
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(3);
     });
 
     afterEach(() => {
         jest.mocked(lndMobile.index.startLnd)
             .mockReset()
             .mockResolvedValue(undefined as any);
+        jest.mocked(lndMobile.index.checkStatus)
+            .mockReset()
+            .mockResolvedValue(0);
         NativeModules.LndMobileTools = originalLndMobileTools;
     });
 
-    it('fails instead of attaching to the running LND when every attempt is answered "already started"', async () => {
+    it('fails instead of attaching to the running LND when it refuses to stop during a recovery', async () => {
+        jest.mocked(lndMobile.index.startLnd).mockRejectedValue(
+            new Error('lnd already started')
+        );
+
+        const error = await startLnd(startArgs).catch((e) => e);
+
+        expect(
+            isLndError(error, LndErrorCode.WALLET_RECOVERY_IN_PROGRESS)
+        ).toBe(true);
+        expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(1);
+        expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
+    });
+
+    it('fails when LND keeps answering "already started" after each stop', async () => {
+        // Each stop succeeds, but another start beats ours every time
+        jest.mocked(lndMobile.index.stopLnd).mockResolvedValue('');
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(0);
         jest.mocked(lndMobile.index.startLnd).mockRejectedValue(
             new Error('lnd already started')
         );
@@ -472,5 +495,113 @@ describe('startLnd while another LND cannot be stopped', () => {
         expect(isLndError(error, LndErrorCode.LND_START_FAILED)).toBe(true);
         expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(11);
         expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
+    });
+});
+
+describe('stopLnd', () => {
+    const STARTED = 3; // service bound + process started
+    const STOPPED = 1; // service bound only
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.mocked(lndMobile.index.stopLnd).mockReset().mockResolvedValue('');
+        jest.mocked(lndMobile.index.checkStatus).mockReset();
+        settingsStore.embeddedLndStarted = true;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.mocked(lndMobile.index.checkStatus)
+            .mockReset()
+            .mockResolvedValue(0);
+    });
+
+    it('does not ask a stopped LND to stop', async () => {
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STOPPED);
+
+        await stopLnd();
+
+        expect(lndMobile.index.stopLnd).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(false);
+    });
+
+    it('resolves once the native stop answers, without polling or sleeping', async () => {
+        // The native stop answers only after LND has fully shut down
+        jest.mocked(lndMobile.index.checkStatus)
+            .mockResolvedValueOnce(STARTED)
+            .mockResolvedValueOnce(STOPPED);
+
+        await stopLnd();
+
+        expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
+        expect(lndMobile.index.checkStatus).toHaveBeenCalledTimes(2);
+        expect(NativeModules.LndMobileTools?.killLnd).toBeUndefined();
+        expect(sleep).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(false);
+    });
+
+    it('fails when LND is still running after an expected stop error', async () => {
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STARTED);
+        jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(
+            new Error('connection refused')
+        );
+
+        const error = await stopLnd().catch((e) => e);
+
+        expect(isLndError(error, LndErrorCode.LND_FAILED_TO_STOP)).toBe(true);
+        expect(settingsStore.embeddedLndStarted).toBe(true);
+    });
+
+    it('passes on the refusal to stop during a recovery rescan', async () => {
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STARTED);
+        jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(
+            new Error(
+                'wallet recovery in progress, cannot shut down, please wait until rescan finishes'
+            )
+        );
+
+        const error = await stopLnd().catch((e) => e);
+
+        expect(
+            isLndError(error, LndErrorCode.WALLET_RECOVERY_IN_PROGRESS)
+        ).toBe(true);
+        expect(settingsStore.embeddedLndStarted).toBe(true);
+    });
+
+    it('fails when LND does not shut down in time', async () => {
+        jest.useFakeTimers();
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STARTED);
+        jest.mocked(lndMobile.index.stopLnd).mockReturnValue(
+            new Promise(() => {})
+        );
+
+        const result = stopLnd().catch((e) => e);
+        await jest.advanceTimersByTimeAsync(STOP_LND_TIMEOUT_MS);
+        const error = await result;
+
+        expect(isLndError(error, LndErrorCode.LND_FAILED_TO_STOP)).toBe(true);
+        expect(settingsStore.embeddedLndStarted).toBe(true);
+    });
+
+    it('starts again right after stopping an LND that was already running', async () => {
+        jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STOPPED);
+        jest.mocked(lndMobile.index.startLnd)
+            .mockRejectedValueOnce(new Error('lnd already started'))
+            .mockRejectedValueOnce(new Error('wallet directory not found'));
+
+        const error = await startLnd({
+            lndDir: 'selected-wallet',
+            walletPassword: password,
+            isTorEnabled: false,
+            isTestnet: false
+        }).catch((e) => e);
+
+        expect(isLndError(error, LndErrorCode.LND_FOLDER_MISSING)).toBe(true);
+        expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
+        expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(2);
+        expect(sleep).not.toHaveBeenCalled();
+        jest.mocked(lndMobile.index.startLnd)
+            .mockReset()
+            .mockResolvedValue(undefined as any);
     });
 });
