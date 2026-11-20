@@ -47,10 +47,12 @@ jest.mock('react-native-keychain', () => ({
 
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'new-dir') }));
 jest.mock('./LndMobileUtils', () => ({
-    optimizeNeutrinoPeers: jest.fn(),
     createLndWallet: jest.fn(),
     stopLnd: jest.fn(),
     waitForRpcReady: jest.fn()
+}));
+jest.mock('./NeutrinoPeersUtils', () => ({
+    optimizeNeutrinoPeers: jest.fn()
 }));
 jest.mock('./LdkNodeUtils', () => ({
     DEFAULT_SCORER_URL: 'https://scorer.default',
