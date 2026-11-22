@@ -15,7 +15,19 @@ jest.mock('react-native-fs', () => ({
     exists: jest.fn().mockResolvedValue(true),
     mkdir: jest.fn().mockResolvedValue(undefined),
     unlink: jest.fn().mockResolvedValue(undefined),
-    readDir: jest.fn().mockResolvedValue([])
+    copyFile: jest.fn().mockResolvedValue(undefined),
+    moveFile: jest.fn().mockResolvedValue(undefined),
+    writeFile: jest.fn().mockResolvedValue(undefined),
+    // What the graph and staging directories hold. The restore refuses to
+    // finish without a channel.db that has data.
+    readDir: jest.fn().mockResolvedValue([
+        {
+            name: 'channel.db',
+            path: '/graph/mainnet/channel.db',
+            size: 262144,
+            isFile: () => true
+        }
+    ])
 }));
 jest.mock('react-native-blob-util', () => ({
     __esModule: true,
