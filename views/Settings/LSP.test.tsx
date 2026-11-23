@@ -43,14 +43,18 @@ import { act, render, screen } from '@testing-library/react-native';
 import LSP from './LSP';
 import BackendUtils from '../../utils/BackendUtils';
 
-const mount = async (settings: any, nodeInfo: any = {}) => {
+const mount = async (
+    settings: any,
+    nodeInfo: any = {},
+    flowState: any = { flowLspNotConfigured: false }
+) => {
     const SettingsStore = {
         settings: { enableLSP: true, nodes: [], selectedNode: 0, ...settings },
         updateSettings: jest.fn().mockResolvedValue({})
     };
     const NodeInfoStore = {
         nodeInfo,
-        flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
+        flowLspNotConfigured: () => flowState
     };
     await render(
         <LSP
@@ -226,5 +230,32 @@ describe('LSP settings simple taproot request', () => {
 
         expect(switches()).toHaveLength(1);
         expect(resetButtons()).toHaveLength(0);
+    });
+});
+
+describe('LSP settings on a network with no Flow host (#5681)', () => {
+    it('still shows the host field, so one can be entered', async () => {
+        const { SettingsStore } = await mount(
+            { lspMainnet: '' },
+            { isRegTest: true },
+            // the node is ready, only the host is missing
+            { flowLspNotConfigured: true, nodeNotConfigured: false }
+        );
+
+        expect(fields()).toHaveLength(2);
+        await typeHost('http://localhost:8080');
+        expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
+            lspMainnet: 'http://localhost:8080'
+        });
+    });
+
+    it('shows the node checklist instead when the node is not set up for Flow', async () => {
+        await mount(
+            {},
+            {},
+            { flowLspNotConfigured: true, nodeNotConfigured: true }
+        );
+
+        expect(fields()).toHaveLength(0);
     });
 });
