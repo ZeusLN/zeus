@@ -5,9 +5,6 @@
 // route through clearAllData(), so this guards that the seed-bearing node
 // directories are actually removed by a wipe.
 
-jest.mock('react-native-keychain', () => ({
-    resetInternetCredentials: jest.fn().mockResolvedValue(true)
-}));
 jest.mock('@react-native-async-storage/async-storage', () => ({
     clear: jest.fn().mockResolvedValue(undefined),
     setItem: jest.fn().mockResolvedValue(undefined)
@@ -38,7 +35,8 @@ jest.mock('../storage', () => ({
     getInternetPasswordServers: jest.fn().mockResolvedValue([]),
     KEY_PREFIX: 'zeus:',
     getRawItem: jest.fn().mockResolvedValue(null),
-    removeRawItem: jest.fn().mockResolvedValue(undefined)
+    removeRawItem: jest.fn().mockResolvedValue(undefined),
+    wipeSecureStorage: jest.fn().mockResolvedValue(undefined)
 }));
 
 // Native CDK bridge. Both wipe paths must drop the SQLite handles before
@@ -188,7 +186,6 @@ import { createHash } from 'node:crypto';
 // @ts-ignore: Networking is exported at runtime but missing from the legacy typings
 import { BackHandler, NativeModules, Networking, Platform } from 'react-native';
 import EncryptedStorage from 'react-native-encrypted-storage';
-import * as Keychain from 'react-native-keychain';
 import { Notifications } from 'react-native-notifications';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
@@ -197,7 +194,7 @@ import fs from 'fs';
 import path from 'path';
 
 import CashuDevKit from '../cashu-cdk';
-import Storage from '../storage';
+import Storage, { removeRawItem, wipeSecureStorage } from '../storage';
 import { deriveEmbeddedNodeId } from './AezeedUtils';
 import { purgeChannelDbStagingFiles } from './ChannelMigrationUtils';
 import {
@@ -823,15 +820,9 @@ describe('clearAllData orphaned key material (KEY-006 regression)', () => {
         await clearAllData();
 
         // unprefixed, device-local: cleared by clearKey's legacy pass
-        const cleared = (
-            Keychain.resetInternetCredentials as jest.Mock
-        ).mock.calls.map((call) => call[0]);
-        expect(cleared).toContainEqual({
-            server: 'zeus-settings-v2-icloud-copy'
-        });
-        expect(cleared).toContainEqual({
-            server: 'zeus-settings-icloud-copy'
-        });
+        const cleared = (removeRawItem as jest.Mock).mock.calls;
+        expect(cleared).toContainEqual(['zeus-settings-v2-icloud-copy', false]);
+        expect(cleared).toContainEqual(['zeus-settings-icloud-copy', false]);
     });
 
     it('clears the default "ldk" node dir Cashu data', async () => {
@@ -1095,11 +1086,17 @@ describe('clearNodeKeychainData (single-wallet deletion helper)', () => {
                 async (server: string, cloudSync: boolean) =>
                     entries[`${cloudSync ? 'sync' : 'local'}:${server}`] ?? null
             );
+        // clearKey also goes through removeRawItem, so keep only the
+        // rescue key entries
         const rawRemoved = () =>
-            StorageModule.removeRawItem.mock.calls.map(
-                ([server, cloudSync]: [string, boolean]) =>
-                    `${cloudSync ? 'sync' : 'local'}:${server}`
-            );
+            StorageModule.removeRawItem.mock.calls
+                .filter(([server]: [string, boolean]) =>
+                    /swaps-(rescue|last-used)-key$/.test(server)
+                )
+                .map(
+                    ([server, cloudSync]: [string, boolean]) =>
+                        `${cloudSync ? 'sync' : 'local'}:${server}`
+                );
 
         beforeEach(() => {
             setPlatformOS('ios');
@@ -1372,6 +1369,24 @@ describe('clearAllData keychain backing store deletion (Android)', () => {
             ...mockedStorageRemoveItem.mock.invocationCallOrder
         );
         expect(pbCallOrder).toBeGreaterThan(lastRemoveItemOrder);
+    });
+
+    it('wipes ZeusSecureStorage before deleting its files on Android', async () => {
+        setPlatformOS('android');
+
+        await clearAllData();
+
+        const unlinked = mockedUnlink.mock.calls.map((call) => call[0]);
+        const secureDir = unlinked.find((p: string) =>
+            p.endsWith('files/zeus-secure')
+        );
+        expect(secureDir).toBeDefined();
+        expect(wipeSecureStorage).toHaveBeenCalledTimes(1);
+        expect(
+            (wipeSecureStorage as jest.Mock).mock.invocationCallOrder[0]
+        ).toBeLessThan(
+            mockedUnlink.mock.invocationCallOrder[unlinked.indexOf(secureDir)]
+        );
     });
 
     it('does not touch keychain files on iOS', async () => {
