@@ -38,9 +38,11 @@ interface FeeLimitState {
     satAmount: string;
 }
 
-// The fee limit that is sent: the percent amount in percent mode on a
+// The fee limit that is reported: the percent amount in percent mode on a
 // backend with a custom fee limit, otherwise the fixed limit. Both the
 // reported limit and the fee estimate warning use it, so they stay the same.
+// An empty limit is reported as is; PaymentRequest.sendPayment then sends the
+// default routing fee, which feeRecommendation compares with instead.
 const activeFeeLimit = (
     feeOption: string,
     percentAmount: string,
@@ -161,8 +163,14 @@ export default class FeeLimit extends React.Component<
 
     feeRecommendation = () => {
         const { feeLimitSat, feeOption, percentAmount } = this.state;
-        const limit = activeFeeLimit(feeOption, percentAmount, feeLimitSat);
-        const { InvoicesStore } = this.props;
+        const { InvoicesStore, satAmount } = this.props;
+        // PaymentRequest.sendPayment sends the default routing fee when the
+        // limit is empty, so compare with that
+        const limit =
+            activeFeeLimit(feeOption, percentAmount, feeLimitSat) ||
+            (Number(satAmount) > 0
+                ? FeeUtils.calculateDefaultRoutingFee(Number(satAmount))
+                : '');
         const { feeEstimate } = InvoicesStore!;
 
         if (feeEstimate && limit && Number(feeEstimate) > Number(limit)) {

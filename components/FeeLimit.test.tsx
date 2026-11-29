@@ -283,6 +283,19 @@ describe('FeeLimit fixed', () => {
         expect(onFeeLimitSatChange).toHaveBeenCalledTimes(1);
         expect(onFeeLimitSatChange).toHaveBeenCalledWith('100');
     });
+
+    // the default fee is only for the warning; sendPayment fills in an empty
+    // limit itself
+    it('keeps reporting a cleared fixed limit when the amount changes', async () => {
+        const { onFeeLimitSatChange, rerender } = await renderFeeLimit({
+            satAmount: 5_000
+        });
+
+        await fireEvent.changeText(fixedField(), '');
+        await rerender({ satAmount: 6_000 });
+
+        expect(onFeeLimitSatChange).toHaveBeenLastCalledWith('');
+    });
 });
 
 describe('FeeLimit fee estimate warning', () => {
@@ -306,10 +319,39 @@ describe('FeeLimit fee estimate warning', () => {
         expect(screen.queryByText(warning)).not.toBeOnTheScreen();
     });
 
-    // an empty fixed field is no limit to compare with, not a 0 sat cap
-    it('does not warn when the fixed limit is cleared', async () => {
+    // with no amount there is no default fee to compare with, and
+    // PaymentRequest does not send the payment
+    it('does not warn when the fixed limit is cleared and there is no amount', async () => {
         await renderFeeLimit({
+            satAmount: 0,
             feeEstimate: '150',
+            displayFeeRecommendation: true
+        });
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+
+        await fireEvent.changeText(fixedField(), '');
+
+        expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+    });
+
+    // PaymentRequest.sendPayment sends the default routing fee (250 sats on
+    // 5,000) when the limit is empty, so the warning checks that
+    it('warns when the fixed limit is cleared and the estimate is over the default fee', async () => {
+        await renderFeeLimit({
+            satAmount: 5_000,
+            feeEstimate: '300',
+            displayFeeRecommendation: true
+        });
+
+        await fireEvent.changeText(fixedField(), '');
+
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+    });
+
+    it('does not warn when the fixed limit is cleared and the estimate fits the default fee', async () => {
+        await renderFeeLimit({
+            satAmount: 5_000,
+            feeEstimate: '200',
             displayFeeRecommendation: true
         });
         expect(screen.getByText(warning)).toBeOnTheScreen();
