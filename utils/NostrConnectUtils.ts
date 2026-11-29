@@ -54,7 +54,7 @@ export interface BudgetRenewalOption {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-export const PRESET_INDEX = {
+const PRESET_INDEX = {
     FIRST: 0,
     SECOND: 1,
     THIRD: 2,

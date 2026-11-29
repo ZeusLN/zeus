@@ -30,8 +30,7 @@ import { themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import NostrConnectUtils, {
     PermissionOption,
-    IndividualPermissionOption,
-    PRESET_INDEX
+    IndividualPermissionOption
 } from '../../../utils/NostrConnectUtils';
 import DateTimeUtils from '../../../utils/DateTimeUtils';
 import { numberWithCommas } from '../../../utils/UnitsUtils';
@@ -196,24 +195,20 @@ export default class AddOrEditNWCConnection extends React.Component<
                 ? parseInt(connection.maxAmountSats.toString(), 10)
                 : 0;
 
-            // The presets count from the moment they are picked, but this
-            // maps the span from createdAt. An expiry picked with a preset
-            // on a later day matches none of them, and the Custom input would
-            // open empty and block saving. Keep the stored date then, with no
-            // preset selected, until the user picks one.
-            const matchedExpiryPresetIndex =
-                NostrConnectUtils.getExpiryPresetIndex(
-                    connection.expiresAt!,
-                    connection.createdAt
-                );
-            const keepStoredExpiry =
-                matchedExpiryPresetIndex === PRESET_INDEX.CUSTOM &&
-                !connection.customExpiryValue;
-            const selectedExpiryPresetIndex = keepStoredExpiry
-                ? NO_EXPIRY_PRESET
-                : matchedExpiryPresetIndex;
-            const showCustomExpiryInput =
-                selectedExpiryPresetIndex === PRESET_INDEX.CUSTOM;
+            // The option the expiry was saved with. When it cannot be told
+            // (an older connection whose expiry matches no preset), no preset
+            // is selected and the stored date is kept until one is picked.
+            const expiryPreset = NostrConnectUtils.resolveExpiryPreset({
+                expiresAt: connection.expiresAt,
+                createdAt: connection.createdAt,
+                expiryPreset: connection.expiryPreset,
+                customExpiryValue: connection.customExpiryValue,
+                customExpiryUnit: connection.customExpiryUnit
+            });
+            const selectedExpiryPresetIndex = expiryPreset
+                ? NostrConnectUtils.EXPIRY_PRESETS.indexOf(expiryPreset)
+                : NO_EXPIRY_PRESET;
+            const showCustomExpiryInput = expiryPreset === 'custom';
             let customExpiryValue = connection.customExpiryValue || null;
             let customExpiryUnit =
                 connection.customExpiryUnit || NostrConnectUtils.TIME_UNITS[1];
@@ -616,6 +611,12 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
 
         params.expiresAt = expiresAt;
+        // Unset when the stored expiry is kept and its option is unknown
+        const expiryPreset =
+            NostrConnectUtils.EXPIRY_PRESETS[
+                this.state.selectedExpiryPresetIndex
+            ];
+        if (expiryPreset) params.expiryPreset = expiryPreset;
         if (showCustomExpiryInput) {
             params.customExpiryValue = customExpiryValue;
             params.customExpiryUnit = customExpiryUnit;
@@ -1448,9 +1449,11 @@ export default class AddOrEditNWCConnection extends React.Component<
                                         }}
                                     />
 
-                                    {/* The stored expiry, kept until a preset is picked */}
-                                    {selectedExpiryPresetIndex ===
-                                        NO_EXPIRY_PRESET &&
+                                    {/* When editing, the date the connection
+                                        expires: the presets count from when
+                                        they are picked, so the selected one
+                                        does not show it */}
+                                    {!!this.state.originalConnection &&
                                         expiresAt && (
                                             <View
                                                 style={{
