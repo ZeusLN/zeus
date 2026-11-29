@@ -1466,8 +1466,11 @@ export default class AddOrEditNWCConnection extends React.Component<
                                                     color="secondaryText"
                                                 >
                                                     {`${localeString(
-                                                        'general.expiresAt'
-                                                    )}: ${DateTimeUtils.formatDate(
+                                                        expiresAt.getTime() <=
+                                                            Date.now()
+                                                            ? 'channel.expirationStatus.expired'
+                                                            : 'general.expiresAt'
+                                                    )}: ${DateTimeUtils.formatDateTime(
                                                         expiresAt
                                                     )}`}
                                                 </Body>

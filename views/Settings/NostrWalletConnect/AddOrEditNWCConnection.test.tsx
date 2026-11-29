@@ -72,6 +72,7 @@ jest.mock('react-native-notifications', () => ({
 
 import AddOrEditNWCConnection from './AddOrEditNWCConnection';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
+import DateTimeUtils from '../../../utils/DateTimeUtils';
 
 const BUDGET = 'views.Settings.NostrWalletConnect.budget';
 const INFO_LABEL =
@@ -298,6 +299,40 @@ describe('AddOrEditNWCConnection editing the expiry', () => {
 
         expect(ref.current.state.selectedExpiryPresetIndex).toBe(0);
         expect(screen.getByText(EXPIRES_AT)).toBeTruthy();
+    });
+
+    it('labels an expiry in the past as expired, with its time', async () => {
+        const expiresAt = new Date(Date.now() - DAY);
+        await openForEdit({
+            createdAt: new Date(Date.now() - 8 * DAY),
+            expiresAt
+        });
+
+        expect(
+            screen.getByText(
+                `channel.expirationStatus.expired: ${DateTimeUtils.formatDateTime(
+                    expiresAt
+                )}`
+            )
+        ).toBeTruthy();
+        expect(screen.queryByText(EXPIRES_AT)).toBeNull();
+    });
+
+    it('shows the time of an expiry under a day away', async () => {
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        await openForEdit({
+            createdAt: new Date(),
+            expiresAt,
+            expiryPreset: 'custom',
+            customExpiryValue: 1,
+            customExpiryUnit: NostrConnectUtils.TIME_UNITS[0]
+        });
+
+        expect(
+            screen.getByText(
+                `general.expiresAt: ${DateTimeUtils.formatDateTime(expiresAt)}`
+            )
+        ).toBeTruthy();
     });
 
     it('saves the picked preset with the connection', async () => {
