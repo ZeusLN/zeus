@@ -10910,6 +10910,24 @@ describe('NostrWalletConnectStore wallet deletion', () => {
             );
         });
 
+        it('createConnection stores the expiry option it was given', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+
+            await store.createConnection({
+                name: 'Monthly App',
+                relayUrl: OLD_RELAY,
+                expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                expiryPreset: 'month'
+            });
+
+            const created = persistedConnections().find(
+                (c) => c.name === 'Monthly App'
+            );
+            expect(created.expiryPreset).toBe('month');
+        });
+
         it("does not let a save already in flight write back a deleted wallet's connections", async () => {
             const { store } = await pairWithWalletBThenSwitchToA();
             await store.loadConnections();

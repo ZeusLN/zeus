@@ -16,7 +16,8 @@ import {
     BudgetRenewalType,
     PermissionType,
     TimeUnit,
-    ConnectionActivity
+    ConnectionActivity,
+    ExpiryPreset
 } from '../models/NWCConnection';
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -50,6 +51,8 @@ export interface BudgetRenewalOption {
     key: BudgetRenewalType;
     title: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const PRESET_INDEX = {
     FIRST: 0,
@@ -365,6 +368,72 @@ export default class NostrConnectUtils {
             localeString('general.custom')
         ];
     }
+
+    // The expiry presets in the order of their buttons (PRESET_INDEX)
+    static readonly EXPIRY_PRESETS: ExpiryPreset[] = [
+        'week',
+        'month',
+        'year',
+        'never',
+        'custom'
+    ];
+
+    /**
+     * The expiry option a connection was saved with, as stored in
+     * expiryPreset. Connections saved before it was stored get it from their
+     * data: no expiry is Never, a stored custom value is Custom, and a span
+     * from createdAt that is a preset's (within EXPIRY_PRESET_MATCH_MS) is
+     * that preset. Returns undefined when it cannot be told, for example an
+     * expiry picked with a preset on a later day than the connection was
+     * created; the stored date is then kept as it is.
+     */
+    static resolveExpiryPreset({
+        expiresAt,
+        createdAt,
+        expiryPreset,
+        customExpiryValue,
+        customExpiryUnit
+    }: {
+        expiresAt?: Date;
+        createdAt?: Date;
+        expiryPreset?: ExpiryPreset;
+        customExpiryValue?: number;
+        customExpiryUnit?: TimeUnit;
+    }): ExpiryPreset | undefined {
+        const hasCustomExpiry = !!customExpiryValue && !!customExpiryUnit;
+        if (!expiresAt) return 'never';
+        if (expiryPreset === 'custom') {
+            return hasCustomExpiry ? 'custom' : undefined;
+        }
+        if (
+            expiryPreset &&
+            expiryPreset !== 'never' &&
+            NostrConnectUtils.EXPIRY_PRESETS.includes(expiryPreset)
+        ) {
+            return expiryPreset;
+        }
+        if (hasCustomExpiry) return 'custom';
+        if (!createdAt) return undefined;
+
+        const spanMs =
+            new Date(expiresAt).getTime() - new Date(createdAt).getTime();
+        const presetSpans: Array<[ExpiryPreset, number]> = [
+            ['week', 7 * DAY_MS],
+            ['month', 30 * DAY_MS],
+            ['year', 365 * DAY_MS]
+        ];
+        const match = presetSpans.find(
+            ([, presetMs]) =>
+                Math.abs(spanMs - presetMs) <=
+                NostrConnectUtils.EXPIRY_PRESET_MATCH_MS
+        );
+        return match?.[0];
+    }
+
+    // How far a stored span may be from a preset's and still count as that
+    // preset: the expiry is computed when the preset is picked, createdAt
+    // when the connection is saved
+    static readonly EXPIRY_PRESET_MATCH_MS = 60 * 60 * 1000;
 
     static getExpiryPresetIndex(expiryAt: Date, createdAt: Date): number {
         const expiryDays = NostrConnectUtils.calculateExpiryDays(

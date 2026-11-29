@@ -54,6 +54,7 @@ import NWCConnection, {
     ConnectionActivityType,
     ConnectionPaymentSourceType,
     ConnectionWarningType,
+    ExpiryPreset,
     NWCConnectionData,
     TimeUnit
 } from '../models/NWCConnection';
@@ -204,6 +205,7 @@ export interface CreateConnectionParams {
     createdAt?: Date;
     customExpiryValue?: number;
     customExpiryUnit?: TimeUnit;
+    expiryPreset?: ExpiryPreset;
     totalSpendSats?: number;
     lastBudgetReset?: Date;
     activity?: ConnectionActivity[];
@@ -878,6 +880,7 @@ export default class NostrWalletConnectStore {
                         : undefined,
                 customExpiryValue,
                 customExpiryUnit,
+                expiryPreset: params.expiryPreset,
                 nodePubkey,
                 implementation,
                 walletConfigId: NostrConnectUtils.getWalletConfigId(
