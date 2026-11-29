@@ -58,6 +58,15 @@ const isExtendableChannel = (extendableChannel: any) =>
     isBlockCount(extendableChannel.expiration_block) &&
     isBlockCount(extendableChannel.max_channel_extension_expiry_blocks);
 
+// Text of an LSPS JSON-RPC error: bLIP-51 defines error.data.message as the
+// readable text, and JSON-RPC 2.0 puts it in error.message. The first
+// non-empty string wins, since errorToUserFriendly throws on other types.
+// Undefined when neither is one, so each caller keeps its own fallback.
+const lspsErrorMessage = (error: any) =>
+    [error?.data?.message, error?.message].find(
+        (candidate) => typeof candidate === 'string' && candidate !== ''
+    );
+
 export default class LSPStore {
     @observable public info: any = {};
     @observable public zeroConfFee: number | undefined;
@@ -998,8 +1007,7 @@ export default class LSPStore {
 
         if (data.id === this.getInfoId) {
             if (data.error) {
-                const message =
-                    data?.error?.data?.message || data?.error?.message;
+                const message = lspsErrorMessage(data.error);
                 this.error = true;
                 this.error_msg = message
                     ? errorToUserFriendly(message)
@@ -1014,9 +1022,8 @@ export default class LSPStore {
         } else if (data.id === this.createOrderId) {
             if (data.error) {
                 this.error = true;
-                this.error_msg = data?.error?.data?.message
-                    ? errorToUserFriendly(data?.error?.data?.message)
-                    : '';
+                const message = lspsErrorMessage(data.error);
+                this.error_msg = message ? errorToUserFriendly(message) : '';
             } else {
                 const check = verifyOrderTerms(
                     this.createOrderRequestTerms,
@@ -1036,9 +1043,8 @@ export default class LSPStore {
         } else if (data.id === this.getOrderId) {
             if (data.error) {
                 this.error = true;
-                this.error_msg = data?.error?.message
-                    ? errorToUserFriendly(data?.error?.message)
-                    : '';
+                const message = lspsErrorMessage(data.error);
+                this.error_msg = message ? errorToUserFriendly(message) : '';
             } else {
                 this.getOrderResponse = data;
             }
@@ -1074,9 +1080,8 @@ export default class LSPStore {
         } else if (data.id === this.createExtensionOrderId) {
             if (data.error) {
                 this.error = true;
-                this.error_msg = data?.error?.data?.message
-                    ? errorToUserFriendly(data?.error?.data?.message)
-                    : '';
+                const message = lspsErrorMessage(data.error);
+                this.error_msg = message ? errorToUserFriendly(message) : '';
             } else {
                 this.createExtensionOrderResponse = data;
                 this.clearTimeoutError(data.id);
@@ -1087,9 +1092,8 @@ export default class LSPStore {
         } else if (data.id === this.getExtensionOrderId) {
             if (data.error) {
                 this.error = true;
-                this.error_msg = data?.error?.data?.message
-                    ? errorToUserFriendly(data?.error?.data?.message)
-                    : '';
+                const message = lspsErrorMessage(data.error);
+                this.error_msg = message ? errorToUserFriendly(message) : '';
             } else {
                 this.getExtensionOrderResponse = data;
             }
