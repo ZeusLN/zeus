@@ -810,33 +810,10 @@ export default class NostrWalletConnectStore {
                 );
             }
 
-            if (!this.nwcWalletServices.has(params.relayUrl)) {
-                this.nwcWalletServices.set(
-                    params.relayUrl,
-                    this.createWalletService(params.relayUrl)
-                );
-            }
-            if (!this.publishedRelays.has(params.relayUrl)) {
-                const nwcWalletService = this.nwcWalletServices.get(
-                    params.relayUrl
-                );
-                if (nwcWalletService && this.walletServiceKeys?.privateKey) {
-                    try {
-                        await this.publishWalletServiceInfoWithRetry(
-                            nwcWalletService,
-                            params.relayUrl
-                        );
-                        await new Promise((resolve) =>
-                            setTimeout(resolve, 500)
-                        );
-                    } catch (error) {
-                        console.warn(
-                            `NWC: Failed to publish wallet service info to relay ${params.relayUrl} before connection creation:`,
-                            error
-                        );
-                    }
-                }
-            }
+            await this.ensureRelayService(
+                params.relayUrl,
+                'connection creation'
+            );
 
             const { connectionUrl, connectionPrivateKey, connectionPublicKey } =
                 this.generateConnectionSecret(params.relayUrl);
@@ -1226,36 +1203,10 @@ export default class NostrWalletConnectStore {
                         rotatedSecret.connectionPrivateKey
                     );
 
-                    if (!this.nwcWalletServices.has(newRelayUrl!)) {
-                        this.nwcWalletServices.set(
-                            newRelayUrl!,
-                            this.createWalletService(newRelayUrl!)
-                        );
-                    }
-                    if (!this.publishedRelays.has(newRelayUrl!)) {
-                        const nwcWalletService = this.nwcWalletServices.get(
-                            newRelayUrl!
-                        );
-                        if (
-                            nwcWalletService &&
-                            this.walletServiceKeys?.privateKey
-                        ) {
-                            try {
-                                await this.publishWalletServiceInfoWithRetry(
-                                    nwcWalletService,
-                                    newRelayUrl!
-                                );
-                                await new Promise((resolve) =>
-                                    setTimeout(resolve, 500)
-                                );
-                            } catch (error) {
-                                console.warn(
-                                    `NWC: Failed to publish wallet service info to relay ${newRelayUrl} before connection update:`,
-                                    error
-                                );
-                            }
-                        }
-                    }
+                    await this.ensureRelayService(
+                        newRelayUrl!,
+                        'connection update'
+                    );
 
                     this.unsubscribeFromConnection(connectionId);
                 }
@@ -2146,6 +2097,38 @@ export default class NostrWalletConnectStore {
     };
 
     // SUBSCRIPTION MANAGEMENT
+
+    /**
+     * Makes sure a connection on relayUrl can be subscribed: the relay has a
+     * wallet service, and the wallet service info is published there. A
+     * relay no active connection used when the service started has neither.
+     */
+    private async ensureRelayService(
+        relayUrl: string,
+        purpose: string
+    ): Promise<void> {
+        if (!this.nwcWalletServices.has(relayUrl)) {
+            this.nwcWalletServices.set(
+                relayUrl,
+                this.createWalletService(relayUrl)
+            );
+        }
+        if (this.publishedRelays.has(relayUrl)) return;
+        const nwcWalletService = this.nwcWalletServices.get(relayUrl);
+        if (!nwcWalletService || !this.walletServiceKeys?.privateKey) return;
+        try {
+            await this.publishWalletServiceInfoWithRetry(
+                nwcWalletService,
+                relayUrl
+            );
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        } catch (error) {
+            console.warn(
+                `NWC: Failed to publish wallet service info to relay ${relayUrl} before ${purpose}:`,
+                error
+            );
+        }
+    }
 
     private async subscribeToConnection(
         connection: NWCConnection,
