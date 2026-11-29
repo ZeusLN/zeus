@@ -1131,6 +1131,8 @@ export default class NostrWalletConnectStore {
                     )
                 );
             }
+            // An expired connection is unsubscribed, see withGlobalHandler
+            const wasExpired = connection.isExpiredNow();
             if (updates.name !== undefined) {
                 const newName =
                     typeof updates.name === 'string' ? updates.name.trim() : '';
@@ -1272,7 +1274,20 @@ export default class NostrWalletConnectStore {
                     };
                 }
 
+                // An update that extends an expired connection brings it
+                // back. Its relay has no wallet service when no active
+                // connection used it as the service started, and the service
+                // did not start at all when none was active: set them up, as
+                // createConnection does for a new connection.
+                const revived = wasExpired && !stored.isExpiredNow();
+                if (revived) {
+                    await this.ensureRelayService(
+                        stored.relayUrl,
+                        'connection update'
+                    );
+                }
                 await this.subscribeToConnection(stored);
+                if (revived) this.ensureIOSNWCBackgroundMonitoring();
                 return { success: true };
             } finally {
                 // Pop only our own entry: a concurrent delete or another

@@ -12555,3 +12555,45 @@ describe('NostrWalletConnectStore scheduled save', () => {
         });
     });
 });
+
+describe('NostrWalletConnectStore extending an expired connection', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const past = () => new Date(Date.now() - DAY);
+    const future = () => new Date(Date.now() + 7 * DAY);
+
+    it('subscribes it again when its relay is the only one no active connection uses', async () => {
+        const {
+            store,
+            connections: [, expired]
+        } = await startService([
+            { relayUrl: OLD_RELAY },
+            { relayUrl: NEW_RELAY, expiresAt: past() }
+        ]);
+        expect(isSubscribed(expired)).toBe(false);
+
+        const result = await settle(
+            store.updateConnection(expired.id, { expiresAt: future() })
+        );
+
+        expect(result.success).toBe(true);
+        expect(isSubscribed(expired)).toBe(true);
+        expect(store.error).toBe(false);
+    });
+
+    it('starts the service when every connection had expired', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+        expect(isSubscribed(expired)).toBe(false);
+
+        const result = await settle(
+            store.updateConnection(expired.id, { expiresAt: future() })
+        );
+
+        expect(result.success).toBe(true);
+        expect(isSubscribed(expired)).toBe(true);
+        expect(store.error).toBe(false);
+    });
+});
