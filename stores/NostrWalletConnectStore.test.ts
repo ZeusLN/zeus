@@ -10928,6 +10928,55 @@ describe('NostrWalletConnectStore wallet deletion', () => {
             expect(created.expiryPreset).toBe('month');
         });
 
+        it('regenerating restarts the stored expiry option from now and keeps it', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+            const DAY = 24 * 60 * 60 * 1000;
+            const createdAt = new Date(Date.now() - 30 * DAY);
+
+            // 1 week picked 30 days after creation: 37 days after createdAt
+            await store.createConnection({
+                id: 'regen-1',
+                name: 'Weekly App',
+                relayUrl: OLD_RELAY,
+                createdAt,
+                expiresAt: new Date(createdAt.getTime() + 37 * DAY),
+                expiryPreset: 'week'
+            });
+
+            const regenerated = persistedConnections().find(
+                (c) => c.id === 'regen-1'
+            );
+            expect(regenerated.expiryPreset).toBe('week');
+            const msLeft =
+                new Date(regenerated.expiresAt).getTime() - Date.now();
+            expect(Math.abs(msLeft - 7 * DAY)).toBeLessThan(60 * 1000);
+        });
+
+        it('regenerating an older connection stores the expiry option it was found to have', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+            const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+
+            // saved before expiryPreset was stored, with a 30 day span
+            await store.createConnection({
+                id: 'regen-2',
+                name: 'Older App',
+                relayUrl: OLD_RELAY,
+                createdAt,
+                expiresAt: new Date(
+                    createdAt.getTime() + 30 * 24 * 60 * 60 * 1000
+                )
+            });
+
+            const regenerated = persistedConnections().find(
+                (c) => c.id === 'regen-2'
+            );
+            expect(regenerated.expiryPreset).toBe('month');
+        });
+
         it("does not let a save already in flight write back a deleted wallet's connections", async () => {
             const { store } = await pairWithWalletBThenSwitchToA();
             await store.loadConnections();

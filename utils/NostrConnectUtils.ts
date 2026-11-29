@@ -435,18 +435,6 @@ export default class NostrConnectUtils {
     // when the connection is saved
     static readonly EXPIRY_PRESET_MATCH_MS = 60 * 60 * 1000;
 
-    static getExpiryPresetIndex(expiryAt: Date, createdAt: Date): number {
-        const expiryDays = NostrConnectUtils.calculateExpiryDays(
-            expiryAt,
-            createdAt
-        )?.toString();
-        if (!expiryDays) return PRESET_INDEX.NEVER;
-        if (expiryDays === '7') return PRESET_INDEX.FIRST;
-        if (expiryDays === '30') return PRESET_INDEX.SECOND;
-        if (expiryDays === '365') return PRESET_INDEX.THIRD;
-        return PRESET_INDEX.CUSTOM;
-    }
-
     static getExpiryDateFromPreset(
         presetIndex: number,
         customExpiryValue?: number,
@@ -496,16 +484,6 @@ export default class NostrConnectUtils {
         }
 
         return new Date(now.getTime() + value * 24 * 60 * 60 * 1000);
-    }
-
-    static calculateExpiryDays(expiresAt: Date, createdAt: Date): string {
-        const expiry = new Date(expiresAt);
-        expiry.setHours(0, 0, 0, 0);
-        const created = new Date(createdAt);
-        created.setHours(0, 0, 0, 0);
-        const diffTime = expiry.getTime() - created.getTime();
-        const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-        return diffDays > 0 ? diffDays.toString() : '';
     }
 
     /**
@@ -731,59 +709,65 @@ export default class NostrConnectUtils {
     }
     /**
      * Recomputes connection expiry from now when regenerating a connection
-     * (new secret, same settings). Preset durations (7d / 30d / 1y) restart
-     * from the current time; custom durations use stored value + unit.
+     * (new secret, same settings): the option the connection was saved with
+     * (resolveExpiryPreset) restarts from the current time, a custom one with
+     * its stored value and unit. When the option cannot be told, the span
+     * from createdAt to the stored expiry restarts instead, at least a day.
      */
     static refreshExpiryForRegenerate({
         expiresAt,
         createdAt,
+        expiryPreset,
         customExpiryValue,
         customExpiryUnit
     }: {
         expiresAt?: Date;
         createdAt: Date;
+        expiryPreset?: ExpiryPreset;
         customExpiryValue?: number;
         customExpiryUnit?: TimeUnit;
     }): {
         expiresAt?: Date;
         customExpiryValue?: number;
         customExpiryUnit?: TimeUnit;
+        expiryPreset?: ExpiryPreset;
     } {
-        if (!expiresAt) {
-            return {};
+        const preset = NostrConnectUtils.resolveExpiryPreset({
+            expiresAt,
+            createdAt,
+            expiryPreset,
+            customExpiryValue,
+            customExpiryUnit
+        });
+
+        if (preset === 'never') {
+            return { expiryPreset: 'never' };
         }
-
-        const priorExpiresAt = new Date(expiresAt);
-        const priorCreatedAt = new Date(createdAt);
-
-        if (customExpiryValue && customExpiryUnit) {
+        if (preset === 'custom') {
             return {
                 expiresAt: NostrConnectUtils.calculateCustomExpiryDate(
-                    customExpiryValue,
-                    customExpiryUnit
+                    customExpiryValue!,
+                    customExpiryUnit!
                 ),
                 customExpiryValue,
-                customExpiryUnit
+                customExpiryUnit,
+                expiryPreset: 'custom'
             };
         }
-
-        const presetIndex = NostrConnectUtils.getExpiryPresetIndex(
-            priorExpiresAt,
-            priorCreatedAt
-        );
-        if (presetIndex === PRESET_INDEX.CUSTOM) {
-            const durationMs = Math.max(
-                priorExpiresAt.getTime() - priorCreatedAt.getTime(),
-                24 * 60 * 60 * 1000
-            );
+        if (preset) {
             return {
-                expiresAt: new Date(Date.now() + durationMs)
+                expiresAt: NostrConnectUtils.getExpiryDateFromPreset(
+                    NostrConnectUtils.EXPIRY_PRESETS.indexOf(preset)
+                ),
+                expiryPreset: preset
             };
         }
 
-        return {
-            expiresAt: NostrConnectUtils.getExpiryDateFromPreset(presetIndex)
-        };
+        const durationMs = Math.max(
+            new Date(expiresAt!).getTime() - new Date(createdAt).getTime(),
+            DAY_MS
+        );
+        return { expiresAt: new Date(Date.now() + durationMs) };
     }
 
     /**

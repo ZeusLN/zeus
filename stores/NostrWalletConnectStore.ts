@@ -844,16 +844,19 @@ export default class NostrWalletConnectStore {
             let expiresAt = params.expiresAt;
             let customExpiryValue = params.customExpiryValue;
             let customExpiryUnit = params.customExpiryUnit;
+            let expiryPreset = params.expiryPreset;
             if (params.id && params.createdAt) {
                 const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
                     expiresAt: params.expiresAt,
                     createdAt: params.createdAt,
+                    expiryPreset: params.expiryPreset,
                     customExpiryValue: params.customExpiryValue,
                     customExpiryUnit: params.customExpiryUnit
                 });
                 expiresAt = refreshed.expiresAt;
                 customExpiryValue = refreshed.customExpiryValue;
                 customExpiryUnit = refreshed.customExpiryUnit;
+                expiryPreset = refreshed.expiryPreset;
             }
 
             const connectionData = {
@@ -880,7 +883,7 @@ export default class NostrWalletConnectStore {
                         : undefined,
                 customExpiryValue,
                 customExpiryUnit,
-                expiryPreset: params.expiryPreset,
+                expiryPreset,
                 nodePubkey,
                 implementation,
                 walletConfigId: NostrConnectUtils.getWalletConfigId(

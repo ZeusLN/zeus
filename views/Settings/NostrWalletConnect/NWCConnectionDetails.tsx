@@ -216,6 +216,9 @@ export default class NWCConnectionDetails extends React.Component<
             params.customExpiryValue = connection.customExpiryValue;
             params.customExpiryUnit = connection.customExpiryUnit;
         }
+        if (connection.expiryPreset) {
+            params.expiryPreset = connection.expiryPreset;
+        }
 
         return params;
     };
