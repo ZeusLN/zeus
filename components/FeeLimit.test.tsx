@@ -283,6 +283,19 @@ describe('FeeLimit fixed', () => {
         expect(onFeeLimitSatChange).toHaveBeenCalledTimes(1);
         expect(onFeeLimitSatChange).toHaveBeenCalledWith('100');
     });
+
+    // the default fee is only for the warning; sendPayment fills in an empty
+    // limit itself
+    it('keeps reporting a cleared fixed limit when the amount changes', async () => {
+        const { onFeeLimitSatChange, rerender } = await renderFeeLimit({
+            satAmount: 5_000
+        });
+
+        await fireEvent.changeText(fixedField(), '');
+        await rerender({ satAmount: 6_000 });
+
+        expect(onFeeLimitSatChange).toHaveBeenLastCalledWith('');
+    });
 });
 
 describe('FeeLimit fee estimate warning', () => {
@@ -306,9 +319,93 @@ describe('FeeLimit fee estimate warning', () => {
         expect(screen.queryByText(warning)).not.toBeOnTheScreen();
     });
 
+    // with no amount there is no default fee to compare with, and
+    // PaymentRequest does not send the payment
+    it('does not warn when the fixed limit is cleared and there is no amount', async () => {
+        await renderFeeLimit({
+            satAmount: 0,
+            feeEstimate: '150',
+            displayFeeRecommendation: true
+        });
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+
+        await fireEvent.changeText(fixedField(), '');
+
+        expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+    });
+
+    // PaymentRequest.sendPayment sends the default routing fee (250 sats on
+    // 5,000) when the limit is empty, so the warning checks that
+    it('warns when the fixed limit is cleared and the estimate is over the default fee', async () => {
+        await renderFeeLimit({
+            satAmount: 5_000,
+            feeEstimate: '300',
+            displayFeeRecommendation: true
+        });
+
+        await fireEvent.changeText(fixedField(), '');
+
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+    });
+
+    it('does not warn when the fixed limit is cleared and the estimate fits the default fee', async () => {
+        await renderFeeLimit({
+            satAmount: 5_000,
+            feeEstimate: '200',
+            displayFeeRecommendation: true
+        });
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+
+        await fireEvent.changeText(fixedField(), '');
+
+        expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+    });
+
     it('does not warn unless asked to', async () => {
         await renderFeeLimit({ feeEstimate: '150' });
 
         expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+    });
+
+    // the warning checks the limit that is sent: the percent amount in
+    // percent mode, as onFeeLimitSatChange reports it
+    it('warns when the estimate is over the percent limit', async () => {
+        await renderFeeLimit({
+            satAmount: 5_000,
+            feeOption: 'percent',
+            payments: { defaultFeeFixed: '1000', defaultFeePercentage: '2' },
+            feeEstimate: '200',
+            displayFeeRecommendation: true
+        });
+
+        expect(percentShown()).toBe('100');
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+    });
+
+    it('does not warn when the estimate fits the percent limit but not the fixed one', async () => {
+        await renderFeeLimit({
+            satAmount: 10_000,
+            feeOption: 'percent',
+            feeEstimate: '200',
+            displayFeeRecommendation: true
+        });
+
+        expect(percentShown()).toBe('500');
+        expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+    });
+
+    it('updates the warning when the fee option is switched', async () => {
+        await renderFeeLimit({
+            satAmount: 10_000,
+            feeEstimate: '200',
+            displayFeeRecommendation: true
+        });
+        expect(screen.getByText(warning)).toBeOnTheScreen();
+
+        await fireEvent(percentField(), 'pressIn');
+        expect(screen.queryByText(warning)).not.toBeOnTheScreen();
+
+        await fireEvent(fixedField(), 'pressIn');
+        expect(screen.getByText(warning)).toBeOnTheScreen();
     });
 });
