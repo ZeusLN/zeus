@@ -2948,6 +2948,53 @@ describe('CashuStore single-mint melt state', () => {
                 failure
             );
         });
+
+        // Nothing awaits settleAbandonedMelt, so it must catch this itself.
+        // The melt stays tracked, and reconcile settles it
+        it('keeps the melt tracked when the late result cannot be written', async () => {
+            const store = timedOutStore();
+            const settleAbandoned = store.settleAbandonedMelt;
+            let abandoned: Promise<void> | undefined;
+            store.settleAbandonedMelt = (...args: any[]) =>
+                (abandoned = settleAbandoned(...args));
+            await payUntilTimeout(store);
+            const failure = new Error('disk full');
+            (Storage.setItem as jest.Mock).mockImplementation((key: string) =>
+                key.endsWith('-cashu-payments')
+                    ? Promise.reject(failure)
+                    : Promise.resolve(true)
+            );
+
+            finishMelt({
+                state: 'Paid',
+                amount: 1000,
+                fee_paid: 3,
+                preimage: 'b'.repeat(64)
+            });
+            await expect(abandoned).resolves.toBeUndefined();
+
+            expect(console.error).toHaveBeenCalledWith(
+                'CashuStore: Error recording melt quote-1:',
+                failure
+            );
+            expect(store.pendingMelts).toHaveLength(1);
+            expectReleased(store);
+
+            (Storage.setItem as jest.Mock).mockReset().mockResolvedValue(true);
+            (CashuDevKit.checkMeltQuote as jest.Mock).mockResolvedValue({
+                id: 'quote-1',
+                state: 'Paid',
+                payment_preimage: 'b'.repeat(64)
+            });
+            await store.reconcilePendingMelts();
+
+            expect(Storage.setItem).toHaveBeenCalledWith('lnd-cashu-payments', [
+                expect.objectContaining({ status: 'SUCCEEDED' })
+            ]);
+            expect(store.payments).toHaveLength(1);
+            expect(store.payments[0].getFee).toBe('3');
+            expect(store.pendingMelts).toEqual([]);
+        });
     });
 });
 
