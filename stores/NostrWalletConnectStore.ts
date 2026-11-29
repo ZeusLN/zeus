@@ -1245,6 +1245,9 @@ export default class NostrWalletConnectStore {
                     this.findAndUpdateConnection(stored);
                 });
 
+                // An update that extends an expired connection brings it back
+                const revived = wasExpired && !stored.isExpiredNow();
+
                 if (relayUrlChanged) {
                     if (hadInFlight || hadActiveSubscription) {
                         this.scheduleReleaseUnusedRelayService(oldRelayUrl);
@@ -1260,6 +1263,7 @@ export default class NostrWalletConnectStore {
                     try {
                         await this.subscribeToConnection(stored);
                         await this.saveConnections();
+                        if (revived) await this.startRevivedConnection();
                     } catch (error) {
                         console.warn(
                             'NWC: Relay change rotation persisted but subscribe/save failed; returning pairing URL anyway:',
@@ -1274,12 +1278,16 @@ export default class NostrWalletConnectStore {
                     };
                 }
 
-                // An update that extends an expired connection brings it
-                // back. Its relay has no wallet service when no active
-                // connection used it as the service started, and the service
-                // did not start at all when none was active: set them up, as
-                // createConnection does for a new connection.
-                const revived = wasExpired && !stored.isExpiredNow();
+                if (revived && !this.isInitialized) {
+                    // The service did not start, as no connection was active.
+                    // Starting it subscribes this connection with the others;
+                    // it reads them from storage, so save the update first.
+                    await this.saveConnections();
+                    await this.startRevivedConnection();
+                    return { success: true };
+                }
+                // Its relay has no wallet service when no active connection
+                // used it as the service started
                 if (revived) {
                     await this.ensureRelayService(
                         stored.relayUrl,
@@ -1287,7 +1295,7 @@ export default class NostrWalletConnectStore {
                     );
                 }
                 await this.subscribeToConnection(stored);
-                if (revived) this.ensureIOSNWCBackgroundMonitoring();
+                if (revived) await this.startRevivedConnection();
                 return { success: true };
             } finally {
                 // Pop only our own entry: a concurrent delete or another
@@ -2143,6 +2151,22 @@ export default class NostrWalletConnectStore {
                 error
             );
         }
+    }
+
+    /**
+     * Finishes bringing back a connection an update extended past its
+     * expiry. The service does not start when no connection is active, so
+     * start it now, as the app does at launch: relays, budgets and the
+     * reconnection and app state listeners. It subscribes every active
+     * connection and reads them from storage, so callers save the update
+     * first. Otherwise the iOS background monitoring may still have to start.
+     */
+    private async startRevivedConnection(): Promise<void> {
+        if (!this.isInitialized) {
+            await this.initializeService();
+            return;
+        }
+        this.ensureIOSNWCBackgroundMonitoring();
     }
 
     private async subscribeToConnection(

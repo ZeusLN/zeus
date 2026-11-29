@@ -12587,13 +12587,28 @@ describe('NostrWalletConnectStore extending an expired connection', () => {
         await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
         const [expired] = store.connections;
         expect(isSubscribed(expired)).toBe(false);
+        const save = jest.spyOn(store, 'saveConnections');
+        const start = jest.spyOn(store, 'initializeService');
 
         const result = await settle(
             store.updateConnection(expired.id, { expiresAt: future() })
         );
+        // Starting reads the connections from storage, and the update's own
+        // save is delayed: it must be written first, or the reload brings
+        // back the expired connection
+        expect(save.mock.invocationCallOrder[0]).toBeLessThan(
+            start.mock.invocationCallOrder[0]
+        );
+        // the service subscribes after its start delay, as at launch
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
 
         expect(result.success).toBe(true);
-        expect(isSubscribed(expired)).toBe(true);
+        // started in full: budgets and listeners, not only a subscription
+        expect(store.isInitialized).toBe(true);
+        // the update was saved before the service reloaded the connections
+        const [revived] = store.connections;
+        expect(revived.isExpiredNow()).toBe(false);
+        expect(isSubscribed(revived)).toBe(true);
         expect(store.error).toBe(false);
     });
 });
