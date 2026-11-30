@@ -949,3 +949,50 @@ export const calculateLimit = (
           ).toNumber()
         : limit;
 };
+
+interface SwapPairInfo {
+    fees?: { percentage?: number };
+    limits?: { minimal?: number; maximal?: number };
+}
+
+/**
+ * Whether a swap that delivers receiveSats (on-chain for a reverse swap,
+ * the invoice amount for a submarine swap) falls inside the host's
+ * limits, using the same fee math and limit check as the Swaps view.
+ * Returns false without a quote, so callers can gate on it before the
+ * rates arrive.
+ */
+export const isSwapAmountInRange = (
+    info: SwapPairInfo | undefined,
+    receiveSats: number | string | undefined,
+    networkFee: number,
+    reverse: boolean
+): boolean => {
+    const receive = new BigNumber(receiveSats || 0);
+    if (!info?.limits || receive.isNaN() || receive.isLessThanOrEqualTo(0)) {
+        return false;
+    }
+    const serviceFeePct = info.fees?.percentage || 0;
+    const send = calculateSendAmount(
+        receive,
+        serviceFeePct,
+        networkFee,
+        reverse
+    );
+    const min = calculateLimit(
+        info.limits.minimal || 0,
+        serviceFeePct,
+        networkFee,
+        reverse
+    );
+    const max = calculateLimit(
+        info.limits.maximal || 0,
+        serviceFeePct,
+        networkFee,
+        reverse
+    );
+    return (
+        send.isGreaterThanOrEqualTo(min) &&
+        (max === 0 || send.isLessThanOrEqualTo(max))
+    );
+};

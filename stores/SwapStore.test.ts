@@ -621,3 +621,218 @@ describe('SwapStore.fetchAndUpdateSwaps', () => {
         });
     });
 });
+
+describe('SwapStore swap shortcuts', () => {
+    beforeEach(() => jest.clearAllMocks());
+    afterEach(() => (ReactNativeBlobUtil.fetch as jest.Mock).mockReset());
+
+    const HOST = 'https://satsrouting.exchange/v2';
+    const OTHER_HOST = 'https://swap.coinos.io/v2';
+    const SUBMARINE = {
+        fees: { percentage: 0.1, minerFees: 300 },
+        limits: { minimal: 50000, maximal: 1000000 }
+    };
+    const REVERSE = {
+        fees: { percentage: 0.5, minerFees: { claim: 300, lockup: 200 } },
+        limits: { minimal: 25000, maximal: 25000000 }
+    };
+    const respond = (body: object) => ({
+        info: () => ({ status: 200 }),
+        json: () => ({ BTC: { BTC: body } })
+    });
+    const mockRates = () =>
+        (ReactNativeBlobUtil.fetch as jest.Mock)
+            .mockResolvedValueOnce(respond(SUBMARINE))
+            .mockResolvedValueOnce(respond(REVERSE));
+
+    const buildShortcutStore = (nodeInfo: object = { isMainNet: true }) => {
+        const nodeInfoStore: any = observable({ nodeInfo });
+        const settingsStore: any = observable({
+            settings: { swaps: { hostMainnet: HOST } }
+        });
+        const store = new SwapStore(nodeInfoStore, settingsStore);
+        return { store, nodeInfoStore, settingsStore };
+    };
+
+    const loadedStore = async () => {
+        const built = buildShortcutStore();
+        mockRates();
+        await built.store.fetchSwapFeesForShortcut();
+        return built;
+    };
+
+    describe('fetchSwapFeesForShortcut', () => {
+        it('fetches the rates from the selected host', async () => {
+            const { store } = await loadedStore();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${HOST}/swap/submarine`,
+                undefined
+            );
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${HOST}/swap/reverse`,
+                undefined
+            );
+            expect(store.fetchedRatesHost).toBe(HOST);
+        });
+
+        it('asks a host once while its fetch is in flight', () => {
+            const { store } = buildShortcutStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            store.fetchSwapFeesForShortcut();
+            store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not ask a host again after its fetch failed', async () => {
+            const { store } = buildShortcutStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockRejectedValue(
+                new Error('offline')
+            );
+
+            await store.fetchSwapFeesForShortcut();
+            expect(store.fetchedRatesHost).toBeUndefined();
+            const calls = (ReactNativeBlobUtil.fetch as jest.Mock).mock.calls
+                .length;
+
+            expect(store.fetchSwapFeesForShortcut()).toBeUndefined();
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledTimes(calls);
+        });
+
+        it('does not refetch rates the Swaps view loaded from the host', () => {
+            const { store } = buildShortcutStore();
+            runInAction(() => {
+                store.fetchedRatesHost = HOST;
+            });
+
+            store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
+
+        it('asks a newly selected host', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+            // the constructor's host reaction refetches as well; hold it
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+
+            store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${OTHER_HOST}/swap/submarine`,
+                undefined
+            );
+        });
+
+        it('never fetches off mainnet', () => {
+            for (const nodeInfo of [
+                { isMainNet: false, isTestNet: true },
+                { isMainNet: false },
+                // node info not loaded yet
+                {}
+            ]) {
+                const { store } = buildShortcutStore(nodeInfo);
+                expect(store.fetchSwapFeesForShortcut()).toBeUndefined();
+            }
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('canReverseSwap', () => {
+        it('is false until the rates arrive', () => {
+            const { store } = buildShortcutStore();
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+
+        it('checks the amount against the reverse limits', async () => {
+            const { store } = await loadedStore();
+
+            // network fee 500: claim 300 + lockup 200
+            expect(store.canReverseSwap(24375)).toBe(true);
+            expect(store.canReverseSwap(24374)).toBe(false);
+            expect(store.canReverseSwap(24874500)).toBe(true);
+            expect(store.canReverseSwap(24874501)).toBe(false);
+            expect(store.canReverseSwap('50000')).toBe(true);
+            expect(store.canReverseSwap(0)).toBe(false);
+        });
+
+        it('raises the claim fee to the entered fee rate', async () => {
+            const { store } = await loadedStore();
+
+            // 10 sat/vB raises the claim from 300 to 10 * 152 = 1520
+            expect(store.canReverseSwap(24874500, '10')).toBe(false);
+            expect(store.canReverseSwap(24873280, '10')).toBe(true);
+            // an unusable rate keeps the host's quote, like the Swaps view
+            expect(store.canReverseSwap(24874500, '')).toBe(true);
+            expect(store.canReverseSwap(24874500, 'abc')).toBe(true);
+        });
+
+        it('ignores rates from a host that is no longer selected', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+
+        it('is false after switching to a wallet off mainnet', async () => {
+            const { store, nodeInfoStore } = await loadedStore();
+
+            runInAction(() => {
+                nodeInfoStore.nodeInfo = { isMainNet: false };
+            });
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+    });
+
+    describe('canSubmarineSwap', () => {
+        it('is false until the rates arrive', () => {
+            const { store } = buildShortcutStore();
+
+            expect(store.canSubmarineSwap(100000)).toBe(false);
+        });
+
+        it('checks the invoice amount against the submarine limits', async () => {
+            const { store } = await loadedStore();
+
+            expect(store.canSubmarineSwap(50000)).toBe(true);
+            expect(store.canSubmarineSwap(49999)).toBe(false);
+            expect(store.canSubmarineSwap(1000000)).toBe(true);
+            expect(store.canSubmarineSwap(1000001)).toBe(false);
+        });
+
+        it('ignores rates from a host that is no longer selected', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+
+            expect(store.canSubmarineSwap(100000)).toBe(false);
+        });
+    });
+});
