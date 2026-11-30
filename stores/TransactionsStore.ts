@@ -784,11 +784,14 @@ export default class TransactionsStore {
         // coin control path carries seq through funding, finalizing and
         // broadcasting
         const seq = ++this.sendCoinsSeq;
+        // lets the backstop tell whether a Lightning send has used the send
+        // screen since
+        const paymentSeq = this.paymentSequence;
 
         this.onchainSendInFlight = true;
         this.onchainSendOwnerSeq = seq;
         const backstop = setTimeout(
-            () => this.backstopOnchainSend(seq),
+            () => this.backstopOnchainSend(seq, paymentSeq),
             ONCHAIN_SEND_BACKSTOP_MS
         );
         const releaseGuard = () => {
@@ -825,19 +828,23 @@ export default class TransactionsStore {
     // until the app restarts. The send may still go out, so the send screen
     // shows its outcome as unknown, as after a timed out REST send, and its
     // late answer is dropped. After a reset() the screen belongs to another
-    // wallet and is left alone. Only runs while the send holds the guard:
-    // settling clears its timer.
+    // wallet and is left alone. So is the screen of a Lightning send started
+    // since (Android's back button leaves SendingOnChain while it loads):
+    // the error would hide that payment's outcome. Only runs while the send
+    // holds the guard: settling clears its timer.
     @action
-    private backstopOnchainSend = (seq: number) => {
+    private backstopOnchainSend = (seq: number, paymentSeq: number) => {
         if (seq === this.sendCoinsSeq) {
             this.sendCoinsSeq++;
-            this.error_msg = localeString(
-                'stores.TransactionsStore.sendNoAnswer'
-            );
-            this.error = true;
-            this.sendOutcomeUnknown = true;
             this.crafting = false;
-            this.loading = false;
+            if (this.paymentSequence === paymentSeq) {
+                this.error_msg = localeString(
+                    'stores.TransactionsStore.sendNoAnswer'
+                );
+                this.error = true;
+                this.sendOutcomeUnknown = true;
+                this.loading = false;
+            }
         }
         this.releaseOnchainSendGuard(seq);
     };

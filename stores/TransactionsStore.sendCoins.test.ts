@@ -16,7 +16,10 @@ jest.mock('../utils/BackendUtils', () => ({
     default: {
         isLNDBased: jest.fn(() => true),
         supportsOnchainSendMax: jest.fn(() => true),
+        supportsOffersDirectPay: jest.fn(() => false),
+        supportsPaymentLookup: jest.fn(() => false),
         sendCoins: jest.fn(),
+        payLightningInvoice: jest.fn(),
         getTransactions: jest.fn(),
         getClass: jest.fn(() => ({ publishTransaction: true })),
         fundPsbt: jest.fn(),
@@ -57,6 +60,7 @@ const getTransactions = BackendUtils.getTransactions as jest.Mock;
 const fundPsbt = BackendUtils.fundPsbt as jest.Mock;
 const finalizePsbt = BackendUtils.finalizePsbt as jest.Mock;
 const publishTransaction = BackendUtils.publishTransaction as jest.Mock;
+const payLightningInvoice = BackendUtils.payLightningInvoice as jest.Mock;
 
 const newStore = (currentBlockHeight = 800000, implementation = 'lnd') =>
     new TransactionsStore(
@@ -64,7 +68,7 @@ const newStore = (currentBlockHeight = 800000, implementation = 'lnd') =>
         { nodeInfo: { currentBlockHeight } } as any,
         { resetOpenChannel: jest.fn() } as any,
         { getCombinedBalance: jest.fn() } as any,
-        {} as any
+        { checkAndTriggerRatingModal: jest.fn() } as any
     );
 
 const request = () => ({
@@ -1230,6 +1234,69 @@ describe('TransactionsStore.sendCoins double-submission guard', () => {
             expect(store.error).toBe(false);
             expect(store.error_msg).toBe(null);
             expect(store.sendOutcomeUnknown).toBe(false);
+        });
+
+        describe('after a Lightning send', () => {
+            beforeEach(() => {
+                payLightningInvoice.mockReset();
+            });
+
+            it("leaves the Lightning payment's outcome on screen", async () => {
+                sendCoins.mockReturnValueOnce(new Promise(() => undefined));
+                const store = newStore();
+                store.sendCoins(request());
+                payLightningInvoice.mockResolvedValueOnce({
+                    status: 'SUCCEEDED'
+                });
+                store.sendPayment({ payment_request: 'lnbc1' });
+                await jest.advanceTimersByTimeAsync(0);
+                expect(store.status).toBe('SUCCEEDED');
+
+                await jest.advanceTimersByTimeAsync(ONCHAIN_SEND_BACKSTOP_MS);
+                expect(store.onchainSendInFlight).toBe(false);
+                expect(store.error).toBe(false);
+                expect(store.error_msg).toBe(null);
+                expect(store.sendOutcomeUnknown).toBe(false);
+                expect(store.status).toBe('SUCCEEDED');
+            });
+
+            it('leaves a Lightning payment that is still out loading', async () => {
+                fundPsbt.mockReturnValueOnce(new Promise(() => undefined));
+                const store = newStore();
+                store.sendCoins(batchedRequest());
+                payLightningInvoice.mockReturnValueOnce(
+                    new Promise(() => undefined)
+                );
+                store.sendPayment({ payment_request: 'lnbc1' });
+
+                await jest.advanceTimersByTimeAsync(ONCHAIN_SEND_BACKSTOP_MS);
+                expect(store.onchainSendInFlight).toBe(false);
+                expect(store.crafting).toBe(false);
+                expect(store.loading).toBe(true);
+                expect(store.error).toBe(false);
+            });
+
+            it('drops the late answer of the send it ended', async () => {
+                let answer: (data: any) => void = () => undefined;
+                sendCoins.mockReturnValueOnce(
+                    new Promise((resolve) => {
+                        answer = resolve;
+                    })
+                );
+                const store = newStore();
+                store.sendCoins(request());
+                payLightningInvoice.mockReturnValueOnce(
+                    new Promise(() => undefined)
+                );
+                store.sendPayment({ payment_request: 'lnbc1' });
+                await jest.advanceTimersByTimeAsync(ONCHAIN_SEND_BACKSTOP_MS);
+
+                answer({ txid: 'late' });
+                await settle();
+                expect(store.loading).toBe(true);
+                expect(store.txid).toBe(null);
+                expect(store.publishSuccess).toBe(false);
+            });
         });
     });
 });
