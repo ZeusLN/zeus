@@ -7,59 +7,21 @@ import {
 import { relaunchApp } from '../../helpers/app';
 import { byText, waitForVisible } from '../../helpers/elements';
 import { t } from '../../helpers/locale';
-import Header from '../../screens/Header';
 import MenuScreen from '../../screens/MenuScreen';
 import PinPad from '../../screens/PinPad';
 import SecurityScreen from '../../screens/SecurityScreen';
-import SeedScreen, { HIDDEN_WORD } from '../../screens/SeedScreen';
 import SettingsScreen from '../../screens/SettingsScreen';
 import WalletScreen from '../../screens/WalletScreen';
 
 const PIN = '1357';
 const WRONG_PIN = '2468';
 
-// LDK Node wallets use a 12-word recovery phrase.
-const SEED_WORDS = 12;
-
 // The tests share one fresh install and run in order, each starting where the
-// previous one left off.
+// previous one left off. The backup and its PIN prompt are covered in
+// backup.e2e.ts.
 describe('Wallet security', () => {
     beforeAll(async () => {
         await createSelfCustodialWallet();
-    });
-
-    describe('backup', () => {
-        it('warns before showing the recovery phrase', async () => {
-            await WalletScreen.menuButton.tap();
-            await MenuScreen.waitUntilDisplayedWithWallet();
-            await MenuScreen.backupButton.tap();
-
-            await SeedScreen.waitUntilDisplayed();
-            await expect(byText(t('views.Settings.Seed.text2'))).toBeVisible();
-            await expect(SeedScreen.word(1)).not.toBeVisible();
-        });
-
-        it('shows every word hidden once the warning is accepted', async () => {
-            await SeedScreen.understandButton.tap();
-
-            await waitForVisible(SeedScreen.word(1));
-            await expect(SeedScreen.word(1)).toHaveText(HIDDEN_WORD);
-            await expect(SeedScreen.word(SEED_WORDS)).toHaveText(HIDDEN_WORD);
-            await expect(SeedScreen.word(SEED_WORDS + 1)).not.toExist();
-        });
-
-        it('reveals a word when its pane is tapped', async () => {
-            await SeedScreen.word(1).tap();
-
-            await expect(SeedScreen.word(1)).not.toHaveText(HIDDEN_WORD);
-            await expect(SeedScreen.word(2)).toHaveText(HIDDEN_WORD);
-        });
-
-        it('returns to the wallet once the phrase is backed up', async () => {
-            await SeedScreen.backupCompleteButton.tap();
-
-            await WalletScreen.waitUntilDisplayed();
-        });
     });
 
     describe('PIN', () => {
@@ -140,22 +102,6 @@ describe('Wallet security', () => {
                 WalletScreen.tab('Balance'),
                 WALLET_START_TIMEOUT_MS
             );
-        });
-
-        it('asks for the PIN again before showing the backup', async () => {
-            await WalletScreen.menuButton.tap();
-            await waitForVisible(MenuScreen.backupButton);
-            await MenuScreen.backupButton.tap();
-
-            await waitForVisible(byText(t('views.Lockscreen.pin')));
-            await PinPad.enterAndSubmit(PIN);
-            await waitForVisible(SeedScreen.understandButton);
-        });
-
-        it('returns from the backup without revealing it', async () => {
-            await Header.goBack();
-
-            await waitForVisible(MenuScreen.backupButton);
         });
     });
 });

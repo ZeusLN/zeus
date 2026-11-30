@@ -1,5 +1,8 @@
+import { by, waitFor } from 'detox';
+
 import { TEST_IDS } from '../../utils/TestIds';
-import { byId, byText, waitForVisible } from '../helpers/elements';
+import { byId, byText, E2EElement, waitForVisible } from '../helpers/elements';
+import { t } from '../helpers/locale';
 
 const IDS = TEST_IDS.walletConfiguration;
 
@@ -14,6 +17,33 @@ class WalletConfigurationScreen {
 
     get lndhubUrlInput() {
         return byId(IDS.lndhubUrlInput);
+    }
+
+    // Listed once the wallet has a recovery phrase: an LDK Node or embedded
+    // LND wallet that has been created.
+    get backUpButton() {
+        return byId(IDS.backUpButton);
+    }
+
+    // A new LDK Node wallet's phrase length, under Advanced settings.
+    get seedLengthDropdown() {
+        return byId(IDS.seedLengthDropdown);
+    }
+
+    get advancedSettingsToggle() {
+        return byText(t('general.advancedSettings'));
+    }
+
+    get createLdkWalletButton() {
+        return byId(IDS.createLdkWalletButton);
+    }
+
+    // Scrolls the form down until the element shows.
+    async reveal(target: E2EElement): Promise<void> {
+        await waitFor(target)
+            .toBeVisible()
+            .whileElement(by.id(IDS.scrollView))
+            .scroll(250, 'down');
     }
 
     async waitUntilDisplayed(): Promise<void> {
