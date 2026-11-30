@@ -245,7 +245,15 @@ export const TEST_IDS = {
     seed: {
         understandButton: 'seed.understandButton',
         word: (position: number) => `seed.word.${position}`,
-        backupCompleteButton: 'seed.backupCompleteButton'
+        backupCompleteButton: 'seed.backupCompleteButton',
+        copyButton: 'seed.copyButton',
+        qrButton: 'seed.qrButton',
+        copyConfirmButton: 'seed.copyConfirmButton',
+        copyCancelButton: 'seed.copyCancelButton'
+    },
+    wallets: {
+        settingsButton: (position: number) =>
+            `wallets.settingsButton.${position}`
     },
     contacts: {
         addButton: 'contacts.addButton'
@@ -258,6 +266,10 @@ export const TEST_IDS = {
     walletConfiguration: {
         interfaceDropdown: 'walletConfiguration.interfaceDropdown',
         hostInput: 'walletConfiguration.hostInput',
-        lndhubUrlInput: 'walletConfiguration.lndhubUrlInput'
+        lndhubUrlInput: 'walletConfiguration.lndhubUrlInput',
+        backUpButton: 'walletConfiguration.backUpButton',
+        scrollView: 'walletConfiguration.scrollView',
+        seedLengthDropdown: 'walletConfiguration.seedLengthDropdown',
+        createLdkWalletButton: 'walletConfiguration.createLdkWalletButton'
     }
 };

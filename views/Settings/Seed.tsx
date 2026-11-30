@@ -347,6 +347,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
             <TouchableOpacity
                 onPress={() => this.setState({ showModal: true })}
                 style={{ marginLeft: 10 }}
+                testID={TEST_IDS.seed.copyButton}
             >
                 <Skull fill={themeColor('text')} />
             </TouchableOpacity>
@@ -368,6 +369,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                     )
                 }
                 style={{ marginLeft: isRefundRescueKey ? 20 : 14 }}
+                testID={TEST_IDS.seed.qrButton}
             >
                 <QR fill={themeColor('text')} />
             </TouchableOpacity>
@@ -529,6 +531,9 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                                                 seedPhrase?.join(' ') || ''
                                             }
                                             sensitive
+                                            testID={
+                                                TEST_IDS.seed.copyConfirmButton
+                                            }
                                             icon={{
                                                 name: 'warning',
                                                 size: 25
@@ -544,6 +549,9 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                                                 this.setState({
                                                     showModal: false
                                                 })
+                                            }
+                                            testID={
+                                                TEST_IDS.seed.copyCancelButton
                                             }
                                         />
                                     </View>

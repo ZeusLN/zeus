@@ -17,6 +17,7 @@ interface CopyButtonProps {
     iconContainerStyle?: ViewStyle;
     // Secrets (seed phrases): clear the clipboard again after a minute
     sensitive?: boolean;
+    testID?: string;
 }
 
 interface CopyButtonState {
@@ -85,6 +86,7 @@ export default class CopyButton extends React.Component<
                     // when used alongside ShareButton
                     style={[{ padding: 5 }, iconContainerStyle]}
                     onPress={() => this.copyToClipboard()}
+                    testID={this.props.testID}
                 >
                     <Icon
                         name={copied ? 'check' : 'content-copy'}
@@ -113,6 +115,7 @@ export default class CopyButton extends React.Component<
                 onPress={() => this.copyToClipboard()}
                 secondary
                 noUppercase={noUppercase}
+                testID={this.props.testID}
             />
         );
     }

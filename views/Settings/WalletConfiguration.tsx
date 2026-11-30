@@ -1951,6 +1951,7 @@ export default class WalletConfiguration extends React.Component<
                         ref={this.scrollViewRef}
                         style={{ flex: 1, paddingHorizontal: 20 }}
                         keyboardShouldPersistTaps="handled"
+                        testID={TEST_IDS.walletConfiguration.scrollView}
                     >
                         <View style={{ ...styles.form, marginBottom: 20 }}>
                             {!!importError && (
@@ -2179,6 +2180,10 @@ export default class WalletConfiguration extends React.Component<
                                                     'views.Settings.WalletConfiguration.seedPhraseLength'
                                                 )}
                                                 selectedValue={ldkSeedWordCount}
+                                                testID={
+                                                    TEST_IDS.walletConfiguration
+                                                        .seedLengthDropdown
+                                                }
                                                 onValueChange={(
                                                     value: number
                                                 ) => {
@@ -3264,6 +3269,11 @@ export default class WalletConfiguration extends React.Component<
                                                                 )
                                                         }
                                                     )}
+                                                    testID={
+                                                        TEST_IDS
+                                                            .walletConfiguration
+                                                            .createLdkWalletButton
+                                                    }
                                                     onPress={async () => {
                                                         await this.createLdkNodeNewWallet(
                                                             ldkNetwork ||
@@ -3438,6 +3448,10 @@ export default class WalletConfiguration extends React.Component<
                                     title={localeString(
                                         'views.Settings.NodeConfiguration.backUpWallet'
                                     )}
+                                    testID={
+                                        TEST_IDS.walletConfiguration
+                                            .backUpButton
+                                    }
                                     onPress={() => {
                                         // SettingsStore only mirrors the active
                                         // node. Pass this node's seed only when

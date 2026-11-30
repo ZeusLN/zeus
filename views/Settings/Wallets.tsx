@@ -31,6 +31,7 @@ import SettingsStore, {
 
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import { TEST_IDS } from '../../utils/TestIds';
 import { getPhoto } from '../../utils/PhotoUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { sleep } from '../../utils/SleepUtils';
@@ -550,6 +551,9 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                                                     }
                                                     iconOnly
                                                     adaptiveWidth
+                                                    testID={TEST_IDS.wallets.settingsButton(
+                                                        index + 1
+                                                    )}
                                                 />
                                                 {nodes.length > 1 && (
                                                     <TouchableOpacity
