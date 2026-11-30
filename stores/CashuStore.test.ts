@@ -2949,6 +2949,44 @@ describe('CashuStore single-mint melt state', () => {
             );
         });
 
+        // The quote and the payment hash are handed over before the record
+        // is written. A failed write throws out of the pay path, which would
+        // release them and let the invoice be paid a second time
+        it('keeps the quote and the payment hash held when the in-flight record cannot be written', async () => {
+            const store = timedOutStore();
+            (Storage.setItem as jest.Mock).mockImplementation((key: string) =>
+                key.endsWith('-cashu-payments')
+                    ? Promise.reject(new Error('disk full'))
+                    : Promise.resolve(true)
+            );
+            await payUntilTimeout(store);
+
+            expect(store.paymentError).toBe(true);
+            expect(store.meltsInProgress.has('quote-1')).toBe(true);
+            expect(store.paymentHashesInFlight.has('hash-1')).toBe(true);
+
+            (Storage.setItem as jest.Mock).mockReset().mockResolvedValue(true);
+            pay(store);
+            await settle();
+            expect(CashuDevKit.melt).toHaveBeenCalledTimes(1);
+
+            finishMelt({
+                state: 'Paid',
+                amount: 1000,
+                fee_paid: 3,
+                preimage: 'b'.repeat(64)
+            });
+            await settle();
+
+            expect(store.payments).toHaveLength(1);
+            expect(store.payments[0].status).toBe('SUCCEEDED');
+            expect(Storage.setItem).toHaveBeenCalledWith('lnd-cashu-payments', [
+                expect.objectContaining({ status: 'SUCCEEDED' })
+            ]);
+            expect(store.pendingMelts).toEqual([]);
+            expectReleased(store);
+        });
+
         // Nothing awaits settleAbandonedMelt, so it must catch this itself.
         // The melt stays tracked, and reconcile settles it
         it('keeps the melt tracked when the late result cannot be written', async () => {
