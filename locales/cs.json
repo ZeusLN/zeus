@@ -1830,6 +1830,7 @@
     "stores.ChannelsStore.batchNeedsNativeSegWit": "Otevření více kanálů najednou vyžaduje UTXOs ze SegWit (P2WKH) nebo Taproot (P2TR) adres. Nejméně jedno UTXO, které financuje tuto várku je Nested SegWit (NP2WKH) nebo legacy, takže aplikace ZEUS platbu zastavila dříve, než bylo cokoliv utraceno. Vyberte SegWit nebo Taproot UTXOs nebo otevřete kanály jeden po druhém.",
     "stores.ChannelsStore.openOutcomeUnknown": "Váš uzel neodpověděl včas, ZEUS proto nedokáže určit, zda byl tento kanál otevřen. Zkontrolujte své probíhající kanály dříve, než otevřete další.",
     "stores.ChannelsStore.openStreamTimeout": "Váš uzel nezačal tento kanál financovat včas, ZEUS proto jeho otevření zastavil dříve, než bylo cokoliv utraceno. Můžete to zkusit znovu.",
+    "stores.ChannelsStore.batchNotPending": "Not every peer in this batch confirmed its channel in time, so ZEUS did not publish the funding transaction and nothing was spent. You can try again.",
     "stores.ChannelBackupStore.invalidBackup": "Záloha přijatá ze serveru není platná",
     "stores.ChannelBackupStore.seedUnavailable": "Zálohu kanálů nelze zašifrovat: seed peněženky není dostupný",
     "stores.ChannelBackupStore.unrecognizedBackupFormat": "Formát zálohy kanálů nebyl rozpoznán. Mohl být vytvořen novější verzí aplikace ZEUS.",
