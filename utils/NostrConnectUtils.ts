@@ -1296,8 +1296,9 @@ export default class NostrConnectUtils {
 
     /**
      * True when the user may release a pending pay_invoice's budget hold:
-     * a Lightning payment still held against the budget and pending for at
-     * least PAY_INVOICE_HOLD_RELEASE_MIN_AGE_MS.
+     * a Lightning payment still held against the budget, pending for at
+     * least PAY_INVOICE_HOLD_RELEASE_MIN_AGE_MS, and not listed by the node
+     * as in flight.
      */
     static canReleasePayInvoiceHold(
         activity: ConnectionActivity,
@@ -1311,6 +1312,21 @@ export default class NostrConnectUtils {
             activity.isHoldReleased
         ) {
             return false;
+        }
+
+        // A payment the node lists in flight can still settle, and an app
+        // paying its own hold invoice decides how long it stays in flight.
+        // Releasing then would let it spend the freed budget and settle
+        // the first payment as well. The release is for payments the node
+        // never lists (LndHub, paginated history).
+        if (activity.payment) {
+            const payment =
+                activity.payment instanceof Payment
+                    ? activity.payment
+                    : new Payment(activity.payment);
+            if (NostrConnectUtils.isListedPaymentInTransit(payment)) {
+                return false;
+            }
         }
 
         const createdAt = activity.createdAt?.getTime();

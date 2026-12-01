@@ -2248,6 +2248,47 @@ describe('NostrConnectUtils', () => {
                 ).toBe(false);
             }
         });
+
+        it('does not allow releasing a hold the node lists in flight', () => {
+            const payment = new Payment({
+                payment_hash: 'ab'.repeat(32),
+                status: 'IN_FLIGHT',
+                value_sat: 1000,
+                htlcs: [{ status: 'IN_FLIGHT' }]
+            });
+            expect(NostrConnectUtils.isListedPaymentInTransit(payment)).toBe(
+                true
+            );
+            expect(
+                NostrConnectUtils.canReleasePayInvoiceHold(
+                    { ...oldPending(), payment },
+                    now
+                )
+            ).toBe(false);
+            // a stored plain object, as before the activity screen rebuilds it
+            expect(
+                NostrConnectUtils.canReleasePayInvoiceHold(
+                    { ...oldPending(), payment: { ...payment } as any },
+                    now
+                )
+            ).toBe(false);
+        });
+
+        it('allows releasing a hold whose listed payment is not in flight', () => {
+            const payment = new Payment({
+                payment_hash: 'ab'.repeat(32),
+                value_sat: 1000
+            });
+            expect(NostrConnectUtils.isListedPaymentInTransit(payment)).toBe(
+                false
+            );
+            expect(
+                NostrConnectUtils.canReleasePayInvoiceHold(
+                    { ...oldPending(), payment },
+                    now
+                )
+            ).toBe(true);
+        });
     });
 
     describe('hasPaymentPermissions', () => {
