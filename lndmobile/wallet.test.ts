@@ -1,10 +1,20 @@
 jest.mock('./utils', () => ({
     sendCommand: jest.fn()
 }));
+jest.mock('react-native', () => ({
+    NativeModules: { LndMobile: { sendCommand: jest.fn() } }
+}));
 
+import { NativeModules } from 'react-native';
 import { sendCommand } from './utils';
 import { walletrpc } from '../proto/lightning';
-import { bumpFee, bumpForceCloseFee, fundPsbt, releaseOutput } from './wallet';
+import {
+    bumpFee,
+    bumpForceCloseFee,
+    fundPsbt,
+    publishTransaction,
+    releaseOutput
+} from './wallet';
 
 describe('wallet', () => {
     const sentOptions = () =>
@@ -169,5 +179,90 @@ describe('wallet', () => {
                 expect(sentOptions().sat_per_vbyte).toBeUndefined();
             }
         );
+    });
+
+    // EmbeddedLND passes tx_hex as base64, so these go through the real
+    // sendCommand to the native module. lnd answers a published transaction
+    // with an empty response and a failed one with an error, which rejects
+    describe('publishTransaction', () => {
+        const LndMobile = NativeModules.LndMobile as unknown as {
+            sendCommand: jest.Mock;
+        };
+        // 02000000000101ff, as EmbeddedLND converts it
+        const TX_BASE64 = 'AgAAAAABAf8=';
+
+        const sentTransaction = () =>
+            walletrpc.Transaction.decode(
+                Buffer.from(LndMobile.sendCommand.mock.lastCall[1], 'base64')
+            );
+        const respondWith = (properties: walletrpc.IPublishResponse) =>
+            LndMobile.sendCommand.mockResolvedValueOnce({
+                data: Buffer.from(
+                    walletrpc.PublishResponse.encode(
+                        walletrpc.PublishResponse.create(properties)
+                    ).finish()
+                ).toString('base64')
+            });
+
+        beforeEach(() => {
+            LndMobile.sendCommand.mockReset();
+            (sendCommand as jest.Mock).mockImplementation(
+                jest.requireActual('./utils').sendCommand
+            );
+        });
+
+        afterEach(() => (sendCommand as jest.Mock).mockReset());
+
+        it('sends the raw transaction to WalletKitPublishTransaction', async () => {
+            respondWith({});
+
+            await publishTransaction({ tx_hex: TX_BASE64 as any });
+
+            expect(LndMobile.sendCommand).toHaveBeenCalledTimes(1);
+            expect(LndMobile.sendCommand.mock.lastCall[0]).toBe(
+                'WalletKitPublishTransaction'
+            );
+            expect(Buffer.from(sentTransaction().tx_hex).toString('hex')).toBe(
+                '02000000000101ff'
+            );
+        });
+
+        it('decodes publish_error from the response', async () => {
+            respondWith({ publish_error: 'insufficient fee' });
+
+            const response = await publishTransaction({
+                tx_hex: TX_BASE64 as any
+            });
+
+            expect(response.publish_error).toBe('insufficient fee');
+        });
+
+        // the native module sends empty bytes as '' on Android and as null
+        // on iOS
+        it.each([
+            ['Android', ''],
+            ['iOS', null]
+        ])(
+            'returns an empty publish_error for an empty %s response',
+            async (_, data) => {
+                LndMobile.sendCommand.mockResolvedValueOnce({ data });
+
+                const response = await publishTransaction({
+                    tx_hex: TX_BASE64 as any
+                });
+
+                expect(response.publish_error).toBe('');
+            }
+        );
+
+        it('rejects when the native call fails', async () => {
+            LndMobile.sendCommand.mockRejectedValueOnce(
+                new Error('lnd is not running')
+            );
+
+            await expect(
+                publishTransaction({ tx_hex: TX_BASE64 as any })
+            ).rejects.toThrow('lnd is not running');
+        });
     });
 });
