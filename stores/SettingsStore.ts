@@ -2255,9 +2255,10 @@ export default class SettingsStore {
                     // overwriting it destroys the only copy of the
                     // user's wallet configurations. After a successful
                     // load, the last loaded copy is the better data and
-                    // writing it repairs the blob.
+                    // writing it repairs the blob. `persistedBlob` now
+                    // holds the unparseable string, which no serialized
+                    // object can equal, so that write is never skipped.
                     this.settingsLoadFailed = !this.settingsLoaded;
-                    this.persistedBlob = null;
                     console.error('Could not parse settings', error);
                     return this.settings;
                 }
@@ -2323,10 +2324,28 @@ export default class SettingsStore {
                 }
                 this.settingsLoadFailed = false;
                 if (settings) {
-                    const newSettings =
-                        await MigrationsUtils.legacySettingsMigrations(
-                            settings
+                    let newSettings: any;
+                    try {
+                        newSettings =
+                            await MigrationsUtils.legacySettingsMigrations(
+                                settings
+                            );
+                    } catch (error) {
+                        // legacySettingsMigrations parses the blob, so a
+                        // throw here is a corrupt legacy blob: the same
+                        // case as a corrupt modern one. Unlike a failed
+                        // legacy read, there is data to protect. Without
+                        // the latch the next write would put the
+                        // defaults in the modern item, every later load
+                        // would stop reading the legacy one, and on iOS
+                        // the keychain auto-purge would then delete it.
+                        this.settingsLoadFailed = !this.settingsLoaded;
+                        console.error(
+                            'Could not migrate legacy settings',
+                            error
                         );
+                        return this.settings;
+                    }
 
                     if (!isEqual(this.settings, newSettings)) {
                         this.settings = newSettings;

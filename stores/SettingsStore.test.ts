@@ -2229,4 +2229,75 @@ describe('SettingsStore write guards', () => {
         expect(MigrationUtils.purgeRescueKeyFiles).toHaveBeenCalledTimes(1);
         expect(store.settings.nodes).toHaveLength(1);
     });
+
+    it('does not persist defaults over a corrupt legacy blob', async () => {
+        // An install that never ran storageMigrationV2: the modern item
+        // is empty and the legacy blob does not parse
+        const EncryptedStorage = require('react-native-encrypted-storage');
+        EncryptedStorage.getItem.mockResolvedValueOnce(
+            '{"nodes":[{"host":"a.exa'
+        );
+        const MigrationUtils = require('../utils/MigrationUtils');
+        MigrationUtils.legacySettingsMigrations.mockRejectedValueOnce(
+            new SyntaxError('Unexpected end of JSON input')
+        );
+        const store = new SettingsStore();
+
+        await store.updateSettings({ supportedBiometryType: 'FaceID' });
+
+        expect(StorageMock._backing[STORAGE_KEY]).toBeUndefined();
+        expect(store.settingsLoadFailed).toEqual(true);
+        expect(store.settingsLoaded).toEqual(false);
+    });
+
+    it('resumes writing once a later load finds nothing stored', async () => {
+        // The first read fails, the next one succeeds and finds no
+        // settings anywhere (fresh install): onboarding must not stay
+        // blocked for the rest of the session
+        StorageMock.getItem.mockRejectedValueOnce(
+            new Error('errSecInteractionNotAllowed')
+        );
+        const store = new SettingsStore();
+
+        await store.updateSettings({ fiat: 'EUR' });
+        expect(StorageMock._backing[STORAGE_KEY]).toBeUndefined();
+        expect(store.settingsLoadFailed).toEqual(true);
+
+        const result = await store.updateSettings({ fiat: 'CAD' });
+
+        expect(result.fiat).toEqual('CAD');
+        expect(persistedSettings().fiat).toEqual('CAD');
+        expect(store.settingsLoadFailed).toEqual(false);
+    });
+
+    it('repairs a blob that turns corrupt after a successful load on an unchanged update', async () => {
+        // The no-op write check must not compare against the good string
+        // read before the blob was corrupted
+        seedSettings({ nodes: [nodeA, nodeB], fiat: 'USD' });
+        const store = new SettingsStore();
+        await store.getSettings();
+        StorageMock._backing[STORAGE_KEY] = '{"nodes":[{"host":"a.exa';
+
+        await store.updateSettings({ fiat: 'USD' });
+
+        expect(persistedSettings().nodes).toHaveLength(2);
+        expect(persistedSettings().fiat).toEqual('USD');
+    });
+
+    it('writes the loaded settings on an unchanged update after a failed re-read', async () => {
+        // A failed read says nothing about what is stored, so the next
+        // write must not be skipped against the string read earlier
+        seedSettings({ nodes: [nodeA, nodeB], fiat: 'USD' });
+        const store = new SettingsStore();
+        await store.getSettings();
+        StorageMock._backing[STORAGE_KEY] = '{"nodes":[{"host":"a.exa';
+        StorageMock.getItem.mockRejectedValueOnce(
+            new Error('errSecInteractionNotAllowed')
+        );
+
+        await store.updateSettings({ fiat: 'USD' });
+
+        expect(persistedSettings().nodes).toHaveLength(2);
+        expect(persistedSettings().fiat).toEqual('USD');
+    });
 });

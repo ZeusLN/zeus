@@ -953,6 +953,9 @@ export default class WalletConfiguration extends React.Component<
             this.state;
         const { nodes } = settings;
         const deletedNode = index != null ? nodes?.[index] : undefined;
+        // Whether the settings write removing this wallet landed. A failure
+        // before that leaves the wallet listed, so the user can retry.
+        let configRemoved = false;
 
         try {
             // The next wallet takes this one's index without a reconnect.
@@ -1087,6 +1090,7 @@ export default class WalletConfiguration extends React.Component<
                     'Wallet config was not removed: settings write refused'
                 );
             }
+            configRemoved = true;
             const remainingNodes = newSettings?.nodes || [];
 
             // Delete wallet data after settings are updated. Retried: the
@@ -1138,6 +1142,17 @@ export default class WalletConfiguration extends React.Component<
         } catch (error) {
             console.error('Error deleting wallet:', error);
             this.setState({ deletingWallet: false });
+            // Only while the wallet is still listed: once its config is
+            // gone, "try again" would point at a wallet the user can no
+            // longer open
+            if (!configRemoved) {
+                Alert.alert(
+                    localeString('general.error'),
+                    localeString(
+                        'views.Settings.WalletConfiguration.deleteWallet.failed'
+                    )
+                );
+            }
         }
     };
 
