@@ -3316,8 +3316,12 @@ export default class NostrWalletConnectStore {
                     Nip47ErrorCode.NOT_IMPLEMENTED
                 );
             }
-            // NIP-47: the hex SHA-256 of the description
-            if (!/^[0-9a-f]{64}$/i.test(descriptionHash)) {
+            // NIP-47: the hex SHA-256 of the description. The request is not
+            // type checked, and test() would read an array as its string
+            if (
+                typeof descriptionHash !== 'string' ||
+                !/^[0-9a-f]{64}$/i.test(descriptionHash)
+            ) {
                 return NostrConnectUtils.createNip47Error(
                     localeString(
                         'stores.NostrWalletConnectStore.error.invalidDescriptionHash'

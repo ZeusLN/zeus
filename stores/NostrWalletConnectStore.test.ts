@@ -5657,6 +5657,22 @@ describe('NostrWalletConnectStore make_invoice invoice isolation', () => {
             }
         );
 
+        // test() reads an array as its string, and CLN's toLowerCase threw
+        it.each([[['ab'.repeat(32)]], [12345]])(
+            'refuses a hash %p that is not a string, with a reply',
+            async (descriptionHash) => {
+                const { store, connection } = setup();
+
+                const response = await (store as any).handleMakeInvoice(
+                    connection,
+                    { amount: 21_000, description_hash: descriptionHash }
+                );
+
+                expect(response.error?.code).toBe(Nip47ErrorCode.OTHER);
+                expect(BackendUtils.createInvoice).not.toHaveBeenCalled();
+            }
+        );
+
         // LNbits sends description_hash: null with every plain request
         it.each([null, ''])(
             'still makes a plain invoice when description_hash is %p',
