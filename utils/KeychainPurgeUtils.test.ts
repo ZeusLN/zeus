@@ -115,6 +115,23 @@ describe('KeychainPurgeUtils', () => {
             expect(scan.legacyLocalServers).toEqual(['swaps-rescue-key']);
         });
 
+        it("leaves out the purge's own iCloud copies", async () => {
+            StorageModule.getInternetPasswordServers.mockImplementation(
+                async (synchronizable: boolean) =>
+                    synchronizable
+                        ? []
+                        : [
+                              'zeus-settings-v2-icloud-copy',
+                              'zeus-settings-icloud-copy',
+                              'zeus-settings-v2'
+                          ]
+            );
+
+            const scan = await scanPurgeCandidates();
+
+            expect(scan.legacyLocalServers).toEqual(['zeus-settings-v2']);
+        });
+
         it('reports the legacy EncryptedStorage settings blob', async () => {
             EncryptedStorage.getItem.mockImplementation(async (key: string) =>
                 key === 'zeus-settings' ? '{"nodes":[]}' : null
@@ -822,18 +839,27 @@ describe('KeychainPurgeUtils', () => {
                         delete (cloudSync ? sync : local)[server];
                     }
                 );
+                StorageModule.setRawLocalItem.mockImplementation(
+                    async (server: string, value: string) => {
+                        local[server] = value;
+                        return true;
+                    }
+                );
             });
 
             const purge = () =>
                 executePurge({
                     syncServers: Object.keys(sync),
+                    // as scanPurgeCandidates lists them
                     legacyLocalServers: Object.keys(local).filter(
-                        (server) => !server.startsWith('zeus:')
+                        (server) =>
+                            !server.startsWith('zeus:') &&
+                            !server.endsWith('-icloud-copy')
                     ),
                     hasLegacyEncryptedSettings: false
                 });
 
-            it('keeps a synchronizable blob holding a wallet the live blob lacks', async () => {
+            it('moves a synchronizable blob holding a wallet the live blob lacks to the device', async () => {
                 // v0.11 original, which the zeus: migration copied; the
                 // wallet added on v0.12.0 is only in the synchronizable blob
                 local['zeus-settings-v2'] = blob(first);
@@ -842,9 +868,105 @@ describe('KeychainPurgeUtils', () => {
                 const result = await purge();
 
                 expect(local['zeus-settings-v2']).toBeUndefined();
-                expect(sync['zeus-settings-v2']).toBe(blob(first, second));
-                expect(result.deleted).toBe(1);
+                expect(local['zeus-settings-v2-icloud-copy']).toBe(
+                    blob(first, second)
+                );
+                expect(sync).toEqual({});
+                expect(result.deleted).toBe(2);
                 expect(result.failures).toEqual([]);
+                expect(result.skipped).toEqual([]);
+            });
+
+            it('moves the v1 synchronizable blob to its own copy', async () => {
+                sync['zeus-settings'] = blob(second);
+
+                const result = await purge();
+
+                expect(local['zeus-settings-icloud-copy']).toBe(blob(second));
+                expect(sync).toEqual({});
+                expect(result.deleted).toBe(1);
+            });
+
+            it('moves a synchronizable blob that does not parse as is', async () => {
+                sync['zeus-settings-v2'] = '{"nodes":';
+
+                const result = await purge();
+
+                expect(local['zeus-settings-v2-icloud-copy']).toBe('{"nodes":');
+                expect(sync).toEqual({});
+                expect(result.failures).toEqual([]);
+            });
+
+            it('deletes the synchronizable blob when the device copy already holds it', async () => {
+                // a pass that stopped between the copy and the delete
+                sync['zeus-settings-v2'] = blob(second);
+                local['zeus-settings-v2-icloud-copy'] = blob(second);
+
+                const result = await purge();
+
+                expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
+                expect(local['zeus-settings-v2-icloud-copy']).toBe(
+                    blob(second)
+                );
+                expect(sync).toEqual({});
+                expect(result.deleted).toBe(1);
+                expect(result.skipped).toEqual([]);
+            });
+
+            it('keeps the synchronizable blob when the device copy holds something else', async () => {
+                sync['zeus-settings-v2'] = blob(second);
+                local['zeus-settings-v2-icloud-copy'] = blob(remote);
+
+                const result = await purge();
+
+                expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
+                expect(local['zeus-settings-v2-icloud-copy']).toBe(
+                    blob(remote)
+                );
+                expect(sync['zeus-settings-v2']).toBe(blob(second));
+                expect(result.deleted).toBe(0);
+                expect(result.failures).toEqual([]);
+                expect(result.skipped).toEqual(['zeus-settings-v2']);
+            });
+
+            it('keeps the synchronizable blob when the copy does not read back the same', async () => {
+                sync['zeus-settings-v2'] = blob(second);
+                StorageModule.setRawLocalItem.mockImplementation(
+                    async (server: string) => {
+                        local[server] = 'truncated';
+                        return true;
+                    }
+                );
+
+                const result = await purge();
+
+                expect(sync['zeus-settings-v2']).toBe(blob(second));
+                // cleared, so the retry can write it again
+                expect(local['zeus-settings-v2-icloud-copy']).toBeUndefined();
+                expect(result.deleted).toBe(0);
+                expect(result.failures).toEqual(['zeus-settings-v2']);
+            });
+
+            it('keeps the synchronizable blob when writing the copy fails', async () => {
+                sync['zeus-settings-v2'] = blob(second);
+                StorageModule.setRawLocalItem.mockRejectedValue(
+                    new Error('keychain error')
+                );
+
+                const result = await purge();
+
+                expect(sync['zeus-settings-v2']).toBe(blob(second));
+                expect(result.deleted).toBe(0);
+                expect(result.failures).toEqual(['zeus-settings-v2']);
+            });
+
+            it('writes no copy of an empty synchronizable blob', async () => {
+                sync['zeus-settings-v2'] = '';
+
+                const result = await purge();
+
+                expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
+                expect(StorageModule.removeRawItem).not.toHaveBeenCalled();
                 expect(result.skipped).toEqual(['zeus-settings-v2']);
             });
 
@@ -948,11 +1070,22 @@ describe('KeychainPurgeUtils', () => {
                     delete (cloudSync ? sync : local)[server];
                 }
             );
+            StorageModule.setRawLocalItem.mockImplementation(
+                async (server: string, value: string) => {
+                    local[server] = value;
+                    return true;
+                }
+            );
 
             await autoPurgeLegacyKeychain();
 
-            const stored = [...Object.values(local), ...Object.values(sync)];
-            expect(stored.some((value) => value.includes('"pw2"'))).toBe(true);
+            // Out of iCloud, and still on the device for Keychain Recovery
+            expect(sync).toEqual({});
+            expect(local['zeus-settings-v2-icloud-copy']).toContain('"pw2"');
+            expect(EncryptedStorage.setItem).toHaveBeenCalledWith(
+                'keychain-autopurge-v2',
+                'true'
+            );
         });
     });
 

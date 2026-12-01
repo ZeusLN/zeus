@@ -170,6 +170,7 @@ import { createHash } from 'node:crypto';
 // @ts-ignore: Networking is exported at runtime but missing from the legacy typings
 import { BackHandler, NativeModules, Networking, Platform } from 'react-native';
 import EncryptedStorage from 'react-native-encrypted-storage';
+import * as Keychain from 'react-native-keychain';
 import { Notifications } from 'react-native-notifications';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import RNFS from 'react-native-fs';
@@ -722,6 +723,23 @@ describe('clearAllData orphaned key material (KEY-006 regression)', () => {
 
         // Previously only lndDir was iterated, so this key survived a full wipe
         expect(removedKeys()).toContain('ldk-node-xyz-cashu-seed-phrase');
+    });
+
+    it('clears the settings the keychain purge moved out of iCloud', async () => {
+        mockedStorageGetItem.mockImplementation(settingsWithNodes([]).getItem);
+
+        await clearAllData();
+
+        // unprefixed, device-local: cleared by clearKey's legacy pass
+        const cleared = (
+            Keychain.resetInternetCredentials as jest.Mock
+        ).mock.calls.map((call) => call[0]);
+        expect(cleared).toContainEqual({
+            server: 'zeus-settings-v2-icloud-copy'
+        });
+        expect(cleared).toContainEqual({
+            server: 'zeus-settings-icloud-copy'
+        });
     });
 
     it('clears the default "ldk" node dir Cashu data', async () => {
