@@ -434,7 +434,14 @@ export default class CashuStore {
     // last one reset() stopped. reset() also runs when the same wallet
     // reconnects, and a sweep started then waits for this one and reads the
     // stored queue it leaves instead of submitting its tokens again (#5579)
-    private offlineSweeps = new Map<string, Promise<void>>();
+    private offlineSweeps = new Map<
+        string,
+        { run: Promise<void>; session: number }
+    >();
+    // Sessions of stopped sweeps a later sweep stopped waiting for. That
+    // sweep claims their tokens again, so when the stopped claim ends with
+    // "already spent" the token may be in this wallet already
+    private takenOverSweeps = new Set<number>();
     // The node dir initializeWallets() loaded the offline queues from. A
     // wallet switch points getNodeDir() at the next wallet before reset()
     // runs, and the store holds this wallet's queues until then
@@ -6880,11 +6887,13 @@ export default class CashuStore {
         // go on from the queue it leaves
         const previous = this.offlineSweeps.get(nodeDir);
         const run = (async () => {
-            if (previous) await this.waitForStoppedSweep(previous);
+            if (previous && !(await this.waitForStoppedSweep(previous.run))) {
+                this.takenOverSweeps.add(previous.session);
+            }
             // Ends at once, with nothing written, if reset() came meanwhile
             await this.runOfflineSweep(session, nodeDir, !!previous);
         })();
-        this.offlineSweeps.set(nodeDir, run);
+        this.offlineSweeps.set(nodeDir, { run, session });
         try {
             await run;
         } finally {
@@ -6894,7 +6903,7 @@ export default class CashuStore {
             // predate what this sweep stored, and the next sweep reads it
             // again
             if (
-                this.offlineSweeps.get(nodeDir) === run &&
+                this.offlineSweeps.get(nodeDir)?.run === run &&
                 session === this.walletSession
             ) {
                 this.offlineSweeps.delete(nodeDir);
@@ -6903,15 +6912,24 @@ export default class CashuStore {
     };
 
     /**
-     * Wait for a sweep reset() stopped, at most OFFLINE_SWEEP_WAIT_MS
+     * Wait for a sweep reset() stopped, at most OFFLINE_SWEEP_WAIT_MS.
+     * Returns false if the sweep had not ended by then
      */
-    private waitForStoppedSweep = async (sweep: Promise<void>) => {
+    private waitForStoppedSweep = async (
+        sweep: Promise<void>
+    ): Promise<boolean> => {
         let timer: ReturnType<typeof setTimeout> | undefined;
         try {
-            await Promise.race([
-                sweep.catch(() => {}),
-                new Promise<void>((resolve) => {
-                    timer = setTimeout(resolve, OFFLINE_SWEEP_WAIT_MS);
+            return await Promise.race([
+                sweep.then(
+                    () => true,
+                    () => true
+                ),
+                new Promise<boolean>((resolve) => {
+                    timer = setTimeout(
+                        () => resolve(false),
+                        OFFLINE_SWEEP_WAIT_MS
+                    );
                 })
             ]);
         } finally {
@@ -7029,10 +7047,12 @@ export default class CashuStore {
                     stoppedAt === -1
                         ? tokensToProcess
                         : tokensToProcess.slice(0, stoppedAt);
+                // A later sweep that stopped waiting has claimed these
+                // tokens again and files the spent ones itself
                 await this.saveStoppedSweep(
                     nodeDir,
                     processed.filter((token) => !remaining.includes(token)),
-                    spent
+                    this.takenOverSweeps.has(session) ? [] : spent
                 );
                 return;
             }
@@ -7095,6 +7115,7 @@ export default class CashuStore {
                 );
             }
         } finally {
+            this.takenOverSweeps.delete(session);
             // After a reset the flag belongs to the sweep started since
             if (session === this.walletSession) {
                 this.isSweeping = false;
