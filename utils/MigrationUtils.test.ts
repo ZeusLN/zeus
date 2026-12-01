@@ -2750,6 +2750,201 @@ describe('MigrationUtils', () => {
                 'true'
             );
         });
+
+        describe('legacy LNC entries', () => {
+            const { hash } = require('../backends/LNC/credentialStore');
+            const lnc = (pairingPhrase: string) => ({
+                implementation: 'lightning-node-connect',
+                pairingPhrase
+            });
+            const entries = (phrase: string) => [
+                `lnc-rn:${hash(phrase)}`,
+                `lnc-rn:${hash(phrase)}:host`
+            ];
+            let encrypted: Map<string, string>;
+            let removed: string[];
+
+            // EncryptedStorage as a map; removeItem rejects on a missing
+            // item, as on iOS
+            beforeEach(() => {
+                encrypted = new Map();
+                removed = [];
+                EncryptedStorage.getItem.mockImplementation(
+                    async (key: string) => encrypted.get(key) ?? null
+                );
+                EncryptedStorage.removeItem.mockImplementation(
+                    async (key: string) => {
+                        if (!encrypted.has(key)) throw new Error('not found');
+                        encrypted.delete(key);
+                        removed.push(key);
+                    }
+                );
+            });
+
+            const withLive = (live: string) =>
+                Storage.getItem.mockImplementation((key: string) =>
+                    Promise.resolve(key === 'zeus-settings-v2' ? live : false)
+                );
+
+            const migrate = () =>
+                MigrationUtils.migrateLockCredentialsToVerifiers({
+                    nodes: []
+                });
+
+            const flagStamped = () =>
+                EncryptedStorage.setItem.mock.calls.some(
+                    (call: string[]) => call[0] === 'lock-verifier-hash-mod'
+                );
+
+            it("removes a deleted wallet's entries before the blob", async () => {
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [lnc('deleted phrase')] })
+                );
+                for (const key of entries('deleted phrase')) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive(JSON.stringify({ nodes: [] }));
+
+                await migrate();
+
+                expect(removed).toEqual([
+                    ...entries('deleted phrase'),
+                    'zeus-settings'
+                ]);
+                expect(flagStamped()).toBe(true);
+            });
+
+            it("leaves a configured wallet's entries to the keychain purge", async () => {
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({
+                        nodes: [lnc('live phrase'), lnc('deleted phrase')]
+                    })
+                );
+                for (const key of [
+                    ...entries('live phrase'),
+                    ...entries('deleted phrase')
+                ]) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive(JSON.stringify({ nodes: [lnc('live phrase')] }));
+
+                await migrate();
+
+                expect(removed).toEqual([
+                    ...entries('deleted phrase'),
+                    'zeus-settings'
+                ]);
+                expect([...encrypted.keys()]).toEqual(entries('live phrase'));
+            });
+
+            it('skips entries that are not stored', async () => {
+                const [base] = entries('deleted phrase');
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [lnc('deleted phrase')] })
+                );
+                encrypted.set(base, 'credentials');
+                withLive(JSON.stringify({ nodes: [] }));
+
+                await migrate();
+
+                expect(removed).toEqual([base, 'zeus-settings']);
+                expect(flagStamped()).toBe(true);
+            });
+
+            it('names nothing from a node that is not an LNC wallet', async () => {
+                const node = {
+                    implementation: 'lnd',
+                    pairingPhrase: 'not lnc'
+                };
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [node] })
+                );
+                for (const key of entries('not lnc')) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive(JSON.stringify({ nodes: [] }));
+
+                await migrate();
+
+                expect(removed).toEqual(['zeus-settings']);
+            });
+
+            it('keeps the blob and the flag unset when an entry cannot be removed', async () => {
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [lnc('deleted phrase')] })
+                );
+                for (const key of entries('deleted phrase')) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive(JSON.stringify({ nodes: [] }));
+                EncryptedStorage.removeItem.mockImplementation(
+                    async (key: string) => {
+                        if (key.startsWith('lnc-rn:')) {
+                            throw new Error('keychain error');
+                        }
+                        encrypted.delete(key);
+                        removed.push(key);
+                    }
+                );
+                const errorSpy = jest
+                    .spyOn(console, 'error')
+                    .mockImplementation(() => {});
+
+                await migrate();
+
+                errorSpy.mockRestore();
+                expect(encrypted.has('zeus-settings')).toBe(true);
+                expect(flagStamped()).toBe(false);
+            });
+
+            it('keeps the blob while the live settings do not parse', async () => {
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [lnc('some phrase')] })
+                );
+                for (const key of entries('some phrase')) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive('{"nodes":');
+                const errorSpy = jest
+                    .spyOn(console, 'error')
+                    .mockImplementation(() => {});
+
+                await migrate();
+
+                errorSpy.mockRestore();
+                expect(removed).toEqual([]);
+                expect(flagStamped()).toBe(false);
+            });
+
+            it('deletes a blob without LNC wallets as before, whatever the live settings hold', async () => {
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [{ host: 'legacy' }] })
+                );
+                withLive('{"nodes":');
+
+                await migrate();
+
+                expect(removed).toEqual(['zeus-settings']);
+                expect(flagStamped()).toBe(true);
+            });
+
+            it('deletes a legacy blob that does not parse', async () => {
+                encrypted.set('zeus-settings', '{"nodes":');
+                withLive(JSON.stringify({ nodes: [] }));
+
+                await migrate();
+
+                expect(removed).toEqual(['zeus-settings']);
+                expect(flagStamped()).toBe(true);
+            });
+        });
     });
 
     describe('restampKeychainAccessibility', () => {
