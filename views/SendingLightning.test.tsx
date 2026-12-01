@@ -711,6 +711,25 @@ describe('SendingLightning donation', () => {
         expect(hostProps('DonationInfoModal').amountDonated).toBe(25);
     });
 
+    it('records the entered amount and the preimage for an NWC donation', async () => {
+        (loadDonationLnurl as jest.Mock).mockResolvedValue('lnbc1donation');
+        // what the NWC backend returns for a verified payment: no amount
+        // fields, and the preimage under `preimage`
+        const sendPaymentSilently = jest.fn().mockResolvedValue({
+            status: 'SUCCEEDED',
+            payment_hash: 'ab'.repeat(32),
+            preimage: 'cd'.repeat(32)
+        });
+
+        await donate(sendPaymentSilently);
+
+        expect(hostProps('DonationGiftIcon').donationHandled).toBe(true);
+        expect(hostProps('DonationInfoModal')).toMatchObject({
+            amountDonated: 25,
+            donationPreimage: 'cd'.repeat(32)
+        });
+    });
+
     describe('donation fee', () => {
         const paid = (result: Record<string, any> = {}) =>
             jest.fn().mockResolvedValue({

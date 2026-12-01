@@ -266,10 +266,13 @@ export default class SendingLightning extends React.Component<
                 return;
             }
 
+            // NWC reports no amount; the donation invoice is for the
+            // entered amount
             const amountDonated =
                 result?.num_satoshis ||
                 result?.value_sat ||
-                result.amount_msat / 1000;
+                result.amount_msat / 1000 ||
+                parseFloat(donationAmount);
             let donationFee = '';
 
             if (result?.amount_msat && result?.amount_sent_msat) {
@@ -281,7 +284,8 @@ export default class SendingLightning extends React.Component<
             }
 
             let payment_preimage = '';
-            const preimage = result?.payment_preimage;
+            // NWC names it preimage
+            const preimage = result?.payment_preimage ?? result?.preimage;
             if (preimage) {
                 if (typeof preimage !== 'string' && preimage.data) {
                     payment_preimage = Base64Utils.bytesToHex(preimage.data);
