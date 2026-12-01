@@ -596,16 +596,8 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
     // still find that entry
     if (scan.hasLegacyEncryptedSettings && lnc.failures.length === 0) {
         try {
-            if (
-                await hasMigratedCounterpart(LEGACY_STORAGE_KEY, () =>
-                    EncryptedStorage.getItem(LEGACY_STORAGE_KEY)
-                )
-            ) {
-                await EncryptedStorage.removeItem(LEGACY_STORAGE_KEY);
-                deleted++;
-            } else {
-                skipped.push(LEGACY_STORAGE_KEY);
-            }
+            await EncryptedStorage.removeItem(LEGACY_STORAGE_KEY);
+            deleted++;
         } catch {
             failures.push(LEGACY_STORAGE_KEY);
         }
