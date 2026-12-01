@@ -416,8 +416,8 @@ export default class CashuStore {
         { run: Promise<void>; session: number }
     >();
     // Sessions of stopped sweeps a later sweep stopped waiting for. That
-    // sweep claims their tokens again, so when the stopped claim ends with
-    // "already spent" the token may be in this wallet already
+    // sweep submits their tokens again, so when the stopped claim ends
+    // with "already spent" the token may be in this wallet already
     private takenOverSweeps = new Set<number>();
     // The node dir initializeWallets() loaded the offline queues from. A
     // wallet switch points getNodeDir() at the next wallet before reset()
@@ -6910,12 +6910,22 @@ export default class CashuStore {
                     stoppedAt === -1
                         ? tokensToProcess
                         : tokensToProcess.slice(0, stoppedAt);
-                // A later sweep that stopped waiting has claimed these
-                // tokens again and files the spent ones itself
+                // A later sweep that stopped waiting submits these tokens
+                // again, so "already spent" may be its own claim. Leave
+                // such tokens queued: the wallet's next claim of one
+                // either finds it gone from the stored queue or files it
+                const takenOver = this.takenOverSweeps.has(session);
+                const spentTokens = new Set(
+                    spent.map((token) => token.encodedToken)
+                );
                 await this.saveStoppedSweep(
                     nodeDir,
-                    processed.filter((token) => !remaining.includes(token)),
-                    this.takenOverSweeps.has(session) ? [] : spent
+                    processed.filter(
+                        (token) =>
+                            !remaining.includes(token) &&
+                            !(takenOver && spentTokens.has(token.encodedToken))
+                    ),
+                    takenOver ? [] : spent
                 );
                 return;
             }
