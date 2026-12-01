@@ -12609,6 +12609,88 @@ describe('NostrWalletConnectStore extending an expired connection', () => {
         expect(isSubscribed(revived)).toBe(true);
         expect(store.error).toBe(false);
     });
+
+    it('does not start the service for an update that leaves it expired', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+        const start = jest.spyOn(store, 'initializeService');
+
+        const result = await settle(
+            store.updateConnection(expired.id, { name: 'Renamed' })
+        );
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(start).not.toHaveBeenCalled();
+        expect(store.isInitialized).toBe(false);
+        expect(isSubscribed(expired)).toBe(false);
+    });
+
+    it('does not start the service for an update to a connection that had not expired', async () => {
+        seedStoredService([{}]);
+        const { store } = createStore();
+        await store.loadConnections();
+        const [active] = store.connections;
+        const start = jest.spyOn(store, 'initializeService');
+
+        await settle(
+            store.updateConnection(active.id, { expiresAt: future() })
+        );
+
+        expect(start).not.toHaveBeenCalled();
+        expect(store.isInitialized).toBe(false);
+    });
+
+    it('starts the service when a relay change also extends the only connection', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+
+        const result = await settle(
+            store.updateConnection(expired.id, {
+                relayUrl: NEW_RELAY,
+                expiresAt: future()
+            })
+        );
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(store.isInitialized).toBe(true);
+        const [revived] = store.connections;
+        expect(revived.relayUrl).toBe(NEW_RELAY);
+        expect(isSubscribed(revived)).toBe(true);
+    });
+
+    it('sets up the iOS background monitoring, as for a new connection', async () => {
+        const originalOS = Platform.OS;
+        Platform.OS = 'ios';
+        try {
+            const {
+                store,
+                connections: [, expired]
+            } = await startService([
+                { relayUrl: OLD_RELAY },
+                { relayUrl: OLD_RELAY, expiresAt: past() }
+            ]);
+            const monitor = jest.spyOn(
+                store as any,
+                'setupIOSAppStateMonitoring'
+            );
+
+            await settle(
+                store.updateConnection(expired.id, { expiresAt: future() })
+            );
+
+            expect(monitor).toHaveBeenCalled();
+        } finally {
+            Platform.OS = originalOS;
+        }
+    });
 });
 describe('NostrWalletConnectStore extending an expired connection while the service starts', () => {
     const DAY = 24 * 60 * 60 * 1000;
