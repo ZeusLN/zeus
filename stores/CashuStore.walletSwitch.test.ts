@@ -847,6 +847,43 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
             expect((store as any).offlineSweeps.size).toBe(0);
         });
 
+        it('does not file the token as spent when the stopped claim ends after the new sweep claimed it', async () => {
+            await reconnectPastClaimWait();
+            await jest.advanceTimersByTimeAsync(30000);
+            await sweeps.mock.results[1].value;
+            expect(mockCdk.databases[SEED_A].received).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+
+            // The mint answers the stopped claim: the second sweep has
+            // redeemed its token, so it fails as already spent
+            mockCdk.answerFirstClaim!();
+            await sweeps.mock.results[0].value;
+
+            expect(storedTokens(SPENT)).toEqual([]);
+            expect(storedTokens(PENDING)).toEqual([]);
+            expect(store.offlineSpentTokens).toEqual([]);
+            expect(store.showOfflineSpentAlert).toBe(false);
+            expect((store as any).takenOverSweeps.size).toBe(0);
+        });
+
+        it('files a token the sender spent once, from the new sweep, after the cap', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            await reconnectPastClaimWait();
+            await jest.advanceTimersByTimeAsync(30000);
+            await sweeps.mock.results[1].value;
+            mockCdk.answerFirstClaim!();
+            await sweeps.mock.results[0].value;
+
+            expect(encoded(store.offlineSpentTokens)).toEqual([
+                'token-1-for-wallet-A'
+            ]);
+            expect(store.showOfflineSpentAlert).toBe(true);
+            expect(storedTokens(SPENT)).toEqual(['token-1-for-wallet-A']);
+            expect(storedTokens(PENDING)).toEqual([]);
+        });
+
         it('clears its timer when the claim is answered in time', async () => {
             const setTimer = jest.spyOn(global, 'setTimeout');
             const clearTimer = jest.spyOn(global, 'clearTimeout');
