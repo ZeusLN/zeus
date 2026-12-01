@@ -16,10 +16,10 @@ jest.mock('../../utils/NodeConfigUtils', () => ({
     exportNodeConfigs: jest.fn(),
     decryptExportData: jest.fn(),
     decryptExportDataV2: jest.fn(),
-    isOnDeviceWalletPresent: (...args: any[]) =>
+    isWalletPresent: (...args: any[]) =>
         jest
             .requireActual('../../utils/NodeConfigUtils')
-            .isOnDeviceWalletPresent(...args),
+            .isWalletPresent(...args),
     isValidExportPassword: jest.fn(),
     EXPORT_FORMAT_VERSION: 2,
     MIN_EXPORT_PASSWORD_LENGTH: 8
@@ -223,7 +223,8 @@ describe('NodeConfigExportImport', () => {
                 { ...PRESENT, nickname: 'old name' },
                 MISSING,
                 REMOTE
-            ]
+            ],
+            existing: any[] = [PRESENT]
         ) => {
             (
                 KeychainRecoveryUtils.scanForRecoverableData as jest.Mock
@@ -239,7 +240,7 @@ describe('NodeConfigExportImport', () => {
                 otherDataFound: [],
                 hasCurrentSettings: true
             });
-            await renderView({ nodes: [PRESENT] });
+            await renderView({ nodes: existing });
             await fireEvent.press(screen.getByText(RESTORE_LEGACY));
             await fireEvent.press(
                 await screen.findByText(
@@ -281,6 +282,34 @@ describe('NodeConfigExportImport', () => {
             expect(saveNodeConfigs).toHaveBeenCalledWith([MISSING, REMOTE], {
                 settings: { nodes: [PRESENT] }
             });
+        });
+
+        it('marks a remote wallet that is already configured', async () => {
+            const configured = {
+                implementation: 'lnd',
+                host: 'node.example',
+                port: '8080',
+                macaroonHex: 'ab'
+            };
+            const otherMacaroon = { ...configured, macaroonHex: 'cd' };
+            await openSnapshot(
+                [{ ...configured, nickname: 'old name' }, otherMacaroon],
+                [configured]
+            );
+
+            expect(screen.getAllByText(ALREADY_ON_DEVICE)).toHaveLength(1);
+            // one selectable config, so no select-all box
+            const [present, other] = checkBoxes();
+            expect(present.props.disabled).toBe(true);
+            expect(present.props.checked).toBe(false);
+            expect(other.props.checked).toBe(true);
+
+            await restoreSelected();
+
+            expect(saveNodeConfigs).toHaveBeenCalledWith(
+                [otherMacaroon],
+                expect.anything()
+            );
         });
 
         it('does not select the wallet already on this device when pressed', async () => {

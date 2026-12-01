@@ -11,6 +11,7 @@ import {
 } from './NodeConfigStagingUtils';
 import { isLocalPhoto } from './PhotoUtils';
 import { encryptFile, decryptFile } from './ZipUtils';
+import { isSameWallet } from './WalletIdentityUtils';
 
 // Bump when the on-disk export format changes. v1 = legacy CryptoJS
 // passphrase-mode blob (import-only, permanent). v2 = native AES-256-GCM
@@ -69,22 +70,25 @@ const normalizeSeed = (seed: unknown): string | undefined => {
     return normalized || undefined;
 };
 
-// Whether an on-device wallet config (embedded-lnd or ldk-node) is already
-// on this device: an existing config of the same implementation uses its
-// data directory or its seed. The legacy restore offers whole settings
-// snapshots, which also list the wallets still present, and a second config
-// on one data directory lets deleting either wipe the other. A second config
-// on the same seed is a second node with the same keys, which SeedRecovery
-// refuses for the same reason. The lndDir default mirrors
-// SettingsStore.updateNodeProperties. An ldk-node config without
-// ldkNodeDir is matched by its mnemonic only.
-export const isOnDeviceWalletPresent = (
-    node: any,
-    nodes: any[] = []
-): boolean => {
+// Whether a wallet config is already on this device. The legacy restore
+// offers whole settings snapshots, which also list the wallets still
+// present.
+//
+// An on-device wallet (embedded-lnd or ldk-node) is present when an existing
+// config of the same implementation uses its data directory or its seed: a
+// second config on one data directory lets deleting either wipe the other,
+// and a second config on the same seed is a second node with the same keys,
+// which SeedRecovery refuses for the same reason. The lndDir default mirrors
+// SettingsStore.updateNodeProperties. An ldk-node config without ldkNodeDir
+// is matched by its mnemonic only.
+//
+// A remote wallet is present when an existing config is the same wallet by
+// the rule the keychain purge uses (isSameWallet), so a restore does not
+// add it a second time.
+export const isWalletPresent = (node: any, nodes: any[] = []): boolean => {
     const implementation = node?.implementation;
     if (implementation !== 'embedded-lnd' && implementation !== 'ldk-node') {
-        return false;
+        return nodes.some((existing) => isSameWallet(node, existing));
     }
     const dataDir = (n: any): string | undefined =>
         implementation === 'embedded-lnd' ? n?.lndDir || 'lnd' : n?.ldkNodeDir;

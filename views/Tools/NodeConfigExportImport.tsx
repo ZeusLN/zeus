@@ -40,7 +40,7 @@ import {
     exportNodeConfigs,
     decryptExportData,
     decryptExportDataV2,
-    isOnDeviceWalletPresent,
+    isWalletPresent,
     getImportableNodes,
     isValidExportPassword,
     isLegacyNodeConfigExport,
@@ -1017,7 +1017,7 @@ export default class NodeConfigExportImport extends React.Component<
             const presentRecoveryNodes: number[] = [];
             const selectedRecoveryNodes: number[] = [];
             nodes.forEach((node: any, i: number) =>
-                (isOnDeviceWalletPresent(node, existingNodes)
+                (isWalletPresent(node, existingNodes)
                     ? presentRecoveryNodes
                     : selectedRecoveryNodes
                 ).push(i)
