@@ -6,7 +6,7 @@ import {
     decryptExportData,
     decryptExportDataV2,
     getImportableNodes,
-    isOnDeviceWalletPresent,
+    isWalletPresent,
     isValidExportPassword,
     isLegacyNodeConfigExport,
     EXPORT_FORMAT_VERSION,
@@ -481,7 +481,7 @@ describe('NodeConfigUtils', () => {
         });
     });
 
-    describe('isOnDeviceWalletPresent', () => {
+    describe('isWalletPresent', () => {
         const SEED = ['Abandon', ' ability ', 'able'];
 
         it.each([
@@ -525,9 +525,73 @@ describe('NodeConfigUtils', () => {
                     ldkNodeDir: 'd4',
                     ldkMnemonic: 'abandon ability able'
                 }
+            ],
+            [
+                'an LND REST config with the same host, port and macaroon',
+                {
+                    implementation: 'lnd',
+                    nickname: 'old name',
+                    host: 'x',
+                    port: '8080',
+                    macaroonHex: 'ab'
+                },
+                {
+                    implementation: 'lnd',
+                    nickname: 'new name',
+                    host: 'x',
+                    port: '8080',
+                    macaroonHex: 'ab'
+                }
+            ],
+            [
+                'a legacy LND REST config without implementation',
+                { host: 'x', macaroonHex: 'ab' },
+                { implementation: 'lnd', host: 'x', macaroonHex: 'ab' }
+            ],
+            [
+                'a CLNRest config with the same host and rune',
+                { implementation: 'cln-rest', host: 'y', rune: 'r' },
+                { implementation: 'cln-rest', host: 'y', rune: 'r' }
+            ],
+            [
+                'an LNDHub account with the same hub and login',
+                {
+                    implementation: 'lndhub',
+                    lndhubUrl: 'https://a',
+                    username: 'u',
+                    password: 'p'
+                },
+                {
+                    implementation: 'lndhub',
+                    lndhubUrl: 'https://a',
+                    username: 'u',
+                    password: 'p'
+                }
+            ],
+            [
+                'an LNC config with the same pairing phrase',
+                {
+                    implementation: 'lightning-node-connect',
+                    pairingPhrase: 'one two'
+                },
+                {
+                    implementation: 'lightning-node-connect',
+                    pairingPhrase: 'one two'
+                }
+            ],
+            [
+                'an NWC config with the same connection URL',
+                {
+                    implementation: 'nostr-wallet-connect',
+                    nostrWalletConnectUrl: 'nostr+walletconnect://k'
+                },
+                {
+                    implementation: 'nostr-wallet-connect',
+                    nostrWalletConnectUrl: 'nostr+walletconnect://k'
+                }
             ]
         ])('finds %s', (_, node, existing) => {
-            expect(isOnDeviceWalletPresent(node, [existing])).toBe(true);
+            expect(isWalletPresent(node, [existing])).toBe(true);
         });
 
         it.each([
@@ -565,22 +629,60 @@ describe('NodeConfigUtils', () => {
                 { implementation: 'lnd', host: 'x', lndDir: 'lnd' }
             ],
             [
-                'a remote config, which owns no on-device data',
+                'a remote config without secrets',
                 { implementation: 'lnd', host: 'x', ldkNodeDir: 'c3' },
                 { implementation: 'lnd', host: 'x', ldkNodeDir: 'c3' }
+            ],
+            [
+                'an LND REST config with another macaroon',
+                { implementation: 'lnd', host: 'x', macaroonHex: 'ab' },
+                { implementation: 'lnd', host: 'x', macaroonHex: 'cd' }
+            ],
+            [
+                'an LND REST config on another port',
+                {
+                    implementation: 'lnd',
+                    host: 'x',
+                    port: '8080',
+                    macaroonHex: 'ab'
+                },
+                {
+                    implementation: 'lnd',
+                    host: 'x',
+                    port: '8081',
+                    macaroonHex: 'ab'
+                }
+            ],
+            [
+                'an LNDHub account with the same login on another hub',
+                {
+                    implementation: 'lndhub',
+                    lndhubUrl: 'https://a',
+                    username: 'u',
+                    password: 'p'
+                },
+                {
+                    implementation: 'lndhub',
+                    lndhubUrl: 'https://b',
+                    username: 'u',
+                    password: 'p'
+                }
+            ],
+            [
+                'a config of an implementation with no known identity',
+                { implementation: 'eclair', host: 'x', password: 'p' },
+                { implementation: 'eclair', host: 'x', password: 'p' }
             ]
         ])('does not match %s', (_, node, existing) => {
-            expect(isOnDeviceWalletPresent(node, [existing])).toBe(false);
+            expect(isWalletPresent(node, [existing])).toBe(false);
         });
 
         it('is false with no existing configs', () => {
+            expect(isWalletPresent({ implementation: 'embedded-lnd' })).toBe(
+                false
+            );
             expect(
-                isOnDeviceWalletPresent({ implementation: 'embedded-lnd' })
-            ).toBe(false);
-            expect(
-                isOnDeviceWalletPresent({ implementation: 'embedded-lnd' }, [
-                    null
-                ])
+                isWalletPresent({ implementation: 'embedded-lnd' }, [null])
             ).toBe(false);
         });
     });

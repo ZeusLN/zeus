@@ -37,6 +37,7 @@ import {
     LNC_STORAGE_KEY,
     hash as lncHash
 } from '../backends/LNC/credentialStore';
+import { isSameWallet } from './WalletIdentityUtils';
 
 // Not exported by SettingsStore; same local definition as KeychainRecoveryUtils
 const LEGACY_STORAGE_KEY = 'zeus-settings';
@@ -160,22 +161,6 @@ export const SETTINGS_ICLOUD_COPY_KEYS = [STORAGE_KEY, LEGACY_STORAGE_KEY].map(
     iCloudCopyKey
 );
 
-// The node fields that nothing else on the device can rebuild
-const WALLET_SECRET_FIELDS = [
-    'seedPhrase',
-    'walletPassword',
-    'adminMacaroon',
-    'ldkMnemonic',
-    'ldkPassphrase',
-    'macaroonHex',
-    'rune',
-    'accessKey',
-    'username',
-    'password',
-    'pairingPhrase',
-    'nostrWalletConnectUrl'
-];
-
 const parseNodes = (settingsJson: string): any[] => {
     const settings = JSON.parse(settingsJson);
     if (!settings || typeof settings !== 'object') {
@@ -184,73 +169,19 @@ const parseNodes = (settingsJson: string): any[] => {
     return Array.isArray(settings.nodes) ? settings.nodes : [];
 };
 
-const hasValue = (value: any): boolean =>
-    value !== undefined &&
-    value !== null &&
-    value !== '' &&
-    !(Array.isArray(value) && value.length === 0);
-
-// Missing values default the same way SettingsStore.updateNodeProperties does
-const nodeImplementation = (node: any): string => node?.implementation || 'lnd';
-
-/**
- * The node fields, besides its secrets, that tell one wallet of an
- * implementation from another. LNC and NWC have none: the pairing phrase
- * and the connection URL are the identity. An implementation not listed
- * here has no known identity, so its nodes are never treated as covered.
- */
-const walletIdentity = (node: any): any[] | null => {
-    switch (nodeImplementation(node)) {
-        case 'lndhub':
-            return [node.lndhubUrl];
-        case 'lnd':
-        case 'cln-rest':
-            return [node.host, node.port];
-        case 'embedded-lnd':
-            return [node.lndDir || 'lnd'];
-        case 'ldk-node':
-            return [node.ldkNodeDir];
-        case 'lightning-node-connect':
-        case 'nostr-wallet-connect':
-            return [];
-        default:
-            return null;
-    }
-};
-
-const sameValue = (a: any, b: any): boolean =>
-    JSON.stringify(a) === JSON.stringify(b);
-
 /**
  * Whether the live settings blob holds every wallet of a legacy settings
- * blob: each legacy node needs a live node with the same implementation,
- * the same identity fields (see walletIdentity) and the same value for
- * every secret field the legacy node has set. Nickname and other settings
- * may differ. A legacy node with no secrets is never covered, since there
- * is nothing to show the live node is the same wallet. Throws when either
- * blob does not parse.
+ * blob: each legacy node needs a live node that isSameWallet accepts.
+ * Throws when either blob does not parse.
  */
 export const liveSettingsCoverLegacy = (
     legacyJson: string,
     liveJson: string
 ): boolean => {
     const liveNodes = parseNodes(liveJson);
-    return parseNodes(legacyJson).every((node: any) => {
-        const secrets = WALLET_SECRET_FIELDS.filter((field) =>
-            hasValue(node?.[field])
-        );
-        if (secrets.length === 0) return false;
-        const identity = walletIdentity(node);
-        if (identity === null) return false;
-        return liveNodes.some(
-            (live: any) =>
-                live &&
-                typeof live === 'object' &&
-                nodeImplementation(live) === nodeImplementation(node) &&
-                sameValue(walletIdentity(live), identity) &&
-                secrets.every((field) => sameValue(live?.[field], node[field]))
-        );
-    });
+    return parseNodes(legacyJson).every((node: any) =>
+        liveNodes.some((live: any) => isSameWallet(node, live))
+    );
 };
 
 const probeExists = async (server: string): Promise<boolean> => {
