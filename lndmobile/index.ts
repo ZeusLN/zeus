@@ -11,7 +11,11 @@ import Base64Utils from '../utils/Base64Utils';
 import { matchesExpectedPayment } from '../utils/EmbeddedLndPayUtils';
 import { deriveExpectedPaymentHash } from '../utils/LncPayUtils';
 import { localeString } from '../utils/LocaleUtils';
-import { LndInvoiceListParams, LndPaymentListParams } from '../utils/LndUtils';
+import {
+    LndInvoiceListParams,
+    LndPaymentListParams,
+    lndInvoiceMemo
+} from '../utils/LndUtils';
 import TrackPaymentStreams, {
     TRACK_PAYMENT_STREAM_MAX_AGE_MS,
     isTerminalPaymentStatus
@@ -622,7 +626,7 @@ export const addInvoice = async ({
         options: {
             value: amount ? Long.fromValue(amount) : undefined,
             value_msat: amount_msat ? Long.fromValue(amount_msat) : undefined,
-            memo,
+            memo: lndInvoiceMemo(memo, description_hash),
             expiry: Long.fromValue(expiry),
             private: is_private,
             min_hop_hints: is_private ? 6 : 0,

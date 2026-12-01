@@ -34,6 +34,7 @@ import TrackPaymentStreams, {
 import {
     LndInvoiceListParams,
     LndPaymentListParams,
+    lndInvoiceMemo,
     toLnrpcAddressType,
     toWalletrpcAddressTypeName
 } from '../utils/LndUtils';
@@ -451,7 +452,7 @@ export default class LightningNodeConnect {
     createInvoice = async (data: any) =>
         await this.lnc.lnd.lightning
             .addInvoice({
-                memo: data.memo,
+                memo: lndInvoiceMemo(data.memo, data.description_hash),
                 value_msat: data.value_msat || Number(data.value) * 1000,
                 expiry: data.expiry_seconds,
                 is_amp: data.is_amp,

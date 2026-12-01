@@ -14,6 +14,7 @@ import { localeString } from './../utils/LocaleUtils';
 import {
     LndInvoiceListParams,
     LndPaymentListParams,
+    lndInvoiceMemo,
     toLnrpcAddressType
 } from './../utils/LndUtils';
 import {
@@ -400,7 +401,7 @@ export default class LND {
     };
     createInvoice = (data: any) =>
         this.postRequest('/v1/invoices', {
-            memo: data.memo,
+            memo: lndInvoiceMemo(data.memo, data.description_hash),
             value_msat: data.value_msat || Number(data.value) * 1000,
             expiry: data.expiry_seconds,
             is_amp: data.is_amp,

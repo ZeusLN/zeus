@@ -1720,6 +1720,27 @@ describe('LightningNodeConnect.createInvoice', () => {
         expect(request(backend).memo).toBe('zap');
     });
 
+    // lnd refuses a memo over 1024 bytes even next to a hash
+    it('cuts a long memo to 1024 bytes when a description hash is set', async () => {
+        const backend = await makeBackend();
+
+        await backend.createInvoice({
+            memo: 'z'.repeat(1100),
+            value: '21',
+            description_hash: HASH_HEX
+        });
+
+        expect(request(backend).memo).toBe('z'.repeat(1024));
+    });
+
+    it('sends a long memo unchanged without a description hash', async () => {
+        const backend = await makeBackend();
+
+        await backend.createInvoice({ memo: 'z'.repeat(1100), value: '21' });
+
+        expect(request(backend).memo).toBe('z'.repeat(1100));
+    });
+
     it('sends no description hash when there is none', async () => {
         const backend = await makeBackend();
 

@@ -176,6 +176,23 @@ describe('LND.createInvoice', () => {
         expect(body().memo).toBe('zap');
     });
 
+    // lnd refuses a memo over 1024 bytes even next to a hash
+    it('cuts a long memo to 1024 bytes when a description hash is set', async () => {
+        await lnd.createInvoice({
+            memo: 'z'.repeat(1100),
+            value: '21',
+            description_hash: HASH_HEX
+        });
+
+        expect(body().memo).toBe('z'.repeat(1024));
+    });
+
+    it('sends a long memo unchanged without a description hash', async () => {
+        await lnd.createInvoice({ memo: 'z'.repeat(1100), value: '21' });
+
+        expect(body().memo).toBe('z'.repeat(1100));
+    });
+
     it('sends no description hash when there is none', async () => {
         await lnd.createInvoice({ memo: 'plain', value: '21' });
 
