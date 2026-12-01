@@ -51,7 +51,12 @@ describe('isSameWallet', () => {
         expect(
             isSameWallet(
                 { implementation: 'lnd', host: 'h', macaroonHex: '' },
-                { implementation: 'lnd', host: 'h', macaroonHex: '' }
+                {
+                    implementation: 'lnd',
+                    host: 'h',
+                    macaroonHex: '',
+                    nickname: 'x'
+                }
             )
         ).toBe(false);
         expect(
@@ -64,8 +69,31 @@ describe('isSameWallet', () => {
                 {
                     implementation: 'embedded-lnd',
                     lndDir: 'a1',
-                    seedPhrase: []
+                    seedPhrase: [],
+                    nickname: 'x'
                 }
+            )
+        ).toBe(false);
+    });
+
+    // Deleting or hiding a legacy copy of an identical config loses nothing,
+    // even when nothing else could show the two are the same wallet
+    it.each([
+        ['without secrets', { implementation: 'lnd', host: 'h', port: '8080' }],
+        [
+            'of an implementation with no known identity',
+            { implementation: 'eclair', host: 'x', password: 'p' }
+        ]
+    ])('matches an identical config %s', (_, node) => {
+        expect(isSameWallet(node, { ...node })).toBe(true);
+        expect(isSameWallet(node, { ...node, nickname: 'x' })).toBe(false);
+    });
+
+    it('does not match a config of an implementation with no known identity that differs', () => {
+        expect(
+            isSameWallet(
+                { implementation: 'eclair', host: 'x', password: 'p' },
+                { implementation: 'eclair', host: 'x', password: 'q' }
             )
         ).toBe(false);
     });

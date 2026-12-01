@@ -668,7 +668,31 @@ describe('KeychainPurgeUtils', () => {
                 expect(
                     liveSettingsCoverLegacy(
                         blob({ implementation: 'lnd', host: 'h' }),
-                        blob({ implementation: 'lnd', host: 'h' })
+                        blob({
+                            implementation: 'lnd',
+                            host: 'h',
+                            nickname: 'renamed'
+                        })
+                    )
+                ).toBe(false);
+            });
+
+            it('is true when the live blob holds an identical copy of a wallet with no known identity', () => {
+                const eclair = {
+                    implementation: 'eclair',
+                    host: 'x',
+                    password: 'p'
+                };
+                expect(
+                    liveSettingsCoverLegacy(
+                        blob(first, eclair),
+                        blob(first, { ...eclair })
+                    )
+                ).toBe(true);
+                expect(
+                    liveSettingsCoverLegacy(
+                        blob(first, eclair),
+                        blob(first, { ...eclair, password: 'q' })
                     )
                 ).toBe(false);
             });
