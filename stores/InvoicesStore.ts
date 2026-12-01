@@ -247,8 +247,8 @@ export default class InvoicesStore {
         account?: string;
         customPreimage?: string;
         // hex SHA-256 of the description, put in the invoice instead of the
-        // memo. Needs a backend with supportsDescriptionHashInvoices; pair
-        // it with noLsp, as an LSP wraps the invoice with its own
+        // memo. Needs a backend with supportsDescriptionHashInvoices. The
+        // invoice is made without an LSP, which would wrap it with its own
         descriptionHash?: string;
         noLsp?: boolean;
         forceLsp?: boolean;
@@ -424,7 +424,9 @@ export default class InvoicesStore {
             lspRequested &&
             !!value &&
             value !== '0' &&
-            !noLsp;
+            !noLsp &&
+            // an LSP wraps the invoice with its own, which drops the hash
+            !descriptionHash;
 
         if (shared()) {
             // Only an invoice that asks for its own quote drops the answer

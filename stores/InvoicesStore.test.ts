@@ -922,6 +922,15 @@ describe('InvoicesStore.createInvoice LSP decision', () => {
         ).not.toHaveBeenCalled();
     });
 
+    // the LSP's wrapped invoice would not carry the hash
+    it('skips the LSP for an invoice with a description hash, even when asked', async () => {
+        const lspStore = await create(true, {
+            useLsp: true,
+            descriptionHash: 'ab'.repeat(32)
+        });
+        expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
+    });
+
     it('lets a caller that decides use the LSP regardless', async () => {
         expect(
             (await create(false, { useLsp: true }, true)).getZeroConfFee
