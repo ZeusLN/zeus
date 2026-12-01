@@ -133,6 +133,19 @@ describe('NWCConnectionActivity pay_invoice hold release', () => {
         expect(screen.queryByText(RELEASED)).not.toBeOnTheScreen();
     });
 
+    it('does not open the payment screen for a released hold the node never listed', async () => {
+        canRelease.mockReturnValue(false);
+        const { ModalStore, navigation } = await renderActivity([
+            { ...stuckPayment(), isHoldReleased: true }
+        ]);
+        expect(screen.getByText(RELEASED)).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText(IN_TRANSIT));
+
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(ModalStore.toggleInfoModal).not.toHaveBeenCalled();
+    });
+
     it('opens the payment of a pending payment whose hold cannot be released', async () => {
         canRelease.mockReturnValue(false);
         const payment = { getAmount: 1000 };

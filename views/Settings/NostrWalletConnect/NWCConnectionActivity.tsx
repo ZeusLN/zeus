@@ -347,6 +347,10 @@ export default class NWCConnectionActivity extends React.Component<
     };
 
     navigateToPaymentDetails = (item: ConnectionActivity) => {
+        // The payment screens need a payment. A row has none when the node
+        // never listed it (LndHub, paginated history), for example a
+        // pending payment whose budget hold was released.
+        if (!item.payment) return;
         if (item.payment_source === 'cashu') {
             this.props.navigation.navigate('CashuPayment', {
                 payment: item.payment
