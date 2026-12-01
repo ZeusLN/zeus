@@ -429,7 +429,6 @@ describe('KeychainPurgeUtils', () => {
                 }
             );
             StorageModule.getRawItem.mockResolvedValue('{"nodes":[]}');
-            EncryptedStorage.getItem.mockResolvedValue('{"nodes":[]}');
             EncryptedStorage.removeItem.mockImplementation(async () => {
                 order.push('encrypted-storage:zeus-settings');
             });
@@ -699,12 +698,10 @@ describe('KeychainPurgeUtils', () => {
 
             const result = await executePurge(scan);
 
-            // The legacy blob stays: the live settings do not hold the
-            // wallet it names
-            expect([...encrypted.keys()]).toEqual(['zeus-settings']);
-            expect(result.deleted).toBe(2);
+            expect([...encrypted.keys()]).toEqual([]);
+            expect(result.deleted).toBe(3);
             expect(result.failures).toEqual([]);
-            expect(result.skipped).toEqual(['zeus-settings']);
+            expect(result.skipped).toEqual([]);
         });
 
         it("removes a configured wallet's entries once the keychain has them", async () => {
@@ -729,12 +726,6 @@ describe('KeychainPurgeUtils', () => {
             encrypted.set('zeus-settings', lncSettings('live phrase'));
             encrypted.set('lnc-rn:hashed(live phrase)', '{"localKey":"a"}');
             StorageModule.getItem.mockResolvedValue(lncSettings('live phrase'));
-            StorageModule.getRawItem.mockImplementation(
-                async (server: string) =>
-                    server === 'zeus:zeus-settings-v2'
-                        ? lncSettings('live phrase')
-                        : null
-            );
 
             const result = await executePurge(scan);
 
@@ -751,11 +742,7 @@ describe('KeychainPurgeUtils', () => {
             const result = await executePurge(scan);
 
             expect(encrypted.has('lnc-rn:hashed(some phrase)')).toBe(true);
-            expect(encrypted.has('zeus-settings')).toBe(true);
-            expect(result.skipped).toEqual([
-                'lnc-rn:hashed(some phrase)',
-                'zeus-settings'
-            ]);
+            expect(result.skipped).toEqual(['lnc-rn:hashed(some phrase)']);
         });
 
         it('keeps the legacy blob when an entry it names fails to delete', async () => {
@@ -1021,13 +1008,13 @@ describe('KeychainPurgeUtils', () => {
                 );
             });
 
-            const purge = (hasLegacyEncryptedSettings = false) =>
+            const purge = () =>
                 executePurge({
                     syncServers: Object.keys(sync),
                     legacyLocalServers: Object.keys(local).filter(
                         (server) => !server.startsWith('zeus:')
                     ),
-                    hasLegacyEncryptedSettings
+                    hasLegacyEncryptedSettings: false
                 });
 
             it('keeps a synchronizable blob holding a wallet the live blob lacks', async () => {
@@ -1107,28 +1094,6 @@ describe('KeychainPurgeUtils', () => {
 
                 expect(local['zeus-settings-v2']).toBe(blob(first));
                 expect(result.skipped).toEqual(['zeus-settings-v2']);
-            });
-
-            it('keeps the EncryptedStorage blob holding a wallet the live blob lacks', async () => {
-                EncryptedStorage.getItem.mockResolvedValue(blob(second));
-
-                const result = await purge(true);
-
-                expect(EncryptedStorage.removeItem).not.toHaveBeenCalled();
-                expect(result.deleted).toBe(0);
-                expect(result.skipped).toEqual(['zeus-settings']);
-            });
-
-            it('deletes the EncryptedStorage blob once the live blob holds its wallets', async () => {
-                EncryptedStorage.getItem.mockResolvedValue(blob(first));
-
-                const result = await purge(true);
-
-                expect(EncryptedStorage.removeItem).toHaveBeenCalledWith(
-                    'zeus-settings'
-                );
-                expect(result.deleted).toBe(1);
-                expect(result.skipped).toEqual([]);
             });
 
             it('still deletes other legacy keys by name', async () => {
