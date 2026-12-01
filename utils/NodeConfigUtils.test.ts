@@ -623,6 +623,11 @@ describe('NodeConfigUtils', () => {
                     implementation: 'nostr-wallet-connect',
                     nostrWalletConnectUrl: 'nostr+walletconnect://k'
                 }
+            ],
+            [
+                'an identical config of an implementation with no known identity',
+                { implementation: 'eclair', host: 'x', password: 'p' },
+                { implementation: 'eclair', host: 'x', password: 'p' }
             ]
         ])('finds %s', (_, node, existing) => {
             expect(isWalletPresent(node, [existing])).toBe(true);
@@ -665,7 +670,12 @@ describe('NodeConfigUtils', () => {
             [
                 'a remote config without secrets',
                 { implementation: 'lnd', host: 'x', ldkNodeDir: 'c3' },
-                { implementation: 'lnd', host: 'x', ldkNodeDir: 'c3' }
+                {
+                    implementation: 'lnd',
+                    host: 'x',
+                    ldkNodeDir: 'c3',
+                    nickname: 'n'
+                }
             ],
             [
                 'an LND REST config with another macaroon',
@@ -705,7 +715,12 @@ describe('NodeConfigUtils', () => {
             [
                 'a config of an implementation with no known identity',
                 { implementation: 'eclair', host: 'x', password: 'p' },
-                { implementation: 'eclair', host: 'x', password: 'p' }
+                {
+                    implementation: 'eclair',
+                    host: 'x',
+                    password: 'p',
+                    nickname: 'n'
+                }
             ]
         ])('does not match %s', (_, node, existing) => {
             expect(isWalletPresent(node, [existing])).toBe(false);

@@ -1,3 +1,5 @@
+import isEqual from 'lodash/isEqual';
+
 // Whether two wallet configs (settings nodes) are the same wallet. Shared by
 // the keychain purge, which deletes a legacy settings blob only when the live
 // settings hold every wallet in it, and the legacy restore, which does not
@@ -57,15 +59,18 @@ const sameValue = (a: any, b: any): boolean =>
     JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Whether `other` is the same wallet as `node`: the same implementation,
- * the same identity fields (see walletIdentity) and the same value for
- * every secret field `node` has set. Nickname and other settings may
- * differ. A node with no secrets never matches, since there is nothing to
+ * Whether `other` is the same wallet as `node`. An identical config always
+ * is, whatever its implementation. Otherwise it needs the same
+ * implementation, the same identity fields (see walletIdentity) and the
+ * same value for every secret field `node` has set; nickname and other
+ * settings may differ. A node with no secrets, or of an implementation
+ * with no known identity, then never matches, since there is nothing to
  * show the other node is the same wallet.
  */
 export const isSameWallet = (node: any, other: any): boolean => {
     if (!node || typeof node !== 'object') return false;
     if (!other || typeof other !== 'object') return false;
+    if (isEqual(node, other)) return true;
     const secrets = WALLET_SECRET_FIELDS.filter((field) =>
         hasValue(node[field])
     );
