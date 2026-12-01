@@ -884,6 +884,85 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
             expect(storedTokens(PENDING)).toEqual([]);
         });
 
+        it('keeps a spent token queued when another wallet is selected while the new sweep waits', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            await reconnectPastClaimWait();
+            switchToWalletB();
+            await jest.advanceTimersByTimeAsync(30000);
+            await sweeps.mock.results[1].value;
+            mockCdk.answerFirstClaim!();
+            await sweeps.mock.results[0].value;
+
+            // The new sweep claimed nothing, so the token stays queued
+            expect(mockCdk.submitted).toEqual(['token-1-for-wallet-A']);
+            expect(storedTokens(PENDING)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(storedTokens(SPENT)).toEqual([]);
+
+            // Wallet A's next sweep files it
+            settingsStore.lndDir = 'walletA';
+            await reconnectWalletA();
+            await sweeps.mock.results[2].value;
+            expect(encoded(store.offlineSpentTokens)).toEqual([
+                'token-1-for-wallet-A'
+            ]);
+            expect(store.showOfflineSpentAlert).toBe(true);
+            expect(storedTokens(SPENT)).toEqual(['token-1-for-wallet-A']);
+            expect(storedTokens(PENDING)).toEqual([]);
+        });
+
+        it('files a spent token the stopped claim answers just before the new sweep reads the queue', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            await reconnectPastClaimWait();
+            const getItem = Storage.getItem as jest.Mock;
+            const read = getItem.getMockImplementation()!;
+            getItem.mockImplementation(async (key: string) => {
+                if (key === PENDING) {
+                    // The new sweep's reload, right after the cap: the
+                    // stopped claim ends first
+                    getItem.mockImplementation(read);
+                    mockCdk.answerFirstClaim!();
+                    await sweeps.mock.results[0].value;
+                }
+                return read(key);
+            });
+            await jest.advanceTimersByTimeAsync(30000);
+            await sweeps.mock.results[1].value;
+
+            expect(encoded(store.offlineSpentTokens)).toEqual([
+                'token-1-for-wallet-A'
+            ]);
+            expect(store.showOfflineSpentAlert).toBe(true);
+            expect(storedTokens(SPENT)).toEqual(['token-1-for-wallet-A']);
+            expect(storedTokens(PENDING)).toEqual([]);
+        });
+
+        it('files a spent token once when the stopped sweep also claimed a token', async () => {
+            mockCdk.holdTokens = ['token-2-for-wallet-A'];
+            mockCdk.spentTokens = ['token-2-for-wallet-A'];
+            mockCdk.answerFirstClaim!();
+            await new Promise(setImmediate);
+            expect(mockCdk.heldClaims['token-2-for-wallet-A']).toBeDefined();
+
+            await reconnectPastClaimWait();
+            await jest.advanceTimersByTimeAsync(30000);
+            await sweeps.mock.results[1].value;
+            mockCdk.heldClaims['token-2-for-wallet-A']();
+            await sweeps.mock.results[0].value;
+
+            // token-1 was claimed by the stopped sweep and is sent again
+            // past the cap, as before #5579; token-2 is filed by the new
+            // sweep only
+            expect(
+                storedTokens(SPENT).filter(
+                    (token: string) => token === 'token-2-for-wallet-A'
+                )
+            ).toHaveLength(1);
+            expect(storedTokens(PENDING)).toEqual([]);
+        });
+
         it('clears its timer when the claim is answered in time', async () => {
             const setTimer = jest.spyOn(global, 'setTimeout');
             const clearTimer = jest.spyOn(global, 'clearTimeout');
