@@ -101,8 +101,12 @@ const LEGACY_IS_BACKED_UP_KEY = 'backup-complete';
 export const IS_BACKED_UP_KEY = 'backup-complete-v2';
 
 const KEYCHAIN_MIGRATION_KEY = 'ios-keychain-cloud-sync-migration-v1';
-// Set while storageMigrationV2's non-settings keys are not all copied
+// Set while storageMigrationV2's non-settings keys are not all copied. The
+// value is the number of retries made from the modern path so far.
 const LEGACY_SIBLINGS_PENDING_KEY = 'storage-migration-v2-siblings-pending';
+// A key that still fails after this many launches never will (a corrupt
+// legacy value fails to parse on every pass), so stop paying for the pass
+const LEGACY_SIBLINGS_MAX_RETRIES = 3;
 const CASHU_MIGRATION_KEY = 'ios-keychain-cashu-fix-v1';
 
 import EncryptedStorage from 'react-native-encrypted-storage';
@@ -132,11 +136,12 @@ class MigrationsUtils {
     // so caching saves one keychain read per flag per write (#4903).
     private confirmedFlags = new Set<string>();
 
-    // True once LEGACY_SIBLINGS_PENDING_KEY has read absent, been cleared,
-    // or had its one retry in this process. Only storageMigrationV2 sets
-    // the marker, and it resets this first. getSettings runs before every
-    // settings write, so a key that keeps failing is retried once per
-    // launch instead of on every write.
+    // True while a retry pass is in flight, and once
+    // LEGACY_SIBLINGS_PENDING_KEY has read absent, been cleared, or had its
+    // one retry in this process. Only storageMigrationV2 sets the marker,
+    // and it resets this first. getSettings runs before every settings
+    // write, so a key that keeps failing is retried once per launch instead
+    // of on every write.
     private legacySiblingsSettled = false;
 
     private async readFlag(key: string): Promise<string | null> {
@@ -1116,7 +1121,7 @@ class MigrationsUtils {
         // only takes this legacy path while that blob is absent.
         this.legacySiblingsSettled = false;
         try {
-            await EncryptedStorage.setItem(LEGACY_SIBLINGS_PENDING_KEY, 'true');
+            await EncryptedStorage.setItem(LEGACY_SIBLINGS_PENDING_KEY, '0');
         } catch (error) {
             console.error('Could not set the legacy migration marker', error);
         }
@@ -1139,25 +1144,56 @@ class MigrationsUtils {
 
     /**
      * Retries the non-settings part of storageMigrationV2 while its marker
-     * is set, once per launch. Called by getSettings on the modern path,
-     * which is the only path once zeus-settings-v2 exists.
+     * is set, once per launch and for at most LEGACY_SIBLINGS_MAX_RETRIES
+     * launches. Called by getSettings on the modern path, which is the only
+     * path once zeus-settings-v2 exists.
      */
     public async retryLegacySiblingMigration(settings: any) {
         if (this.legacySiblingsSettled) return;
+        // Claimed before the first await, so overlapping getSettings calls
+        // run one pass between them
+        this.legacySiblingsSettled = true;
         try {
-            const pending = await EncryptedStorage.getItem(
-                LEGACY_SIBLINGS_PENDING_KEY
-            );
-            if (pending !== 'true') {
-                this.legacySiblingsSettled = true;
+            // keychainDesyncMigration copies zeus: items out of the
+            // synchronizable partition with copy-if-missing. A legacy value
+            // copied here first would shadow the newer synced copy for
+            // good, so wait until that migration has finished.
+            if (
+                Platform.OS === 'ios' &&
+                (await this.readFlag(KEYCHAIN_DESYNC_KEY)) !== 'true'
+            ) {
+                this.legacySiblingsSettled = false;
                 return;
             }
+            const marker = await EncryptedStorage.getItem(
+                LEGACY_SIBLINGS_PENDING_KEY
+            );
+            const retries = marker === null ? NaN : Number(marker);
+            if (!Number.isInteger(retries)) return;
+            if (retries >= LEGACY_SIBLINGS_MAX_RETRIES) {
+                // The legacy values stay in EncryptedStorage
+                console.error(
+                    `Giving up on the legacy storage migration after ${retries} retries`
+                );
+                await EncryptedStorage.removeItem(LEGACY_SIBLINGS_PENDING_KEY);
+                return;
+            }
+            // Counted before the pass, so a launch that is killed during
+            // the pass counts too
+            await EncryptedStorage.setItem(
+                LEGACY_SIBLINGS_PENDING_KEY,
+                String(retries + 1)
+            );
         } catch (error) {
-            console.error('Could not read the legacy migration marker', error);
+            // Try again on the next call
+            this.legacySiblingsSettled = false;
+            console.error(
+                'Could not update the legacy migration marker',
+                error
+            );
             return;
         }
         console.log('Retrying legacy storage migration');
-        this.legacySiblingsSettled = true;
         await this.migrateLegacySiblings(settings);
     }
 

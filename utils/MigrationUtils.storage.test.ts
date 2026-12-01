@@ -151,6 +151,7 @@ const LEGACY_SETTINGS_KEY = 'zeus-settings';
 const CLOUD_SYNC_FLAG = 'ios-keychain-cloud-sync-migration-v1';
 const CASHU_FLAG = 'ios-keychain-cashu-fix-v1';
 const PENDING_FLAG = 'storage-migration-v2-siblings-pending';
+const DESYNC_FLAG = 'keychain-desync-v1';
 
 const local = (key: string) => mockKeychain.local.get(`zeus:${key}`);
 const enc = (key: string) => mockEncrypted.data.get(key);
@@ -325,7 +326,7 @@ describe('storageMigrationV2', () => {
         );
 
         expect(local('zeus-contacts-v2')).toBeUndefined();
-        expect(enc(PENDING_FLAG)).toBe('true');
+        expect(enc(PENDING_FLAG)).toBe('0');
         expect(enc('zeus-contacts')).toBe('[{"name":"alice"}]');
         // Independent keys still land
         expect(local('zeus-units-v2')).toBe('sats');
@@ -402,13 +403,38 @@ describe('storageMigrationV2', () => {
     });
 
     describe('retryLegacySiblingMigration', () => {
+        const { Platform } = require('react-native');
+
+        beforeEach(() => {
+            // Platform.OS is 'ios' under the RN jest preset; most tests
+            // run after keychainDesyncMigration has finished
+            Platform.OS = 'ios';
+            mockEncrypted.data.set(DESYNC_FLAG, 'true');
+            // The modern path: zeus-settings-v2 exists
+            mockKeychain.local.set(
+                `zeus:${SETTINGS_KEY}`,
+                JSON.stringify(SETTINGS)
+            );
+        });
+
+        afterEach(() => {
+            Platform.OS = 'ios';
+        });
+
+        // Starts a launch: the in-process guard and flag cache reset
+        const relaunch = () => MigrationUtils.clearConfirmedFlags();
+        const legacyReads = (key: string) =>
+            (EncryptedStorage.getItem as jest.Mock).mock.calls.filter(
+                ([k]) => k === key
+            ).length;
+
         it('copies a key that failed after zeus-settings-v2 landed, then clears the marker', async () => {
             seedLegacy();
             failWritesTo('zeus-contacts-v2', 'throw');
             await MigrationUtils.storageMigrationV2(SETTINGS);
             // The blob landed, so getSettings now takes the modern path
             expect(local(SETTINGS_KEY)).toBeDefined();
-            expect(enc(PENDING_FLAG)).toBe('true');
+            expect(enc(PENDING_FLAG)).toBe('0');
 
             mockKeychain.fault = null;
             await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
@@ -440,7 +466,7 @@ describe('storageMigrationV2', () => {
             seedLegacy();
             // storageMigrationV2 set the marker and the blob, then the app
             // was killed
-            mockEncrypted.data.set(PENDING_FLAG, 'true');
+            mockEncrypted.data.set(PENDING_FLAG, '0');
             mockKeychain.local.set(
                 `zeus:${SETTINGS_KEY}`,
                 JSON.stringify(SETTINGS)
@@ -459,7 +485,7 @@ describe('storageMigrationV2', () => {
 
             await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
             expect(local('zeus-hidden-accounts')).toBeUndefined();
-            expect(enc(PENDING_FLAG)).toBe('true');
+            expect(enc(PENDING_FLAG)).toBe('1');
 
             // Next launch
             mockEncrypted.failGet = null;
@@ -482,7 +508,7 @@ describe('storageMigrationV2', () => {
 
             expect(Keychain.getInternetCredentials).not.toHaveBeenCalled();
             expect(EncryptedStorage.getItem).not.toHaveBeenCalled();
-            expect(enc(PENDING_FLAG)).toBe('true');
+            expect(enc(PENDING_FLAG)).toBe('1');
         });
 
         it('does nothing without the marker, and reads it once per process', async () => {
@@ -508,7 +534,7 @@ describe('storageMigrationV2', () => {
             seedLegacy();
             failWritesTo('zeus-contacts-v2', 'throw');
             await MigrationUtils.storageMigrationV2(noNodes);
-            expect(enc(PENDING_FLAG)).toBe('true');
+            expect(enc(PENDING_FLAG)).toBe('0');
 
             mockKeychain.fault = null;
             await MigrationUtils.retryLegacySiblingMigration(noNodes);
@@ -519,7 +545,7 @@ describe('storageMigrationV2', () => {
 
         it('skips the retry when the marker cannot be read', async () => {
             seedLegacy();
-            mockEncrypted.data.set(PENDING_FLAG, 'true');
+            mockEncrypted.data.set(PENDING_FLAG, '0');
             mockEncrypted.failGet = (key) => key === PENDING_FLAG;
 
             await expect(
@@ -527,7 +553,124 @@ describe('storageMigrationV2', () => {
             ).resolves.toBeUndefined();
 
             expect(Keychain.setInternetCredentials).not.toHaveBeenCalled();
+            expect(enc(PENDING_FLAG)).toBe('0');
+
+            // The next call in the same launch tries again
+            mockEncrypted.failGet = null;
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+            expectAllMigrated();
+            expect(enc(PENDING_FLAG)).toBeUndefined();
+        });
+
+        it('runs one pass when two calls overlap', async () => {
+            seedLegacy();
+            mockEncrypted.data.set(PENDING_FLAG, '0');
+
+            await Promise.all([
+                MigrationUtils.retryLegacySiblingMigration(SETTINGS),
+                MigrationUtils.retryLegacySiblingMigration(SETTINGS)
+            ]);
+
+            expect(legacyReads('zeus-contacts')).toBe(1);
+            expect(legacyReads(PENDING_FLAG)).toBe(1);
+            expectAllMigrated();
+            expect(enc(PENDING_FLAG)).toBeUndefined();
+        });
+
+        it('gives up after three launches on a key that can never copy, and keeps the legacy data', async () => {
+            seedLegacy();
+            mockEncrypted.data.set('note-Keys', '{not json');
+            await MigrationUtils.storageMigrationV2(SETTINGS);
+            expect(enc(PENDING_FLAG)).toBe('0');
+
+            for (const expected of ['1', '2', '3']) {
+                relaunch();
+                await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+                expect(enc(PENDING_FLAG)).toBe(expected);
+            }
+            expect(legacyReads('zeus-contacts')).toBe(4);
+
+            // Fourth launch: no pass, marker removed
+            relaunch();
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+            expect(legacyReads('zeus-contacts')).toBe(4);
+            expect(enc(PENDING_FLAG)).toBeUndefined();
+            expect(enc('note-Keys')).toBe('{not json');
+
+            // Later launches only read the absent marker
+            relaunch();
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+            expect(legacyReads('zeus-contacts')).toBe(4);
+        });
+
+        it('counts a launch that is killed during the pass', async () => {
+            seedLegacy();
+            mockEncrypted.data.set(PENDING_FLAG, '2');
+            // The pass never finishes: every legacy read hangs
+            const getItem = EncryptedStorage.getItem as jest.Mock;
+            const realGet = getItem.getMockImplementation()!;
+            getItem.mockImplementation((key: string) =>
+                key === PENDING_FLAG || key === DESYNC_FLAG
+                    ? realGet(key)
+                    : new Promise(() => {})
+            );
+
+            try {
+                MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+                await new Promise((resolve) => setImmediate(resolve));
+
+                expect(enc(PENDING_FLAG)).toBe('3');
+            } finally {
+                getItem.mockImplementation(realGet);
+            }
+        });
+
+        it('ignores a marker value that is not a retry count', async () => {
+            seedLegacy();
+            mockEncrypted.data.set(PENDING_FLAG, 'true');
+
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+
+            expect(Keychain.setInternetCredentials).not.toHaveBeenCalled();
             expect(enc(PENDING_FLAG)).toBe('true');
+        });
+
+        it('waits on iOS until the keychain desync migration has finished', async () => {
+            seedLegacy();
+            mockEncrypted.data.set(PENDING_FLAG, '0');
+            mockEncrypted.data.delete(DESYNC_FLAG);
+            // The desync migration has not copied the newer synced contacts
+            // yet
+            const SYNCED = '[{"name":"alice"},{"name":"carol"}]';
+            mockKeychain.sync.set('zeus:zeus-contacts-v2', SYNCED);
+
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+
+            expect(local('zeus-contacts-v2')).toBeUndefined();
+            expect(legacyReads('zeus-contacts')).toBe(0);
+            // Not counted as a retry
+            expect(enc(PENDING_FLAG)).toBe('0');
+
+            // Later in the same launch the desync migration finishes
+            mockKeychain.local.set('zeus:zeus-contacts-v2', SYNCED);
+            mockEncrypted.data.set(DESYNC_FLAG, 'true');
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+
+            expect(local('zeus-contacts-v2')).toBe(SYNCED);
+            expect(local('zeus-units-v2')).toBe('sats');
+            expect(enc(PENDING_FLAG)).toBeUndefined();
+        });
+
+        it('does not wait for the desync migration off iOS', async () => {
+            Platform.OS = 'android';
+            seedLegacy();
+            mockEncrypted.data.set(PENDING_FLAG, '0');
+            mockEncrypted.data.delete(DESYNC_FLAG);
+
+            await MigrationUtils.retryLegacySiblingMigration(SETTINGS);
+
+            expectAllMigrated();
+            expect(enc(PENDING_FLAG)).toBeUndefined();
         });
     });
 });
