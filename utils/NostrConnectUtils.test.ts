@@ -1661,6 +1661,20 @@ describe('NostrConnectUtils', () => {
                     ).toBe(3000);
                 });
 
+                // 1.005 * 1000 is 1004.999... as a float
+                it('keeps every msat of a fractional sat fee', () => {
+                    expect(feesPaid(payActivity({ fees_paid: 1.005 }))).toBe(
+                        1005
+                    );
+                    expect(
+                        feesPaid(
+                            payActivity({
+                                payment: new Payment({ fee_msat: '1005' })
+                            })
+                        )
+                    ).toBe(1005);
+                });
+
                 it('reports 0 with no stored fee and no payment', () => {
                     expect(feesPaid(payActivity())).toBe(0);
                 });
