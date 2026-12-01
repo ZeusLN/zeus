@@ -1942,6 +1942,42 @@ describe('MigrationUtils', () => {
             expect(EncryptedStorage.setItem).not.toHaveBeenCalled();
         });
 
+        it('asks about a reinstall once per process, not on every call', async () => {
+            // The flag stays unset after a reinstall, and getSettings runs
+            // this before every queued settings write
+            mockKeychainSurvivedReinstall.mockClear();
+            mockKeychainSurvivedReinstall.mockResolvedValue(true);
+            EncryptedStorage.getItem.mockResolvedValue(null);
+
+            await MigrationUtils.keychainDesyncMigration();
+            await MigrationUtils.keychainDesyncMigration();
+            await MigrationUtils.keychainDesyncMigration();
+
+            expect(mockKeychainSurvivedReinstall).toHaveBeenCalledTimes(1);
+            expect(EncryptedStorage.getItem).toHaveBeenCalledTimes(1);
+            expect(
+                StorageModule.getInternetPasswordServers
+            ).not.toHaveBeenCalled();
+        });
+
+        it('keeps asking while the answer is no', async () => {
+            mockKeychainSurvivedReinstall.mockClear();
+            mockKeychainSurvivedReinstall.mockResolvedValue(false);
+            EncryptedStorage.getItem.mockResolvedValue(null);
+            // Every pass fails to enumerate, so the flag stays unset
+            StorageModule.getInternetPasswordServers.mockRejectedValue(
+                new Error('enumeration failed')
+            );
+
+            await MigrationUtils.keychainDesyncMigration();
+            await MigrationUtils.keychainDesyncMigration();
+
+            expect(mockKeychainSurvivedReinstall).toHaveBeenCalledTimes(2);
+            expect(
+                StorageModule.getInternetPasswordServers
+            ).toHaveBeenCalledTimes(2);
+        });
+
         it('reads no keychain partition until the first-run check answers', async () => {
             // KeychainAudit holds the answer while the check waits for
             // protected data after a locked launch
