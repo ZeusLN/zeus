@@ -62,7 +62,7 @@ const waitForResume = (value: string, copy: number) => {
  * refuses the read while ZEUS is active, for example with the notification
  * shade open, the check runs once more when ZEUS next gets focus.
  *
- * @react-native-clipboard/clipboard 1.16.3 cannot mark a clip as sensitive
+ * @react-native-clipboard/clipboard 1.17.1 cannot mark a clip as sensitive
  * (Android ClipDescription.EXTRA_IS_SENSITIVE) or local-only with an expiry
  * (iOS UIPasteboard options), so the timed clear is all this can do from JS.
  */
