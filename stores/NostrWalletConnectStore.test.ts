@@ -8427,6 +8427,66 @@ describe('NostrWalletConnectStore handleLightningPayInvoice replay guard', () =>
             );
         });
     });
+
+    it('holds a retry of the same invoice after a released hold failed', async () => {
+        const failed = new Payment({
+            payment_request: invoice,
+            payment_hash: paymentHash,
+            status: 'FAILED',
+            value_sat: 5000,
+            failure_reason: 'FAILURE_REASON_NO_ROUTE'
+        });
+        const inFlight = new Payment({
+            payment_request: invoice,
+            payment_hash: paymentHash,
+            status: 'IN_FLIGHT',
+            value_sat: 5000,
+            htlcs: [{ status: 'IN_FLIGHT' }]
+        });
+        const { store, transactionsStore, paymentsStore } = buildHandlerStore([
+            failed
+        ]);
+        const connection = addConnection(store, {
+            permissions: ['pay_invoice'],
+            maxAmountSats: 100000,
+            activity: [
+                {
+                    id: invoice,
+                    type: 'pay_invoice',
+                    payment_source: 'lightning',
+                    status: 'pending',
+                    satAmount: 5000,
+                    paymentHash,
+                    createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000)
+                }
+            ]
+        });
+        expect(store.releasePayInvoiceHold(connection.id, invoice)).toBe(true);
+
+        // the node lists the released attempt as failed
+        await (store as any).reconcilePendingPayInvoiceActivities(connection);
+        expect(connection.activity[0].status).toBe('failed');
+
+        // the app pays the same invoice again and this attempt stays in flight
+        paymentsStore.payments = [inFlight];
+        paymentsStore.getPayments = jest.fn(async () => [inFlight]);
+        transactionsStore.getPaymentOutcome.mockReturnValue({
+            status: 'IN_FLIGHT'
+        });
+
+        const response = await (store as any).handleLightningPayInvoice(
+            connection,
+            { invoice },
+            () => true
+        );
+
+        expect(transactionsStore.sendPaymentSilently).toHaveBeenCalled();
+        expect(response.result?.preimage).toBe('');
+        expect(connection.activity).toHaveLength(1);
+        expect(connection.activity[0].status).toBe('pending');
+        expect(connection.activity[0].isHoldReleased).toBeFalsy();
+        expect(connection.pendingSpendSats).toBeGreaterThanOrEqual(5000);
+    });
 });
 
 // Backend calls go to whichever wallet is active when they are made, so a

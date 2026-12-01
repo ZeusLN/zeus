@@ -5290,6 +5290,9 @@ export default class NostrWalletConnectStore {
                 // Don't clear isBudgetDebited if already true
                 isBudgetDebited:
                     existing?.isBudgetDebited || record.isBudgetDebited,
+                // A new attempt is held again, even if the user released the
+                // hold of the attempt before it
+                isHoldReleased: isRetry ? undefined : existing?.isHoldReleased,
                 error: record.status === 'failed' ? record.error : undefined
             };
         } else {
