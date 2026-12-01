@@ -13,6 +13,17 @@ updates:
     # native / crypto-sensitive upgrades can be reviewed and tested in
     # isolation.
     groups:
+      # Reanimated and Worklets move together: each Reanimated minor
+      # requires one Worklets minor as a peer. Every Reanimated bump also
+      # needs patches/patch-reanimated-set-fixes.mjs re-checked, an
+      # ios/Podfile.lock update and a device test of the shared element
+      # transitions, so it gets its own PR instead of holding up the
+      # routine group. Dependabot puts a dependency in the first group it
+      # matches, so this group has to stay above minor-and-patch.
+      reanimated:
+        patterns:
+          - "react-native-reanimated"
+          - "react-native-worklets"
       minor-and-patch:
         update-types:
           - "minor"
