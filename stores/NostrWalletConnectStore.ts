@@ -1278,14 +1278,6 @@ export default class NostrWalletConnectStore {
                     };
                 }
 
-                if (revived && !this.isInitialized) {
-                    // The service did not start, as no connection was active.
-                    // Starting it subscribes this connection with the others;
-                    // it reads them from storage, so save the update first.
-                    await this.saveConnections();
-                    await this.startRevivedConnection();
-                    return { success: true };
-                }
                 // Its relay has no wallet service when no active connection
                 // used it as the service started
                 if (revived) {
@@ -1294,8 +1286,17 @@ export default class NostrWalletConnectStore {
                         'connection update'
                     );
                 }
+                // Subscribe here even when the service is not initialized: a
+                // start that is still running may have passed its subscribe
+                // step already
                 await this.subscribeToConnection(stored);
-                if (revived) await this.startRevivedConnection();
+                if (revived) {
+                    // The update's own save is debounced; write it before a
+                    // start, which can take a while (budgets wait on the
+                    // balance)
+                    if (!this.isInitialized) await this.saveConnections();
+                    await this.startRevivedConnection();
+                }
                 return { success: true };
             } finally {
                 // Pop only our own entry: a concurrent delete or another
@@ -2157,9 +2158,10 @@ export default class NostrWalletConnectStore {
      * Finishes bringing back a connection an update extended past its
      * expiry. The service does not start when no connection is active, so
      * start it now, as the app does at launch: relays, budgets and the
-     * reconnection and app state listeners. It subscribes every active
-     * connection and reads them from storage, so callers save the update
-     * first. Otherwise the iOS background monitoring may still have to start.
+     * reconnection and app state listeners. Callers subscribe the
+     * connection themselves, since a start already running may have passed
+     * its subscribe step. Otherwise the iOS background monitoring may still
+     * have to start.
      */
     private async startRevivedConnection(): Promise<void> {
         if (!this.isInitialized) {

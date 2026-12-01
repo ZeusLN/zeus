@@ -12593,9 +12593,8 @@ describe('NostrWalletConnectStore extending an expired connection', () => {
         const result = await settle(
             store.updateConnection(expired.id, { expiresAt: future() })
         );
-        // Starting reads the connections from storage, and the update's own
-        // save is delayed: it must be written first, or the reload brings
-        // back the expired connection
+        // The update's own save is debounced, so it is written before the
+        // start, which can take a while
         expect(save.mock.invocationCallOrder[0]).toBeLessThan(
             start.mock.invocationCallOrder[0]
         );
@@ -12605,10 +12604,49 @@ describe('NostrWalletConnectStore extending an expired connection', () => {
         expect(result.success).toBe(true);
         // started in full: budgets and listeners, not only a subscription
         expect(store.isInitialized).toBe(true);
-        // the update was saved before the service reloaded the connections
         const [revived] = store.connections;
         expect(revived.isExpiredNow()).toBe(false);
         expect(isSubscribed(revived)).toBe(true);
         expect(store.error).toBe(false);
+    });
+});
+describe('NostrWalletConnectStore extending an expired connection while the service starts', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('subscribes it when the start already subscribed the others', async () => {
+        seedStoredService([
+            { relayUrl: OLD_RELAY },
+            { relayUrl: OLD_RELAY, expiresAt: new Date(Date.now() - DAY) }
+        ]);
+        let releaseBalance: () => void = () => {};
+        const gate = new Promise<void>((r) => (releaseBalance = r));
+        let calls = 0;
+        const { store, balanceStore } = createStore();
+        // the health check's call answers; loadMaxBudget's waits
+        balanceStore.getLightningBalance.mockImplementation(async () => {
+            calls++;
+            if (calls > 1) await gate;
+            return { lightningBalance: WALLET_BALANCE_SATS };
+        });
+        const init = store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        expect(store.isInitialized).toBe(false);
+        const a = store.connections.find((c) => c.id === 'conn-1')!;
+        const b = store.connections.find((c) => c.id === 'conn-2')!;
+        expect(isSubscribed(a)).toBe(true);
+        expect(isSubscribed(b)).toBe(false);
+
+        const update = store.updateConnection(b.id, {
+            expiresAt: new Date(Date.now() + 7 * DAY)
+        });
+        await jest.advanceTimersByTimeAsync(1000);
+        releaseBalance();
+        const result = await settle(update);
+        await settle(init);
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(store.isInitialized).toBe(true);
+        expect(isSubscribed(b)).toBe(true);
     });
 });
