@@ -2839,6 +2839,27 @@ describe('MigrationUtils', () => {
                 expect([...encrypted.keys()]).toEqual(entries('live phrase'));
             });
 
+            it('treats live settings without a wallet list as no wallets', async () => {
+                // DEFAULT_SETTINGS has no nodes key, so this is the blob of
+                // an install with no wallets configured
+                encrypted.set(
+                    'zeus-settings',
+                    JSON.stringify({ nodes: [lnc('deleted phrase')] })
+                );
+                for (const key of entries('deleted phrase')) {
+                    encrypted.set(key, 'credentials');
+                }
+                withLive(JSON.stringify({ theme: 'dark' }));
+
+                await migrate();
+
+                expect(removed).toEqual([
+                    ...entries('deleted phrase'),
+                    'zeus-settings'
+                ]);
+                expect(flagStamped()).toBe(true);
+            });
+
             it('skips entries that are not stored', async () => {
                 const [base] = entries('deleted phrase');
                 encrypted.set(
