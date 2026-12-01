@@ -301,6 +301,14 @@ describe('AddOrEditNWCConnection editing the expiry', () => {
         expect(screen.getByText(EXPIRES_AT)).toBeTruthy();
     });
 
+    it('does not show the expiry date when creating a connection', async () => {
+        const { ref } = await renderScreen();
+
+        // the default preset gives the new connection an expiry
+        expect(ref.current.state.expiresAt).toBeInstanceOf(Date);
+        expect(screen.queryByText(EXPIRES_AT)).toBeNull();
+    });
+
     it('labels an expiry in the past as expired, with its time', async () => {
         const expiresAt = new Date(Date.now() - DAY);
         await openForEdit({
