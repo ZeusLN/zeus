@@ -371,11 +371,17 @@ export function getFeePercentage(
 
 /**
  * Converts satoshis to millisatoshis
+ *
+ * Multiplies in decimal: `1.005 * 1000` is 1004.999... as a float, which
+ * would floor to 1004 msat.
  * @param sats - Amount in satoshis
- * @returns Amount in millisatoshis
+ * @returns Amount in millisatoshis, floored to a whole millisat
  */
 export function satsToMillisats(sats: number): number {
-    return Math.floor(sats * 1000);
+    return new BigNumber(sats)
+        .times(1000)
+        .integerValue(BigNumber.ROUND_FLOOR)
+        .toNumber();
 }
 
 /**
