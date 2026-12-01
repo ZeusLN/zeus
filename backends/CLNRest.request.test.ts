@@ -1045,6 +1045,27 @@ describe('CLNRest.createInvoice', () => {
         expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    // CLN can make this one: '' with deschashonly gives exactly that hash
+    it.each([
+        ['an empty description', { memo: '' }],
+        ['no description field', {}]
+    ])(
+        'makes the invoice for the hash of an empty description with %s',
+        async (_name, extra) => {
+            await cln.createInvoice({
+                value: '21',
+                expiry_seconds: 3600,
+                description_hash: sha256(''),
+                ...extra
+            });
+
+            expect(sentBody()).toMatchObject({
+                description: '',
+                deschashonly: true
+            });
+        }
+    );
+
     it('sends no deschashonly without a hash', async () => {
         await cln.createInvoice({
             memo: 'plain',

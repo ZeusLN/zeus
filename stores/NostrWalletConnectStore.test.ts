@@ -5717,6 +5717,29 @@ describe('NostrWalletConnectStore make_invoice invoice isolation', () => {
                 }
             );
 
+            // a missing description is sent as '', which CLN can hash
+            it('makes the invoice for the hash of an empty description', async () => {
+                const { store, connection } = setup();
+                (BackendUtils.createInvoice as jest.Mock).mockResolvedValue({
+                    payment_request: 'lnbc-empty',
+                    r_hash: 'dd'
+                });
+                const emptyHash = createHash('sha256').update('').digest('hex');
+
+                const response = await (store as any).handleMakeInvoice(
+                    connection,
+                    { amount: 21_000, description_hash: emptyHash }
+                );
+
+                expect(response.error).toBeUndefined();
+                expect(BackendUtils.createInvoice).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        memo: '',
+                        description_hash: emptyHash
+                    })
+                );
+            });
+
             it.each([DESCRIPTION_HASH, DESCRIPTION_HASH.toUpperCase()])(
                 'makes the invoice when the description hashes to %p',
                 async (descriptionHash) => {

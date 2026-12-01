@@ -3327,12 +3327,12 @@ export default class NostrWalletConnectStore {
             }
             // A backend that hashes the description itself (CLN) can only
             // make the invoice from the text the hash was made from. Refuse
-            // the rest here, as unsupported, rather than as a failed invoice
+            // the rest here, as unsupported, rather than as a failed invoice.
+            // A missing description is sent as '', so it is hashed as ''
             if (
                 !BackendUtils.supportsDescriptionHashOnlyInvoices() &&
-                (!request.description ||
-                    sha256StringToHex(request.description) !==
-                        descriptionHash.toLowerCase())
+                sha256StringToHex(request.description || '') !==
+                    descriptionHash.toLowerCase()
             ) {
                 return NostrConnectUtils.createNip47Error(
                     localeString(

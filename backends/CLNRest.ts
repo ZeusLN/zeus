@@ -422,14 +422,18 @@ export default class CLNRest {
         });
     createInvoice = async (data: any) => {
         const descriptionHash: string | undefined = data.description_hash;
+        // With a hash, a missing memo is the empty description, whose hash
+        // CLN can carry like any other
+        const description: string | undefined = descriptionHash
+            ? data.memo ?? ''
+            : data.memo;
         // CLN hashes the description it is given (deschashonly); it cannot
         // take a hash alone. So only the text the hash was made from can
         // carry it: with any other description the invoice would hold a
         // hash the caller did not ask for
         if (
             descriptionHash &&
-            (!data.memo ||
-                sha256StringToHex(data.memo) !== descriptionHash.toLowerCase())
+            sha256StringToHex(description!) !== descriptionHash.toLowerCase()
         ) {
             throw new Error(
                 localeString('backends.CLNRest.descriptionHashMismatch')
@@ -437,7 +441,7 @@ export default class CLNRest {
         }
 
         return await this.postRequest('/v1/invoice', {
-            description: data.memo,
+            description,
             label: 'zeus.' + Math.random() * 1000000,
             amount_msat: data.value != 0 ? Number(data.value) * 1000 : 'any',
             expiry: Number(data.expiry_seconds),
