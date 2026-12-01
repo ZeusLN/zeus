@@ -119,6 +119,28 @@ describe('NWCConnectionActivity pay_invoice hold release', () => {
         expect(screen.getByText(RELEASED)).toBeOnTheScreen();
     });
 
+    it('offers the payment details next to the release for a listed payment', async () => {
+        canRelease.mockReturnValue(true);
+        const payment = { getAmount: 1000 };
+        const { ModalStore, navigation } = await renderActivity([
+            { ...stuckPayment(), payment }
+        ]);
+
+        await fireEvent.press(screen.getByText(IN_TRANSIT));
+
+        const { buttons } = ModalStore.toggleInfoModal.mock.calls[0][0];
+        expect(buttons.map((b: any) => b.title)).toEqual([
+            RELEASE,
+            'views.Payment.title'
+        ]);
+
+        await act(async () => buttons[1].callback());
+
+        expect(navigation.navigate).toHaveBeenCalledWith('Payment', {
+            payment
+        });
+    });
+
     it('does not say the hold is released once the payment has settled', async () => {
         canRelease.mockReturnValue(false);
         await renderActivity([
