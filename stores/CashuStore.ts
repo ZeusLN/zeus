@@ -2204,7 +2204,8 @@ export default class CashuStore {
      * proofs of a sent token nobody has claimed yet turn spendable again,
      * and so do the proofs a melt in flight has reserved. The next send
      * could then pick them, and whichever spend reaches the mint second
-     * fails.
+     * fails. Remove this guard, restoreDeferred and restoreCDK's null
+     * result once ZEUS uses a CDK release that includes cashubtc/cdk#2813.
      */
     private restoreWouldReleaseProofs = (mintUrl: string): boolean => {
         const mint = this.normalizeMintUrl(mintUrl);
@@ -4442,7 +4443,13 @@ export default class CashuStore {
 
                         try {
                             // Also run CDK restore (picks up any v2-bip39
-                            // proofs, e.g. from a partially migrated state)
+                            // proofs, e.g. from a partially migrated state).
+                            // Not behind restoreMustWait: CDK did not have
+                            // this mint, so it holds no reserved proofs of
+                            // it unless the app stopped inside removeMint,
+                            // and once addMint has run this branch never
+                            // runs for the mint again, so a deferred restore
+                            // would not be retried
                             const restored = await CashuDevKit.restore(mintUrl);
                             if (restored > 0 && __DEV__) {
                                 console.log(
