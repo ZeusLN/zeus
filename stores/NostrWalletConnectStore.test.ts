@@ -8951,6 +8951,98 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         });
     });
 
+    describe('another attempt at the invoice', () => {
+        const otherAttempt = (fields: Record<string, unknown> = {}) =>
+            new CashuPayment({
+                ...inFlightPayment(),
+                status: 'FAILED',
+                meltResponse: {
+                    quote: { quote: 'quote-0', amount: 100, fee_reserve: 3 }
+                },
+                ...fields
+            });
+
+        it('listed first does not settle the hold of the retry', async () => {
+            const { store, connection, cashuStore } = await payInFlight();
+            cashuStore.payments = [otherAttempt(), inFlightPayment()];
+
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.pendingSpendSats).toBe(103);
+        });
+
+        it('is not matched by invoice while the melt of the hold is tracked', async () => {
+            const { store, connection, cashuStore } = await payInFlight();
+            cashuStore.payments = [otherAttempt()];
+
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.pendingSpendSats).toBe(103);
+        });
+
+        it('is not matched by payment hash while the melt of the hold is tracked', async () => {
+            const { store, connection, cashuStore } = await payInFlight();
+            cashuStore.payments = [
+                otherAttempt({ bolt11: undefined, payment_hash: hex64('6') })
+            ];
+
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.pendingSpendSats).toBe(103);
+        });
+    });
+
+    // A melt tracked without its invoice is recorded with no bolt11 when
+    // reconcilePendingMelts settles it
+    it('debits a settled melt recorded without its invoice, matched by quote', async () => {
+        const { store, connection, cashuStore } = await payInFlight();
+        cashuStore.payments = [
+            new CashuPayment({
+                ...inFlightPayment(),
+                bolt11: undefined,
+                status: 'SUCCEEDED',
+                fee: 2,
+                payment_preimage: preimage
+            })
+        ];
+        cashuStore.pendingMelts = [];
+
+        await (store as any).reconcilePendingPayInvoiceActivities(connection);
+
+        expect(connection.activity[0].status).toBe('success');
+        expect(connection.totalSpendSats).toBe(102);
+    });
+
+    it('debits a settled melt recorded without its invoice, matched by payment hash', async () => {
+        const { store, connection, cashuStore } = await payInFlight();
+        connection.activity[0].payment = undefined;
+        cashuStore.payments = [
+            new CashuPayment({
+                ...inFlightPayment(),
+                bolt11: undefined,
+                payment_hash: hex64('6'),
+                status: 'SUCCEEDED',
+                fee: 2,
+                payment_preimage: preimage
+            })
+        ];
+        cashuStore.pendingMelts = [];
+
+        await (store as any).reconcilePendingPayInvoiceActivities(connection);
+
+        expect(connection.activity[0].status).toBe('success');
+        expect(connection.totalSpendSats).toBe(102);
+    });
+
     it('releases a hold whose melt is gone while a newer melt of its invoice is tracked', async () => {
         const { store, connection, cashuStore } = await payInFlight();
         cashuStore.payments = [];

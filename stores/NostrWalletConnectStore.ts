@@ -4394,13 +4394,19 @@ export default class NostrWalletConnectStore {
         // keeps the invoice as the NWC client sent it, which may be
         // uppercase.
         const invoice = activity.id.toLowerCase();
-        const payment = cashuPayments?.find(
-            (p) =>
-                (!!quote && p.meltResponse?.quote?.quote === quote) ||
-                p.getPaymentRequest?.toLowerCase() === invoice ||
-                (!!activity.paymentHash &&
-                    p.paymentHash === activity.paymentHash)
-        );
+        // A hold's melt quote names its melt. An entry for another quote
+        // of the same invoice is another attempt, so a hold with a quote
+        // is matched by quote alone, as the tracked melts are below.
+        const payment = quote
+            ? cashuPayments?.find((p) => p.meltResponse?.quote?.quote === quote)
+            : cashuPayments?.find(
+                  (p) => p.getPaymentRequest?.toLowerCase() === invoice
+              ) ||
+              (activity.paymentHash
+                  ? cashuPayments?.find(
+                        (p) => p.paymentHash === activity.paymentHash
+                    )
+                  : undefined);
 
         if (!payment) {
             // CashuStore drops an in-flight payment once the mint settles
