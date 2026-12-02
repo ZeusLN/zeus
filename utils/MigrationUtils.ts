@@ -75,7 +75,11 @@ import {
 
 import { LEGACY_LSPS1_ORDERS_KEY, LSPS_ORDERS_KEY } from '../stores/LSPStore';
 
-import { LNC_STORAGE_KEY, hash } from '../backends/LNC/credentialStore';
+import {
+    LNC_STORAGE_KEY,
+    hash,
+    lncPairingPhrases
+} from '../backends/LNC/credentialStore';
 
 import {
     SWAPS_KEY,
@@ -861,26 +865,17 @@ class MigrationsUtils {
         legacyJson: string,
         liveJson: string
     ): Promise<void> {
-        const lncPhrases = (nodes: unknown): string[] =>
-            Array.isArray(nodes)
-                ? nodes
-                      .filter(
-                          (node: any) =>
-                              node?.implementation ===
-                                  'lightning-node-connect' && node.pairingPhrase
-                      )
-                      .map((node: any) => node.pairingPhrase)
-                : [];
-
         let legacyPhrases: string[];
         try {
-            legacyPhrases = lncPhrases(JSON.parse(legacyJson)?.nodes);
+            legacyPhrases = lncPairingPhrases(JSON.parse(legacyJson)?.nodes);
         } catch {
             return;
         }
         if (legacyPhrases.length === 0) return;
 
-        const livePhrases = new Set(lncPhrases(JSON.parse(liveJson)?.nodes));
+        const livePhrases = new Set(
+            lncPairingPhrases(JSON.parse(liveJson)?.nodes)
+        );
         for (const phrase of new Set(legacyPhrases)) {
             if (livePhrases.has(phrase)) continue;
             const baseKey = `${LNC_STORAGE_KEY}:${hash(phrase)}`;
