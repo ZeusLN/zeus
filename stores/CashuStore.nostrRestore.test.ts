@@ -174,7 +174,7 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             const store = newStore();
             await store.initializeWallets();
 
-            await store.nostrBackupMints();
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
 
             expect(backupMintsToNostr).not.toHaveBeenCalled();
         });
@@ -193,7 +193,7 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(storedMintLists()[0]).toEqual(JSON.stringify([SAVED_MINT]));
             expect(CashuDevKit.addMint).toHaveBeenCalledWith(SAVED_MINT);
 
-            await store.nostrBackupMints();
+            await expect(store.nostrBackupMints()).resolves.toBe('published');
             expect(backupMintsToNostr).toHaveBeenCalled();
         });
     });
@@ -533,7 +533,9 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             );
             const store = newStore();
             await store.initializeWallets();
-            await store.nostrBackupMints();
+            // reported as held back, so the manual backup does not show
+            // success
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
 
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
             expect(backupMintsToNostr).not.toHaveBeenCalled();
@@ -587,7 +589,7 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(1);
             expect(storage.has(PENDING_KEY)).toBe(false);
             expect(store.mintUrls).toEqual([OTHER_MINT]);
-            await store.nostrBackupMints();
+            await expect(store.nostrBackupMints()).resolves.toBe('noSeed');
             expect(backupMintsToNostr).not.toHaveBeenCalled();
 
             // the mint list is stored and the key is gone, so a later start

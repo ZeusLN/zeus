@@ -28,6 +28,8 @@ interface NostrMintSyncState {
     loading: boolean;
     backupSuccess: boolean;
     backupError: boolean;
+    backupHeldBack: boolean;
+    backupNoSeed: boolean;
     restoreError: boolean;
 }
 
@@ -44,6 +46,8 @@ export default class NostrMintSync extends React.Component<
             loading: false,
             backupSuccess: false,
             backupError: false,
+            backupHeldBack: false,
+            backupNoSeed: false,
             restoreError: false
         };
     }
@@ -52,12 +56,19 @@ export default class NostrMintSync extends React.Component<
         this.setState({
             loading: true,
             backupSuccess: false,
-            backupError: false
+            backupError: false,
+            backupHeldBack: false,
+            backupNoSeed: false
         });
 
         try {
-            await this.props.CashuStore.nostrBackupMints();
-            this.setState({ loading: false, backupSuccess: true });
+            const outcome = await this.props.CashuStore.nostrBackupMints();
+            this.setState({
+                loading: false,
+                backupSuccess: outcome === 'published',
+                backupHeldBack: outcome === 'heldBack',
+                backupNoSeed: outcome === 'noSeed'
+            });
         } catch (e) {
             this.setState({ loading: false, backupError: true });
         }
@@ -118,8 +129,14 @@ export default class NostrMintSync extends React.Component<
 
     render() {
         const { navigation, CashuStore } = this.props;
-        const { loading, backupSuccess, backupError, restoreError } =
-            this.state;
+        const {
+            loading,
+            backupSuccess,
+            backupError,
+            backupHeldBack,
+            backupNoSeed,
+            restoreError
+        } = this.state;
         const { nostrMintBackupTimestamp } = CashuStore;
 
         return (
@@ -157,6 +174,22 @@ export default class NostrMintSync extends React.Component<
                         <ErrorMessage
                             message={localeString(
                                 'views.Tools.NostrKeys.backupError'
+                            )}
+                            dismissable
+                        />
+                    )}
+                    {backupHeldBack && (
+                        <ErrorMessage
+                            message={localeString(
+                                'views.Tools.NostrKeys.backupHeldBack'
+                            )}
+                            dismissable
+                        />
+                    )}
+                    {backupNoSeed && (
+                        <ErrorMessage
+                            message={localeString(
+                                'views.Tools.NostrKeys.noSeed'
                             )}
                             dismissable
                         />
