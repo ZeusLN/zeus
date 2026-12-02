@@ -373,6 +373,15 @@ const typeInto = (placeholder: string, text: string) =>
         text
     );
 
+const selectCustomInBothDropdowns = () =>
+    act(async () => {
+        for (const dropdown of screen.container.queryAll(
+            (node) => node.type === 'DropdownSetting'
+        )) {
+            await dropdown.props.onValueChange('Custom');
+        }
+    });
+
 // Every prefix of a typed URL is valid, so an invalid final value used
 // to leave the last valid prefix saved, and requests went to that host
 // (#4974)
@@ -447,5 +456,34 @@ describe.each([
         await unmount();
 
         expect(store.stored.privacy[field]).toEqual('https://new.onion');
+    });
+
+    // The dropdowns render before getSettings resolves, so a user can
+    // pick Custom and type while there is no saved URL to restore yet
+    it('writes nothing for an invalid URL typed before settings load', async () => {
+        const store = makeStore(privacy);
+        store.getSettings.mockReturnValue(new Promise(() => {}));
+        await mount(store);
+
+        await selectCustomInBothDropdowns();
+        await typeInto(placeholder, 'https://clearnet .onion');
+
+        expect(store.updateSettingsGroupDebounced).not.toHaveBeenCalled();
+    });
+
+    // A stored blob is not merged with the defaults, so it may have no
+    // privacy group, or no custom URL fields from before they existed
+    it('restores an empty URL when no privacy settings were stored', async () => {
+        const store = makeStore({});
+        delete store.stored.privacy;
+        const { unmount } = await mount(store);
+
+        await selectCustomInBothDropdowns();
+        await typeInto(placeholder, 'https://clearnet');
+        store.flushPendingSettings();
+        await typeInto(placeholder, 'https://clearnet .onion');
+        await unmount();
+
+        expect(store.stored.privacy[field]).toEqual('');
     });
 });
