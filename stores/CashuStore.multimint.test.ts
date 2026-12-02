@@ -607,6 +607,62 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
         expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
     });
 
+    it('falls back to the next mint that can pay alone when a regular quote fails', async () => {
+        const store = newStore({
+            balances: { [A]: 5000, [B]: 4000, [C]: 3000 },
+            selected: [A, B, C],
+            mpp: []
+        });
+        const { fetchMock } = mintApi({});
+        const quoteMelt = cdk.createMeltQuote.getMockImplementation()!;
+        cdk.createMeltQuote.mockImplementation(
+            async (mintUrl: string, request: string, options?: any) => {
+                if (mintUrl === A) throw new Error('mint offline');
+                return quoteMelt(mintUrl, request, options);
+            }
+        );
+
+        const plan = await store.getPayReq(INVOICE);
+
+        // A has the most sats but cannot quote. B pays alone, so C, which
+        // could also pay alone, is never sent the invoice.
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(cdk.createMeltQuote.mock.calls.map(([mint]) => mint)).toEqual([
+            A,
+            B
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: B, amount: 1000, fee: 3, regular: true }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
+    it('falls back to a mint holding exactly the invoice amount when its quote has no fee', async () => {
+        const store = newStore({
+            balances: { [A]: 1000, [B]: 300 },
+            selected: [A, B],
+            mpp: []
+        });
+        mintApi({});
+        cdk.createMeltQuote.mockResolvedValue({
+            id: `regular-${A}`,
+            amount: 1000,
+            fee_reserve: 0,
+            state: 'UNPAID',
+            expiry: 9999999999,
+            unit: 'sat',
+            request: INVOICE
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(cdk.createMeltQuote).toHaveBeenCalledWith(A, INVOICE, undefined);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 1000, fee: 0, regular: true }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
     it('probes the remaining mints when a probed mint fails its re-quote', async () => {
         const store = newStore({
             balances: { [A]: 600, [B]: 500, [C]: 500 },

@@ -1932,12 +1932,14 @@ export default class CashuStore {
         // invoice's own mint), or the destination mint rejects MPP for its
         // own invoice ("internal mpp not allowed"). Fall back to a regular
         // melt on the highest-balance funded mint that can cover the whole
-        // amount on its own.
+        // amount on its own. If its quote fails or its fee exceeds its
+        // balance, try the next one. A mint is sent the invoice only after
+        // every mint before it has failed.
         if (totalAllocated < amountToPay) {
-            const fallbackMint = fundedSelectedMints.find(
+            const fallbackMints = fundedSelectedMints.filter(
                 ({ balance }) => balance >= amountToPay
             );
-            if (fallbackMint) {
+            for (const fallbackMint of fallbackMints) {
                 const fallback = await this.prepareSingleMintRegularQuote(
                     fallbackMint.mintUrl,
                     fallbackMint.balance,
