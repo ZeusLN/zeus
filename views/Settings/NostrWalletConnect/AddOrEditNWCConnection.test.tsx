@@ -9,7 +9,11 @@ jest.mock('../../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
-jest.mock('../../../components/Accordion', () => () => null);
+// Renders its content, so the Advanced settings (expiry) can be checked
+jest.mock('../../../components/Accordion', () => {
+    const { View } = require('react-native');
+    return ({ children }: any) => <View>{children}</View>;
+});
 jest.mock('../../../components/Header', () => () => null);
 jest.mock('../../../components/Button', () => () => null);
 jest.mock('../../../components/TextInput', () => () => null);
@@ -68,6 +72,7 @@ jest.mock('react-native-notifications', () => ({
 
 import AddOrEditNWCConnection from './AddOrEditNWCConnection';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
+import DateTimeUtils from '../../../utils/DateTimeUtils';
 
 const BUDGET = 'views.Settings.NostrWalletConnect.budget';
 const INFO_LABEL =
@@ -75,7 +80,8 @@ const INFO_LABEL =
 
 const renderScreen = async (
     connectionPermissions?: string[],
-    relayUrl: string = 'wss://relay.example'
+    relayUrl: string = 'wss://relay.example',
+    connectionOverrides: Record<string, any> = {}
 ) => {
     const ref = React.createRef<any>();
     const ModalStore = { toggleInfoModal: jest.fn() };
@@ -91,7 +97,8 @@ const renderScreen = async (
                 permissions: connectionPermissions,
                 relayUrl,
                 createdAt: new Date(),
-                expiresAt: undefined
+                expiresAt: undefined,
+                ...connectionOverrides
             }
         }))
     };
@@ -179,5 +186,186 @@ describe('AddOrEditNWCConnection custom relay validation', () => {
         expect(screenInstance.isValidRelayUrl('ws://other.example.com')).toBe(
             false
         );
+    });
+});
+
+describe('AddOrEditNWCConnection editing the expiry', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const EXPIRES_AT = /^general\.expiresAt: /;
+
+    const openForEdit = (connection: Record<string, any>) =>
+        renderScreen(
+            NostrConnectUtils.getReadOnlyPermissions(),
+            'wss://relay.example',
+            connection
+        );
+
+    // Created 30 days ago, then set to 1 week on a later day, saved before
+    // expiryPreset was stored: 37 days after createdAt matches no preset
+    const extendedLater = () => {
+        const now = Date.now();
+        return {
+            createdAt: new Date(now - 30 * DAY),
+            expiresAt: new Date(now + 7 * DAY),
+            customExpiryValue: undefined,
+            customExpiryUnit: undefined
+        };
+    };
+
+    it('keeps an older expiry that matches no preset, instead of an empty Custom input', async () => {
+        const connection = extendedLater();
+        const { ref } = await openForEdit(connection);
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(-1);
+        expect(ref.current.state.showCustomExpiryInput).toBe(false);
+        expect(ref.current.state.expiresAt).toEqual(connection.expiresAt);
+        expect(ref.current.isFormValid()).toBe(true);
+        expect(screen.getByText(EXPIRES_AT)).toBeTruthy();
+    });
+
+    it('saves a rename of such a connection without changing its expiry', async () => {
+        const connection = extendedLater();
+        const { ref } = await openForEdit(connection);
+
+        await act(async () => {
+            ref.current.setState({ connectionName: 'Renamed' });
+        });
+        const params = await ref.current.buildConnectionParams(true, 'id');
+
+        expect(params.name).toBe('Renamed');
+        expect(params.expiresAt).toEqual(connection.expiresAt);
+        expect(params.customExpiryValue).toBeUndefined();
+        expect(params).not.toHaveProperty('expiryPreset');
+    });
+
+    it('selects the stored preset of an expiry picked on a later day', async () => {
+        const { ref } = await openForEdit({
+            ...extendedLater(),
+            expiryPreset: 'week'
+        });
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(0);
+        expect(ref.current.isFormValid()).toBe(true);
+        expect(screen.getByText(EXPIRES_AT)).toBeTruthy();
+    });
+
+    // it showed the Never preset
+    it('opens a custom expiry of 1 hour as Custom with its value', async () => {
+        const now = Date.now();
+        const { ref } = await openForEdit({
+            createdAt: new Date(now),
+            expiresAt: new Date(now + 60 * 60 * 1000),
+            expiryPreset: 'custom',
+            customExpiryValue: 1,
+            customExpiryUnit: NostrConnectUtils.TIME_UNITS[0]
+        });
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(4);
+        expect(ref.current.state.showCustomExpiryInput).toBe(true);
+        expect(ref.current.state.customExpiryValue).toBe(1);
+        expect(ref.current.isFormValid()).toBe(true);
+    });
+
+    it('opens a custom 7 days as Custom, not the 1 week preset', async () => {
+        const now = Date.now();
+        const { ref } = await openForEdit({
+            createdAt: new Date(now),
+            expiresAt: new Date(now + 7 * DAY),
+            expiryPreset: 'custom',
+            customExpiryValue: 7,
+            customExpiryUnit: NostrConnectUtils.TIME_UNITS[1]
+        });
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(4);
+        expect(ref.current.state.customExpiryValue).toBe(7);
+    });
+
+    it('selects Never for a connection without an expiry, with no date shown', async () => {
+        const { ref } = await openForEdit({
+            createdAt: new Date(),
+            expiresAt: undefined
+        });
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(3);
+        expect(screen.queryByText(EXPIRES_AT)).toBeNull();
+    });
+
+    it('selects the preset an older expiry set on the day of creation matches', async () => {
+        const now = Date.now();
+        const { ref } = await openForEdit({
+            createdAt: new Date(now),
+            expiresAt: new Date(now + 7 * DAY)
+        });
+
+        expect(ref.current.state.selectedExpiryPresetIndex).toBe(0);
+        expect(screen.getByText(EXPIRES_AT)).toBeTruthy();
+    });
+
+    it('does not show the expiry date when creating a connection', async () => {
+        const { ref } = await renderScreen();
+
+        // the default preset gives the new connection an expiry
+        expect(ref.current.state.expiresAt).toBeInstanceOf(Date);
+        expect(screen.queryByText(EXPIRES_AT)).toBeNull();
+    });
+
+    it('labels an expiry in the past as expired, with its time', async () => {
+        const expiresAt = new Date(Date.now() - DAY);
+        await openForEdit({
+            createdAt: new Date(Date.now() - 8 * DAY),
+            expiresAt
+        });
+
+        expect(
+            screen.getByText(
+                `channel.expirationStatus.expired: ${DateTimeUtils.formatDateTime(
+                    expiresAt
+                )}`
+            )
+        ).toBeTruthy();
+        expect(screen.queryByText(EXPIRES_AT)).toBeNull();
+    });
+
+    it('shows the time of an expiry under a day away', async () => {
+        const expiresAt = new Date(Date.now() + 60 * 60 * 1000);
+        await openForEdit({
+            createdAt: new Date(),
+            expiresAt,
+            expiryPreset: 'custom',
+            customExpiryValue: 1,
+            customExpiryUnit: NostrConnectUtils.TIME_UNITS[0]
+        });
+
+        expect(
+            screen.getByText(
+                `general.expiresAt: ${DateTimeUtils.formatDateTime(expiresAt)}`
+            )
+        ).toBeTruthy();
+    });
+
+    it('saves the picked preset with the connection', async () => {
+        const { ref } = await openForEdit(extendedLater());
+
+        await act(async () => {
+            ref.current.selectExpiryPreset(1);
+        });
+        const params = await ref.current.buildConnectionParams(true, 'id');
+
+        expect(params.expiryPreset).toBe('month');
+    });
+
+    it('saves a custom expiry as custom with its value and unit', async () => {
+        const { ref } = await openForEdit(extendedLater());
+
+        await act(async () => {
+            ref.current.selectExpiryPreset(4);
+        });
+        await act(async () => {
+            ref.current.handleCustomExpiryValueChange('3');
+        });
+        const params = await ref.current.buildConnectionParams(true, 'id');
+
+        expect(params.expiryPreset).toBe('custom');
+        expect(params.customExpiryValue).toBe(3);
     });
 });

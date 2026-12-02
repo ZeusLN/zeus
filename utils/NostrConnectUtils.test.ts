@@ -452,15 +452,184 @@ describe('NostrConnectUtils', () => {
         });
     });
 
+    describe('resolveExpiryPreset', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const createdAt = new Date('2024-01-01T12:00:00Z');
+        const after = (ms: number) => new Date(createdAt.getTime() + ms);
+        const resolve = NostrConnectUtils.resolveExpiryPreset;
+
+        // e.g. written by a later version with more options
+        it('ignores a stored option it does not know and reads the span', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(7 * DAY),
+                    expiryPreset: 'day' as any
+                })
+            ).toBe('week');
+        });
+
+        it('does not take a custom value without a unit as custom', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(3 * DAY),
+                    customExpiryValue: 3
+                })
+            ).toBeUndefined();
+        });
+
+        it('is Never without an expiry, whatever is stored', () => {
+            expect(resolve({ createdAt })).toBe('never');
+            expect(resolve({ createdAt, expiryPreset: 'week' })).toBe('never');
+        });
+
+        it.each(['week', 'month', 'year'] as const)(
+            'returns the stored %s preset, even when the span matches no preset',
+            (expiryPreset) => {
+                expect(
+                    resolve({
+                        createdAt,
+                        expiresAt: after(37 * DAY),
+                        expiryPreset
+                    })
+                ).toBe(expiryPreset);
+            }
+        );
+
+        // the edit screen showed Never for this
+        it('keeps a custom expiry of under a day as custom', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(60 * 60 * 1000),
+                    customExpiryValue: 1,
+                    customExpiryUnit: 'Hours'
+                })
+            ).toBe('custom');
+        });
+
+        it('keeps a stored custom 7 days as custom, not the 1 week preset', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(7 * DAY),
+                    expiryPreset: 'custom',
+                    customExpiryValue: 7,
+                    customExpiryUnit: 'Days'
+                })
+            ).toBe('custom');
+        });
+
+        it('cannot tell a stored custom expiry without its value', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(7 * DAY),
+                    expiryPreset: 'custom'
+                })
+            ).toBeUndefined();
+        });
+
+        it('cannot tell a stored Never that has an expiry', () => {
+            expect(
+                resolve({
+                    createdAt,
+                    expiresAt: after(37 * DAY),
+                    expiryPreset: 'never'
+                })
+            ).toBeUndefined();
+        });
+
+        describe('on a connection saved before expiryPreset was stored', () => {
+            it.each([
+                ['week', 7],
+                ['month', 30],
+                ['year', 365]
+            ] as const)(
+                'reads a span of exactly %s as that preset',
+                (preset, days) => {
+                    expect(
+                        resolve({ createdAt, expiresAt: after(days * DAY) })
+                    ).toBe(preset);
+                }
+            );
+
+            // the expiry is computed when the preset is picked, before save
+            it('reads a span a few minutes short of a preset as that preset', () => {
+                expect(
+                    resolve({
+                        createdAt,
+                        expiresAt: after(7 * DAY - 5 * 60 * 1000)
+                    })
+                ).toBe('week');
+            });
+
+            it('cannot tell a span that matches no preset', () => {
+                expect(
+                    resolve({ createdAt, expiresAt: after(37 * DAY) })
+                ).toBeUndefined();
+                expect(
+                    resolve({
+                        createdAt,
+                        expiresAt: after(7 * DAY + 2 * 60 * 60 * 1000)
+                    })
+                ).toBeUndefined();
+            });
+
+            it('reads a stored custom value as custom', () => {
+                expect(
+                    resolve({
+                        createdAt,
+                        expiresAt: after(60 * 60 * 1000),
+                        customExpiryValue: 1,
+                        customExpiryUnit: 'Hours'
+                    })
+                ).toBe('custom');
+            });
+        });
+    });
+
     describe('refreshExpiryForRegenerate', () => {
         const createdAt = new Date('2024-01-01T00:00:00Z');
 
-        it('returns empty when connection never expires', () => {
+        it('restarts a span shorter than a day with no option as one day', () => {
+            const before = Date.now();
+            const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
+                expiresAt: new Date('2024-01-01T02:00:00Z'),
+                createdAt
+            });
+            const after = Date.now();
+            const dayMs = 24 * 60 * 60 * 1000;
+            expect(refreshed.expiryPreset).toBeUndefined();
+            expect(refreshed.expiresAt!.getTime()).toBeGreaterThanOrEqual(
+                before + dayMs
+            );
+            expect(refreshed.expiresAt!.getTime()).toBeLessThanOrEqual(
+                after + dayMs
+            );
+        });
+
+        it('restarts the span of a custom value stored without a unit', () => {
+            const before = Date.now();
+            const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
+                expiresAt: new Date('2024-01-04T00:00:00Z'),
+                createdAt,
+                customExpiryValue: 3
+            });
+            const threeDaysMs = 3 * 24 * 60 * 60 * 1000;
+            expect(refreshed.expiryPreset).toBeUndefined();
+            expect(refreshed.expiresAt!.getTime()).toBeGreaterThanOrEqual(
+                before + threeDaysMs
+            );
+        });
+
+        it('keeps a connection that never expires without an expiry', () => {
             expect(
                 NostrConnectUtils.refreshExpiryForRegenerate({
                     createdAt
                 })
-            ).toEqual({});
+            ).toEqual({ expiryPreset: 'never' });
         });
 
         it('restarts a 30-day preset from now', () => {
@@ -500,6 +669,57 @@ describe('NostrConnectUtils', () => {
             expect(expiresAt!.getTime()).toBeLessThanOrEqual(
                 after + fourteenDaysMs + 1000
             );
+        });
+    });
+
+    describe('refreshExpiryForRegenerate with the stored expiry option', () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const createdAt = new Date('2024-01-01T00:00:00Z');
+        const expectFromNow = (expiresAt: Date | undefined, ms: number) => {
+            const now = Date.now();
+            expect(expiresAt!.getTime()).toBeGreaterThanOrEqual(
+                now + ms - 5000
+            );
+            expect(expiresAt!.getTime()).toBeLessThanOrEqual(now + ms + 5000);
+        };
+
+        // a 1 week preset picked 30 days after creation spans 37 days
+        it('restarts a stored preset picked on a later day as that preset', () => {
+            const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
+                createdAt,
+                expiresAt: new Date(createdAt.getTime() + 37 * DAY),
+                expiryPreset: 'week'
+            });
+
+            expectFromNow(refreshed.expiresAt, 7 * DAY);
+            expect(refreshed.expiryPreset).toBe('week');
+        });
+
+        it('restarts a custom expiry of 1 hour as 1 hour', () => {
+            const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
+                createdAt,
+                expiresAt: new Date(createdAt.getTime() + 60 * 60 * 1000),
+                expiryPreset: 'custom',
+                customExpiryValue: 1,
+                customExpiryUnit: 'Hours'
+            });
+
+            expectFromNow(refreshed.expiresAt, 60 * 60 * 1000);
+            expect(refreshed).toMatchObject({
+                expiryPreset: 'custom',
+                customExpiryValue: 1,
+                customExpiryUnit: 'Hours'
+            });
+        });
+
+        it('restarts the span of an older expiry whose option cannot be told', () => {
+            const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
+                createdAt,
+                expiresAt: new Date(createdAt.getTime() + 37 * DAY)
+            });
+
+            expectFromNow(refreshed.expiresAt, 37 * DAY);
+            expect(refreshed.expiryPreset).toBeUndefined();
         });
     });
 

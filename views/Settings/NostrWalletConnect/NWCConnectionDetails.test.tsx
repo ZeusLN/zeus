@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -15,7 +15,14 @@ jest.mock('../../../components/Header', () => {
     const { View } = require('react-native');
     return ({ rightComponent }: any) => <View>{rightComponent}</View>;
 });
-jest.mock('../../../components/Button', () => () => null);
+jest.mock('../../../components/Button', () => {
+    const { Text: RNText, TouchableOpacity } = require('react-native');
+    return ({ title, onPress }: any) => (
+        <TouchableOpacity onPress={onPress}>
+            <RNText>{title}</RNText>
+        </TouchableOpacity>
+    );
+});
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: () => null
@@ -68,6 +75,7 @@ jest.mock('../../../assets/images/SVG/Clock.svg', () => {
     return () => <RNText>activity-icon</RNText>;
 });
 
+import { confirmAction } from '../../../utils/ActionUtils';
 import NWCConnectionDetails from './NWCConnectionDetails';
 
 const TOTAL_RECEIVED = 'views.Settings.NostrWalletConnect.totalReceived';
@@ -101,12 +109,16 @@ const buildConnection = (
     ...overrides
 });
 
-const renderDetails = async (connection: any) => {
+const renderDetails = async (
+    connection: any,
+    storeOverrides: Record<string, unknown> = {}
+) => {
     const NostrWalletConnectStore = {
         loading: false,
         waitingForInFlightHandlers: false,
         getConnection: jest.fn(() => ({ connection })),
-        getActivities: jest.fn(() => Promise.resolve())
+        getActivities: jest.fn(() => Promise.resolve()),
+        ...storeOverrides
     };
     await render(
         <NWCConnectionDetails
@@ -129,6 +141,7 @@ const renderDetails = async (connection: any) => {
     );
     // the connection is read from the store after the focus event
     await screen.findByText('general.status');
+    return { NostrWalletConnectStore };
 };
 
 describe('NWCConnectionDetails', () => {
@@ -165,5 +178,33 @@ describe('NWCConnectionDetails', () => {
 
         expect(screen.getByText(ACTIVITY_BUTTON)).toBeTruthy();
         expect(screen.queryByText(TOTAL_RECEIVED)).toBeNull();
+    });
+    it('passes the stored expiry option to Regenerate', async () => {
+        const DAY = 24 * 60 * 60 * 1000;
+        const createConnection = jest.fn(async () => 'nostr+walletconnect://');
+        await renderDetails(
+            buildConnection(['pay_invoice'], {
+                createdAt: new Date(Date.now() - 30 * DAY),
+                expiresAt: new Date(Date.now() + 7 * DAY),
+                expiryPreset: 'week'
+            }),
+            {
+                deleteConnection: jest.fn(async () => true),
+                createConnection,
+                connections: [{ id: 'conn-2' }]
+            }
+        );
+
+        await fireEvent.press(
+            screen.getByText(
+                'views.Settings.NostrWalletConnect.regenerateConnection'
+            )
+        );
+        const [, , regenerate] = (confirmAction as jest.Mock).mock.calls[0];
+        await act(async () => regenerate.onPress());
+
+        expect(createConnection).toHaveBeenCalledWith(
+            expect.objectContaining({ expiryPreset: 'week' })
+        );
     });
 });

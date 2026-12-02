@@ -16,7 +16,8 @@ import {
     BudgetRenewalType,
     PermissionType,
     TimeUnit,
-    ConnectionActivity
+    ConnectionActivity,
+    ExpiryPreset
 } from '../models/NWCConnection';
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -50,6 +51,8 @@ export interface BudgetRenewalOption {
     key: BudgetRenewalType;
     title: string;
 }
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const PRESET_INDEX = {
     FIRST: 0,
@@ -366,17 +369,71 @@ export default class NostrConnectUtils {
         ];
     }
 
-    static getExpiryPresetIndex(expiryAt: Date, createdAt: Date): number {
-        const expiryDays = NostrConnectUtils.calculateExpiryDays(
-            expiryAt,
-            createdAt
-        )?.toString();
-        if (!expiryDays) return PRESET_INDEX.NEVER;
-        if (expiryDays === '7') return PRESET_INDEX.FIRST;
-        if (expiryDays === '30') return PRESET_INDEX.SECOND;
-        if (expiryDays === '365') return PRESET_INDEX.THIRD;
-        return PRESET_INDEX.CUSTOM;
+    // The expiry presets in the order of their buttons (PRESET_INDEX)
+    static readonly EXPIRY_PRESETS: ExpiryPreset[] = [
+        'week',
+        'month',
+        'year',
+        'never',
+        'custom'
+    ];
+
+    /**
+     * The expiry option a connection was saved with, as stored in
+     * expiryPreset. Connections saved before it was stored get it from their
+     * data: no expiry is Never, a stored custom value is Custom, and a span
+     * from createdAt that is a preset's (within EXPIRY_PRESET_MATCH_MS) is
+     * that preset. Returns undefined when it cannot be told, for example an
+     * expiry picked with a preset on a later day than the connection was
+     * created; the stored date is then kept as it is.
+     */
+    static resolveExpiryPreset({
+        expiresAt,
+        createdAt,
+        expiryPreset,
+        customExpiryValue,
+        customExpiryUnit
+    }: {
+        expiresAt?: Date;
+        createdAt?: Date;
+        expiryPreset?: ExpiryPreset;
+        customExpiryValue?: number;
+        customExpiryUnit?: TimeUnit;
+    }): ExpiryPreset | undefined {
+        const hasCustomExpiry = !!customExpiryValue && !!customExpiryUnit;
+        if (!expiresAt) return 'never';
+        if (expiryPreset === 'custom') {
+            return hasCustomExpiry ? 'custom' : undefined;
+        }
+        if (
+            expiryPreset &&
+            expiryPreset !== 'never' &&
+            NostrConnectUtils.EXPIRY_PRESETS.includes(expiryPreset)
+        ) {
+            return expiryPreset;
+        }
+        if (hasCustomExpiry) return 'custom';
+        if (!createdAt) return undefined;
+
+        const spanMs =
+            new Date(expiresAt).getTime() - new Date(createdAt).getTime();
+        const presetSpans: Array<[ExpiryPreset, number]> = [
+            ['week', 7 * DAY_MS],
+            ['month', 30 * DAY_MS],
+            ['year', 365 * DAY_MS]
+        ];
+        const match = presetSpans.find(
+            ([, presetMs]) =>
+                Math.abs(spanMs - presetMs) <=
+                NostrConnectUtils.EXPIRY_PRESET_MATCH_MS
+        );
+        return match?.[0];
     }
+
+    // How far a stored span may be from a preset's and still count as that
+    // preset: the expiry is computed when the preset is picked, createdAt
+    // when the connection is saved
+    static readonly EXPIRY_PRESET_MATCH_MS = 60 * 60 * 1000;
 
     static getExpiryDateFromPreset(
         presetIndex: number,
@@ -427,16 +484,6 @@ export default class NostrConnectUtils {
         }
 
         return new Date(now.getTime() + value * 24 * 60 * 60 * 1000);
-    }
-
-    static calculateExpiryDays(expiresAt: Date, createdAt: Date): string {
-        const expiry = new Date(expiresAt);
-        expiry.setHours(0, 0, 0, 0);
-        const created = new Date(createdAt);
-        created.setHours(0, 0, 0, 0);
-        const diffTime = expiry.getTime() - created.getTime();
-        const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
-        return diffDays > 0 ? diffDays.toString() : '';
     }
 
     /**
@@ -662,59 +709,65 @@ export default class NostrConnectUtils {
     }
     /**
      * Recomputes connection expiry from now when regenerating a connection
-     * (new secret, same settings). Preset durations (7d / 30d / 1y) restart
-     * from the current time; custom durations use stored value + unit.
+     * (new secret, same settings): the option the connection was saved with
+     * (resolveExpiryPreset) restarts from the current time, a custom one with
+     * its stored value and unit. When the option cannot be told, the span
+     * from createdAt to the stored expiry restarts instead, at least a day.
      */
     static refreshExpiryForRegenerate({
         expiresAt,
         createdAt,
+        expiryPreset,
         customExpiryValue,
         customExpiryUnit
     }: {
         expiresAt?: Date;
         createdAt: Date;
+        expiryPreset?: ExpiryPreset;
         customExpiryValue?: number;
         customExpiryUnit?: TimeUnit;
     }): {
         expiresAt?: Date;
         customExpiryValue?: number;
         customExpiryUnit?: TimeUnit;
+        expiryPreset?: ExpiryPreset;
     } {
-        if (!expiresAt) {
-            return {};
+        const preset = NostrConnectUtils.resolveExpiryPreset({
+            expiresAt,
+            createdAt,
+            expiryPreset,
+            customExpiryValue,
+            customExpiryUnit
+        });
+
+        if (preset === 'never') {
+            return { expiryPreset: 'never' };
         }
-
-        const priorExpiresAt = new Date(expiresAt);
-        const priorCreatedAt = new Date(createdAt);
-
-        if (customExpiryValue && customExpiryUnit) {
+        if (preset === 'custom') {
             return {
                 expiresAt: NostrConnectUtils.calculateCustomExpiryDate(
-                    customExpiryValue,
-                    customExpiryUnit
+                    customExpiryValue!,
+                    customExpiryUnit!
                 ),
                 customExpiryValue,
-                customExpiryUnit
+                customExpiryUnit,
+                expiryPreset: 'custom'
             };
         }
-
-        const presetIndex = NostrConnectUtils.getExpiryPresetIndex(
-            priorExpiresAt,
-            priorCreatedAt
-        );
-        if (presetIndex === PRESET_INDEX.CUSTOM) {
-            const durationMs = Math.max(
-                priorExpiresAt.getTime() - priorCreatedAt.getTime(),
-                24 * 60 * 60 * 1000
-            );
+        if (preset) {
             return {
-                expiresAt: new Date(Date.now() + durationMs)
+                expiresAt: NostrConnectUtils.getExpiryDateFromPreset(
+                    NostrConnectUtils.EXPIRY_PRESETS.indexOf(preset)
+                ),
+                expiryPreset: preset
             };
         }
 
-        return {
-            expiresAt: NostrConnectUtils.getExpiryDateFromPreset(presetIndex)
-        };
+        const durationMs = Math.max(
+            new Date(expiresAt!).getTime() - new Date(createdAt).getTime(),
+            DAY_MS
+        );
+        return { expiresAt: new Date(Date.now() + durationMs) };
     }
 
     /**

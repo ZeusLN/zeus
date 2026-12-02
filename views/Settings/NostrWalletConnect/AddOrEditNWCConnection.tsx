@@ -32,6 +32,7 @@ import NostrConnectUtils, {
     PermissionOption,
     IndividualPermissionOption
 } from '../../../utils/NostrConnectUtils';
+import DateTimeUtils from '../../../utils/DateTimeUtils';
 import { numberWithCommas } from '../../../utils/UnitsUtils';
 import BackendUtils from '../../../utils/BackendUtils';
 import ValidationUtils from '../../../utils/ValidationUtils';
@@ -45,6 +46,9 @@ import NWCConnection, {
     PermissionType,
     TimeUnit
 } from '../../../models/NWCConnection';
+
+// selectedExpiryPresetIndex when the stored expiry is kept as it is
+const NO_EXPIRY_PRESET = -1;
 
 interface AddOrEditNWCConnectionProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -191,12 +195,20 @@ export default class AddOrEditNWCConnection extends React.Component<
                 ? parseInt(connection.maxAmountSats.toString(), 10)
                 : 0;
 
-            const selectedExpiryPresetIndex =
-                NostrConnectUtils.getExpiryPresetIndex(
-                    connection.expiresAt!,
-                    connection.createdAt
-                );
-            const showCustomExpiryInput = selectedExpiryPresetIndex === 4;
+            // The option the expiry was saved with. When it cannot be told
+            // (an older connection whose expiry matches no preset), no preset
+            // is selected and the stored date is kept until one is picked.
+            const expiryPreset = NostrConnectUtils.resolveExpiryPreset({
+                expiresAt: connection.expiresAt,
+                createdAt: connection.createdAt,
+                expiryPreset: connection.expiryPreset,
+                customExpiryValue: connection.customExpiryValue,
+                customExpiryUnit: connection.customExpiryUnit
+            });
+            const selectedExpiryPresetIndex = expiryPreset
+                ? NostrConnectUtils.EXPIRY_PRESETS.indexOf(expiryPreset)
+                : NO_EXPIRY_PRESET;
+            const showCustomExpiryInput = expiryPreset === 'custom';
             let customExpiryValue = connection.customExpiryValue || null;
             let customExpiryUnit =
                 connection.customExpiryUnit || NostrConnectUtils.TIME_UNITS[1];
@@ -599,6 +611,12 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
 
         params.expiresAt = expiresAt;
+        // Unset when the stored expiry is kept and its option is unknown
+        const expiryPreset =
+            NostrConnectUtils.EXPIRY_PRESETS[
+                this.state.selectedExpiryPresetIndex
+            ];
+        if (expiryPreset) params.expiryPreset = expiryPreset;
         if (showCustomExpiryInput) {
             params.customExpiryValue = customExpiryValue;
             params.customExpiryUnit = customExpiryUnit;
@@ -884,7 +902,8 @@ export default class AddOrEditNWCConnection extends React.Component<
             customExpiryUnit,
             budgetValue,
             selectedPermissions,
-            customRelayUrl
+            customRelayUrl,
+            expiresAt
         } = this.state;
         const budgetRenewalButtons: any =
             NostrConnectUtils.getBudgetRenewalOptions().map(
@@ -1429,6 +1448,34 @@ export default class AddOrEditNWCConnection extends React.Component<
                                             color: themeColor('secondary')
                                         }}
                                     />
+
+                                    {/* When editing, the date the connection
+                                        expires: the presets count from when
+                                        they are picked, so the selected one
+                                        does not show it */}
+                                    {!!this.state.originalConnection &&
+                                        expiresAt && (
+                                            <View
+                                                style={{
+                                                    marginHorizontal: 10,
+                                                    marginTop: 10
+                                                }}
+                                            >
+                                                <Body
+                                                    small
+                                                    color="secondaryText"
+                                                >
+                                                    {`${localeString(
+                                                        expiresAt.getTime() <=
+                                                            Date.now()
+                                                            ? 'channel.expirationStatus.expired'
+                                                            : 'general.expiresAt'
+                                                    )}: ${DateTimeUtils.formatDateTime(
+                                                        expiresAt
+                                                    )}`}
+                                                </Body>
+                                            </View>
+                                        )}
 
                                     {/* Custom Expiry Input */}
                                     {showCustomExpiryInput && (

@@ -55,6 +55,7 @@ import NWCConnection, {
     ConnectionActivityType,
     ConnectionPaymentSourceType,
     ConnectionWarningType,
+    ExpiryPreset,
     NWCConnectionData,
     TimeUnit
 } from '../models/NWCConnection';
@@ -205,6 +206,7 @@ export interface CreateConnectionParams {
     createdAt?: Date;
     customExpiryValue?: number;
     customExpiryUnit?: TimeUnit;
+    expiryPreset?: ExpiryPreset;
     totalSpendSats?: number;
     lastBudgetReset?: Date;
     activity?: ConnectionActivity[];
@@ -809,33 +811,10 @@ export default class NostrWalletConnectStore {
                 );
             }
 
-            if (!this.nwcWalletServices.has(params.relayUrl)) {
-                this.nwcWalletServices.set(
-                    params.relayUrl,
-                    this.createWalletService(params.relayUrl)
-                );
-            }
-            if (!this.publishedRelays.has(params.relayUrl)) {
-                const nwcWalletService = this.nwcWalletServices.get(
-                    params.relayUrl
-                );
-                if (nwcWalletService && this.walletServiceKeys?.privateKey) {
-                    try {
-                        await this.publishWalletServiceInfoWithRetry(
-                            nwcWalletService,
-                            params.relayUrl
-                        );
-                        await new Promise((resolve) =>
-                            setTimeout(resolve, 500)
-                        );
-                    } catch (error) {
-                        console.warn(
-                            `NWC: Failed to publish wallet service info to relay ${params.relayUrl} before connection creation:`,
-                            error
-                        );
-                    }
-                }
-            }
+            await this.ensureRelayService(
+                params.relayUrl,
+                'connection creation'
+            );
 
             const { connectionUrl, connectionPrivateKey, connectionPublicKey } =
                 this.generateConnectionSecret(params.relayUrl);
@@ -843,16 +822,19 @@ export default class NostrWalletConnectStore {
             let expiresAt = params.expiresAt;
             let customExpiryValue = params.customExpiryValue;
             let customExpiryUnit = params.customExpiryUnit;
+            let expiryPreset = params.expiryPreset;
             if (params.id && params.createdAt) {
                 const refreshed = NostrConnectUtils.refreshExpiryForRegenerate({
                     expiresAt: params.expiresAt,
                     createdAt: params.createdAt,
+                    expiryPreset: params.expiryPreset,
                     customExpiryValue: params.customExpiryValue,
                     customExpiryUnit: params.customExpiryUnit
                 });
                 expiresAt = refreshed.expiresAt;
                 customExpiryValue = refreshed.customExpiryValue;
                 customExpiryUnit = refreshed.customExpiryUnit;
+                expiryPreset = refreshed.expiryPreset;
             }
 
             const connectionData = {
@@ -879,6 +861,7 @@ export default class NostrWalletConnectStore {
                         : undefined,
                 customExpiryValue,
                 customExpiryUnit,
+                expiryPreset,
                 nodePubkey,
                 implementation,
                 walletConfigId: NostrConnectUtils.getWalletConfigId(
@@ -1149,6 +1132,8 @@ export default class NostrWalletConnectStore {
                     )
                 );
             }
+            // An expired connection is unsubscribed, see withGlobalHandler
+            const wasExpired = connection.isExpiredNow();
             if (updates.name !== undefined) {
                 const newName =
                     typeof updates.name === 'string' ? updates.name.trim() : '';
@@ -1221,36 +1206,10 @@ export default class NostrWalletConnectStore {
                         rotatedSecret.connectionPrivateKey
                     );
 
-                    if (!this.nwcWalletServices.has(newRelayUrl!)) {
-                        this.nwcWalletServices.set(
-                            newRelayUrl!,
-                            this.createWalletService(newRelayUrl!)
-                        );
-                    }
-                    if (!this.publishedRelays.has(newRelayUrl!)) {
-                        const nwcWalletService = this.nwcWalletServices.get(
-                            newRelayUrl!
-                        );
-                        if (
-                            nwcWalletService &&
-                            this.walletServiceKeys?.privateKey
-                        ) {
-                            try {
-                                await this.publishWalletServiceInfoWithRetry(
-                                    nwcWalletService,
-                                    newRelayUrl!
-                                );
-                                await new Promise((resolve) =>
-                                    setTimeout(resolve, 500)
-                                );
-                            } catch (error) {
-                                console.warn(
-                                    `NWC: Failed to publish wallet service info to relay ${newRelayUrl} before connection update:`,
-                                    error
-                                );
-                            }
-                        }
-                    }
+                    await this.ensureRelayService(
+                        newRelayUrl!,
+                        'connection update'
+                    );
 
                     this.unsubscribeFromConnection(connectionId);
                 }
@@ -1287,6 +1246,9 @@ export default class NostrWalletConnectStore {
                     this.findAndUpdateConnection(stored);
                 });
 
+                // An update that extends an expired connection brings it back
+                const revived = wasExpired && !stored.isExpiredNow();
+
                 if (relayUrlChanged) {
                     if (hadInFlight || hadActiveSubscription) {
                         this.scheduleReleaseUnusedRelayService(oldRelayUrl);
@@ -1302,6 +1264,7 @@ export default class NostrWalletConnectStore {
                     try {
                         await this.subscribeToConnection(stored);
                         await this.saveConnections();
+                        if (revived) await this.startRevivedConnection();
                     } catch (error) {
                         console.warn(
                             'NWC: Relay change rotation persisted but subscribe/save failed; returning pairing URL anyway:',
@@ -1316,7 +1279,25 @@ export default class NostrWalletConnectStore {
                     };
                 }
 
+                // Its relay has no wallet service when no active connection
+                // used it as the service started
+                if (revived) {
+                    await this.ensureRelayService(
+                        stored.relayUrl,
+                        'connection update'
+                    );
+                }
+                // Subscribe here even when the service is not initialized: a
+                // start that is still running may have passed its subscribe
+                // step already
                 await this.subscribeToConnection(stored);
+                if (revived) {
+                    // The update's own save is debounced; write it before a
+                    // start, which can take a while (budgets wait on the
+                    // balance)
+                    if (!this.isInitialized) await this.saveConnections();
+                    await this.startRevivedConnection();
+                }
                 return { success: true };
             } finally {
                 // Pop only our own entry: a concurrent delete or another
@@ -2141,6 +2122,55 @@ export default class NostrWalletConnectStore {
     };
 
     // SUBSCRIPTION MANAGEMENT
+
+    /**
+     * Makes sure a connection on relayUrl can be subscribed: the relay has a
+     * wallet service, and the wallet service info is published there. A
+     * relay no active connection used when the service started has neither.
+     */
+    private async ensureRelayService(
+        relayUrl: string,
+        purpose: string
+    ): Promise<void> {
+        if (!this.nwcWalletServices.has(relayUrl)) {
+            this.nwcWalletServices.set(
+                relayUrl,
+                this.createWalletService(relayUrl)
+            );
+        }
+        if (this.publishedRelays.has(relayUrl)) return;
+        const nwcWalletService = this.nwcWalletServices.get(relayUrl);
+        if (!nwcWalletService || !this.walletServiceKeys?.privateKey) return;
+        try {
+            await this.publishWalletServiceInfoWithRetry(
+                nwcWalletService,
+                relayUrl
+            );
+            await new Promise((resolve) => setTimeout(resolve, 500));
+        } catch (error) {
+            console.warn(
+                `NWC: Failed to publish wallet service info to relay ${relayUrl} before ${purpose}:`,
+                error
+            );
+        }
+    }
+
+    /**
+     * Finishes bringing back a connection an update extended past its
+     * expiry. The service does not start when no connection is active, so
+     * start it now, as the app does at launch: relays, budgets and the
+     * reconnection and app state listeners. Callers subscribe the
+     * connection themselves, since a start already running may have passed
+     * its subscribe step. Otherwise the iOS background monitoring may still
+     * have to start.
+     */
+    private async startRevivedConnection(): Promise<void> {
+        if (!this.isInitialized) {
+            await this.initializeService();
+            return;
+        }
+        this.ensureIOSNWCBackgroundMonitoring();
+    }
 
     private async subscribeToConnection(
         connection: NWCConnection,

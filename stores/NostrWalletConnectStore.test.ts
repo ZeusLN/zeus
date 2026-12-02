@@ -11894,6 +11894,73 @@ describe('NostrWalletConnectStore wallet deletion', () => {
             );
         });
 
+        it('createConnection stores the expiry option it was given', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+
+            await store.createConnection({
+                name: 'Monthly App',
+                relayUrl: OLD_RELAY,
+                expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+                expiryPreset: 'month'
+            });
+
+            const created = persistedConnections().find(
+                (c) => c.name === 'Monthly App'
+            );
+            expect(created.expiryPreset).toBe('month');
+        });
+
+        it('regenerating restarts the stored expiry option from now and keeps it', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+            const DAY = 24 * 60 * 60 * 1000;
+            const createdAt = new Date(Date.now() - 30 * DAY);
+
+            // 1 week picked 30 days after creation: 37 days after createdAt
+            await store.createConnection({
+                id: 'regen-1',
+                name: 'Weekly App',
+                relayUrl: OLD_RELAY,
+                createdAt,
+                expiresAt: new Date(createdAt.getTime() + 37 * DAY),
+                expiryPreset: 'week'
+            });
+
+            const regenerated = persistedConnections().find(
+                (c) => c.id === 'regen-1'
+            );
+            expect(regenerated.expiryPreset).toBe('week');
+            const msLeft =
+                new Date(regenerated.expiresAt).getTime() - Date.now();
+            expect(Math.abs(msLeft - 7 * DAY)).toBeLessThan(60 * 1000);
+        });
+
+        it('regenerating an older connection stores the expiry option it was found to have', async () => {
+            const { store } = await startService([{}], {
+                settingsStore: { ...WALLET_A, settings: {} }
+            });
+            const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+
+            // saved before expiryPreset was stored, with a 30 day span
+            await store.createConnection({
+                id: 'regen-2',
+                name: 'Older App',
+                relayUrl: OLD_RELAY,
+                createdAt,
+                expiresAt: new Date(
+                    createdAt.getTime() + 30 * 24 * 60 * 60 * 1000
+                )
+            });
+
+            const regenerated = persistedConnections().find(
+                (c) => c.id === 'regen-2'
+            );
+            expect(regenerated.expiryPreset).toBe('month');
+        });
+
         it("does not let a save already in flight write back a deleted wallet's connections", async () => {
             const { store } = await pairWithWalletBThenSwitchToA();
             await store.loadConnections();
@@ -13470,5 +13537,182 @@ describe('NostrWalletConnectStore scheduled save', () => {
                 ['conn-b', 0]
             ]);
         });
+    });
+});
+
+describe('NostrWalletConnectStore extending an expired connection', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const past = () => new Date(Date.now() - DAY);
+    const future = () => new Date(Date.now() + 7 * DAY);
+
+    it('subscribes it again when its relay is the only one no active connection uses', async () => {
+        const {
+            store,
+            connections: [, expired]
+        } = await startService([
+            { relayUrl: OLD_RELAY },
+            { relayUrl: NEW_RELAY, expiresAt: past() }
+        ]);
+        expect(isSubscribed(expired)).toBe(false);
+
+        const result = await settle(
+            store.updateConnection(expired.id, { expiresAt: future() })
+        );
+
+        expect(result.success).toBe(true);
+        expect(isSubscribed(expired)).toBe(true);
+        expect(store.error).toBe(false);
+    });
+
+    it('starts the service when every connection had expired', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+        expect(isSubscribed(expired)).toBe(false);
+        const save = jest.spyOn(store, 'saveConnections');
+        const start = jest.spyOn(store, 'initializeService');
+
+        const result = await settle(
+            store.updateConnection(expired.id, { expiresAt: future() })
+        );
+        // The update's own save is debounced, so it is written before the
+        // start, which can take a while
+        expect(save.mock.invocationCallOrder[0]).toBeLessThan(
+            start.mock.invocationCallOrder[0]
+        );
+        // the service subscribes after its start delay, as at launch
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        // started in full: budgets and listeners, not only a subscription
+        expect(store.isInitialized).toBe(true);
+        const [revived] = store.connections;
+        expect(revived.isExpiredNow()).toBe(false);
+        expect(isSubscribed(revived)).toBe(true);
+        expect(store.error).toBe(false);
+    });
+
+    it('does not start the service for an update that leaves it expired', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+        const start = jest.spyOn(store, 'initializeService');
+
+        const result = await settle(
+            store.updateConnection(expired.id, { name: 'Renamed' })
+        );
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(start).not.toHaveBeenCalled();
+        expect(store.isInitialized).toBe(false);
+        expect(isSubscribed(expired)).toBe(false);
+    });
+
+    it('does not start the service for an update to a connection that had not expired', async () => {
+        seedStoredService([{}]);
+        const { store } = createStore();
+        await store.loadConnections();
+        const [active] = store.connections;
+        const start = jest.spyOn(store, 'initializeService');
+
+        await settle(
+            store.updateConnection(active.id, { expiresAt: future() })
+        );
+
+        expect(start).not.toHaveBeenCalled();
+        expect(store.isInitialized).toBe(false);
+    });
+
+    it('starts the service when a relay change also extends the only connection', async () => {
+        seedStoredService([{ expiresAt: past() }]);
+        const { store } = createStore();
+        await store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        const [expired] = store.connections;
+
+        const result = await settle(
+            store.updateConnection(expired.id, {
+                relayUrl: NEW_RELAY,
+                expiresAt: future()
+            })
+        );
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(store.isInitialized).toBe(true);
+        const [revived] = store.connections;
+        expect(revived.relayUrl).toBe(NEW_RELAY);
+        expect(isSubscribed(revived)).toBe(true);
+    });
+
+    it('sets up the iOS background monitoring, as for a new connection', async () => {
+        const originalOS = Platform.OS;
+        Platform.OS = 'ios';
+        try {
+            const {
+                store,
+                connections: [, expired]
+            } = await startService([
+                { relayUrl: OLD_RELAY },
+                { relayUrl: OLD_RELAY, expiresAt: past() }
+            ]);
+            const monitor = jest.spyOn(
+                store as any,
+                'setupIOSAppStateMonitoring'
+            );
+
+            await settle(
+                store.updateConnection(expired.id, { expiresAt: future() })
+            );
+
+            expect(monitor).toHaveBeenCalled();
+        } finally {
+            Platform.OS = originalOS;
+        }
+    });
+});
+describe('NostrWalletConnectStore extending an expired connection while the service starts', () => {
+    const DAY = 24 * 60 * 60 * 1000;
+
+    it('subscribes it when the start already subscribed the others', async () => {
+        seedStoredService([
+            { relayUrl: OLD_RELAY },
+            { relayUrl: OLD_RELAY, expiresAt: new Date(Date.now() - DAY) }
+        ]);
+        let releaseBalance: () => void = () => {};
+        const gate = new Promise<void>((r) => (releaseBalance = r));
+        let calls = 0;
+        const { store, balanceStore } = createStore();
+        // the health check's call answers; loadMaxBudget's waits
+        balanceStore.getLightningBalance.mockImplementation(async () => {
+            calls++;
+            if (calls > 1) await gate;
+            return { lightningBalance: WALLET_BALANCE_SATS };
+        });
+        const init = store.initializeService();
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+        expect(store.isInitialized).toBe(false);
+        const a = store.connections.find((c) => c.id === 'conn-1')!;
+        const b = store.connections.find((c) => c.id === 'conn-2')!;
+        expect(isSubscribed(a)).toBe(true);
+        expect(isSubscribed(b)).toBe(false);
+
+        const update = store.updateConnection(b.id, {
+            expiresAt: new Date(Date.now() + 7 * DAY)
+        });
+        await jest.advanceTimersByTimeAsync(1000);
+        releaseBalance();
+        const result = await settle(update);
+        await settle(init);
+        await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+
+        expect(result.success).toBe(true);
+        expect(store.isInitialized).toBe(true);
+        expect(isSubscribed(b)).toBe(true);
     });
 });

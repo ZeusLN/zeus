@@ -64,6 +64,9 @@ export enum ConnectionWarningType {
     BudgetLimitReached = 'budget_limit_reached'
 }
 export type TimeUnit = 'Hours' | 'Days' | 'Weeks' | 'Months' | 'Years';
+// The expiry option a connection was saved with. The presets count from when
+// they are picked; custom uses customExpiryValue and customExpiryUnit.
+export type ExpiryPreset = 'week' | 'month' | 'year' | 'never' | 'custom';
 export interface NWCConnectionData {
     id: string;
     name: string;
@@ -81,6 +84,7 @@ export interface NWCConnectionData {
     lastBudgetReset?: Date;
     customExpiryValue?: number;
     customExpiryUnit?: TimeUnit;
+    expiryPreset?: ExpiryPreset;
     nodePubkey: string;
     implementation: string;
     walletConfigId?: string;
@@ -135,6 +139,9 @@ export default class NWCConnection extends BaseModel {
     @observable lastBudgetReset?: Date;
     @observable customExpiryValue?: number;
     @observable customExpiryUnit?: TimeUnit;
+    // Unset on connections saved before it was stored; see
+    // NostrConnectUtils.resolveExpiryPreset
+    @observable expiryPreset?: ExpiryPreset;
     @observable nodePubkey: string;
     @observable implementation: Implementations;
     // NostrConnectUtils.getWalletConfigId of the wallet config that last
