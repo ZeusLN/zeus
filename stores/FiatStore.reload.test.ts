@@ -60,7 +60,11 @@ const newStore = (initial: { fiat: string; fiatRatesSource: string }) => {
     const change = (patch: Partial<typeof settings>) => {
         settings = { ...settings, ...patch };
     };
-    return { store, change };
+    // keeps the same object, as getSettings returns the store's own one
+    const changeInPlace = (patch: Partial<typeof settings>) => {
+        Object.assign(settings, patch);
+    };
+    return { store, change, changeInPlace };
 };
 
 const codes = (store: FiatStore) =>
@@ -138,6 +142,24 @@ describe('FiatStore.getFiatRates called while rates are loading', () => {
         await answer(1);
         expect(codes(store)).toEqual(['EUR']);
         expect(store.hasUsableRate).toBe(true);
+    });
+
+    it('loads the new currency when the settings object is changed in place', async () => {
+        const { store, changeInPlace } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: 'Yadio'
+        });
+        store.getFiatRates();
+        await flush();
+        changeInPlace({ fiat: 'EUR' });
+        store.getFiatRates();
+        await flush();
+
+        await answer(0);
+        await answer(1);
+
+        expect(requested()).toEqual(['yadio USD', 'yadio EUR']);
+        expect(codes(store)).toEqual(['USD', 'EUR']);
     });
 
     it.each([

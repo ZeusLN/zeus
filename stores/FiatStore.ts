@@ -714,7 +714,11 @@ export default class FiatStore {
         let loaded: { fiatRatesSource?: string; fiat?: string } = {};
         try {
             const settings = await this.settingsStore.getSettings();
-            loaded = settings;
+            // copy the values: getSettings returns the store's own object
+            loaded = {
+                fiatRatesSource: settings.fiatRatesSource,
+                fiat: settings.fiat
+            };
 
             if (
                 this.fiatRates != null &&
