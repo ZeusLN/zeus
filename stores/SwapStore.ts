@@ -243,6 +243,10 @@ const repairRescuedPreimage = (stored: any, rescued: any) => {
     if (!stored.keys) stored.keys = rescued.keys;
 };
 
+// How long the swap shortcuts in Send and PaymentRequest use rates before
+// asking the host again
+export const SHORTCUT_RATES_TTL_MS = 10 * 60 * 1000;
+
 export default class SwapStore {
     @observable public subInfo: SubmarineSwapInfo = {};
     @observable public reverseInfo: ReverseSwapInfo = {};
@@ -253,8 +257,10 @@ export default class SwapStore {
     @observable public DERIVATION_PATH = 'm/44/0/0/0';
     @observable ECPair: ECPairAPI;
     // host the swap rates were last fetched from; rates are only
-    // fetched from the Swaps view, never on startup
+    // fetched from the Swaps view and the swap shortcuts, never on startup
     @observable public fetchedRatesHost: string | undefined;
+    // when the rates from fetchedRatesHost were fetched
+    public fetchedRatesAt: number | undefined;
 
     nodeInfoStore: NodeInfoStore;
     settingsStore: SettingsStore;
@@ -517,12 +523,16 @@ export default class SwapStore {
         }
         // only record the host once both fetches succeed, so a failed
         // fetch is retried the next time the Swaps view gains focus
-        if (!this.apiError) this.fetchedRatesHost = host;
+        if (!this.apiError) {
+            this.fetchedRatesHost = host;
+            this.fetchedRatesAt = Date.now();
+        }
         this.loading = false;
     };
 
-    // Host the swap shortcuts in Send and PaymentRequest last asked for rates
-    private shortcutRatesHost: string | undefined;
+    // The host the swap shortcuts in Send and PaymentRequest last asked for
+    // rates, and when
+    private shortcutRatesRequest: { host: string; at: number } | undefined;
 
     // Swaps are mainnet only, so the shortcuts are too
     @computed get swapShortcutsAvailable(): boolean {
@@ -530,18 +540,34 @@ export default class SwapStore {
     }
 
     /**
-     * Fetches rates for the swap shortcuts in Send and PaymentRequest. Asks
-     * each host at most once per session, so a host that is down is not hit
-     * on every edit; the Swaps view still retries on focus.
+     * Fetches rates for the swap shortcuts in Send and PaymentRequest, only
+     * for users who have set up swaps: the Swaps view creates the rescue
+     * key on first use. Other users never contact the swap host from these
+     * screens. Rates are refetched once they are SHORTCUT_RATES_TTL_MS old,
+     * and a host is asked at most once in that time, so a host that is down
+     * is not hit on every edit; the Swaps view still retries on focus.
      */
-    public fetchSwapFeesForShortcut = (): Promise<void> | undefined => {
+    public fetchSwapFeesForShortcut = async (): Promise<void> => {
         if (!this.swapShortcutsAvailable) return;
         const host = this.getHost;
-        if (this.fetchedRatesHost === host || this.shortcutRatesHost === host) {
+        const now = Date.now();
+        const isRecent = (at: number | undefined) =>
+            at !== undefined && now - at < SHORTCUT_RATES_TTL_MS;
+        if (
+            (this.fetchedRatesHost === host && isRecent(this.fetchedRatesAt)) ||
+            (this.shortcutRatesRequest?.host === host &&
+                isRecent(this.shortcutRatesRequest.at))
+        ) {
             return;
         }
-        this.shortcutRatesHost = host;
-        return this.getSwapFees();
+        // recorded before the storage read: Send calls this on every update
+        this.shortcutRatesRequest = { host, at: now };
+        try {
+            if (!(await Storage.getItem(SWAPS_RESCUE_KEY))) return;
+        } catch (e) {
+            return;
+        }
+        await this.getSwapFees();
     };
 
     // Rates from another host must not decide whether a shortcut shows
