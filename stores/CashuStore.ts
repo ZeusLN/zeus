@@ -151,6 +151,8 @@ interface MintRecommendation {
     url: string;
 }
 
+export type NostrMintBackupOutcome = 'published' | 'heldBack' | 'noSeed';
+
 export interface ScoredMint {
     url: string;
     count: number;
@@ -3843,18 +3845,20 @@ export default class CashuStore {
 
     /**
      * Backs up current mint list to Nostr relays using a seed-derived
-     * keypair. Cross-compatible with cashu.me.
+     * keypair. Cross-compatible with cashu.me. Resolves to 'published',
+     * 'heldBack' (the existing backup has not been read yet, so nothing is
+     * published) or 'noSeed'. Throws if no relay accepted the backup.
      */
     @action
-    public nostrBackupMints = async () => {
+    public nostrBackupMints = async (): Promise<NostrMintBackupOutcome> => {
         if (this.nostrMintRestorePending) {
             console.warn(
                 'Nostr mint backup skipped: the existing backup was not read yet'
             );
-            return;
+            return 'heldBack';
         }
         const seed = this.getNostrBackupSeed();
-        if (!seed) return;
+        if (!seed) return 'noSeed';
 
         try {
             const { privateKeyHex, publicKeyHex } =
@@ -3876,6 +3880,7 @@ export default class CashuStore {
             console.warn('Nostr mint backup failed:', e);
             throw e;
         }
+        return 'published';
     };
 
     /**
