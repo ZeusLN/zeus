@@ -1015,13 +1015,14 @@ describe('Send swap shortcut', () => {
         expect(navigation.navigate).toHaveBeenCalledWith('Swaps', {
             initialInvoice: 'bcrt1qexample',
             initialAmountSats: '50000',
-            initialReverse: true
+            initialReverse: true,
+            initialFee: ''
         });
     });
 
-    it('passes the entered fee rate to the range check', async () => {
+    it('passes the entered fee rate to the range check and Swaps', async () => {
         const SwapStore = swappable();
-        await renderView({
+        const { navigation } = await renderView({
             SwapStore,
             params: {
                 destination: 'bcrt1qexample',
@@ -1033,6 +1034,11 @@ describe('Send swap shortcut', () => {
         await enterAmount('50000', 50000);
 
         expect(SwapStore.canReverseSwap).toHaveBeenLastCalledWith(50000, '12');
+        await fireEvent.press((await swapShortcut())!);
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'Swaps',
+            expect.objectContaining({ initialFee: '12' })
+        );
     });
 
     it('hides the shortcut when the amount cannot be swapped', async () => {

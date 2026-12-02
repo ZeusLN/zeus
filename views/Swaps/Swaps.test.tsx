@@ -401,3 +401,71 @@ describe('Swaps address after a QR scan', () => {
         expect(address()).toBe(TYPED);
     });
 });
+
+// what the Send shortcut puts in the route params
+const sendShortcut = (satAmount: string, fee?: string) => ({
+    initialInvoice: SCANNED,
+    initialAmountSats: satAmount,
+    initialReverse: true,
+    initialFee: fee
+});
+
+describe('Swaps reverse swap prefilled with an amount', () => {
+    beforeEach(() => {
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const mempoolLookups = () =>
+        viewProps.FeeStore.getOnchainFeesviaMempool.mock.calls.length;
+
+    const startSwap = () => act(async () => initiate().props.onPress());
+
+    // (50000 + 400 + 300) / 0.995, rounded up. With the submarine formula
+    // it would be 50000 + 250 + 700 = 50950, and the address would
+    // receive less than asked.
+    it.each([
+        ['a mempool rate that keeps the claim quote', () => mempool(1)],
+        [
+            'a failed mempool lookup',
+            () => {
+                const offline = Promise.reject(new Error('offline'));
+                offline.catch(() => {});
+                return offline;
+            }
+        ]
+    ])('works out the send amount as a reverse swap with %s', async (_, m) => {
+        await renderView(m(), 300, sendShortcut('50000'));
+
+        expect(receiveInput().props.amount).toBe('50000');
+        expect(sendInput().props.amount).toBe('50955');
+    });
+
+    it('claims at the fee rate entered in Send', async () => {
+        const store = await renderView(
+            mempool(1),
+            300,
+            sendShortcut('50000', '25')
+        );
+
+        // (50000 + 400 + 25 x 152) / 0.995, rounded up
+        expect(sendInput().props.amount).toBe('54473');
+        expect(mempoolLookups()).toBe(0);
+
+        await startSwap();
+        expect(store.createReverseSwap).toHaveBeenCalledWith(
+            SCANNED,
+            54473,
+            '25',
+            expect.anything()
+        );
+    });
+
+    it('looks up a mempool rate when Send had no usable rate', async () => {
+        await renderView(mempool(25), 300, sendShortcut('50000', '0'));
+
+        expect(mempoolLookups()).toBe(1);
+        expect(sendInput().props.amount).toBe('54473');
+    });
+});

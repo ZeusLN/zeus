@@ -163,6 +163,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
     // the network fee the current amounts were worked out with
     private amountsNetworkFee?: number;
     private feeLookupToken = 0;
+    // the claim fee rate came from the route params (the rate entered in
+    // Send), so the mempool lookup must not replace it
+    private feeFromRoute = false;
 
     // The claim fee createReverseSwap will store at the rate set below.
     // Without a usable rate the swap cannot start, and the quote is shown.
@@ -502,7 +505,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         }
 
         // Existing fee fetching logic
-        if (!prevState.reverse && this.state.reverse) {
+        if (!prevState.reverse && this.state.reverse && !this.feeFromRoute) {
             // Capture a token so a stale lookup can't overwrite a newer one.
             // Also capture the fee at request time so a user-typed fee (or a
             // fee set by OnchainFeeInput's own fetch) isn't clobbered.
@@ -542,8 +545,12 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
 
         // Logic for handling route params
         if (!SwapStore.loading && !this.state.paramsProcessed && route.params) {
-            const { initialInvoice, initialAmountSats, initialReverse } =
-                route.params;
+            const {
+                initialInvoice,
+                initialAmountSats,
+                initialReverse,
+                initialFee
+            } = route.params;
 
             if (
                 initialReverse !== undefined &&
@@ -568,7 +575,13 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                         () => this.checkIsValid()
                     );
                 } else {
-                    this.setState({ paramsProcessed: true }, async () => {
+                    // The claim fee rate entered in Send, for a reverse
+                    // swap. It is set before the amounts are worked out.
+                    this.feeFromRoute = isPlausibleSatPerVbyte(initialFee);
+                    const fee = this.feeFromRoute
+                        ? String(initialFee)
+                        : this.state.fee;
+                    this.setState({ paramsProcessed: true, fee }, async () => {
                         // Use callback to ensure paramsProcessed is set before further calcs
                         const { units } = UnitsStore;
                         const { fiatRates } = FiatStore;
@@ -611,7 +624,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                             newOutputSats,
                             serviceFeePct,
                             networkFee,
-                            this.state.reverse
+                            initialReverse
                         );
                         let newInputDisplay = '';
                         if (newInputSats.isGreaterThan(0)) {
@@ -633,7 +646,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                             newInputSats,
                             serviceFeePct,
                             networkFee,
-                            this.state.reverse
+                            initialReverse
                         );
 
                         this.setState(

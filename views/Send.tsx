@@ -325,7 +325,7 @@ export default class Send extends React.Component<SendProps, SendState> {
 
     // Swap rates are fetched only once an on-chain send has an amount, for
     // the header shortcut that pays the address with a reverse swap.
-    // SwapStore asks each host once per session.
+    // SwapStore limits how often a host is asked.
     fetchSwapRatesForShortcut = () => {
         const { transactionType, satAmount } = this.state;
         if (
@@ -865,7 +865,8 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                 initialInvoice: destination,
                                                 initialAmountSats:
                                                     satAmount.toString(),
-                                                initialReverse: true
+                                                initialReverse: true,
+                                                initialFee: fee
                                             })
                                         }
                                     >
