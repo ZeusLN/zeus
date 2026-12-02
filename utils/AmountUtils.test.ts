@@ -10,7 +10,8 @@ import {
     feeLimitSatsToMaxRoutingFeeMsat,
     getFeeLimitSatsFromPercent,
     defaultMaxRoutingFeeMsat,
-    isWholeSatAmount
+    isWholeSatAmount,
+    satsToMillisats
 } from './AmountUtils';
 import { settingsStore, fiatStore, unitsStore } from '../stores/Stores';
 import { SATS_PER_BTC } from './BitcoinConstants';
@@ -1224,6 +1225,26 @@ describe('AmountUtils', () => {
         });
     });
 
+    describe('satsToMillisats', () => {
+        it('converts whole sats to millisats', () => {
+            expect(satsToMillisats(0)).toBe(0);
+            expect(satsToMillisats(1)).toBe(1000);
+            expect(satsToMillisats(21000)).toBe(21000000);
+        });
+
+        it('keeps the millisats of fractional sat amounts', () => {
+            // e.g. Payment.getFee gives 1.005 for an LND fee_msat of 1005
+            expect(satsToMillisats(1.005)).toBe(1005);
+            expect(satsToMillisats(1.001)).toBe(1001);
+            expect(satsToMillisats(8.03)).toBe(8030);
+            expect(satsToMillisats(0.009)).toBe(9);
+        });
+
+        it('floors amounts below a millisat', () => {
+            expect(satsToMillisats(1.0005)).toBe(1000);
+        });
+    });
+
     describe('feeLimitSatsToMaxRoutingFeeMsat', () => {
         it('converts a sat fee limit to millisats', () => {
             expect(feeLimitSatsToMaxRoutingFeeMsat('100')).toBe(100000);
@@ -1251,6 +1272,11 @@ describe('AmountUtils', () => {
         it('floors fractional sats to a whole millisat value', () => {
             expect(feeLimitSatsToMaxRoutingFeeMsat('1.5')).toBe(1500);
             expect(feeLimitSatsToMaxRoutingFeeMsat('1.0005')).toBe(1000);
+        });
+
+        it('keeps every millisat of a 3 decimal sat limit', () => {
+            expect(feeLimitSatsToMaxRoutingFeeMsat('1.001')).toBe(1001);
+            expect(feeLimitSatsToMaxRoutingFeeMsat('8.03')).toBe(8030);
         });
     });
 
