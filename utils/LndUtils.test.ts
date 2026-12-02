@@ -1,6 +1,8 @@
 import {
     getLndCreationDateRange,
     getLndInvoiceCreationDateRange,
+    LND_MAX_MEMO_BYTES,
+    lndInvoiceMemo,
     toLnrpcAddressType,
     toLnrpcAddressTypeNum,
     toWalletrpcAddressTypeName,
@@ -235,6 +237,52 @@ describe('LndUtils', () => {
             expect(toWalletrpcAddressTypeNum(undefined)).toBeUndefined();
             expect(toWalletrpcAddressTypeNum(null)).toBeUndefined();
             expect(toWalletrpcAddressTypeNum('SOMETHING_NEW')).toBeUndefined();
+        });
+    });
+
+    describe('lndInvoiceMemo', () => {
+        const HASH = 'ab'.repeat(32);
+        const bytes = (text?: string) => Buffer.byteLength(text ?? '', 'utf8');
+
+        it("keeps the limit at lnd's 1024 bytes", () => {
+            expect(LND_MAX_MEMO_BYTES).toBe(1024);
+        });
+
+        it('keeps a memo of up to 1024 bytes with a hash', () => {
+            const memo = 'z'.repeat(1024);
+            expect(lndInvoiceMemo(memo, HASH)).toBe(memo);
+        });
+
+        it('cuts a longer memo to 1024 bytes with a hash', () => {
+            expect(lndInvoiceMemo('z'.repeat(1025), HASH)).toBe(
+                'z'.repeat(1024)
+            );
+        });
+
+        // a 3-byte character that would cross the limit is left out whole
+        it('cuts on a character boundary', () => {
+            const memo = 'z'.repeat(1022) + '€€';
+            const cut = lndInvoiceMemo(memo, HASH)!;
+            expect(cut).toBe('z'.repeat(1022));
+            expect(bytes(cut)).toBeLessThanOrEqual(1024);
+            // a 4-byte emoji is not split into a broken surrogate
+            const emoji = lndInvoiceMemo('z'.repeat(1021) + '⚡🙂', HASH)!;
+            expect(emoji).toBe('z'.repeat(1021) + '⚡');
+            expect(bytes(emoji)).toBe(1024);
+        });
+
+        // the cut stops at the first character that does not fit: a later,
+        // smaller one is not kept
+        it('stops at the first character that does not fit', () => {
+            expect(lndInvoiceMemo('z'.repeat(1022) + '€a', HASH)).toBe(
+                'z'.repeat(1022)
+            );
+        });
+
+        it('leaves the memo alone without a hash', () => {
+            const memo = 'z'.repeat(2000);
+            expect(lndInvoiceMemo(memo, undefined)).toBe(memo);
+            expect(lndInvoiceMemo(undefined, HASH)).toBeUndefined();
         });
     });
 });

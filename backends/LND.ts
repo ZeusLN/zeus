@@ -14,6 +14,7 @@ import { localeString } from './../utils/LocaleUtils';
 import {
     LndInvoiceListParams,
     LndPaymentListParams,
+    lndInvoiceMemo,
     toLnrpcAddressType
 } from './../utils/LndUtils';
 import {
@@ -401,7 +402,7 @@ export default class LND {
     };
     createInvoice = (data: any) =>
         this.postRequest('/v1/invoices', {
-            memo: data.memo,
+            memo: lndInvoiceMemo(data.memo, data.description_hash),
             value_msat: data.value_msat || Number(data.value) * 1000,
             expiry: data.expiry_seconds,
             is_amp: data.is_amp,
@@ -409,6 +410,9 @@ export default class LND {
             private: data.private,
             r_preimage: data.preimage
                 ? Base64Utils.hexToBase64(data.preimage)
+                : undefined,
+            description_hash: data.description_hash
+                ? Base64Utils.hexToBase64(data.description_hash)
                 : undefined,
             route_hints: data.route_hints
         });
@@ -1194,6 +1198,8 @@ export default class LND {
     supportsNetworkInfo = () => true;
     supportsSimpleTaprootChannels = () => this.supports('v0.17.0');
     supportsCustomPreimages = () => true;
+    supportsDescriptionHashInvoices = () => true;
+    supportsDescriptionHashOnlyInvoices = () => true;
     supportsSweep = () => true;
     supportsOnchainSendMax = () => this.supports('v0.18.3');
     supportsChannelMemo = () => this.supports('v0.17.0');

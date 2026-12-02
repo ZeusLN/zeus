@@ -34,6 +34,7 @@ import TrackPaymentStreams, {
 import {
     LndInvoiceListParams,
     LndPaymentListParams,
+    lndInvoiceMemo,
     toLnrpcAddressType,
     toWalletrpcAddressTypeName
 } from '../utils/LndUtils';
@@ -452,7 +453,7 @@ export default class LightningNodeConnect {
     createInvoice = async (data: any) =>
         await this.lnc.lnd.lightning
             .addInvoice({
-                memo: data.memo,
+                memo: lndInvoiceMemo(data.memo, data.description_hash),
                 value_msat: data.value_msat || Number(data.value) * 1000,
                 expiry: data.expiry_seconds,
                 is_amp: data.is_amp,
@@ -460,6 +461,9 @@ export default class LightningNodeConnect {
                 private: data.private,
                 r_preimage: data.preimage
                     ? Base64Utils.hexToBase64(data.preimage)
+                    : undefined,
+                description_hash: data.description_hash
+                    ? Base64Utils.hexToBase64(data.description_hash)
                     : undefined,
                 route_hints: data.route_hints
             })
@@ -1442,6 +1446,8 @@ export default class LightningNodeConnect {
     supportsNetworkInfo = () => true;
     supportsSimpleTaprootChannels = () => this.supports('v0.17.0');
     supportsCustomPreimages = () => true;
+    supportsDescriptionHashInvoices = () => true;
+    supportsDescriptionHashOnlyInvoices = () => true;
     supportsSweep = () => true;
     supportsOnchainSendMax = () => this.supports('v0.18.3');
     supportsChannelMemo = () => this.supports('v0.17.0');

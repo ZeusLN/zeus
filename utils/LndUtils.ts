@@ -145,3 +145,31 @@ export const toWalletrpcAddressTypeNum = (
     if (name == null) return undefined;
     return WALLETRPC_ADDRESS_TYPE_NUMS[name];
 };
+
+// lnd refuses an invoice whose memo is longer than this, even when the
+// invoice carries a description_hash instead of the memo
+export const LND_MAX_MEMO_BYTES = 1024;
+
+/**
+ * The memo to send to lnd. With a description_hash the invoice carries only
+ * the hash, so the memo is local display text: a long description (an LNURL
+ * metadata or a zap request) is cut to LND_MAX_MEMO_BYTES on a character
+ * boundary rather than failing the invoice. Without a hash the memo goes in
+ * the invoice and is sent unchanged.
+ */
+export const lndInvoiceMemo = (
+    memo: string | undefined,
+    descriptionHash: string | undefined
+): string | undefined => {
+    if (!descriptionHash || typeof memo !== 'string') return memo;
+    if (Buffer.byteLength(memo, 'utf8') <= LND_MAX_MEMO_BYTES) return memo;
+    let cut = '';
+    let bytes = 0;
+    for (const char of memo) {
+        const size = Buffer.byteLength(char, 'utf8');
+        if (bytes + size > LND_MAX_MEMO_BYTES) break;
+        cut += char;
+        bytes += size;
+    }
+    return cut;
+};

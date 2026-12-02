@@ -34,6 +34,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { v4 as uuidv4 } from 'uuid';
 
 import BackendUtils from '../utils/BackendUtils';
+import { sha256StringToHex } from '../utils/HashingUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 import { mayHaveBeenSent } from '../utils/OnchainSendUtils';
@@ -3388,17 +3389,53 @@ export default class NostrWalletConnectStore {
         connection: NWCConnection,
         request: Nip47MakeInvoiceRequest
     ): NWCWalletServiceResponsePromise<Nip47Transaction> {
-        // None of the createInvoice wrappers pass a description hash yet, and
-        // a plain description would not bind the invoice to the caller's
-        // request. The request is not checked by the SDK, so it can be
-        // missing.
-        if (request?.description_hash) {
-            return NostrConnectUtils.createNip47Error(
-                localeString(
-                    'stores.NostrWalletConnectStore.error.descriptionHashNotSupported'
-                ),
-                Nip47ErrorCode.NOT_IMPLEMENTED
-            );
+        // The request is not checked by the SDK, so it can be missing.
+        const descriptionHash = request?.description_hash;
+        if (descriptionHash) {
+            // A plain description would not bind the invoice to the caller's
+            // request, so refuse where the hash cannot be set: a Cashu mint
+            // quote takes none, and neither do the backends without
+            // supportsDescriptionHashInvoices
+            if (
+                this.isCashuConfigured ||
+                !BackendUtils.supportsDescriptionHashInvoices()
+            ) {
+                return NostrConnectUtils.createNip47Error(
+                    localeString(
+                        'stores.NostrWalletConnectStore.error.descriptionHashNotSupported'
+                    ),
+                    Nip47ErrorCode.NOT_IMPLEMENTED
+                );
+            }
+            // NIP-47: the hex SHA-256 of the description. The request is not
+            // type checked, and test() would read an array as its string
+            if (
+                typeof descriptionHash !== 'string' ||
+                !/^[0-9a-f]{64}$/i.test(descriptionHash)
+            ) {
+                return NostrConnectUtils.createNip47Error(
+                    localeString(
+                        'stores.NostrWalletConnectStore.error.invalidDescriptionHash'
+                    ),
+                    Nip47ErrorCode.OTHER
+                );
+            }
+            // A backend that hashes the description itself (CLN) can only
+            // make the invoice from the text the hash was made from. Refuse
+            // the rest here, as unsupported, rather than as a failed invoice.
+            // A missing description is sent as '', so it is hashed as ''
+            if (
+                !BackendUtils.supportsDescriptionHashOnlyInvoices() &&
+                sha256StringToHex(request.description || '') !==
+                    descriptionHash.toLowerCase()
+            ) {
+                return NostrConnectUtils.createNip47Error(
+                    localeString(
+                        'stores.NostrWalletConnectStore.error.descriptionHashNeedsDescription'
+                    ),
+                    Nip47ErrorCode.NOT_IMPLEMENTED
+                );
+            }
         }
 
         const limitError = this.checkMakeInvoiceLimits(connection);
@@ -3445,6 +3482,7 @@ export default class NostrWalletConnectStore {
                 {
                     value: millisatsToSats(request.amount).toString(),
                     memo: request.description || '',
+                    descriptionHash: descriptionHash || undefined,
                     expirySeconds: String(
                         request.expiry || DEFAULT_INVOICE_EXPIRY_SECONDS
                     ),
