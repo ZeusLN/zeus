@@ -2964,3 +2964,164 @@ describe('LSPStore LSPS1 create_order terms', () => {
         });
     });
 });
+
+describe('LSPStore LSPS error replies', () => {
+    const LSPS1_STATE = {
+        lspBalanceSat: 1000000,
+        clientBalanceSat: 0,
+        requiredChannelConfirmations: '3',
+        confirmsWithinBlocks: '6',
+        channelExpiryBlocks: 13140,
+        announceChannel: false
+    };
+
+    const REQUESTS: Array<
+        [string, (store: LSPStore) => any, (store: LSPStore) => string]
+    > = [
+        [
+            'lsps1.get_info',
+            (store) => store.lsps1GetInfoCustomMessage(),
+            (store) => store.getInfoId
+        ],
+        [
+            'lsps1.create_order',
+            (store) => store.lsps1CreateOrderCustomMessage(LSPS1_STATE),
+            (store) => store.createOrderId
+        ],
+        [
+            'lsps1.get_order',
+            (store) => store.lsps1GetOrderCustomMessage('order-1', 'aa'),
+            (store) => store.getOrderId
+        ],
+        [
+            'lsps7.create_order',
+            (store) => store.lsps7CreateOrderCustomMessage({}),
+            (store) => store.createExtensionOrderId
+        ],
+        [
+            'lsps7.get_order',
+            (store) => store.lsps7GetOrderCustomMessage('order-1', 'aa'),
+            (store) => store.getExtensionOrderId
+        ]
+    ];
+
+    // bLIP-51 puts the readable text in error.data.message, and JSON-RPC
+    // 2.0 puts it in error.message and makes data optional
+    const ERRORS: Array<[string, any, string]> = [
+        [
+            'only message',
+            { code: 100, message: 'Option mismatch' },
+            'Option mismatch'
+        ],
+        [
+            'only data.message',
+            { code: 100, data: { message: 'Channel too large' } },
+            'Channel too large'
+        ],
+        [
+            'message and data.message',
+            {
+                code: 100,
+                message: 'Option mismatch',
+                data: { message: 'Channel too large' }
+            },
+            'Channel too large'
+        ],
+        [
+            // bLIP-51's get_order Not found, as Olympus sends it
+            'message and an empty data',
+            { code: 101, message: 'Not found', data: {} },
+            'Not found'
+        ],
+        [
+            'message and an empty data.message',
+            {
+                code: -32602,
+                message: 'Invalid params',
+                data: { property: 'order_id', message: '' }
+            },
+            'Invalid params'
+        ],
+        [
+            'message and a data.message that is not a string',
+            { code: 100, message: 'Option mismatch', data: { message: 42 } },
+            'Option mismatch'
+        ],
+        [
+            // errorToUserFriendly spells out an error code name
+            'a data.message that is a code name',
+            {
+                code: -32602,
+                message: 'Invalid params',
+                data: {
+                    property: 'order_id',
+                    message: 'MissingOrderIdInGetOrderStatusRequest'
+                }
+            },
+            'Missing order id in get order status request'
+        ]
+    ];
+
+    const CASES = REQUESTS.flatMap(([method, send, requestId]) =>
+        ERRORS.map(
+            ([shape, error, expected]) =>
+                [method, shape, send, requestId, error, expected] as const
+        )
+    );
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.clearAllMocks();
+        jest.mocked(BackendUtils.sendCustomMessage).mockResolvedValue({});
+        jest.mocked(BackendUtils.supportsLSPS1native).mockReturnValue(false);
+        jest.mocked(BackendUtils.supportsLSPS7native).mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    it.each(CASES)(
+        'shows the text of a %s error reply with %s',
+        async (method, _shape, send, requestId, error, expected) => {
+            const store = makeStore();
+            const request = send(store);
+            await jest.advanceTimersByTimeAsync(0);
+
+            expect(customReply(store, requestId(store), { error })).toBe(true);
+            await request;
+
+            expect(store.error).toBe(true);
+            expect(store.error_msg).toBe(expected);
+            // loadingLSPS1 starts out true, so only the request's own flag
+            // shows that its branch stopped the spinner
+            expect(
+                method.startsWith('lsps7')
+                    ? store.loadingLSPS7
+                    : store.loadingLSPS1
+            ).toBe(false);
+        }
+    );
+
+    // only get_info has its own text for an error reply without one
+    const FALLBACKS: { [method: string]: string } = {
+        'lsps1.get_info': 'stores.LSPStore.getInfoResponseError'
+    };
+
+    it.each(REQUESTS)(
+        'shows the fallback for a %s error reply without text',
+        async (method, send, requestId) => {
+            const store = makeStore();
+            const request = send(store);
+            await jest.advanceTimersByTimeAsync(0);
+
+            expect(
+                customReply(store, requestId(store), { error: { code: 100 } })
+            ).toBe(true);
+            await request;
+
+            expect(store.error).toBe(true);
+            expect(store.error_msg).toBe(FALLBACKS[method] ?? '');
+        }
+    );
+});
