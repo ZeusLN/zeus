@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "अपना नोट यहां लिखें",
     "views.PaymentRequest.title": "लाइटनिंग इनवॉइस",
     "views.PaymentRequest.error": "इनवॉइस लोड करने में त्रुटि",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "कस्टम राशि",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
