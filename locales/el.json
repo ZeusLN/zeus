@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Γράψτε την σημείωσή σας εδώ",
     "views.PaymentRequest.title": "Τιμολόγιο Lightning",
     "views.PaymentRequest.error": "Αδυναμία φόρτωσης τιμολογίου",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "Η προθεσμία πληρωμής αυτού του τιμολογίου έχει λήξει και δεν είναι πλέον δυνατή η εξόφλησή του",
     "views.PaymentRequest.customAmt": "Προσαρμοσμένο ποσό",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
