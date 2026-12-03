@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Schreibe deine Notiz hier",
     "views.PaymentRequest.title": "Lightning-Rechnung",
     "views.PaymentRequest.error": "Fehler beim Laden der Rechnung",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "Diese Rechnung ist abgelaufen und kann nicht mehr bezahlt werden",
     "views.PaymentRequest.customAmt": "Benutzerdefinierter Betrag",
     "views.PaymentRequest.enterAmount": "Gib einen Betrag ein, um diese Rechnung zu bezahlen",
