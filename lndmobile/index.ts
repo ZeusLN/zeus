@@ -788,7 +788,8 @@ export const listPayments = async (
 export const queryRoutes = async (
     pub_key: string,
     amount?: Long,
-    route_hints?: lnrpc.IRouteHint[]
+    route_hints?: lnrpc.IRouteHint[],
+    fee_limit_sat?: number | string
 ): Promise<lnrpc.QueryRoutesResponse> => {
     const response = await sendCommand<
         lnrpc.IQueryRoutesRequest,
@@ -801,7 +802,10 @@ export const queryRoutes = async (
         options: {
             pub_key,
             amt: amount,
-            route_hints
+            route_hints,
+            fee_limit: fee_limit_sat
+                ? { fixed: Long.fromValue(fee_limit_sat) }
+                : undefined
         }
     });
     return response;

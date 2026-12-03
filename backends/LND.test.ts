@@ -1736,3 +1736,25 @@ describe('LND activity date filtering', () => {
         );
     });
 });
+
+describe('LND.getRoutes', () => {
+    const requestedFor = (urlParams: Array<string | number>) => {
+        const lnd = new LND();
+        const getRequest = jest.spyOn(lnd, 'getRequest').mockResolvedValue({});
+
+        lnd.getRoutes(urlParams);
+
+        expect(getRequest).toHaveBeenCalledTimes(1);
+        return getRequest.mock.calls[0][0];
+    };
+
+    it('sends a fee limit as fee_limit.fixed', () => {
+        expect(requestedFor(['02ab', 5000, 5000])).toBe(
+            '/v1/graph/routes/02ab/5000?fee_limit.fixed=5000'
+        );
+    });
+
+    it('sends no fee limit when none is given', () => {
+        expect(requestedFor(['02ab', 5000])).toBe('/v1/graph/routes/02ab/5000');
+    });
+});
