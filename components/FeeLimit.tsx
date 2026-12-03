@@ -8,7 +8,6 @@ import TextInput from './TextInput';
 import { Row } from './layout/Row';
 
 import SettingsStore from '../stores/SettingsStore';
-import InvoicesStore from '../stores/InvoicesStore';
 
 import BackendUtils from '../utils/BackendUtils';
 import FeeUtils from '../utils/FeeUtils';
@@ -22,8 +21,9 @@ interface FeeLimitProps {
     onFeeOptionChange?: (feeOption: string) => void;
     satAmount?: string | number;
     SettingsStore: SettingsStore;
-    InvoicesStore?: InvoicesStore;
     feeOption?: string;
+    // the route fee estimate of the payment the limit is for, if any
+    feeEstimate?: number | null;
     displayFeeRecommendation?: boolean;
     // render but do not display so our calculations
     // are always done on PaymentRequest view
@@ -52,7 +52,7 @@ const activeFeeLimit = (
         ? percentAmount
         : feeLimitSat;
 
-@inject('SettingsStore', 'InvoicesStore')
+@inject('SettingsStore')
 @observer
 export default class FeeLimit extends React.Component<
     FeeLimitProps,
@@ -163,7 +163,7 @@ export default class FeeLimit extends React.Component<
 
     feeRecommendation = () => {
         const { feeLimitSat, feeOption, percentAmount } = this.state;
-        const { InvoicesStore, satAmount } = this.props;
+        const { feeEstimate, satAmount } = this.props;
         // PaymentRequest.sendPayment sends the default routing fee when the
         // limit is empty, so compare with that
         const limit =
@@ -171,7 +171,6 @@ export default class FeeLimit extends React.Component<
             (Number(satAmount) > 0
                 ? FeeUtils.calculateDefaultRoutingFee(Number(satAmount))
                 : '');
-        const { feeEstimate } = InvoicesStore!;
 
         if (feeEstimate && limit && Number(feeEstimate) > Number(limit)) {
             return (
