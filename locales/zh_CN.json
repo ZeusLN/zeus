@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "在此处输入备注",
     "views.PaymentRequest.title": "闪电发票",
     "views.PaymentRequest.error": "加载发票时出错",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "该发票已过期，无法再进行支付",
     "views.PaymentRequest.customAmt": "自定义金额",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
