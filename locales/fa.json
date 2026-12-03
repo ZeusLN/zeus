@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "یادداشت تان را اینجا بنویسید",
     "views.PaymentRequest.title": "رسید لایتینگ",
     "views.PaymentRequest.error": "ایرنگ بارگذاری رسید",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "مقدار دلخواه",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
