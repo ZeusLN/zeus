@@ -176,7 +176,7 @@ CI runs on ubuntu-latest, Node 24.x, `yarn install --frozen-lockfile`.
 ## 8. Docs house rules
 
 - **In-repo docs inventory**: `README.md` (project overview, feature list, integration guides), `CONTRIBUTING.md` (contribution process — source of truth for everything in Sections 2–4 here), `CODE_REVIEW.md` (review process and vocabulary), `docs/Bounties.md` (bounty program; reportedly partially stale — check open bounties against the issue tracker before relying on it), `docs/RemoteConnections.md` (node-connection guides), `docs/ReproducibleBuilds.md` (Android-only reproducible builds).
-- **External user docs of record**: https://docs.zeusln.app/ — README links there for all user-facing feature documentation. User-behavior changes may need updates there (out-of-repo), plus README/onboarding per the PR template's "Other" section.
+- **External user docs of record**: https://docs.zeusln.com/ — README links there for all user-facing feature documentation. User-behavior changes may need updates there (out-of-repo), plus README/onboarding per the PR template's "Other" section.
 - **License**: AGPLv3 (see `LICENSE`). All contributions must be AGPLv3-compatible; submitting a PR is agreement to that (CONTRIBUTING.md).
 - **Signing**: all releases and all maintainer commits since 2021-10-20 are PGP-signed with key `AAC48DE8AB8DEE84` (full fingerprint `96C225207F2137E278C31CF7AAC48DE8AB8DEE84`, Zeus LN <zeusln@tutanota.com>); public key in `PGP.txt` (README.md "Release + Commit Verification" section). Contributors are not required to sign.
 - Writing style for docs changes: match existing docs; `docs:` commit prefix; don't bundle doc fixes into code PRs.

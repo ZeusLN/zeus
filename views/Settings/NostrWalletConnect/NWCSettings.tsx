@@ -180,7 +180,7 @@ export default class NWCSettings extends React.Component<
                     'views.Settings.NostrWalletConnect.persistentNWCServiceInfoRestart'
                 )
             ],
-            link: 'https://docs.zeusln.app/nostr-wallet-connect/background',
+            link: 'https://docs.zeusln.com/nostr-wallet-connect/background',
             showHelpButton: true
         });
     };
@@ -199,7 +199,7 @@ export default class NWCSettings extends React.Component<
                     'views.Settings.NostrWalletConnect.backgroundAudioInfoLiveActivity'
                 )
             ],
-            link: 'https://docs.zeusln.app/nostr-wallet-connect/background',
+            link: 'https://docs.zeusln.com/nostr-wallet-connect/background',
             showHelpButton: true
         });
     };

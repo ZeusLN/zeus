@@ -196,7 +196,7 @@ export default class BumpFee extends React.PureComponent<
                                         'views.BumpFee.outpoint.explainer5'
                                     )
                                 ]}
-                                infoModalLink="https://docs.zeusln.app/for-users/getting-started/tips/#what-is-an-outpoint"
+                                infoModalLink="https://docs.zeusln.com/for-users/getting-started/tips/#what-is-an-outpoint"
                             >
                                 {localeString('general.outpoint')}
                             </Text>

@@ -147,7 +147,7 @@ export default class NewChannelModal extends React.Component<
                                                         {}
                                                     ); // Close current modal first
                                                     UrlUtils.goToUrl(
-                                                        'https://docs.zeusln.app/lsp/channel-differences/'
+                                                        'https://docs.zeusln.com/lsp/channel-differences/'
                                                     );
                                                 }
                                             },
@@ -252,7 +252,7 @@ export default class NewChannelModal extends React.Component<
                                                         {}
                                                     ); // Close current modal first
                                                     UrlUtils.goToUrl(
-                                                        'https://docs.zeusln.app/lsp/channel-differences/'
+                                                        'https://docs.zeusln.com/lsp/channel-differences/'
                                                     );
                                                 }
                                             },
@@ -358,7 +358,7 @@ export default class NewChannelModal extends React.Component<
                                             callback: () => {
                                                 ModalStore.toggleInfoModal({}); // Close current modal first
                                                 UrlUtils.goToUrl(
-                                                    'https://docs.zeusln.app/lsp/channel-differences/'
+                                                    'https://docs.zeusln.com/lsp/channel-differences/'
                                                 );
                                             }
                                         },
