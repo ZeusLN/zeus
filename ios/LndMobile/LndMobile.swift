@@ -115,6 +115,28 @@ class LndMobile: RCTEventEmitter {
       }
   }
 
+  // lnd's gRPC errors read "rpc error: code = <Code> desc = <description>".
+  // The description may span lines, hence dotMatchesLineSeparators.
+  private static let grpcError = try? NSRegularExpression(
+    pattern: "code = (\\S+) desc = (.*)",
+    options: [.dotMatchesLineSeparators]
+  )
+
+  // Split a gRPC error into its code and description. Messages that don't
+  // follow that format keep the whole text as the description instead of
+  // trapping on an invalid range.
+  static func grpcErrorCodeAndDesc(_ fullError: String) -> (String, String) {
+    let range = NSRange(fullError.startIndex..., in: fullError)
+    guard
+      let match = grpcError?.firstMatch(in: fullError, options: [], range: range),
+      let codeRange = Range(match.range(at: 1), in: fullError),
+      let descRange = Range(match.range(at: 2), in: fullError)
+    else {
+      return ("Error", fullError)
+    }
+    return (String(fullError[codeRange]), String(fullError[descRange]))
+  }
+
   @objc(checkStatus:rejecter:)
   func checkStatus(resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
     resolve(Lnd.shared.checkStatus())
@@ -216,14 +238,7 @@ class LndMobile: RCTEventEmitter {
         NSLog("%@", "Stream error for " + method)
         NSLog("%@", e.localizedDescription)
 
-        let fullError = e.localizedDescription
-        var errorCode = "Error"
-        var errorDesc = fullError
-
-        if let codeRange = fullError.range(of: "code = "), let descRange = fullError.range(of: " desc = ") {
-          errorCode = String(fullError[codeRange.upperBound..<descRange.lowerBound])
-          errorDesc = String(fullError[descRange.upperBound..<fullError.endIndex])
-        }
+        let (errorCode, errorDesc) = LndMobile.grpcErrorCodeAndDesc(e.localizedDescription)
 
         self.sendEvent(
           withName: method,
@@ -249,14 +264,7 @@ class LndMobile: RCTEventEmitter {
         NSLog("%@", "Stream error for " + method)
         NSLog("%@", e.localizedDescription)
 
-        let fullError = e.localizedDescription
-        var errorCode = "Error"
-        var errorDesc = fullError
-
-        if let codeRange = fullError.range(of: "code = "), let descRange = fullError.range(of: " desc = ") {
-          errorCode = String(fullError[codeRange.upperBound..<descRange.lowerBound])
-          errorDesc = String(fullError[descRange.upperBound..<fullError.endIndex])
-        }
+        let (errorCode, errorDesc) = LndMobile.grpcErrorCodeAndDesc(e.localizedDescription)
 
         self.sendEvent(
           withName: method,
