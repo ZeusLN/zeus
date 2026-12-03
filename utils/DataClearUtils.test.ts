@@ -255,18 +255,23 @@ describe('clearAllData node-config staging purge', () => {
         mockedStorageGetItem.mockResolvedValue(null);
     });
 
-    it('purges node-config staging files', async () => {
+    it('purges node-config staging files once for a multi-node wallet', async () => {
+        mockedStorageGetItem.mockImplementation(
+            settingsWithNodes([
+                { implementation: 'embedded-lnd', lndDir: 'lnd-1' },
+                { implementation: 'ldk-node', ldkNodeDir: 'ldk-2' }
+            ]).getItem
+        );
+
         await clearAllData();
 
         expect(purgeNodeConfigStagingFiles).toHaveBeenCalledTimes(1);
     });
 
     it('purges them even when there are no configured nodes', async () => {
-        mockedStorageGetItem.mockResolvedValue(null);
-
         await clearAllData();
 
-        expect(purgeNodeConfigStagingFiles).toHaveBeenCalled();
+        expect(purgeNodeConfigStagingFiles).toHaveBeenCalledTimes(1);
     });
 
     // The steps that follow take seconds on a device (a seed-derived node id
