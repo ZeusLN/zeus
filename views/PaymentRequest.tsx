@@ -6,6 +6,7 @@ import {
     View,
     TouchableOpacity
 } from 'react-native';
+import { reaction } from 'mobx';
 import { inject, observer } from 'mobx-react';
 import Slider from '@react-native-community/slider';
 import { Route } from '@react-navigation/native';
@@ -130,6 +131,7 @@ export class PaymentRequestView extends React.Component<
     InvoiceState
 > {
     focusListener: any;
+    swapRatesDisposer: any;
     isComponentMounted: boolean = false;
     private scrollViewRef = React.createRef<ScrollView>();
     // The request this instance reviews, read once: what is decoded, shown
@@ -215,6 +217,9 @@ export class PaymentRequestView extends React.Component<
         if (this.focusListener) {
             this.focusListener();
         }
+        if (this.swapRatesDisposer) {
+            this.swapRatesDisposer();
+        }
     }
 
     // Decodes this screen's payment request and shows it. Nothing is shown
@@ -262,9 +267,19 @@ export class PaymentRequestView extends React.Component<
 
         // Swap rates are fetched only for an invoice with an amount, for the
         // header shortcut that pays it from on-chain funds with a submarine
-        // swap. SwapStore asks each host once per session.
-        if (requestAmount > 0 && BackendUtils.supportsOnchainSends()) {
-            this.props.SwapStore.fetchSwapFeesForShortcut();
+        // swap. swapShortcutsAvailable is tracked so the fetch runs once node
+        // info loads. SwapStore limits how often a host is asked.
+        if (
+            this.isComponentMounted &&
+            requestAmount > 0 &&
+            BackendUtils.supportsOnchainSends()
+        ) {
+            const { SwapStore } = this.props;
+            this.swapRatesDisposer = reaction(
+                () => SwapStore.swapShortcutsAvailable,
+                () => SwapStore.fetchSwapFeesForShortcut(),
+                { fireImmediately: true }
+            );
         }
     };
 

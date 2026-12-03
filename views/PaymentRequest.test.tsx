@@ -71,6 +71,7 @@ jest.mock('../utils/SleepUtils', () => ({
 }));
 
 import * as React from 'react';
+import { observable, runInAction } from 'mobx';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Invoice from '../models/Invoice';
 import BackendUtils from '../utils/BackendUtils';
@@ -1124,6 +1125,68 @@ describe('PaymentRequest swap shortcut', () => {
         await flush();
 
         expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates when the screen is left during the route estimate', async () => {
+        const estimate = deferred<any>();
+        const InvoicesStore = makeInvoicesStore();
+        InvoicesStore.getRouteEstimate.mockReturnValue(estimate.promise);
+        const { SwapStore, unmount } = await renderView({
+            implementation: 'lnd',
+            InvoicesStore
+        });
+
+        await unmount();
+        estimate.resolve({ feeEstimate: null, successProbability: null });
+        await flush();
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches swap rates once node info shows mainnet', async () => {
+        const nodeInfo = observable({ isMainNet: false });
+        const SwapStore: any = {
+            fetchSwapFeesForShortcut: jest.fn(),
+            canSubmarineSwap: jest.fn(() => false),
+            get swapShortcutsAvailable() {
+                return nodeInfo.isMainNet;
+            }
+        };
+        await renderView({ implementation: 'lnd', SwapStore });
+        const calls = SwapStore.fetchSwapFeesForShortcut.mock.calls.length;
+
+        await act(async () =>
+            runInAction(() => {
+                nodeInfo.isMainNet = true;
+            })
+        );
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalledTimes(
+            calls + 1
+        );
+    });
+
+    it('stops watching node info on unmount', async () => {
+        const nodeInfo = observable({ isMainNet: false });
+        const SwapStore: any = {
+            fetchSwapFeesForShortcut: jest.fn(),
+            canSubmarineSwap: jest.fn(() => false),
+            get swapShortcutsAvailable() {
+                return nodeInfo.isMainNet;
+            }
+        };
+        const { unmount } = await renderView({
+            implementation: 'lnd',
+            SwapStore
+        });
+        const calls = SwapStore.fetchSwapFeesForShortcut.mock.calls.length;
+
+        await unmount();
+        runInAction(() => {
+            nodeInfo.isMainNet = true;
+        });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalledTimes(calls);
     });
 
     it('opens Swaps with the invoice and its amount for a submarine swap', async () => {
