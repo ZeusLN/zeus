@@ -665,7 +665,7 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
 
     it('probes the remaining mints when a probed mint fails its re-quote', async () => {
         const store = newStore({
-            balances: { [A]: 600, [B]: 500, [C]: 500 },
+            balances: { [A]: 600, [B]: 550, [C]: 550 },
             selected: [A, B, C]
         });
         const { calls } = mintApi({
@@ -677,24 +677,52 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
 
         const plan = await store.getPayReq(INVOICE);
 
-        // A and B covered the invoice at probe time. A's re-quote for 546
-        // fails, B's share of 455 is raised to its full 500 (the probe
-        // quote), and C is probed for the remaining 500 only.
+        // A and B covered the invoice at probe time. A's re-quote for 522
+        // fails, B's share of 479 is raised to its full 550 (the probe
+        // quote), and C is probed for the remaining 450 only, not its
+        // balance or the whole invoice, and is given that probe quote.
         expect(calls).toEqual([
             { mintUrl: A, amountSats: 600 },
-            { mintUrl: B, amountSats: 500 },
-            { mintUrl: A, amountSats: 546 },
-            { mintUrl: B, amountSats: 455 },
-            { mintUrl: C, amountSats: 500 }
+            { mintUrl: B, amountSats: 550 },
+            { mintUrl: A, amountSats: 522 },
+            { mintUrl: B, amountSats: 479 },
+            { mintUrl: C, amountSats: 450 }
         ]);
         expect(planOf(plan)).toEqual([
-            { mintUrl: B, amount: 500, fee: 0 },
-            { mintUrl: C, amount: 500, fee: 0 }
+            { mintUrl: B, amount: 550, fee: 0 },
+            { mintUrl: C, amount: 450, fee: 0 }
         ]);
         expect(plan.plannerSkips).toEqual([
             { mintUrl: A, reason: 'requoteFailed' }
         ]);
         expect(plan.error).toBeUndefined();
+    });
+
+    it('gives a newly probed mint its whole balance when it cannot cover the rest', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 300 },
+            selected: [A, B, C]
+        });
+        const { calls } = mintApi({
+            [A]: (_amt, call) =>
+                call === 0 ? { fee: 0 } : { status: 500, body: 'busy' },
+            [B]: () => ({ fee: 0 }),
+            [C]: () => ({ fee: 0 })
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        // 450 is left after A fails and B is raised to 550. C can hold
+        // only 300, so its probe quote for 300 is used without asking C
+        // for the full 450 first.
+        expect(calls.filter((c) => c.mintUrl === C)).toEqual([
+            { mintUrl: C, amountSats: 300 }
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: B, amount: 550, fee: 0 },
+            { mintUrl: C, amount: 300, fee: 0 }
+        ]);
+        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
     });
 
     it('raises the other shares before probing new mints when a re-quote fails', async () => {
