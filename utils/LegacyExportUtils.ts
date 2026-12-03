@@ -251,6 +251,11 @@ export const promptLegacyExportCleanup = async (
         )}`;
     }
 
+    // The alert is a native window above the app, so if the app locks while
+    // it is up, the Lockscreen opens underneath it and the buttons stay
+    // pressable. A press while locked does what Not now does.
+    const unlockedAtPress = () => !session.loginRequired();
+
     // iOS lists three or more actions top to bottom in this order, except
     // that the cancel action always goes last, so this shows Share, Delete,
     // Not now
@@ -261,13 +266,17 @@ export const promptLegacyExportCleanup = async (
             {
                 text: localeString('general.share'),
                 onPress: async () => {
+                    if (!unlockedAtPress()) return;
                     await shareLegacyExports(pending);
                 }
             },
             {
                 text: localeString('general.delete'),
                 style: 'destructive',
-                onPress: () => deleteLegacyExports(pending)
+                onPress: async () => {
+                    if (!unlockedAtPress()) return;
+                    await deleteLegacyExports(pending);
+                }
             },
             {
                 text: localeString('views.Wallet.legacyExports.notNow'),

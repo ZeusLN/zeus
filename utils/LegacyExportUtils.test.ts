@@ -474,6 +474,32 @@ describe('LegacyExportUtils', () => {
             expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBe('true');
         });
 
+        // the alert is a native window above the app, so a background lock
+        // pushes the Lockscreen underneath it and the buttons stay pressable
+        it.each([SHARE, DELETE])(
+            '%s while the app has locked behind the prompt: shares and deletes nothing, prompts again next launch',
+            async (button) => {
+                let isLocked = false;
+                const session = {
+                    loginRequired: () => isLocked,
+                    posViewActive: () => false
+                };
+                await promptLegacyExportCleanup(session);
+                isLocked = true;
+                await pressButton(button);
+
+                expect(Share.open).not.toHaveBeenCalled();
+                expect(RNFS.copyFile).not.toHaveBeenCalled();
+                expect(RNFS.unlink).not.toHaveBeenCalled();
+                expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+
+                resetLegacyExportPromptSession();
+                await checkLegacyExportFiles();
+                await promptLegacyExportCleanup(unlocked);
+                expect(Alert.alert).toHaveBeenCalledTimes(2);
+            }
+        );
+
         it('Not now: deletes nothing, stays quiet this session, prompts again next launch', async () => {
             await promptLegacyExportCleanup(unlocked);
             await pressButton(NOT_NOW);
