@@ -711,6 +711,25 @@ describe('SendingLightning donation', () => {
         expect(hostProps('DonationInfoModal').amountDonated).toBe(25);
     });
 
+    it('records the entered amount and the preimage for an NWC donation', async () => {
+        (loadDonationLnurl as jest.Mock).mockResolvedValue('lnbc1donation');
+        // what the NWC backend returns for a verified payment: no amount
+        // fields, and the preimage under `preimage`
+        const sendPaymentSilently = jest.fn().mockResolvedValue({
+            status: 'SUCCEEDED',
+            payment_hash: 'ab'.repeat(32),
+            preimage: 'cd'.repeat(32)
+        });
+
+        await donate(sendPaymentSilently);
+
+        expect(hostProps('DonationGiftIcon').donationHandled).toBe(true);
+        expect(hostProps('DonationInfoModal')).toMatchObject({
+            amountDonated: 25,
+            donationPreimage: 'cd'.repeat(32)
+        });
+    });
+
     describe('donation fee', () => {
         const paid = (result: Record<string, any> = {}) =>
             jest.fn().mockResolvedValue({
@@ -756,6 +775,26 @@ describe('SendingLightning donation', () => {
 
             expect(hostProps('DonationInfoModal').donationFee).toBe('0.01');
         });
+    });
+
+    it('does not report an in-flight donation as donated', async () => {
+        (loadDonationLnurl as jest.Mock).mockResolvedValue('lnbc1donation');
+        // what the NWC backend returns on a wallet reply timeout
+        const sendPaymentSilently = jest.fn().mockResolvedValue({
+            status: 'IN_FLIGHT',
+            payment_hash: 'ab'.repeat(32)
+        });
+
+        await donate(sendPaymentSilently);
+
+        expect(loadDonationLnurl).toHaveBeenCalledTimes(1);
+        expect(sendPaymentSilently).toHaveBeenCalledTimes(1);
+        expect(hostProps('DonationGiftIcon')).toMatchObject({
+            payingDonation: false,
+            donationHandled: false
+        });
+        expect(hostProps('DonationInfoModal').donationPreimage).toBe('');
+        expect(hostProps('DonationInfoModal').amountDonated).toBeNull();
     });
 
     it('tries once when the donation LNURL returns no invoice', async () => {
