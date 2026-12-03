@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "ここにメモを書いてください",
     "views.PaymentRequest.title": "ライトニング請求書",
     "views.PaymentRequest.error": "請求書読み込みエラー",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "この請求書は期限切れです。決済できません。",
     "views.PaymentRequest.customAmt": "金額をカスタム",
     "views.PaymentRequest.enterAmount": "この請求書に対する決済額を入力してください",
