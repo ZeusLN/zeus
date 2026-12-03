@@ -987,6 +987,58 @@ describe('NostrConnectUtils', () => {
         });
     });
 
+    describe('buildMakeInvoiceSuccessPayload notification', () => {
+        const fields = {
+            paymentRequest: 'lnbc1invoice',
+            paymentHash: hex64('c'),
+            descriptionHash: '',
+            expiryTime: 1700000000
+        };
+        let notify: jest.SpyInstance;
+
+        beforeEach(() => {
+            notify = jest
+                .spyOn(NostrConnectUtils, 'notifyNwcInvoiceReady')
+                .mockImplementation(() => undefined);
+        });
+
+        afterEach(() => jest.restoreAllMocks());
+
+        it('shows a plain description', () => {
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                { amount: 21000, description: 'coffee' },
+                fields
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', 'coffee');
+        });
+
+        it('omits a description committed to by description_hash', () => {
+            const metadata = '[["text/plain","Pay to alice"]]';
+            const result = NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                {
+                    amount: 21000,
+                    description: metadata,
+                    description_hash: hex64('d')
+                },
+                { ...fields, descriptionHash: hex64('d') }
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+            // the NIP-47 result still carries the description
+            expect(result.result.description).toBe(metadata);
+        });
+
+        it('omits the description when only the invoice has a description hash', () => {
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                { amount: 21000, description: '{"kind":9734}' },
+                { ...fields, descriptionHash: hex64('d') }
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+        });
+    });
+
     describe('refusals for a payment made elsewhere', () => {
         const ldkDuplicate =
             'A payment with the given hash has already been initiated.';
