@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Escreva sua anotação aqui",
     "views.PaymentRequest.title": "Boleto Relâmpago",
     "views.PaymentRequest.error": "Erro ao carregar cobrança",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "Esta fatura expirou e não pode mais ser paga.",
     "views.PaymentRequest.customAmt": "Quantia customizada",
     "views.PaymentRequest.enterAmount": "Insira um valor para pagar esta fatura",
