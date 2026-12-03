@@ -775,6 +775,40 @@ describe('SendingLightning donation', () => {
 
             expect(hostProps('DonationInfoModal').donationFee).toBe('0.01');
         });
+
+        // NWC reports the fee only on the result: its payment list has
+        // fees_paid in whole sats, not fee_msat
+        it('reads the fee_msat of an NWC result', async () => {
+            (loadDonationLnurl as jest.Mock).mockResolvedValue('lnbc1donation');
+
+            await donate(
+                jest.fn().mockResolvedValue({
+                    status: 'SUCCEEDED',
+                    payment_hash: 'ab'.repeat(32),
+                    preimage: 'cd'.repeat(32),
+                    fee_msat: '3500'
+                }),
+                [new Payment({ type: 'outgoing', amount: 25, fees_paid: 3 })]
+            );
+
+            expect(hostProps('DonationInfoModal').donationFee).toBe('3.5');
+            expect(getFeePercentage).toHaveBeenCalledWith('3.5', 25);
+        });
+
+        it('shows no fee for an NWC result without one', async () => {
+            (loadDonationLnurl as jest.Mock).mockResolvedValue('lnbc1donation');
+
+            await donate(
+                jest.fn().mockResolvedValue({
+                    status: 'SUCCEEDED',
+                    payment_hash: 'ab'.repeat(32),
+                    preimage: 'cd'.repeat(32)
+                }),
+                [new Payment({ type: 'outgoing', amount: 25 })]
+            );
+
+            expect(hostProps('DonationInfoModal').donationFee).toBe('');
+        });
     });
 
     it('does not report an in-flight donation as donated', async () => {
