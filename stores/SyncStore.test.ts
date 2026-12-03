@@ -322,6 +322,31 @@ describe('SyncStore sync loop', () => {
         store.reset();
     });
 
+    it('keeps polling and logs when a poll rejects', async () => {
+        const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+        getMyNodeInfoMock.mockResolvedValue(UNSYNCED_INFO);
+        const { store } = makeLoopStore();
+
+        store.startSyncing();
+        await flush();
+
+        // e.g. lnd restarting or the wallet locked between two polls
+        getMyNodeInfoMock.mockRejectedValueOnce(new Error('wallet locked'));
+        await jest.advanceTimersByTimeAsync(2000);
+        expect(log).toHaveBeenCalledWith(
+            'Sync info update failed:',
+            expect.any(Error)
+        );
+
+        getMyNodeInfoMock.mockClear();
+        await jest.advanceTimersByTimeAsync(4000);
+        expect(getMyNodeInfoMock).toHaveBeenCalledTimes(2);
+        expect(store.isSyncing).toBe(true);
+
+        store.reset();
+        log.mockRestore();
+    });
+
     it('ends the loop when the node reports synced_to_chain', async () => {
         getMyNodeInfoMock.mockResolvedValue(UNSYNCED_INFO);
         const { store } = makeLoopStore();
@@ -357,6 +382,22 @@ describe('SyncStore recovery loop', () => {
 
     afterEach(() => {
         jest.useRealTimers();
+    });
+
+    it('logs instead of rejecting when the recovery check fails', async () => {
+        const log = jest.spyOn(console, 'log').mockImplementation(() => {});
+        getRecoveryInfoMock.mockRejectedValue(new Error('rpc not ready'));
+        const { store } = makeLoopStore();
+
+        store.checkRecoveryStatus();
+        await flush();
+
+        expect(log).toHaveBeenCalledWith(
+            'Recovery status check failed:',
+            expect.any(Error)
+        );
+        expect(store.isRecovering).toBe(false);
+        log.mockRestore();
     });
 
     it('polls with one loop after two checkRecoveryStatus calls', async () => {
