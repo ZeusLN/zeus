@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Scrivi la tua nota qui",
     "views.PaymentRequest.title": "Fattura Lightning",
     "views.PaymentRequest.error": "Errore di caricamento della fattura",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "Questa fattura è scaduta e non può più essere pagata",
     "views.PaymentRequest.customAmt": "Importo personalizzato",
     "views.PaymentRequest.enterAmount": "Inserisci un importo per pagare questa fattura",
