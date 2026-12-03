@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "在這裡輸入備註",
     "views.PaymentRequest.title": "閃電網帳單",
     "views.PaymentRequest.error": "載入帳單時發生錯誤",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "自訂金額",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
