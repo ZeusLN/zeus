@@ -497,6 +497,34 @@ int main(int argc, const char *argv[]) {
                     flag: true
                 });
             });
+
+            // The reinstall flag comes from the read before the deletes, so
+            // a class left behind does not change it
+            it('still marks a reinstall when it gives up on a class', () => {
+                expect(
+                    runWith(true, false, missing, notAvailable(3), 'launch:1')
+                ).toMatchObject({
+                    checks: 1,
+                    deleted: 7,
+                    flag: true,
+                    reinstalled: true
+                });
+                expect(
+                    runWith(
+                        true,
+                        false,
+                        missing,
+                        'launch:0',
+                        notAvailable(3),
+                        'unlock'
+                    )
+                ).toMatchObject({
+                    checks: 1,
+                    deleted: 7,
+                    flag: true,
+                    reinstalled: true
+                });
+            });
         });
 
         describe('deferred check', () => {

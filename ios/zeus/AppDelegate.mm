@@ -88,9 +88,10 @@ static LocalKeychainItems ReadLocalKeychainItems(void) {
 
  itemsAtLaunch is what ReadLocalKeychainItems returned at launch, before JS started. A check
  deferred until protected data is available uses it to decide whether this is a reinstall, because
- by then JS may have written device-local items of its own. Zeus items use
- kSecAttrAccessibleAfterFirstUnlock, so whenever JS could write one, the launch read could see
- those an earlier install left. Only when launch could not read the keychain is it read again here.
+ by then JS may have written device-local items of its own. Zeus items are readable from the
+ first unlock on (kSecAttrAccessibleAfterFirstUnlock, or its ThisDeviceOnly variant in newer
+ builds), so whenever JS could write one, the launch read could see those an earlier install left.
+ Only when launch could not read the keychain is it read again here.
 
  Returns NO when it could not run yet, so the caller can retry once protected data is available.
  */
