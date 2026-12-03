@@ -56,14 +56,6 @@ export default class Channel extends BaseModel {
     @observable
     state: string;
     close_height: number;
-    // CLN v23.05 msat deprecations
-    msatoshi_total: string;
-    msatoshi_to_us: string;
-    total_msat: string;
-    to_us_msat: string;
-    // CLN v23.05 msat new
-    total: string;
-    to_us: string;
     short_channel_id: string; // CLN
     close_cause: string;
 
@@ -171,15 +163,11 @@ export default class Channel extends BaseModel {
             .toString();
     }
 
+    // Every backend maps open and pending channels to sat balances. Embedded
+    // LND leaves out a zero balance.
     @computed
     public get localBalance(): string {
-        return this.to_us
-            ? (Number(this.to_us) / 1000).toString()
-            : this.to_us_msat
-            ? (Number(this.to_us_msat) / 1000).toString()
-            : this.msatoshi_to_us
-            ? (Number(this.msatoshi_to_us) / 1000).toString()
-            : this.local_balance || '0';
+        return this.local_balance || '0';
     }
 
     @computed
@@ -196,19 +184,7 @@ export default class Channel extends BaseModel {
 
     @computed
     public get remoteBalance(): string {
-        return this.total
-            ? ((Number(this.total) - Number(this.to_us)) / 1000).toString()
-            : this.total_msat
-            ? (
-                  (Number(this.total_msat) - Number(this.to_us_msat)) /
-                  1000
-              ).toString()
-            : this.msatoshi_total
-            ? (
-                  (Number(this.msatoshi_total) - Number(this.msatoshi_to_us)) /
-                  1000
-              ).toString()
-            : this.remote_balance || '0';
+        return this.remote_balance || '0';
     }
 
     @computed
