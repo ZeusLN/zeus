@@ -2197,9 +2197,10 @@ export default class SettingsStore {
                     );
                 // iOS one-shot: rewrite pre-existing keychain items so
                 // write-once keys pick up the non-migratable accessibility
-                // class. Modern path only: the legacy path's
-                // storageMigrationV2 freshly writes every item, which
-                // stamps them correctly already.
+                // class. Modern path only: the flag is only written here,
+                // so the first modern load after a legacy migration
+                // restamps every key, including any that
+                // storageMigrationV2's copy-if-missing skipped.
                 migratedSettings =
                     await MigrationsUtils.restampKeychainAccessibility(
                         migratedSettings,
@@ -2215,6 +2216,13 @@ export default class SettingsStore {
                 // its own one-shot flag, so it stays outside
                 // runSettingsMigrations' version stamp.
                 await MigrationsUtils.migrateScbBackupFormat();
+                // Finishes a legacy storage migration whose non-settings
+                // keys failed after zeus-settings-v2 was written. Not a
+                // settings migration either, so it also stays outside the
+                // version stamp.
+                await MigrationsUtils.retryLegacySiblingMigration(
+                    this.settings
+                );
             } else {
                 console.log('attempting to load legacy settings');
 
