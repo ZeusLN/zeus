@@ -26,6 +26,7 @@ const mockAddInvoice = jest.fn();
 const mockSendCoins = jest.fn();
 const mockOpenChannel = jest.fn();
 const mockAbandonChannel = jest.fn();
+const mockClosedChannels = jest.fn();
 const mockFundingStateStep = jest.fn();
 const mockSignMessageNodePubkey = jest.fn();
 const mockVerifyMessageNodePubkey = jest.fn();
@@ -49,6 +50,7 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
             closeChannel: (...args: any[]) => mockCloseChannel(...args),
             openChannel: (...args: any[]) => mockOpenChannel(...args),
             abandonChannel: (...args: any[]) => mockAbandonChannel(...args),
+            closedChannels: (...args: any[]) => mockClosedChannels(...args),
             // test events carry the decoded update as JSON
             decodeCloseStatusUpdate: (data: string) => JSON.parse(data),
             decodeOpenStatusUpdate: (data: string) => JSON.parse(data)
@@ -107,6 +109,7 @@ import { lnrpc } from '../proto/lightning';
 import EmbeddedLND from './EmbeddedLND';
 import Base64Utils from '../utils/Base64Utils';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
+import ClosedChannel from '../models/ClosedChannel';
 import Peer from '../models/Peer';
 import {
     isNodeResponse,
@@ -218,6 +221,77 @@ describe('EmbeddedLND.listPeers', () => {
 
         expect(peer.sat_sent).toBe('0');
         expect(peer.sat_recv).toBe('0');
+    });
+});
+
+describe('EmbeddedLND.getClosedChannels', () => {
+    const embeddedLnd = new EmbeddedLND();
+    const { ClosureType } = lnrpc.ChannelCloseSummary;
+
+    // Round-trip through the generated codec, as sendCommand returns it
+    const decodedClosedChannels = (channels: lnrpc.IChannelCloseSummary[]) =>
+        lnrpc.ClosedChannelsResponse.decode(
+            lnrpc.ClosedChannelsResponse.encode(
+                lnrpc.ClosedChannelsResponse.create({ channels })
+            ).finish()
+        );
+
+    afterEach(() => mockClosedChannels.mockReset());
+
+    it('keeps the close type of a cooperative close', async () => {
+        const response = decodedClosedChannels([
+            {
+                channel_point: 'aa:0',
+                capacity: Long.fromNumber(200000),
+                settled_balance: Long.fromNumber(150000),
+                close_height: 800,
+                close_type: ClosureType.COOPERATIVE_CLOSE
+            },
+            {
+                channel_point: 'bb:1',
+                capacity: Long.fromNumber(300000),
+                settled_balance: Long.fromNumber(100000),
+                close_height: 801,
+                close_type: ClosureType.REMOTE_FORCE_CLOSE
+            }
+        ]);
+        // COOPERATIVE_CLOSE is 0, the default, so it is not decoded onto the
+        // message itself
+        expect(Object.keys(response.channels[0])).not.toContain('close_type');
+        mockClosedChannels.mockResolvedValue(response);
+
+        const { channels } = await embeddedLnd.getClosedChannels();
+        const [coop, force] = channels.map(
+            (channel: any) => new ClosedChannel(channel)
+        );
+
+        expect(coop.closeType).toBe('COOPERATIVE_CLOSE');
+        expect(coop.channel_point).toBe('aa:0');
+        expect(coop.capacity).toBe('200000');
+        expect(coop.localBalance).toBe('150000');
+        expect(coop.closeHeight).toBe(800);
+        expect(force.closeType).toBe('REMOTE_FORCE_CLOSE');
+        expect(force.localBalance).toBe('100000');
+    });
+
+    it('keeps the decoded message for Developer Tools', async () => {
+        mockClosedChannels.mockResolvedValue(
+            decodedClosedChannels([
+                {
+                    capacity: Long.fromNumber(200000),
+                    close_type: ClosureType.COOPERATIVE_CLOSE
+                }
+            ])
+        );
+
+        // Developer Tools prints the response with JSON.stringify, which
+        // goes through the message's toJSON: Longs as strings, enums as names
+        const printed = JSON.parse(
+            JSON.stringify(await embeddedLnd.getClosedChannels())
+        );
+
+        expect(printed.channels[0].capacity).toBe('200000');
+        expect(printed.channels[0].close_type).toBe('COOPERATIVE_CLOSE');
     });
 });
 
