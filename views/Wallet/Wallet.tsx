@@ -1598,7 +1598,11 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         try {
             const pendingPaymentData = await loadPendingPaymentData();
             if (pendingPaymentData) {
-                const { navigation } = this.props;
+                const { SettingsStore, navigation } = this.props;
+
+                // like a deep link, wait for the login; the payment stays in
+                // storage for the refresh that follows it
+                if (SettingsStore.externalInputAuthRequired()) return;
 
                 if (pendingPaymentData.payment_request) {
                     navigation.navigate('PaymentRequest', {
