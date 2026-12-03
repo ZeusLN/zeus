@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Kirjoita merkintäsi tähän",
     "views.PaymentRequest.title": "Lightning-lasku",
     "views.PaymentRequest.error": "Virhe laskun lataamisessa",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "Mukautettu määrä",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
