@@ -27,9 +27,6 @@ export default class FiatStore {
 
     private sourceOfCurrentFiatRates: string | undefined;
 
-    // Set when getFiatRates is called while rates are loading
-    private reloadRequested = false;
-
     getFiatRatesToken: any;
 
     settingsStore: SettingsStore;
@@ -703,12 +700,9 @@ export default class FiatStore {
     // BTC_USD,BTC_AUD,BTC_BRL,BTC_CAD,BTC_CHF,BTC_CLP,BTC_CNY,BTC_CZK,BTC_DKK,BTC_EUR,BTC_GBP,BTC_HKD,BTC_HUF,BTC_INR,BTC_ISK,BTC_JPY,BTC_KRW,BTC_NZD,BTC_PLN,BTC_RON,BTC_RUB,BTC_SEK,BTC_SGD,BTC_THB,BTC_TRY,BTC_TWD,BTC_ILS,BTC_ARS,BTC_NGN,BTC_LBP,BTC_MYR,BTC_UAH,BTC_JMD,BTC_COP,BTC_MXN,BTC_VES,BTC_TZS,BTC_QAR,BTC_TND,BTC_NOK,BTC_AED,BTC_TTD,BTC_PHP,BTC_CDF,BTC_XAF,BTC_KES,BTC_UGX,BTC_ZAR,BTC_CUP,BTC_DOP,BTC_BZD,BTC_BOB,BTC_CRC,BTC_GTQ,BTC_NIO,BTC_PYG,BTC_UYU,BTC_MRU,BTC_ALL,BTC_ANG,BTC_AOA,BTC_BDT,BTC_BGN,BTC_BHD,BTC_BIF,BTC_BMD,BTC_BWP,BTC_DJF,BTC_DZD,BTC_EGP,BTC_ETB,BTC_GEL,BTC_GHS,BTC_GNF,BTC_HNL,BTC_IRR,BTC_JOD,BTC_KGS,BTC_KZT,BTC_LKR,BTC_MAD,BTC_MGA,BTC_NAD,BTC_NPR,BTC_PAB,BTC_PEN,BTC_PKR,BTC_RSD,BTC_RWF,BTC_UZS,BTC_VND,BTC_XAG,BTC_XAU,BTC_ZMW,BTC_SAR,BTC_OMR,BTC_XOF,BTC_MWK,BTC_LSL,BTC_SZL
     @action
     public getFiatRates = async () => {
-        // One request at a time. A call that arrives meanwhile can follow a
-        // change of source or currency, so it is checked when this one ends.
-        if (this.loading) {
-            this.reloadRequested = true;
-            return;
-        }
+        // One request at a time. The settings can change while it is out, so
+        // they are compared again when it ends.
+        if (this.loading) return;
         this.loading = true;
 
         let loaded: { fiatRatesSource?: string; fiat?: string } = {};
@@ -754,14 +748,15 @@ export default class FiatStore {
             this.loading = false;
         }
 
-        if (!this.reloadRequested) return;
-        this.reloadRequested = false;
-        const settings = await this.settingsStore.getSettings();
-        // the ZEUS response has every currency; Yadio's has one
+        // A change during the load needs another request: a new source, or a
+        // new currency when the source is not ZEUS (the ZEUS response has
+        // every currency). Nothing when fiat was turned off meanwhile.
+        const settings = this.settingsStore.settings;
         const changed =
-            settings.fiatRatesSource !== loaded.fiatRatesSource ||
-            (settings.fiatRatesSource.toLowerCase() !== 'zeus' &&
-                settings.fiat !== loaded.fiat);
+            settings.fiatEnabled &&
+            (settings.fiatRatesSource !== loaded.fiatRatesSource ||
+                (settings.fiatRatesSource.toLowerCase() !== 'zeus' &&
+                    settings.fiat !== loaded.fiat));
         if (changed) await this.getFiatRates();
     };
 

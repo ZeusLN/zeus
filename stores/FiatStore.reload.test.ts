@@ -97,7 +97,7 @@ beforeEach(() => {
     );
 });
 
-describe('FiatStore.getFiatRates called while rates are loading', () => {
+describe('FiatStore.getFiatRates when the settings change during a load', () => {
     it('loads the currency picked during a Yadio request once it ends', async () => {
         const { store, change } = newStore({
             fiat: 'USD',
@@ -160,6 +160,41 @@ describe('FiatStore.getFiatRates called while rates are loading', () => {
 
         expect(requested()).toEqual(['yadio USD', 'yadio EUR']);
         expect(codes(store)).toEqual(['USD', 'EUR']);
+    });
+
+    it('loads the currency picked during a Yadio request when no call follows', async () => {
+        const { store, change } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: 'Yadio'
+        });
+        store.getFiatRates();
+        await flush();
+        change({ fiat: 'EUR' });
+
+        await answer(0);
+        expect(requested()).toEqual(['yadio USD', 'yadio EUR']);
+
+        await answer(1);
+        expect(codes(store)).toEqual(['USD', 'EUR']);
+        expect(store.loading).toBe(false);
+    });
+
+    it('does not load the new currency when fiat is turned off during the request', async () => {
+        const { store, change } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: 'Yadio'
+        });
+        store.getFiatRates();
+        await flush();
+        change({ fiat: 'AUD' });
+        store.getFiatRates();
+        change({ fiatEnabled: false });
+        await flush();
+
+        await answer(0);
+
+        expect(requested()).toEqual(['yadio USD']);
+        expect(store.loading).toBe(false);
     });
 
     it.each([
