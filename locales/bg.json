@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Запиши балажка тук",
     "views.PaymentRequest.title": "Lightning фактура",
     "views.PaymentRequest.error": "Грешка при зареждане на фактурата",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "Персонализирана сума",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
