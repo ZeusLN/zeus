@@ -838,6 +838,7 @@
     "views.Payment.writeNote": "Viết ghi chú của bạn tại đây",
     "views.PaymentRequest.title": "Hoá đơn Lightning",
     "views.PaymentRequest.error": "Lỗi khi tải hoá đơn",
+    "views.PaymentRequest.noPayReq": "This screen was opened without a payment request. Go back and try again.",
     "views.PaymentRequest.invoiceExpired": "This invoice has expired and can no longer be paid",
     "views.PaymentRequest.customAmt": "Số lượng tuỳ chỉnh",
     "views.PaymentRequest.enterAmount": "Enter an amount to pay this invoice",
