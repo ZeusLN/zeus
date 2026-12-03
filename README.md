@@ -9,7 +9,7 @@ ZEUS is built on TypeScript and React Native. It runs on both Android and iOS.
 [![Ask DeepWiki](https://deepwiki.com/badge.svg)](https://deepwiki.com/ZeusLN/zeus)
 
 
-Read more on our [documentation site](https://docs.zeusln.app/).
+Read more on our [documentation site](https://docs.zeusln.com/).
 
 ### App Store links
 
@@ -40,7 +40,7 @@ and
 - [x] Self-custodial
 - [x] No KYC
 - [x] Fully open source (AGPLv3)
-- [x] [Connect to LND or Core Lightning remote node](https://docs.zeusln.app/category/remote-connections)
+- [x] [Connect to LND or Core Lightning remote node](https://docs.zeusln.com/category/remote-connections)
 - [x] Manage multiple lightning nodes at once
 - [x] Connect via LNDHub instances
 - [x] Lightning accounts
@@ -67,8 +67,8 @@ and
 - [x] Watch-only accounts
 - [x] Contact list for easier payments
 - [x] Nostr contact import
-- [x] [Nostr Wallet Connect service](https://docs.zeusln.app/nostr-wallet-connect#nwc-service--zeus-as-the-wallet)
-- [x] [Nostr Wallet Connect client](https://docs.zeusln.app/nostr-wallet-connect/client)
+- [x] [Nostr Wallet Connect service](https://docs.zeusln.com/nostr-wallet-connect#nwc-service--zeus-as-the-wallet)
+- [x] [Nostr Wallet Connect client](https://docs.zeusln.com/nostr-wallet-connect/client)
 - [x] Point of Sale (Standalone and Square integration)
 - [x] Lightning address receive
 - [x] Taproot support 
@@ -78,13 +78,13 @@ and
 - [x] Batch channel opens
 - [ ] PayJoin
 - [x] [Lightning Node Connect](https://docs.lightning.engineering/lightning-network-tools/lightning-terminal/lightning-node-connect)
-- [x] [Self-custodial lightning address (ZEUS Pay)](https://docs.zeusln.app/lightning-address/intro)
+- [x] [Self-custodial lightning address (ZEUS Pay)](https://docs.zeusln.com/lightning-address/intro)
 
 ## Remote Connections and Integrations
 
 See the [Remote Connections and Integrations](docs/RemoteConnections.md) document for details on connecting ZEUS to your node, Tor connection guides, and platform integrations.
 
-For the most up-to-date remote connection guides, visit our [documentation site](https://docs.zeusln.app/category/remote-connections).
+For the most up-to-date remote connection guides, visit our [documentation site](https://docs.zeusln.com/category/remote-connections).
 
 ## Starting development
 

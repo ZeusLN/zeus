@@ -1,6 +1,6 @@
 # Remote Connections and Integrations
 
-For the most up-to-date guides on connecting ZEUS to your node, please visit our [Remote Connections documentation](https://docs.zeusln.app/category/remote-connections).
+For the most up-to-date guides on connecting ZEUS to your node, please visit our [Remote Connections documentation](https://docs.zeusln.com/category/remote-connections).
 
 ## Connecting ZEUS to your node
 

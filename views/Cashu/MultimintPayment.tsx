@@ -786,7 +786,7 @@ export default class MultimintPayment extends React.Component<
                                 }}
                                 onPress={() => {
                                     UrlUtils.goToUrl(
-                                        'https://docs.zeusln.app/cashu#i-get-an-error-saying-outputs-have-already-been-signed-before-or-already-spent-what-should-i-do'
+                                        'https://docs.zeusln.com/cashu#i-get-an-error-saying-outputs-have-already-been-signed-before-or-already-spent-what-should-i-do'
                                     );
                                 }}
                                 secondary

@@ -220,8 +220,8 @@ const goToBlockExplorerPubkey = (pubKey: string, testnet?: boolean) =>
 
 const LOCAL_WALLET_FAQ_URLS: Partial<Record<Implementations, string>> = {
     'embedded-lnd':
-        'https://docs.zeusln.app/for-users/local-wallets/embedded-lnd/faq',
-    'ldk-node': 'https://docs.zeusln.app/for-users/local-wallets/ldk-node/faq'
+        'https://docs.zeusln.com/for-users/local-wallets/embedded-lnd/faq',
+    'ldk-node': 'https://docs.zeusln.com/for-users/local-wallets/ldk-node/faq'
 };
 
 /**

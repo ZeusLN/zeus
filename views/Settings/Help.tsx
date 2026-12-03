@@ -40,7 +40,7 @@ function Help(props: HelpProps) {
                 'Zeus',
                 'ZEUS'
             ),
-            url: 'https://docs.zeusln.app'
+            url: 'https://docs.zeusln.com'
         },
         ...(localWalletFaqUrl
             ? [

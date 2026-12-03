@@ -125,7 +125,7 @@ export default class NWCConnectionsList extends React.Component<
     };
 
     openNWCDocs = () => {
-        UrlUtils.goToUrl('https://docs.zeusln.app/nostr-wallet-connect');
+        UrlUtils.goToUrl('https://docs.zeusln.com/nostr-wallet-connect');
     };
 
     renderLearnMoreButton = () => (

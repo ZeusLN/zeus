@@ -599,10 +599,10 @@ describe('UrlUtils', () => {
     describe('getLocalWalletFaqUrl', () => {
         it('returns the FAQ for each local wallet implementation', () => {
             expect(UrlUtils.getLocalWalletFaqUrl('embedded-lnd')).toBe(
-                'https://docs.zeusln.app/for-users/local-wallets/embedded-lnd/faq'
+                'https://docs.zeusln.com/for-users/local-wallets/embedded-lnd/faq'
             );
             expect(UrlUtils.getLocalWalletFaqUrl('ldk-node')).toBe(
-                'https://docs.zeusln.app/for-users/local-wallets/ldk-node/faq'
+                'https://docs.zeusln.com/for-users/local-wallets/ldk-node/faq'
             );
         });
 

@@ -192,7 +192,7 @@ export default class InvoiceView extends React.Component<
                     title: localeString('general.learnMore'),
                     callback: () =>
                         UrlUtils.goToUrl(
-                            'https://docs.zeusln.app/for-users/using-zeus/pending-balances'
+                            'https://docs.zeusln.com/for-users/using-zeus/pending-balances'
                         )
                 }
             ]

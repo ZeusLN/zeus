@@ -297,7 +297,7 @@ export default class EcashSettings extends React.Component<
                             )}
                             onPress={() => {
                                 UrlUtils.goToUrl(
-                                    'https://docs.zeusln.app/cashu'
+                                    'https://docs.zeusln.com/cashu'
                                 );
                             }}
                         />
@@ -309,7 +309,7 @@ export default class EcashSettings extends React.Component<
                             )}
                             onPress={() => {
                                 UrlUtils.goToUrl(
-                                    'https://docs.zeusln.app/cashu#i-get-an-error-saying-outputs-have-already-been-signed-before-or-already-spent-what-should-i-do'
+                                    'https://docs.zeusln.com/cashu#i-get-an-error-saying-outputs-have-already-been-signed-before-or-already-spent-what-should-i-do'
                                 );
                             }}
                             icon={{

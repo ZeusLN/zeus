@@ -3695,7 +3695,7 @@ export default class CashuStore {
                     title,
                     text: message,
                     backgroundColor,
-                    link: 'https://docs.zeusln.app/self-custody',
+                    link: 'https://docs.zeusln.com/self-custody',
                     buttons: [
                         {
                             title: localeString(
@@ -3752,7 +3752,7 @@ export default class CashuStore {
             title: localeString(titleKey),
             text: localeString(messageKey),
             backgroundColor,
-            link: 'https://docs.zeusln.app/self-custody',
+            link: 'https://docs.zeusln.com/self-custody',
             buttons: [
                 {
                     title: localeString('cashu.upgradePrompt.purchaseChannel'),
