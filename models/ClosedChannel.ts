@@ -17,7 +17,8 @@ export default class ClosedChannel extends Channel {
         if (this.to_us_msat) {
             return (Number(this.to_us_msat) / 1000).toString();
         }
-        return this.settled_balance;
+        // Embedded LND leaves out a zero settled balance
+        return this.settled_balance || '0';
     }
 
     @computed
