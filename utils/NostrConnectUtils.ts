@@ -1085,10 +1085,15 @@ export default class NostrConnectUtils {
             expiryTime: number;
         }
     ): { result: Nip47Transaction; error: undefined } {
+        // With a description hash, the description is the hashed preimage
+        // (LNURL metadata or a zap request), not text meant for the user
+        const hasDescriptionHash = !!(
+            request.description_hash || fields.descriptionHash
+        );
         NostrConnectUtils.notifyNwcInvoiceReady(
             millisatsToSats(request.amount),
             connectionDisplayName,
-            request.description
+            hasDescriptionHash ? undefined : request.description
         );
         const result = NostrConnectUtils.createNip47Transaction({
             type: 'incoming',

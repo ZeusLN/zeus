@@ -38,6 +38,7 @@ jest.mock('react-native-notifications', () => ({
 
 import * as nostrTools from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
+import { Notifications } from 'react-native-notifications';
 
 import BackendUtils from './BackendUtils';
 import NostrConnectUtils, {
@@ -984,6 +985,93 @@ describe('NostrConnectUtils', () => {
                 NOW + DEFAULT_INVOICE_EXPIRY_SECONDS
             );
             consoleError.mockRestore();
+        });
+    });
+
+    describe('buildMakeInvoiceSuccessPayload notification', () => {
+        const fields = {
+            paymentRequest: 'lnbc1invoice',
+            paymentHash: hex64('c'),
+            descriptionHash: '',
+            expiryTime: 1700000000
+        };
+        let notify: jest.SpyInstance;
+
+        beforeEach(() => {
+            notify = jest
+                .spyOn(NostrConnectUtils, 'notifyNwcInvoiceReady')
+                .mockImplementation(() => undefined);
+        });
+
+        afterEach(() => jest.restoreAllMocks());
+
+        it('shows a plain description', () => {
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                { amount: 21000, description: 'coffee' },
+                fields
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', 'coffee');
+        });
+
+        it('omits a description committed to by description_hash', () => {
+            const metadata = '[["text/plain","Pay to alice"]]';
+            const result = NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                {
+                    amount: 21000,
+                    description: metadata,
+                    description_hash: hex64('d')
+                },
+                { ...fields, descriptionHash: hex64('d') }
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+            // the NIP-47 result still carries the description
+            expect(result.result.description).toBe(metadata);
+        });
+
+        it('omits the description when only the invoice has a description hash', () => {
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                { amount: 21000, description: '{"kind":9734}' },
+                { ...fields, descriptionHash: hex64('d') }
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+        });
+
+        it('omits the description when only the request has a description hash', () => {
+            // decodeInvoiceTagsForMakeInvoice returns '' when the invoice
+            // does not decode
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                {
+                    amount: 21000,
+                    description: '{"kind":9734}',
+                    description_hash: hex64('d')
+                },
+                fields
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+        });
+    });
+
+    describe('notifyNwcInvoiceReady body', () => {
+        const post = Notifications.postLocalNotification as jest.Mock;
+
+        beforeEach(() => post.mockClear());
+
+        it('uses the plain body without a description', () => {
+            NostrConnectUtils.notifyNwcInvoiceReady(21, 'Wallet', undefined);
+            expect(post.mock.calls[0][0].body).toBe(
+                'stores.NostrWalletConnectStore.invoiceCreatedNotificationBody'
+            );
+        });
+
+        it('uses the description body with a description', () => {
+            NostrConnectUtils.notifyNwcInvoiceReady(21, 'Wallet', 'coffee');
+            expect(post.mock.calls[0][0].body).toBe(
+                'stores.NostrWalletConnectStore.invoiceCreatedNotificationBodyWithDescription'
+            );
         });
     });
 
