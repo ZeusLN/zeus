@@ -38,6 +38,7 @@ jest.mock('react-native-notifications', () => ({
 
 import * as nostrTools from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
+import { Notifications } from 'react-native-notifications';
 
 import BackendUtils from './BackendUtils';
 import NostrConnectUtils, {
@@ -1036,6 +1037,41 @@ describe('NostrConnectUtils', () => {
                 { ...fields, descriptionHash: hex64('d') }
             );
             expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+        });
+
+        it('omits the description when only the request has a description hash', () => {
+            // decodeInvoiceTagsForMakeInvoice returns '' when the invoice
+            // does not decode
+            NostrConnectUtils.buildMakeInvoiceSuccessPayload(
+                'Wallet',
+                {
+                    amount: 21000,
+                    description: '{"kind":9734}',
+                    description_hash: hex64('d')
+                },
+                fields
+            );
+            expect(notify).toHaveBeenCalledWith(21, 'Wallet', undefined);
+        });
+    });
+
+    describe('notifyNwcInvoiceReady body', () => {
+        const post = Notifications.postLocalNotification as jest.Mock;
+
+        beforeEach(() => post.mockClear());
+
+        it('uses the plain body without a description', () => {
+            NostrConnectUtils.notifyNwcInvoiceReady(21, 'Wallet', undefined);
+            expect(post.mock.calls[0][0].body).toBe(
+                'stores.NostrWalletConnectStore.invoiceCreatedNotificationBody'
+            );
+        });
+
+        it('uses the description body with a description', () => {
+            NostrConnectUtils.notifyNwcInvoiceReady(21, 'Wallet', 'coffee');
+            expect(post.mock.calls[0][0].body).toBe(
+                'stores.NostrWalletConnectStore.invoiceCreatedNotificationBodyWithDescription'
+            );
         });
     });
 
