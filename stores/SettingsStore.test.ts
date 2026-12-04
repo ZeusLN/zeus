@@ -1663,21 +1663,32 @@ describe('SettingsStore.getSettings', () => {
         ).toHaveBeenCalledTimes(1);
     });
 
+    // A failing pre-load migration is logged and the load continues, so
+    // the sweep must run first and must not depend on the migrations
     it('sweeps node-config staging before a migration failure', async () => {
         MigrationsUtils.purgeNodeConfigStagingFiles.mockClear();
+        MigrationsUtils.keychainDesyncMigration.mockClear();
         MigrationsUtils.keychainDesyncMigration.mockRejectedValueOnce(
             new Error('migration failed')
         );
+        const store = new SettingsStore();
 
-        await new SettingsStore().getSettings();
+        await store.getSettings();
 
         expect(
             MigrationsUtils.purgeNodeConfigStagingFiles
         ).toHaveBeenCalledTimes(1);
+        expect(
+            MigrationsUtils.purgeNodeConfigStagingFiles.mock
+                .invocationCallOrder[0]
+        ).toBeLessThan(
+            MigrationsUtils.keychainDesyncMigration.mock.invocationCallOrder[0]
+        );
         expect(errorSpy).toHaveBeenCalledWith(
-            'Could not load settings',
+            'Could not complete pre-load migration',
             expect.any(Error)
         );
+        expect(store.settingsLoaded).toBe(true);
         errorSpy.mockClear();
     });
 });
