@@ -4038,26 +4038,7 @@ export default class CashuStore {
         melt: PendingMelt,
         payReq?: any
     ): Promise<CashuPayment> => {
-        const payment = new CashuPayment({
-            ...(payReq || {}),
-            bolt11: melt.request,
-            meltResponse: {
-                quote: {
-                    quote: melt.quote,
-                    amount: melt.amount,
-                    fee_reserve: melt.feeReserve,
-                    expiry: melt.expiry || 0
-                }
-            },
-            amount: melt.amount,
-            fee: 0,
-            // When the melt started. Without it an entry recovered after a
-            // kill has no time at all and sorts as 1970.
-            creation_date: Math.floor(melt.createdAt / 1000),
-            status: 'IN_FLIGHT',
-            payment_preimage: '',
-            mintUrl: melt.mintUrl
-        });
+        const payment = this.inFlightPaymentFor(melt, payReq);
 
         runInAction(() => {
             this.payments = [...(this.payments || []), payment];
@@ -4079,6 +4060,29 @@ export default class CashuStore {
         activityStore.getSortedActivity();
         return payment;
     };
+
+    // The in-flight payment of a melt, without recording it
+    private inFlightPaymentFor = (melt: PendingMelt, payReq?: any) =>
+        new CashuPayment({
+            ...(payReq || {}),
+            bolt11: melt.request,
+            meltResponse: {
+                quote: {
+                    quote: melt.quote,
+                    amount: melt.amount,
+                    fee_reserve: melt.feeReserve,
+                    expiry: melt.expiry || 0
+                }
+            },
+            amount: melt.amount,
+            fee: 0,
+            // When the melt started. Without it an entry recovered after a
+            // kill has no time at all and sorts as 1970.
+            creation_date: Math.floor(melt.createdAt / 1000),
+            status: 'IN_FLIGHT',
+            payment_preimage: '',
+            mintUrl: melt.mintUrl
+        });
 
     /**
      * Drops the in-flight record of a melt that will not settle. A record
@@ -5905,9 +5909,9 @@ export default class CashuStore {
                     // below times out. The quote and the payment hash stay
                     // held until the melt call returns: settleAbandonedMelt
                     // records the outcome then and releases them. It starts
-                    // before the record is written, so the hold is released
-                    // even if writing fails, and still finds the record:
-                    // recordInFlightPayment adds it before its first await.
+                    // before the record is written and still finds the
+                    // record: recordInFlightPayment adds it before its first
+                    // await.
                     this.settleAbandonedMelt(
                         melting,
                         pendingMelt,
@@ -5917,11 +5921,17 @@ export default class CashuStore {
                     );
                     heldQuote = undefined;
                     paymentHash = undefined;
-                    // Another wallet's payments are loaded. This melt is
-                    // still tracked in its own wallet's storage
-                    if (!this.walletChangedSince(meltSession, meltNodeDir)) {
-                        await this.recordInFlightPayment(pendingMelt, payReq);
-                    }
+                    // The in-flight payment lets the NWC leg hold the budget.
+                    // After a wallet switch another wallet's payments are
+                    // loaded, and this melt is still tracked in its own
+                    // wallet's storage, so nothing is recorded here.
+                    const inFlight = this.walletChangedSince(
+                        meltSession,
+                        meltNodeDir
+                    )
+                        ? this.inFlightPaymentFor(pendingMelt, payReq)
+                        : await this.recordInFlightPayment(pendingMelt, payReq);
+                    this.setInFlightPayment(inFlight, isDonationPayment);
                     throw new Error(
                         localeString('stores.CashuStore.paymentInFlight')
                     );

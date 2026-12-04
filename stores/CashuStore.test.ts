@@ -2718,6 +2718,33 @@ describe('CashuStore single-mint melt state', () => {
             expect(store.paymentHashesInFlight.has('hash-1')).toBe(true);
         });
 
+        // The NWC leg holds the budget for this payment
+        it('sets the in-flight payment after the timeout', async () => {
+            const store = timedOutStore();
+            await payUntilTimeout(store);
+
+            expect(store.inFlightPayment).toBe(store.payments[0]);
+            expect(store.inFlightPayment.bolt11).toBe('lnbc10n1ptestinvoice');
+            expect(store.inFlightPayment.meltResponse.quote.quote).toBe(
+                'quote-1'
+            );
+        });
+
+        it('does not set the in-flight payment for a donation', async () => {
+            const store = timedOutStore();
+            const paying = store.payLnInvoiceFromEcash({
+                amount: '1000',
+                paymentRequest: 'lnbc10n1ptestinvoice',
+                isDonationPayment: true
+            });
+            await jest.advanceTimersByTimeAsync(60_000);
+            await paying;
+
+            expect(store.payments).toHaveLength(1);
+            expect(store.payments[0].isInTransit).toBe(true);
+            expect(store.inFlightPayment).toBeUndefined();
+        });
+
         it('does not melt the invoice again while the first melt call is out', async () => {
             const store = timedOutStore();
             await payUntilTimeout(store);
@@ -2919,6 +2946,26 @@ describe('CashuStore single-mint melt state', () => {
             expectReleased(store);
         });
 
+        // No record to find in the loaded payments: without the in-flight
+        // payment the NWC leg would answer that the payment failed
+        it('sets the in-flight payment when another wallet is loaded before the timeout', async () => {
+            const store = timedOutStore();
+            const paying = pay(store);
+            await jest.advanceTimersByTimeAsync(30_000);
+            store.walletSession++;
+            store.getNodeDir = () => 'walletB';
+            store.payments = [];
+            await jest.advanceTimersByTimeAsync(30_000);
+            await paying;
+
+            expect(store.payments).toEqual([]);
+            expect(store.inFlightPayment.isInTransit).toBe(true);
+            expect(store.inFlightPayment.bolt11).toBe('lnbc10n1ptestinvoice');
+            expect(store.inFlightPayment.meltResponse.quote.quote).toBe(
+                'quote-1'
+            );
+        });
+
         it('does not ask the mint about the melt from another wallet', async () => {
             const store = timedOutStore();
             await payUntilTimeout(store);
@@ -2962,6 +3009,9 @@ describe('CashuStore single-mint melt state', () => {
             await payUntilTimeout(store);
 
             expect(store.paymentError).toBe(true);
+            expect(store.paymentErrorMsg).toBe(
+                'stores.CashuStore.paymentInFlight'
+            );
             expect(store.meltsInProgress.has('quote-1')).toBe(true);
             expect(store.paymentHashesInFlight.has('hash-1')).toBe(true);
 
