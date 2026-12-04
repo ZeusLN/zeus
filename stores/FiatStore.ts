@@ -778,7 +778,7 @@ export default class FiatStore {
         try {
             const response = await ReactNativeBlobUtil.fetch(
                 'GET',
-                'https://pay.zeusln.app/api/rates?storeId=Fjt7gLnGpg4UeBMFccLquy3GTTEz4cHU4PZMU63zqMBo'
+                'https://rates.zeusln.com/api/rates'
             );
             const status = response.info().status;
             if (status == 200) {
