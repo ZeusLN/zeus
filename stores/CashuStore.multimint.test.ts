@@ -550,7 +550,7 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
         expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
     });
 
-    it('currently gives up without the single-mint fallback when no selected mint advertises MPP', async () => {
+    it('falls back to a regular melt when no selected mint advertises MPP', async () => {
         const store = newStore({
             balances: { [A]: 5000, [B]: 300 },
             selected: [A, B],
@@ -560,16 +560,17 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
 
         const plan = await store.getPayReq(INVOICE);
 
-        // A alone could pay with a regular melt (that is what the planner
-        // does when A is the only funded mint), but with no MPP candidates
-        // it returns before reaching the fallback.
         expect(fetchMock).not.toHaveBeenCalled();
-        expect(cdk.createMeltQuote).not.toHaveBeenCalled();
-        expect(plan.meltQuotes).toEqual([]);
-        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
+        expect(cdk.createMeltQuote).toHaveBeenCalledTimes(1);
+        expect(cdk.createMeltQuote).toHaveBeenCalledWith(A, INVOICE, undefined);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 1000, fee: 3, regular: true }
+        ]);
+        expect(plan.plannerSkips).toEqual([]);
+        expect(plan.error).toBeUndefined();
     });
 
-    it('currently gives up without the fallback when the invoice mint refuses MPP and no other mint can probe', async () => {
+    it('falls back to a regular melt when the invoice mint refuses MPP and no other mint can probe', async () => {
         const store = newStore({
             balances: { [A]: 5000, [B]: 300 },
             selected: [A, B],
@@ -582,14 +583,89 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
         const plan = await store.getPayReq(INVOICE);
 
         // Same invoice and balances as the fallback test above, except B
-        // does not advertise NUT-15. A could still pay alone.
-        expect(cdk.createMeltQuote).not.toHaveBeenCalled();
-        expect(plan.error).toBe('stores.CashuStore.notEnoughFundsSelfSend');
+        // does not advertise NUT-15
+        expect(plan.plannerSkips).toEqual([{ mintUrl: A, reason: 'selfSend' }]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 1000, fee: 3, regular: true }
+        ]);
+        expect(plan.error).toBeUndefined();
     });
 
-    it('currently leaves unprobed mints out when a probed mint fails its re-quote', async () => {
+    it('reports not enough funds when no mint can probe and none can pay alone', async () => {
         const store = newStore({
-            balances: { [A]: 600, [B]: 500, [C]: 500 },
+            balances: { [A]: 800, [B]: 300 },
+            selected: [A, B],
+            mpp: []
+        });
+        const { fetchMock } = mintApi({});
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(cdk.createMeltQuote).not.toHaveBeenCalled();
+        expect(plan.meltQuotes).toEqual([]);
+        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
+    });
+
+    it('falls back to the next mint that can pay alone when a regular quote fails', async () => {
+        const store = newStore({
+            balances: { [A]: 5000, [B]: 4000, [C]: 3000 },
+            selected: [A, B, C],
+            mpp: []
+        });
+        const { fetchMock } = mintApi({});
+        const quoteMelt = cdk.createMeltQuote.getMockImplementation()!;
+        cdk.createMeltQuote.mockImplementation(
+            async (mintUrl: string, request: string, options?: any) => {
+                if (mintUrl === A) throw new Error('mint offline');
+                return quoteMelt(mintUrl, request, options);
+            }
+        );
+
+        const plan = await store.getPayReq(INVOICE);
+
+        // A has the most sats but cannot quote. B pays alone, so C, which
+        // could also pay alone, is never sent the invoice.
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(cdk.createMeltQuote.mock.calls.map(([mint]) => mint)).toEqual([
+            A,
+            B
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: B, amount: 1000, fee: 3, regular: true }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
+    it('falls back to a mint holding exactly the invoice amount when its quote has no fee', async () => {
+        const store = newStore({
+            balances: { [A]: 1000, [B]: 300 },
+            selected: [A, B],
+            mpp: []
+        });
+        mintApi({});
+        cdk.createMeltQuote.mockResolvedValue({
+            id: `regular-${A}`,
+            amount: 1000,
+            fee_reserve: 0,
+            state: 'UNPAID',
+            expiry: 9999999999,
+            unit: 'sat',
+            request: INVOICE
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(cdk.createMeltQuote).toHaveBeenCalledWith(A, INVOICE, undefined);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 1000, fee: 0, regular: true }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
+    it('probes the remaining mints when a probed mint fails its re-quote', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 550 },
             selected: [A, B, C]
         });
         const { calls } = mintApi({
@@ -601,15 +677,152 @@ describe('CashuStore multi-mint planning (getPayReq)', () => {
 
         const plan = await store.getPayReq(INVOICE);
 
-        // A and B covered the invoice at probe time, so C was never asked.
-        // When A's re-quote fails, B keeps its proportional share
-        // (ceil(1000 * 500 / 1100) = 455) and C is not tried, although
-        // B and C together hold 1000.
-        expect(calls.some((c) => c.mintUrl === C)).toBe(false);
-        // The requoteFailed skip is pushed after the skip list was
-        // published, so it never reaches the plan's plannerSkips
-        expect(plan.plannerSkips).toEqual([]);
-        expect(planOf(plan)).toEqual([{ mintUrl: B, amount: 455, fee: 0 }]);
+        // A and B covered the invoice at probe time. A's re-quote for 522
+        // fails, B's share of 479 is raised to its full 550 (the probe
+        // quote), and C is probed for the remaining 450 only, not its
+        // balance or the whole invoice, and is given that probe quote.
+        expect(calls).toEqual([
+            { mintUrl: A, amountSats: 600 },
+            { mintUrl: B, amountSats: 550 },
+            { mintUrl: A, amountSats: 522 },
+            { mintUrl: B, amountSats: 479 },
+            { mintUrl: C, amountSats: 450 }
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: B, amount: 550, fee: 0 },
+            { mintUrl: C, amount: 450, fee: 0 }
+        ]);
+        expect(plan.plannerSkips).toEqual([
+            { mintUrl: A, reason: 'requoteFailed' }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
+    it('gives a newly probed mint its whole balance when it cannot cover the rest', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 300 },
+            selected: [A, B, C]
+        });
+        const { calls } = mintApi({
+            [A]: (_amt, call) =>
+                call === 0 ? { fee: 0 } : { status: 500, body: 'busy' },
+            [B]: () => ({ fee: 0 }),
+            [C]: () => ({ fee: 0 })
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        // 450 is left after A fails and B is raised to 550. C can hold
+        // only 300, so its probe quote for 300 is used without asking C
+        // for the full 450 first.
+        expect(calls.filter((c) => c.mintUrl === C)).toEqual([
+            { mintUrl: C, amountSats: 300 }
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: B, amount: 550, fee: 0 },
+            { mintUrl: C, amount: 300, fee: 0 }
+        ]);
+        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
+    });
+
+    it('raises the other shares before probing new mints when a re-quote fails', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 500 },
+            selected: [A, B, C]
+        });
+        const { calls } = mintApi({
+            [A]: () => ({ fee: 0 }),
+            // B's probe fee leaves it 350 usable; its re-quote fails
+            [B]: (_amt, call) =>
+                call === 0 ? { fee: 200 } : { status: 500, body: 'busy' },
+            [C]: () => ({ fee: 0 })
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        // usable A 600, C 500, B 350 (1450). Shares A 414, C 345, B 241.
+        // B fails, so A goes to its full 600 (probe quote reused) and C
+        // takes the last 55 (re-quoted at 400).
+        expect(calls.filter((c) => c.mintUrl === C)).toEqual([
+            { mintUrl: C, amountSats: 500 },
+            { mintUrl: C, amountSats: 345 },
+            { mintUrl: C, amountSats: 400 }
+        ]);
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 600, fee: 0 },
+            { mintUrl: C, amount: 400, fee: 0 }
+        ]);
+        expect(plan.plannerSkips).toEqual([
+            { mintUrl: B, reason: 'requoteFailed' }
+        ]);
+        expect(plan.error).toBeUndefined();
+    });
+
+    it('keeps a share when raising it fails, without recording a skip', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 500 },
+            selected: [A, B, C]
+        });
+        mintApi({
+            [A]: () => ({ fee: 0 }),
+            [B]: (_amt, call) =>
+                call === 0 ? { fee: 200 } : { status: 500, body: 'busy' },
+            // C's re-quote for its raised share (400) fails
+            [C]: (_amt, call) =>
+                call === 2 ? { networkError: true } : { fee: 0 }
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 600, fee: 0 },
+            { mintUrl: C, amount: 345, fee: 0 }
+        ]);
+        expect(plan.plannerSkips).toEqual([
+            { mintUrl: B, reason: 'requoteFailed' }
+        ]);
+        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
+    });
+
+    it('keeps a share when the fee for a raised share would shrink it', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 550, [C]: 500 },
+            selected: [A, B, C]
+        });
+        mintApi({
+            [A]: () => ({ fee: 0 }),
+            [B]: (_amt, call) =>
+                call === 0 ? { fee: 200 } : { status: 500, body: 'busy' },
+            // raising C to 400 costs a 300 fee, which would shrink it to 200
+            [C]: (_amt, call) => ({ fee: call >= 2 ? 300 : 0 })
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(planOf(plan)).toEqual([
+            { mintUrl: A, amount: 600, fee: 0 },
+            { mintUrl: C, amount: 345, fee: 0 }
+        ]);
+        expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
+    });
+
+    it('publishes fee skips found while allocating', async () => {
+        const store = newStore({
+            balances: { [A]: 600, [B]: 500 },
+            selected: [A, B]
+        });
+        mintApi({
+            // A's re-quoted fee eats its whole balance
+            [A]: (_amt, call) => ({ fee: call === 0 ? 1 : 600 }),
+            [B]: () => ({ fee: 1 })
+        });
+
+        const plan = await store.getPayReq(INVOICE);
+
+        expect(plan.plannerSkips).toEqual([
+            { mintUrl: A, reason: 'feeOverBalance' }
+        ]);
+        expect(planOf(plan)).toEqual([{ mintUrl: B, amount: 499, fee: 1 }]);
         expect(plan.error).toBe('stores.CashuStore.notEnoughFunds');
     });
 });
