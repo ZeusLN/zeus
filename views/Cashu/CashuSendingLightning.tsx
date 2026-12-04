@@ -24,7 +24,7 @@ import DonationGiftIcon from '../../components/DonationGiftIcon';
 import SendingLoadingView from '../../components/SendingLoadingView';
 import { sendingStyles } from '../../components/sendingStyles';
 
-import CashuStore from '../../stores/CashuStore';
+import CashuStore, { CashuPaymentPlan } from '../../stores/CashuStore';
 import ContactStore from '../../stores/ContactStore';
 import LnurlPayStore from '../../stores/LnurlPayStore';
 
@@ -51,7 +51,9 @@ interface CashuSendingLightningProps {
         {
             donationAmount?: string;
             paymentAmount?: string;
-            paymentRequest?: string;
+            // what CashuPaymentRequest reviewed: the invoice and the
+            // quotes to pay it with
+            paymentPlan?: CashuPaymentPlan;
         }
     >;
 }
@@ -83,12 +85,6 @@ export default class CashuSendingLightning extends React.Component<
     // later payments made while this screen stays mounted.
     private donationAttempted = false;
 
-    // The invoice this screen pays, read before anything else can replace
-    // CashuStore.payReq: the donation's getPayReq sets it to the donation
-    // invoice, paid or not. Left undefined when the store holds a different
-    // invoice than the route's, which payLnInvoiceFromEcash refuses to pay.
-    private readonly paidPayReq: CashuStore['payReq'];
-
     // Whether the payment this screen started was paid, from its own
     // result. CashuStore.paymentSuccess is shared with every other payment,
     // including NWC payments made while this one fails or is still in
@@ -99,12 +95,6 @@ export default class CashuSendingLightning extends React.Component<
 
     constructor(props: CashuSendingLightningProps) {
         super(props);
-        const { CashuStore, route } = props;
-        const paymentRequest = route.params?.paymentRequest;
-        this.paidPayReq =
-            paymentRequest && CashuStore.paymentRequest === paymentRequest
-                ? CashuStore.payReq
-                : undefined;
         this.state = {
             storedNotes: '',
             payingDonation: false,
@@ -119,7 +109,7 @@ export default class CashuSendingLightning extends React.Component<
 
     componentDidMount() {
         const { CashuStore, navigation, route } = this.props;
-        const { paymentAmount, paymentRequest } = route.params || {};
+        const { paymentAmount, paymentPlan } = route.params || {};
 
         // Reset payment state and start the payment once the JS thread is
         // free, so the melt does not jank the navigation transition. The
@@ -132,7 +122,7 @@ export default class CashuSendingLightning extends React.Component<
             () =>
                 CashuStore.payLnInvoiceFromEcash({
                     amount: paymentAmount,
-                    paymentRequest
+                    plan: paymentPlan
                 }).then((result) => {
                     // both success paths return the payment; every failure
                     // and the in-flight guard return undefined
@@ -197,11 +187,11 @@ export default class CashuSendingLightning extends React.Component<
                 );
             }
             const isDonationPayment = true;
-            await CashuStore.getPayReq(paymentRequest, isDonationPayment);
+            const plan = await CashuStore.getPayReq(paymentRequest);
 
             const donationPayment = await CashuStore.payLnInvoiceFromEcash({
                 amount: donationAmount.toString(),
-                paymentRequest,
+                plan,
                 isDonationPayment
             });
 
@@ -277,7 +267,8 @@ export default class CashuSendingLightning extends React.Component<
             paymentDuration,
             paymentFee
         } = CashuStore;
-        const payReq = this.paidPayReq;
+        // the invoice CashuPaymentRequest reviewed and handed over
+        const payReq = route.params?.paymentPlan?.payReq;
         const payment_hash = payReq && payReq.payment_hash;
         const paymentAmount =
             amountFromRoute > 0 ? amountFromRoute : payReq?.getRequestAmount;
