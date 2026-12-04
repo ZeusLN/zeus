@@ -696,6 +696,12 @@ class MigrationsUtils {
             changed = this.applyRetiredThemes(settings) || changed;
         }
 
+        if (priorVersion < 4) {
+            // v3 -> v4: stop requesting simple taproot channels from the
+            // LSP. No flag read: the stamp alone keeps this exactly-once.
+            changed = this.applySimpleTaprootRequestOff(settings) || changed;
+        }
+
         settings.settingsVersion = SETTINGS_VERSION;
         return changed;
     }
@@ -1001,6 +1007,20 @@ class MigrationsUtils {
             return true;
         }
         return false;
+    }
+
+    // Turn off requestSimpleTaproot. It defaulted to on (and the v0
+    // 'lsp-taproot-mod' migration turned it on), so an install that chose
+    // it cannot be told from one that never touched it: everyone is moved
+    // off and can turn it back on in Settings > LSP. A simple taproot
+    // channel's funding output is P2TR, which shows its key on chain while
+    // the channel is open; an anchors channel's P2WSH output shows a hash.
+    public applySimpleTaprootRequestOff(settings: any): boolean {
+        if (settings?.requestSimpleTaproot !== true) {
+            return false;
+        }
+        settings.requestSimpleTaproot = false;
+        return true;
     }
 
     // One-shot: clear the last-channel-backup status/time markers so

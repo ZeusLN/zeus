@@ -28,6 +28,7 @@ jest.mock('../utils/BackendUtils', () => ({
     subscribeCustomMessages: jest.fn(),
     initChanAcceptor: jest.fn(),
     supportsFlowLSP: jest.fn(() => true),
+    supportsSimpleTaprootChannels: jest.fn(() => true),
     supportsLSPScustomMessage: () => true,
     supportsLSPS1rest: jest.fn(() => false),
     supportsLSPS1native: jest.fn(() => false),
@@ -2134,6 +2135,61 @@ describe('LSPStore.getZeroConfInvoice', () => {
             jest.mocked(ReactNativeBlobUtil.fetch).mock.calls[0][3] as string
         );
         expect(body.fee_id).toBe('accepted-quote');
+    });
+
+    describe('simpleTaproot', () => {
+        // sends one proposal with these settings and returns its body
+        const proposalBody = async (
+            settings: any,
+            supportsSimpleTaproot = true
+        ) => {
+            const store = makeStore();
+            (store as any).settingsStore.settings = settings;
+            jest.mocked(BackendUtils.supportsSimpleTaprootChannels)
+                .mockReset()
+                .mockReturnValue(supportsSimpleTaproot);
+            jest.mocked(ReactNativeBlobUtil.fetch).mockReset();
+            jest.mocked(ReactNativeBlobUtil.fetch).mockResolvedValue({
+                info: () => ({ status: 400 }),
+                json: () => ({ message: 'rejected' })
+            } as any);
+
+            await expect(
+                store.getZeroConfInvoice('lnbc-inner', {
+                    feeSats: 2000,
+                    feeId: 'quote'
+                })
+            ).rejects.toBeUndefined();
+
+            return JSON.parse(
+                jest.mocked(ReactNativeBlobUtil.fetch).mock
+                    .calls[0][3] as string
+            );
+        };
+
+        it('is not requested when the setting is off', async () => {
+            // the default; SettingsStore.test.ts checks DEFAULT_SETTINGS
+            const body = await proposalBody({ requestSimpleTaproot: false });
+            expect(body.simpleTaproot).toBe(false);
+        });
+
+        it('is not requested when the setting is absent', async () => {
+            const body = await proposalBody({});
+            expect(body.simpleTaproot).toBeFalsy();
+        });
+
+        it('is requested when the user turns it on and the backend supports it', async () => {
+            const body = await proposalBody({ requestSimpleTaproot: true });
+            expect(body.simpleTaproot).toBe(true);
+        });
+
+        it('is not requested when the backend does not support it', async () => {
+            const body = await proposalBody(
+                { requestSimpleTaproot: true },
+                false
+            );
+            expect(body.simpleTaproot).toBe(false);
+        });
     });
 
     it('leaves the flow error fields alone once its invoice request was superseded', async () => {
