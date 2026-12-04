@@ -2653,7 +2653,6 @@ describe('CashuStore single-mint melt state', () => {
             store.cdkInitialized = true;
             store.mintUrls = ['https://mint.example.com'];
             store.syncCDKBalances = jest.fn().mockResolvedValue(undefined);
-            store.payReq = { payment_hash: 'hash-1' };
             // what earlier tests set would answer a reconcile pass here
             (CashuDevKit.checkMeltQuote as jest.Mock).mockReset();
             (CashuDevKit.melt as jest.Mock).mockImplementation(
@@ -2669,7 +2668,7 @@ describe('CashuStore single-mint melt state', () => {
         const pay = (store: any) =>
             store.payLnInvoiceFromEcash({
                 amount: '1000',
-                paymentRequest: 'lnbc10n1ptestinvoice'
+                plan: testPlan({ payment_hash: 'hash-1' })
             });
 
         const payUntilTimeout = async (store: any) => {
@@ -2734,7 +2733,7 @@ describe('CashuStore single-mint melt state', () => {
             const store = timedOutStore();
             const paying = store.payLnInvoiceFromEcash({
                 amount: '1000',
-                paymentRequest: 'lnbc10n1ptestinvoice',
+                plan: testPlan({ payment_hash: 'hash-1' }),
                 isDonationPayment: true
             });
             await jest.advanceTimersByTimeAsync(60_000);
