@@ -39,7 +39,8 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
         stopLnd: jest.fn(),
         checkStatus: jest.fn().mockResolvedValue(0),
         subscribeState: jest.fn(),
-        decodeState: jest.fn()
+        decodeState: jest.fn(),
+        getInfo: jest.fn()
     },
     wallet: {
         genSeed: jest.fn(),
@@ -72,7 +73,7 @@ jest.mock('./SleepUtils', () => ({
 import { NativeModules } from 'react-native';
 import lndMobile from '../lndmobile/LndMobileInjection';
 import { lnrpc } from '../proto/lightning';
-import { settingsStore } from '../stores/Stores';
+import { settingsStore, syncStore } from '../stores/Stores';
 import { isLndError, LndErrorCode } from './LndMobileErrors';
 import {
     checkLndStreamErrorResponse,
@@ -472,5 +473,83 @@ describe('startLnd while another LND cannot be stopped', () => {
         expect(isLndError(error, LndErrorCode.LND_START_FAILED)).toBe(true);
         expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(11);
         expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
+    });
+});
+
+describe('startLnd progress', () => {
+    const startArgs = {
+        lndDir: 'selected-wallet',
+        walletPassword: password,
+        isTorEnabled: false,
+        isTestnet: false
+    };
+
+    // Emit lnd's states for an unlock in order, as the native stream does
+    const emitStates = (states: lnrpc.WalletState[]) => {
+        jest.mocked(lndMobile.index.decodeState).mockImplementation(
+            (data: string) =>
+                new lnrpc.SubscribeStateResponse({
+                    state: states[Number(data)]
+                })
+        );
+        jest.mocked(lndMobile.index.subscribeState).mockImplementation(
+            async () => {
+                for (let i = 0; i < states.length; i++) {
+                    LndMobileEventEmitter.emit('SubscribeState', {
+                        data: String(i)
+                    });
+                    // let the async state handler run before the next state
+                    await new Promise((resolve) => setImmediate(resolve));
+                }
+                return '';
+            }
+        );
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.mocked(lndMobile.index.startLnd).mockResolvedValue(
+            undefined as any
+        );
+        jest.mocked(lndMobile.wallet.unlockWallet).mockResolvedValue(undefined);
+        jest.mocked(lndMobile.index.getInfo).mockResolvedValue({
+            identity_pubkey: 'pubkey'
+        } as any);
+        // skip startSyncing, which the store mock doesn't provide
+        (syncStore as any).isSyncing = true;
+        emitStates([
+            lnrpc.WalletState.LOCKED,
+            lnrpc.WalletState.UNLOCKED,
+            lnrpc.WalletState.RPC_ACTIVE
+        ]);
+    });
+
+    afterEach(() => {
+        LndMobileEventEmitter.removeAllListeners('SubscribeState');
+        (syncStore as any).isSyncing = undefined;
+    });
+
+    it('reports unlocking, then waiting for RPC', async () => {
+        const onProgress = jest.fn();
+
+        await startLnd({ ...startArgs, onProgress });
+
+        expect(lndMobile.wallet.unlockWallet).toHaveBeenCalledWith(password);
+        expect(onProgress.mock.calls.map(([phase]) => phase)).toEqual([
+            'unlocking',
+            'waitingForRpc',
+            'waitingForRpc'
+        ]);
+    });
+
+    it('still starts when onProgress throws', async () => {
+        const onProgress = jest.fn(() => {
+            throw new Error('setState after unmount');
+        });
+
+        await expect(
+            startLnd({ ...startArgs, onProgress })
+        ).resolves.toBeUndefined();
+        expect(lndMobile.index.getInfo).toHaveBeenCalled();
     });
 });

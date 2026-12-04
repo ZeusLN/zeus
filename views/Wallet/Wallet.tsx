@@ -56,6 +56,7 @@ import {
     isLndError,
     isTransientRpcError,
     LndErrorCode,
+    LndStartPhase,
     matchesLndErrorCode,
     retryOnTransientError,
     waitForRpcReady
@@ -166,12 +167,22 @@ interface WalletProps {
     NostrWalletConnectStore: NostrWalletConnectStore;
 }
 
+// The slow phases of an embedded LND connect, shown on the loading screen
+type EmbeddedLndPhase = 'stopping' | LndStartPhase;
+
+const EMBEDDED_LND_PHASE_MESSAGES: Record<EmbeddedLndPhase, string> = {
+    stopping: 'views.Wallet.Wallet.stoppingNode',
+    unlocking: 'views.Wallet.Wallet.unlockingWallet',
+    waitingForRpc: 'views.Wallet.Wallet.waitingForNode'
+};
+
 interface WalletState {
     unlocked: boolean;
     initialLoad: boolean;
     loading: boolean;
     pendingShareIntent?: ShareIntentPayload;
     isChannelMigrating: boolean;
+    embeddedLndPhase?: EmbeddedLndPhase;
 }
 
 @inject(
@@ -888,6 +899,13 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         if (implementation === 'embedded-lnd') {
             if (connecting) {
+                // Shown on the loading screen; a run that a newer connect
+                // replaced must not overwrite the newer run's phase
+                const showLndPhase = (phase?: EmbeddedLndPhase) => {
+                    if (isCurrent()) this.setState({ embeddedLndPhase: phase });
+                };
+                showLndPhase(undefined);
+
                 // Helper to show folder missing alert
                 const showFolderMissingAlert = () => {
                     console.log('showFolderMissingAlert called');
@@ -958,8 +976,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         // for this wallet sets justCreatedNodeDir to its lndDir
                         // and skips this branch
                         if (SettingsStore.embeddedLndStarted) {
+                            showLndPhase('stopping');
                             await stopLnd();
                             if (!isCurrent()) return;
+                            showLndPhase(undefined);
                         }
 
                         if (settings?.ecash?.enableCashu)
@@ -1053,7 +1073,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             walletPassword: walletPassword || '',
                             isTorEnabled: embeddedTor,
                             isTestnet: embeddedLndNetwork === 'Testnet',
-                            isRecovery: recovery
+                            isRecovery: recovery,
+                            onProgress: showLndPhase
                         });
                     } catch (error: any) {
                         const errorMessage = error?.message ?? '';
@@ -1121,6 +1142,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             await CashuStore.initializeWallets();
                         if (!isCurrent()) return;
 
+                        showLndPhase('waitingForRpc');
                         await waitForRpcReady();
                         if (!isCurrent()) return;
                         if (!SyncStore.isSyncing) {
@@ -2086,6 +2108,16 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                                     : SettingsStore.ldkNodeSyncing
                                                     ? localeString(
                                                           'views.Sync.title'
+                                                      ).replace('Zeus', 'ZEUS')
+                                                    : implementation ===
+                                                          'embedded-lnd' &&
+                                                      this.state
+                                                          .embeddedLndPhase
+                                                    ? localeString(
+                                                          EMBEDDED_LND_PHASE_MESSAGES[
+                                                              this.state
+                                                                  .embeddedLndPhase
+                                                          ]
                                                       ).replace('Zeus', 'ZEUS')
                                                     : localeString(
                                                           'views.Wallet.Wallet.startingNode'
