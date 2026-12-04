@@ -35,6 +35,7 @@ interface OrdersState {
     loading: boolean;
     order: any;
     fetchOldOrder: boolean;
+    oldOrderReason: string;
 }
 
 @inject('LSPStore', 'SettingsStore', 'InvoicesStore', 'NodeInfoStore')
@@ -52,7 +53,8 @@ export default class LSPS7Order extends React.Component<
         this.state = {
             loading: true,
             order: null,
-            fetchOldOrder: false
+            fetchOldOrder: false,
+            oldOrderReason: ''
         };
     }
 
@@ -130,7 +132,7 @@ export default class LSPS7Order extends React.Component<
                 if (result?.order_id !== id) return;
                 this.replyReceived = true;
                 this.setState({ order: orderData, fetchOldOrder: false });
-                console.log('Latest Order state fetched!', orderData);
+                console.log('Latest Order state fetched!');
                 if (
                     (result.order_state === LSPOrderState.COMPLETED ||
                         result.order_state === LSPOrderState.FAILED) &&
@@ -146,15 +148,22 @@ export default class LSPS7Order extends React.Component<
     private handleRequestSettled = (rejected = false) => {
         const { LSPStore } = this.props;
         if (this.isUnmounted || this.replyReceived) return;
-        if (rejected || (LSPStore.error && LSPStore.error_msg !== '')) {
-            this.setState({ fetchOldOrder: true });
+        if (rejected || LSPStore.error) {
+            // a rejection ran no store error path, so error_msg is not its
+            // own, and an error reply can come without a message
+            this.setState({
+                fetchOldOrder: true,
+                oldOrderReason:
+                    (!rejected && LSPStore.error_msg) ||
+                    localeString('general.error')
+            });
             console.log('Old Order state fetched!');
         }
     };
 
     render() {
         const { navigation, LSPStore } = this.props;
-        const { loading, order, fetchOldOrder } = this.state;
+        const { loading, order, fetchOldOrder, oldOrderReason } = this.state;
         const result = order?.result || order;
 
         return (
@@ -195,9 +204,7 @@ export default class LSPS7Order extends React.Component<
                         {fetchOldOrder && (
                             <View style={{ paddingHorizontal: 20 }}>
                                 <WarningMessage
-                                    message={`${
-                                        LSPStore.error_msg
-                                    }: ${localeString(
+                                    message={`${oldOrderReason}: ${localeString(
                                         'views.LSPS1.showingPreviousState'
                                     )}`}
                                 />

@@ -47,6 +47,8 @@ import LSPS1Order from '../LSPS1/Order';
 import LSPS7Order from '../LSPS7/Order';
 
 const WARNING = 'timed out: views.LSPS1.showingPreviousState';
+const GENERIC_WARNING = 'general.error: views.LSPS1.showingPreviousState';
+const ANY_WARNING = /views\.LSPS1\.showingPreviousState/;
 
 const orderIn = (order_state: string, order_id = 'order-1') => ({
     result: { order_id, order_state }
@@ -170,6 +172,21 @@ describe.each([
         }
     );
 
+    it('shows but does not store a CREATED reply', async () => {
+        (Storage.getItem as jest.Mock).mockResolvedValue(
+            JSON.stringify([
+                JSON.stringify({ order: orderIn('EXPECT_PAYMENT'), native })
+            ])
+        );
+        await renderView();
+        expect(screen.getByText('EXPECT_PAYMENT')).toBeTruthy();
+
+        await reply(orderIn('CREATED'));
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(store.updateOrderInStorage).not.toHaveBeenCalled();
+    });
+
     it('does not store the reply when orderShouldUpdate is set', async () => {
         await renderView(true);
         await reply(orderIn('COMPLETED'));
@@ -199,15 +216,43 @@ describe.each([
         expect(screen.queryByText(WARNING)).toBeNull();
     });
 
-    it('keeps the stored order with a warning when the request rejects', async () => {
+    it.each([
+        ['no error message', ''],
+        ['the message of another request', 'timed out']
+    ])(
+        'keeps the stored order with a generic warning when the request rejects with %s',
+        async (_name, leftover) => {
+            await renderView();
+            await act(async () => {
+                runInAction(() => (store.error_msg = leftover));
+                rejectRequest(new Error('send failed'));
+            });
+
+            expect(screen.getByText('CREATED')).toBeTruthy();
+            expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
+        }
+    );
+
+    it('shows no warning when the request settles without an error', async () => {
         await renderView();
         await act(async () => {
             runInAction(() => (store.error_msg = 'timed out'));
-            rejectRequest(new Error('send failed'));
+            settle();
         });
 
         expect(screen.getByText('CREATED')).toBeTruthy();
-        expect(screen.getByText(WARNING)).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+    });
+
+    it('shows a generic warning on an error reply without a message', async () => {
+        await renderView();
+        await act(async () => {
+            runInAction(() => (store.error = true));
+            settle();
+        });
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
     });
 
     it('shows no warning over a reply when an older error is left', async () => {
