@@ -99,7 +99,11 @@ import { confirmAction } from '../../utils/ActionUtils';
 import { createLdkNodeWallet } from '../../utils/LdkNodeUtils';
 import Storage from '../../storage';
 import { CUSTODIAL_LNDHUBS } from '../../utils/AddressUtils';
-import { clearNodeKeychainData } from '../../utils/DataClearUtils';
+import {
+    clearCDKDatabase,
+    clearNodeKeychainData,
+    deleteNodeDataDirectoryWithRetry
+} from '../../utils/DataClearUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { reAuthNavigation } from '../../utils/NavigationUtils';
 
@@ -1087,25 +1091,46 @@ describe('WalletConfiguration', () => {
 
     describe('wallet deletion', () => {
         const OTHER_NODE = { ...LND_NODE, host: 'https://other.example.com' };
+        let alertSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            alertSpy.mockRestore();
+        });
 
         // Opens the saved wallet at index 0 and confirms "Delete Wallet"
         const deleteWallet = async (
             nodes: any[],
             active: boolean,
-            nwcOverrides: Record<string, jest.Mock> = {}
+            nwcOverrides: Record<string, jest.Mock> = {},
+            refuseWrite = false
         ) => {
             const calls: string[] = [];
             const settings = { nodes, selectedNode: 0, privacy: {} };
             const SettingsStore = {
                 settings,
-                updateSettings: jest.fn(async (update: any) => {
+                updateSettings: jest.fn(async (update: any, options?: any) => {
                     calls.push('updateSettings');
-                    return {
-                        ...settings,
-                        ...(typeof update === 'function'
+                    const resolved =
+                        typeof update === 'function'
                             ? update(settings)
-                            : update)
-                    };
+                            : update;
+                    // A refused write resolves with the unchanged
+                    // settings, as SettingsStore.applySettingsUpdate does
+                    if (refuseWrite) return settings;
+                    // SettingsStore.setSettings refuses an empty wallet
+                    // list over a populated one without the opt-in
+                    if (
+                        resolved.nodes?.length === 0 &&
+                        settings.nodes.length > 0 &&
+                        !options?.allowEmptyNodes
+                    ) {
+                        return settings;
+                    }
+                    return { ...settings, ...resolved };
                 }),
                 setConnectingStatus: jest.fn(),
                 invalidateConnection: jest.fn()
@@ -1242,6 +1267,81 @@ describe('WalletConfiguration', () => {
                 expect.objectContaining({ host: LND_NODE.host, port: '9090' }),
                 [OTHER_NODE]
             );
+        });
+
+        it('keeps the data directory when the settings write is refused', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            (deleteNodeDataDirectoryWithRetry as jest.Mock).mockClear();
+            const { navigation } = await deleteWallet(
+                [LND_NODE, OTHER_NODE],
+                true,
+                {},
+                true
+            );
+
+            expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
+            expect(navigation.popTo).not.toHaveBeenCalled();
+            expect(navigation.reset).not.toHaveBeenCalled();
+            expect(alertSpy).toHaveBeenCalledWith(
+                'general.error',
+                'views.Settings.WalletConfiguration.deleteWallet.failed'
+            );
+            consoleError.mockRestore();
+        });
+
+        it('keeps the data directory when the write deleting the last wallet is refused', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            (deleteNodeDataDirectoryWithRetry as jest.Mock).mockClear();
+            const { calls, navigation } = await deleteWallet(
+                [LND_NODE],
+                true,
+                {},
+                true
+            );
+
+            expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
+            expect(calls).not.toContain('deleteAllConnectionData');
+            expect(navigation.reset).not.toHaveBeenCalled();
+            expect(alertSpy).toHaveBeenCalledTimes(1);
+            consoleError.mockRestore();
+        });
+
+        it('deletes the data directory once the config is removed', async () => {
+            (deleteNodeDataDirectoryWithRetry as jest.Mock).mockClear();
+            await deleteWallet([LND_NODE, OTHER_NODE], true);
+
+            expect(deleteNodeDataDirectoryWithRetry).toHaveBeenCalledTimes(1);
+            expect(alertSpy).not.toHaveBeenCalled();
+        });
+
+        it('opts in to an empty wallet list when deleting the last wallet', async () => {
+            (deleteNodeDataDirectoryWithRetry as jest.Mock).mockClear();
+            const { calls, navigation } = await deleteWallet([LND_NODE], true);
+
+            expect(deleteNodeDataDirectoryWithRetry).toHaveBeenCalledTimes(1);
+            expect(calls).toContain('deleteAllConnectionData');
+            expect(navigation.reset).toHaveBeenCalled();
+        });
+
+        it('does not offer a retry when cleanup fails after the config is removed', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            (clearCDKDatabase as jest.Mock).mockRejectedValueOnce(
+                new Error('database locked')
+            );
+            await deleteWallet([LND_NODE], true);
+
+            expect(consoleError).toHaveBeenCalledWith(
+                'Error deleting wallet:',
+                expect.any(Error)
+            );
+            expect(alertSpy).not.toHaveBeenCalled();
+            consoleError.mockRestore();
         });
 
         it('still deletes an inactive wallet when its NWC connections cannot be deleted', async () => {
