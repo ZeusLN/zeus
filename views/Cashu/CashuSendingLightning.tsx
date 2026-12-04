@@ -36,6 +36,7 @@ import UrlUtils from '../../utils/UrlUtils';
 
 import Storage from '../../storage';
 
+import Clock from '../../assets/images/SVG/Clock.svg';
 import Wordmark from '../../assets/images/SVG/wordmark-black.svg';
 
 import Header from '../../components/Header';
@@ -242,7 +243,10 @@ export default class CashuSendingLightning extends React.Component<
 
     private handleBackPress(): boolean {
         const { CashuStore, navigation } = this.props;
-        if (!CashuStore.error && this.successfullySent(CashuStore)) {
+        if (
+            !CashuStore.error &&
+            (this.successfullySent(CashuStore) || this.inTransit(CashuStore))
+        ) {
             navigation.popTo('Wallet');
             return true;
         }
@@ -262,17 +266,30 @@ export default class CashuSendingLightning extends React.Component<
         return !!cashuStore.paymentSuccess;
     }
 
+    // The mint took the melt for this screen's invoice but has not settled
+    // it: payLnInvoiceFromEcash reports that as a paymentError, yet the
+    // payment may still complete. inFlightPayment is shared with other
+    // payments (NWC), so it only counts for the invoice paid here.
+    private inTransit(cashuStore: CashuStore): boolean {
+        const paymentRequest = this.props.route.params?.paymentRequest;
+        const inFlight = cashuStore.inFlightPayment;
+        return (
+            !!cashuStore.paymentError &&
+            !!paymentRequest &&
+            !!inFlight?.isInTransit &&
+            inFlight.bolt11 === paymentRequest
+        );
+    }
+
     render() {
         const { CashuStore, ContactStore, LnurlPayStore, navigation, route } =
             this.props;
         const amountFromRoute = Number(route.params?.paymentAmount);
         const {
             loading,
-            paymentError,
             paymentSuccess,
             error_msg,
             paymentPreimage,
-            paymentErrorMsg,
             noteKey,
             paymentDuration,
             paymentFee
@@ -301,10 +318,15 @@ export default class CashuSendingLightning extends React.Component<
         );
 
         const success = this.successfullySent(CashuStore);
+        const inTransit = this.inTransit(CashuStore);
+        // an in-flight melt is not a failure: show it as pending instead
+        const paymentError = !inTransit && CashuStore.paymentError;
+        const paymentErrorMsg = inTransit ? '' : CashuStore.paymentErrorMsg;
         const windowSize = Dimensions.get('window');
 
-        // Show loading animation until we have a result (success or error)
-        const showLoading = !paymentSuccess && !paymentError;
+        // Show loading animation until we have a result (success, in
+        // flight or error)
+        const showLoading = !paymentSuccess && !CashuStore.paymentError;
 
         if (showLoading) {
             return (
@@ -348,12 +370,44 @@ export default class CashuSendingLightning extends React.Component<
                                     fill={themeColor('highlight')}
                                 />
                             )}
-                            {!paymentError && (
+                            {!paymentError && !inTransit && (
                                 <PaymentSuccessView
                                     paymentAmount={paymentAmount}
                                     feeAmount={paymentFee}
                                     paymentDuration={paymentDuration}
                                 />
+                            )}
+                            {inTransit && (
+                                <View
+                                    style={{
+                                        padding: 20,
+                                        marginTop: 10,
+                                        marginBottom: 10,
+                                        alignItems: 'center'
+                                    }}
+                                >
+                                    <Clock
+                                        color={themeColor('bitcoin')}
+                                        width={windowSize.height * 0.16}
+                                        height={windowSize.height * 0.16}
+                                    />
+                                    <Text
+                                        style={{
+                                            color: themeColor('text'),
+                                            fontFamily: 'Roboto-Regular',
+                                            fontSize:
+                                                windowSize.width *
+                                                windowSize.scale *
+                                                0.014,
+                                            marginTop: windowSize.height * 0.03,
+                                            textAlign: 'center'
+                                        }}
+                                    >
+                                        {localeString(
+                                            'views.SendingLightning.inTransit'
+                                        )}
+                                    </Text>
+                                </View>
                             )}
                             {(!!paymentError || !!paymentErrorMsg) && (
                                 <PaymentErrorView
@@ -361,6 +415,7 @@ export default class CashuSendingLightning extends React.Component<
                                 />
                             )}
                             {!paymentError &&
+                                !inTransit &&
                                 payment_hash === LnurlPayStore.paymentHash &&
                                 LnurlPayStore.successAction &&
                                 // the preimage is only needed to decrypt

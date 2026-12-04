@@ -48,6 +48,7 @@ jest.mock('../../storage', () => ({
     getItem: jest.fn().mockResolvedValue('')
 }));
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
+jest.mock('../../assets/images/SVG/Clock.svg', () => 'Clock');
 
 import * as React from 'react';
 import { render, screen, waitFor } from '@testing-library/react-native';
@@ -460,5 +461,67 @@ describe('CashuSendingLightning payment details after a donation', () => {
 
         expect(details().paymentHash).toBeUndefined();
         expect(details().memo).toBeUndefined();
+    });
+});
+
+describe('CashuSendingLightning in-flight melt', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    const inFlightMsg =
+        'The mint has not settled this payment yet. It is in flight';
+
+    // what payLnInvoiceFromEcash leaves in the store when it throws for a
+    // melt the mint took but has not settled
+    const inFlightPayment = (bolt11: string) => ({
+        bolt11,
+        isInTransit: true
+    });
+
+    const renderSettled = async (store: any) => {
+        const cashuStore: any = { ...buildCashuStore(), ...store };
+        await render(
+            view(cashuStore, {
+                paymentAmount: '100',
+                paymentRequest: 'lnbc1reviewed'
+            })
+        );
+    };
+
+    const ofType = (type: string) =>
+        screen.container.queryAll((n) => n.type === type);
+
+    it('shows an in-flight melt as pending, not as an error', async () => {
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: inFlightMsg,
+            inFlightPayment: inFlightPayment('lnbc1reviewed')
+        });
+
+        expect(ofType('Clock')).toHaveLength(1);
+        expect(ofType('Wordmark')).toHaveLength(1);
+        expect(ofType('PaymentErrorView')).toHaveLength(0);
+        expect(ofType('PaymentSuccessView')).toHaveLength(0);
+        expect(ofType('SendingLoadingView')).toHaveLength(0);
+    });
+
+    it('still shows a failed melt as an error', async () => {
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: 'Error paying invoice'
+        });
+
+        expect(ofType('PaymentErrorView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
+    });
+
+    it('shows an error when the in-flight payment is for another invoice', async () => {
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: 'Error paying invoice',
+            inFlightPayment: inFlightPayment('lnbc1nwc')
+        });
+
+        expect(ofType('PaymentErrorView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
     });
 });
