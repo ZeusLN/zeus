@@ -162,6 +162,61 @@ describe('Invoice.getMemo', () => {
         expect(invoice.getMemo).toBe('Pay me');
         expect(invoice.getNameDescReceiver).toBe('Alice');
     });
+
+    describe('with a description hash', () => {
+        // as lnd returns it
+        const description_hash = Buffer.from('ab'.repeat(32), 'hex').toString(
+            'base64'
+        );
+        const lnurlMetadata = JSON.stringify([
+            ['text/plain', 'Payment to alice'],
+            ['text/identifier', 'alice@example.com']
+        ]);
+
+        it('shows the text/plain entry of LNURL metadata', () => {
+            const invoice = new Invoice({
+                memo: lnurlMetadata,
+                description_hash
+            });
+            expect(invoice.getMemo).toBe('Payment to alice');
+            expect(invoice.getKeysendMessageOrMemo).toBe('Payment to alice');
+        });
+
+        it('shows the content of a zap request', () => {
+            const invoice = new Invoice({
+                memo: JSON.stringify({
+                    kind: 9734,
+                    content: 'Great post',
+                    tags: [['relays', 'wss://relay.example.com']]
+                }),
+                description_hash
+            });
+            expect(invoice.getMemo).toBe('Great post');
+        });
+
+        it('shows no memo for a description that does not parse', () => {
+            const invoice = new Invoice({
+                memo: lnurlMetadata.slice(0, 30),
+                description_hash
+            });
+            expect(invoice.getMemo).toBeUndefined();
+        });
+
+        it('keeps a memo that is text', () => {
+            const invoice = new Invoice({
+                memo: 'ZEUS Pay: tip',
+                description_hash
+            });
+            expect(invoice.getMemo).toBe('ZEUS Pay: tip');
+            expect(invoice.isZeusPay).toBe(true);
+        });
+    });
+
+    it('keeps a JSON memo when the invoice has no description hash', () => {
+        const memo = JSON.stringify([['text/plain', 'Payment to alice']]);
+        const invoice = new Invoice({ memo });
+        expect(invoice.getMemo).toBe(memo);
+    });
 });
 
 describe('Invoice.determineFormattedOriginalTimeUntilExpiry', () => {
