@@ -281,6 +281,10 @@ export default class SendingLightning extends React.Component<
                     .replace('msat', '');
                 const msat = +result.amount_msat.toString().replace('msat', '');
                 donationFee = ((msatSent - msat) / 1000).toString();
+            } else if (result?.fee_msat) {
+                // NWC reports the fee only here: its payment list has
+                // fees_paid, not fee_msat
+                donationFee = (Number(result.fee_msat) / 1000).toString();
             }
 
             let payment_preimage = '';
