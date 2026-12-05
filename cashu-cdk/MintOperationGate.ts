@@ -25,7 +25,7 @@
  * there so recovery does not fail or undo an operation this process is still
  * running.
  *
- * Checked against the CDK 0.18.1 to 0.18.3 sources, whose recovery and saga
+ * Checked against the CDK 0.18.1 to 0.18.5 sources, whose recovery and saga
  * code is identical. Recheck on a CDK bump: the cap relies on it.
  */
 
