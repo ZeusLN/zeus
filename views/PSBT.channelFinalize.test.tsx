@@ -3,6 +3,7 @@ jest.mock('mobx-react', () => ({
     observer: (component: any) => component
 }));
 jest.mock('@rneui/themed', () => ({ ButtonGroup: 'ButtonGroup' }));
+jest.mock('../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('../components/AnimatedQRDisplay', () => 'AnimatedQRDisplay');
 jest.mock('../components/Button', () => 'Button');
 jest.mock('../components/Header', () => 'Header');

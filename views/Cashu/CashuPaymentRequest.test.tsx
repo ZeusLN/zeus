@@ -18,6 +18,7 @@ jest.mock('../../components/Button', () => {
         </Pressable>
     );
 });
+jest.mock('../../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('../../components/EcashMintPicker', () => 'EcashMintPicker');
 jest.mock('../../components/SwipeButton', () => 'SwipeButton');
 jest.mock('../../components/Conversion', () => 'Conversion');
