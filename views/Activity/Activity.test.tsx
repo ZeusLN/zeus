@@ -83,6 +83,9 @@ const renderActivity = async ({
                 } as any
             }
             SwapStore={{} as any}
+            ChannelsStore={{ enrichedChannels: [] } as any}
+            NodeInfoStore={{ testnet: false } as any}
+            SpliceStore={{} as any}
             route={{ params: {} } as any}
         />
     );

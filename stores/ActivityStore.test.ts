@@ -25,7 +25,8 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsAMP: jest.fn(() => false),
         supportsLightningAddress: jest.fn(() => false),
         supportsKeysend: jest.fn(() => false),
-        supportsCircularRebalancing: jest.fn(() => false)
+        supportsCircularRebalancing: jest.fn(() => false),
+        supportsSplicing: jest.fn(() => false)
     }
 }));
 jest.mock('../utils/ActivityFilterUtils', () => ({
@@ -76,6 +77,7 @@ describe('ActivityStore scoped LND fetches', () => {
             { transactions: [] } as any,
             { checkPendingItems: jest.fn() } as any,
             { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
             { nodeInfo: { version: '0.20.0-beta' } } as any
         );
         const startDate = new Date(2024, 4, 10);
@@ -127,6 +129,7 @@ describe('ActivityStore scoped LND fetches', () => {
             { transactions: [] } as any,
             { checkPendingItems: jest.fn() } as any,
             { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
             nodeInfoStore as any
         );
 
@@ -156,6 +159,7 @@ describe('ActivityStore scoped LND fetches', () => {
             { transactions: [] } as any,
             { checkPendingItems: jest.fn() } as any,
             { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
             { nodeInfo: { version: '0.20.0-beta' } } as any
         );
         (store as any).activityPayments = [activityItem(1)];
@@ -193,6 +197,7 @@ describe('ActivityStore scoped LND fetches', () => {
             { transactions: [] } as any,
             { checkPendingItems: jest.fn() } as any,
             { swaps: [] } as any,
+            { splices: [] } as any,
             { nodeInfo: { version: '0.20.0-beta' } } as any
         );
         store.filters = {
@@ -233,6 +238,7 @@ describe('ActivityStore scoped LND fetches', () => {
             { transactions: [] } as any,
             { checkPendingItems: jest.fn() } as any,
             { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
             { nodeInfo: {} } as any
         );
 
@@ -282,6 +288,7 @@ describe('ActivityStore effective filters', () => {
             {} as any,
             {} as any,
             {} as any,
+            { splices: [] } as any,
             { nodeInfo: {}, testnet } as any
         );
 

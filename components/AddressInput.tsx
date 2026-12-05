@@ -32,6 +32,8 @@ const AddressInput: React.FC<AddressInputProps> = ({
                     value={value}
                     onChangeText={onChangeText}
                     placeholder={placeholder}
+                    autoCapitalize="none"
+                    autoCorrect={false}
                 />
                 {loading && (
                     <View style={styles.loadingOverlay}>

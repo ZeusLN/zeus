@@ -39,7 +39,8 @@ export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
         supportsLSPS1rest: true,
         supportsLSPS7native: true,
         supportsCashuWallet: true,
-        supportsLightningAddress: true
+        supportsLightningAddress: true,
+        supportsSplicing: true
     },
     lndhub: { supportsOnchainReceiving: true },
     'nostr-wallet-connect': {}
