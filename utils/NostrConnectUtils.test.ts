@@ -1770,6 +1770,59 @@ describe('NostrConnectUtils', () => {
                 }
             );
 
+            // Clients check the description against description_hash, so it
+            // stays the zap request, not the readable part the app shows
+            it('sends the description of a description hash invoice as stored', () => {
+                const zapRequest = JSON.stringify({
+                    kind: 9734,
+                    content: 'Great post',
+                    tags: [['relays', 'wss://relay.example.com']]
+                });
+                const descriptionHash = 'ab'.repeat(32);
+                const activity: ConnectionActivity = {
+                    id: INVOICE_A,
+                    type: 'make_invoice',
+                    payment_source: 'lightning',
+                    status: 'success',
+                    invoice: new Invoice(
+                        lndInvoice({
+                            memo: zapRequest,
+                            description_hash:
+                                Base64Utils.hexToBase64(descriptionHash)
+                        })
+                    )
+                };
+
+                const tx =
+                    NostrConnectUtils.convertConnectionActivityToNip47Transaction(
+                        activity
+                    );
+
+                expect(activity.invoice?.getMemo).toBe('Great post');
+                expect(tx.description).toBe(zapRequest);
+                expect(tx.description_hash).toBe(descriptionHash);
+            });
+
+            it('sends the memo the app shows for an invoice without a description hash', () => {
+                const activity: ConnectionActivity = {
+                    id: INVOICE_A,
+                    type: 'make_invoice',
+                    payment_source: 'lightning',
+                    status: 'success',
+                    invoice: new Invoice(
+                        lndInvoice({ memo: 'Alice:  Coffee%20please' })
+                    )
+                };
+
+                const tx =
+                    NostrConnectUtils.convertConnectionActivityToNip47Transaction(
+                        activity
+                    );
+
+                expect(tx.description).toBe('Coffee please');
+                expect(tx.description_hash).toBe('');
+            });
+
             it('never reports the payment request as a payment hash', () => {
                 const activity: ConnectionActivity = {
                     id: INVOICE_A,

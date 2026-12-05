@@ -1876,10 +1876,18 @@ export default class NostrConnectUtils {
                 ? undefined
                 : NostrConnectUtils.coerceLightningInvoice(activity.invoice);
 
-        const description =
-            activity.invoice?.getMemo || activity.payment?.getMemo || '';
-
         const description_hash = lightningInvoice?.getDescriptionHash || '';
+
+        // With a description hash the stored memo is the description the
+        // hash was made from (LNURL metadata or a zap request). Clients
+        // check it against description_hash, so it is sent as stored, not
+        // as the readable part getMemo shows.
+        const description =
+            (description_hash &&
+                (lightningInvoice?.memo || lightningInvoice?.description)) ||
+            activity.invoice?.getMemo ||
+            activity.payment?.getMemo ||
+            '';
 
         const preimage =
             activity.preimage ||
