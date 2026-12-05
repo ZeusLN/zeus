@@ -6,6 +6,7 @@ import { TransactionPageRequest } from '../utils/OnchainTransactionUtils';
 import { localeString } from '../utils/LocaleUtils';
 
 import lndMobile from '../lndmobile/LndMobileInjection';
+import { lnrpc } from '../proto/lightning';
 import { decodeSubscribeTransactionsResult } from '../lndmobile/onchain';
 
 import {
@@ -109,7 +110,19 @@ export default class EmbeddedLND extends LND {
     };
     getChannels = async () => await listChannels();
     getPendingChannels = async () => await pendingChannels();
-    getClosedChannels = async () => await closedChannels();
+    getClosedChannels = async () => {
+        const response = await closedChannels();
+        // protobufjs does not decode a field that holds its default value onto
+        // the message, and models copy only own fields. COOPERATIVE_CLOSE is
+        // close_type 0, so a cooperative close would have no close type.
+        response.channels.forEach((channel) => {
+            if (!Object.prototype.hasOwnProperty.call(channel, 'close_type')) {
+                channel.close_type =
+                    lnrpc.ChannelCloseSummary.ClosureType.COOPERATIVE_CLOSE;
+            }
+        });
+        return response;
+    };
     getChannelInfo = async (chanId: string) => await getChanInfo(chanId);
     getBlockchainBalance = async (data: any) => await walletBalance(data);
     getLightningBalance = async () => await channelBalance();
