@@ -60,7 +60,9 @@ jest.mock('./SwapUtils', () => ({
 }));
 jest.mock('../backends/LNC/credentialStore', () => ({
     LNC_STORAGE_KEY: 'lnc-rn',
-    hash: (value: string) => `hashed(${value})`
+    hash: (value: string) => `hashed(${value})`,
+    lncPairingPhrases: jest.requireActual('../backends/LNC/credentialStore')
+        .lncPairingPhrases
 }));
 
 import {
