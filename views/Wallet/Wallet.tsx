@@ -72,6 +72,7 @@ import { isBatterySaverEnabled } from '../../utils/BatteryUtils';
 import { fetchLncData } from '../../utils/LncFetchUtils';
 import { IS_BACKED_UP_KEY } from '../../utils/MigrationUtils';
 import { protectedNavigation } from '../../utils/NavigationUtils';
+import { processPendingNwcActivityLink } from '../../utils/NwcActivityLinkUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { restartNeeded } from '../../utils/RestartUtils';
@@ -1575,6 +1576,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         // Process any deep link that was deferred while login was required
         LinkingUtils.processPendingDeepLink(this.props.navigation);
+        processPendingNwcActivityLink();
 
         // Process pending share intent after wallet is fully loaded and synced
         this.processPendingShareIntent();
@@ -1611,7 +1613,11 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         try {
             const pendingPaymentData = await loadPendingPaymentData();
             if (pendingPaymentData) {
-                const { navigation } = this.props;
+                const { SettingsStore, navigation } = this.props;
+
+                // like a deep link, wait for the login; the payment stays in
+                // storage for the refresh that follows it
+                if (SettingsStore.externalInputAuthRequired()) return;
 
                 if (pendingPaymentData.payment_request) {
                     navigation.navigate('PaymentRequest', {
