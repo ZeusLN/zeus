@@ -40,14 +40,13 @@ const usdEntry = {
     currencyPair: 'USD/BTC'
 };
 
-const newStore = (fiatRatesSource: string, fiatEnabled: boolean) =>
-    new FiatStore({
-        getSettings: async () => ({
-            fiatEnabled,
-            fiat: 'USD',
-            fiatRatesSource
-        })
+const newStore = (fiatRatesSource: string, fiatEnabled: boolean) => {
+    const settings = { fiatEnabled, fiat: 'USD', fiatRatesSource };
+    return new FiatStore({
+        settings,
+        getSettings: async () => settings
     } as any);
+};
 
 const settle = async (store: FiatStore) => {
     await Promise.resolve();

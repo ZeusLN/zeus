@@ -700,12 +700,19 @@ export default class FiatStore {
     // BTC_USD,BTC_AUD,BTC_BRL,BTC_CAD,BTC_CHF,BTC_CLP,BTC_CNY,BTC_CZK,BTC_DKK,BTC_EUR,BTC_GBP,BTC_HKD,BTC_HUF,BTC_INR,BTC_ISK,BTC_JPY,BTC_KRW,BTC_NZD,BTC_PLN,BTC_RON,BTC_RUB,BTC_SEK,BTC_SGD,BTC_THB,BTC_TRY,BTC_TWD,BTC_ILS,BTC_ARS,BTC_NGN,BTC_LBP,BTC_MYR,BTC_UAH,BTC_JMD,BTC_COP,BTC_MXN,BTC_VES,BTC_TZS,BTC_QAR,BTC_TND,BTC_NOK,BTC_AED,BTC_TTD,BTC_PHP,BTC_CDF,BTC_XAF,BTC_KES,BTC_UGX,BTC_ZAR,BTC_CUP,BTC_DOP,BTC_BZD,BTC_BOB,BTC_CRC,BTC_GTQ,BTC_NIO,BTC_PYG,BTC_UYU,BTC_MRU,BTC_ALL,BTC_ANG,BTC_AOA,BTC_BDT,BTC_BGN,BTC_BHD,BTC_BIF,BTC_BMD,BTC_BWP,BTC_DJF,BTC_DZD,BTC_EGP,BTC_ETB,BTC_GEL,BTC_GHS,BTC_GNF,BTC_HNL,BTC_IRR,BTC_JOD,BTC_KGS,BTC_KZT,BTC_LKR,BTC_MAD,BTC_MGA,BTC_NAD,BTC_NPR,BTC_PAB,BTC_PEN,BTC_PKR,BTC_RSD,BTC_RWF,BTC_UZS,BTC_VND,BTC_XAG,BTC_XAU,BTC_ZMW,BTC_SAR,BTC_OMR,BTC_XOF,BTC_MWK,BTC_LSL,BTC_SZL
     @action
     public getFiatRates = async () => {
-        // try not to slam endpoint
+        // One request at a time. The settings can change while it is out, so
+        // they are compared again when it ends.
         if (this.loading) return;
         this.loading = true;
 
+        let loaded: { fiatRatesSource?: string; fiat?: string } = {};
         try {
             const settings = await this.settingsStore.getSettings();
+            // copy the values: getSettings returns the store's own object
+            loaded = {
+                fiatRatesSource: settings.fiatRatesSource,
+                fiat: settings.fiat
+            };
 
             if (
                 this.fiatRates != null &&
@@ -740,6 +747,17 @@ export default class FiatStore {
         } finally {
             this.loading = false;
         }
+
+        // A change during the load needs another request: a new source, or a
+        // new currency when the source is not ZEUS (the ZEUS response has
+        // every currency). Nothing when fiat was turned off meanwhile.
+        const settings = this.settingsStore.settings;
+        const changed =
+            settings.fiatEnabled &&
+            (settings.fiatRatesSource !== loaded.fiatRatesSource ||
+                (settings.fiatRatesSource.toLowerCase() !== 'zeus' &&
+                    settings.fiat !== loaded.fiat));
+        if (changed) await this.getFiatRates();
     };
 
     public formatAmountForDisplay = (input: string | number) => {
