@@ -311,9 +311,8 @@ describe('MigrationUtils', () => {
         payments: {
             slideToPayThreshold: 10000
         },
-        // the v0 'lsp-taproot-mod' step turns it on, then the v4 step
-        // turns it off again
-        requestSimpleTaproot: false,
+        // no requestSimpleTaproot: a legacy blob without it is left
+        // without it, which every reader takes as off
         settingsVersion: SETTINGS_VERSION,
         speedloader: 'https://egs.lnze.us/',
         // backfilled by applyMissingSettingsGroups. clipboard/enableMempoolRates
@@ -396,7 +395,7 @@ describe('MigrationUtils', () => {
                 ...defaultSettings
             });
         });
-        it('handles mod1', async () => {
+        it('keeps a legacy simple taproot request that is off', async () => {
             await expect(
                 MigrationUtils.legacySettingsMigrations(
                     JSON.stringify({
@@ -406,7 +405,18 @@ describe('MigrationUtils', () => {
                 )
             ).resolves.toEqual({
                 ...defaultSettings,
+                requestSimpleTaproot: false,
                 fiatRatesSource: 'Yadio'
+            });
+        });
+        it('turns off a legacy simple taproot request', async () => {
+            await expect(
+                MigrationUtils.legacySettingsMigrations(
+                    JSON.stringify({ requestSimpleTaproot: true })
+                )
+            ).resolves.toEqual({
+                ...defaultSettings,
+                requestSimpleTaproot: false
             });
         });
         it('handles mod2', async () => {

@@ -2174,8 +2174,10 @@ describe('LSPStore.getZeroConfInvoice', () => {
         });
 
         it('is not requested when the setting is absent', async () => {
+            // sent as false, not left out of the body for the server to
+            // default
             const body = await proposalBody({});
-            expect(body.simpleTaproot).toBeFalsy();
+            expect(body.simpleTaproot).toBe(false);
         });
 
         it('is requested when the user turns it on and the backend supports it', async () => {

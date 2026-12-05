@@ -357,22 +357,18 @@ class MigrationsUtils {
         // and no intermediate setSettings calls are made: the migrated
         // blob is persisted once by storageMigrationV2 and stamped with
         // settingsVersion, which the modern load path checks instead
-        // (#4470: fewer keystore ops).
-        const [mod, mod2, mod3, mod4, mod5, mod6, mod7, mod8] =
-            await Promise.all([
-                EncryptedStorage.getItem('lsp-taproot-mod'),
-                EncryptedStorage.getItem('lsp-preview-mod'),
-                EncryptedStorage.getItem('neutrino-peers-mod1'),
-                EncryptedStorage.getItem('lsps1-hosts1'),
-                EncryptedStorage.getItem('millisat_amounts'),
-                EncryptedStorage.getItem('egs-host'),
-                EncryptedStorage.getItem('bimodal-bug-9085'),
-                EncryptedStorage.getItem('nostr-relays-2024')
-            ]);
-
-        if (!mod) {
-            newSettings.requestSimpleTaproot = true;
-        }
+        // (#4470: fewer keystore ops). The first one, 'lsp-taproot-mod',
+        // is no longer read: it only turned requestSimpleTaproot on, and
+        // the v4 step in applySettingsMigrations turns it off.
+        const [mod2, mod3, mod4, mod5, mod6, mod7, mod8] = await Promise.all([
+            EncryptedStorage.getItem('lsp-preview-mod'),
+            EncryptedStorage.getItem('neutrino-peers-mod1'),
+            EncryptedStorage.getItem('lsps1-hosts1'),
+            EncryptedStorage.getItem('millisat_amounts'),
+            EncryptedStorage.getItem('egs-host'),
+            EncryptedStorage.getItem('bimodal-bug-9085'),
+            EncryptedStorage.getItem('nostr-relays-2024')
+        ]);
 
         if (!mod2) {
             if (newSettings?.lspMainnet === 'https://lsp-preview.lnolymp.us') {
@@ -1009,10 +1005,10 @@ class MigrationsUtils {
         return false;
     }
 
-    // Turn off requestSimpleTaproot. It defaulted to on (and the v0
-    // 'lsp-taproot-mod' migration turned it on), so an install that chose
-    // it cannot be told from one that never touched it: everyone is moved
-    // off and can turn it back on in Settings > LSP. A simple taproot
+    // Turn off requestSimpleTaproot. It defaulted to on (and older
+    // versions' 'lsp-taproot-mod' migration turned it on), so an install
+    // that chose it cannot be told from one that never touched it:
+    // everyone is moved off and can turn it back on in Settings > LSP. A simple taproot
     // channel's funding output is P2TR, which shows its key on chain while
     // the channel is open; an anchors channel's P2WSH output shows a hash.
     public applySimpleTaprootRequestOff(settings: any): boolean {
