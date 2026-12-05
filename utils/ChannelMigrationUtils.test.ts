@@ -1181,6 +1181,25 @@ describe('ChannelMigrationUtils', () => {
                 ]);
                 expect(fetchedPaths()).toContain('/api/channels-backup');
             });
+
+            it('shows the replace-backup prompt with the DateTimeUtils-formatted server date', async () => {
+                mockOlympusServer({ lastBackupAt: 1700000000000 });
+
+                await uploadChannelBackupToOlympus(
+                    'lnd',
+                    false,
+                    'pubkey',
+                    'seed'
+                );
+
+                expect(Alert.alert).toHaveBeenCalledWith(
+                    'views.Tools.migration.export.existingBackupFound',
+                    `views.Tools.migration.export.replaceBackup ${DateTimeUtils.formatDateTime(
+                        1700000000000
+                    )}`,
+                    expect.any(Array)
+                );
+            });
         });
 
         describe('restoreChannelBackupFromOlympus', () => {

@@ -89,6 +89,9 @@ class DateTimeUtils {
     formatDateTimeShort = (date: Date | string | number | undefined) =>
         this.formatDateObject(date, (d) => this.shortMask(d));
 
+    formatDate = (date: Date | string | number | undefined) =>
+        this.formatDateObject(date, (d) => this.dateOnlyMask(d));
+
     private formatDateObject = (
         date: Date | string | number | undefined,
         mask: (date: Date) => string
@@ -104,9 +107,6 @@ class DateTimeUtils {
         }
         return dateFormat(parsed, mask(parsed));
     };
-
-    formatDate = (date: Date | string | number | undefined) =>
-        this.formatDateObject(date, (d) => this.dateOnlyMask(d));
 
     blocksToMonthsAndDays = (blocks: number) => {
         const blocksPerDay = 144;
