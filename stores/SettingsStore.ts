@@ -2183,7 +2183,8 @@ export default class SettingsStore {
                 MigrationsUtils.keychainDesyncMigration,
                 MigrationsUtils.keychainCloudSyncMigration,
                 MigrationsUtils.purgeRescueKeyFiles,
-                MigrationsUtils.purgeChannelExportFiles
+                MigrationsUtils.purgeChannelExportFiles,
+                MigrationsUtils.checkLegacyExportFiles
             ];
             for (const migration of preLoadMigrations) {
                 try {
