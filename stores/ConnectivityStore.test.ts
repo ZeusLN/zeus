@@ -165,6 +165,17 @@ describe('ConnectivityStore', () => {
         expect(onReconnect).toHaveBeenCalledTimes(1);
     });
 
+    it('probes the ZEUS rates host when the internet looks unreachable', () => {
+        const { fetchMock } = mockPendingProbes();
+        store.start();
+        emit(UNREACHABLE);
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'https://rates.zeusln.com/api/rates',
+            expect.objectContaining({ method: 'HEAD' })
+        );
+    });
+
     it('runs the remaining reconnect callbacks when one throws', () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         const failing = jest.fn(() => {
