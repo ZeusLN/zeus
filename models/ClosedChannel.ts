@@ -7,13 +7,18 @@ export default class ClosedChannel extends Channel {
     close_time: number;
     resolutions: any;
     close_type: string;
+    // CLN listclosedchannels, in millisatoshis
+    // (backends/CoreLightningRequestHandler.ts)
+    total_msat: string;
+    to_us_msat: string;
 
     @computed
     public get localBalance(): string {
         if (this.to_us_msat) {
             return (Number(this.to_us_msat) / 1000).toString();
         }
-        return this.settled_balance;
+        // Embedded LND leaves out a zero settled balance
+        return this.settled_balance || '0';
     }
 
     @computed
