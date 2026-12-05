@@ -11,6 +11,7 @@ import {
 } from './NodeConfigStagingUtils';
 import { isLocalPhoto } from './PhotoUtils';
 import { encryptFile, decryptFile } from './ZipUtils';
+import { isSameWallet } from './WalletIdentityUtils';
 
 // Bump when the on-disk export format changes. v1 = legacy CryptoJS
 // passphrase-mode blob (import-only, permanent). v2 = native AES-256-GCM
@@ -51,6 +52,59 @@ export const getImportableNodes = (nodes: unknown[]): Node[] =>
         .map(
             ({ lndDir: _lndDir, ldkNodeDir: _ldkNodeDir, ...node }: any) => node
         );
+
+const normalizeSeed = (seed: unknown): string | undefined => {
+    const words = Array.isArray(seed)
+        ? seed
+        : typeof seed === 'string'
+        ? seed.split(/\s+/)
+        : [];
+    const normalized = words
+        .map((word) =>
+            String(word ?? '')
+                .toLowerCase()
+                .trim()
+        )
+        .filter(Boolean)
+        .join(' ');
+    return normalized || undefined;
+};
+
+// Whether a wallet config is already on this device. The legacy restore
+// offers whole settings snapshots, which also list the wallets still
+// present.
+//
+// An on-device wallet (embedded-lnd or ldk-node) is present when an existing
+// config of the same implementation uses its data directory or its seed: a
+// second config on one data directory lets deleting either wipe the other,
+// and a second config on the same seed is a second node with the same keys,
+// which SeedRecovery refuses for the same reason. The lndDir default mirrors
+// SettingsStore.updateNodeProperties. An ldk-node config without ldkNodeDir
+// is matched by its mnemonic only.
+//
+// A remote wallet is present when an existing config is the same wallet by
+// the rule the keychain purge uses (isSameWallet), so a restore does not
+// add it a second time.
+export const isWalletPresent = (node: any, nodes: any[] = []): boolean => {
+    const implementation = node?.implementation;
+    if (implementation !== 'embedded-lnd' && implementation !== 'ldk-node') {
+        return nodes.some((existing) => isSameWallet(node, existing));
+    }
+    const dataDir = (n: any): string | undefined =>
+        implementation === 'embedded-lnd' ? n?.lndDir || 'lnd' : n?.ldkNodeDir;
+    const seed = (n: any): string | undefined =>
+        normalizeSeed(
+            implementation === 'embedded-lnd' ? n?.seedPhrase : n?.ldkMnemonic
+        );
+    const dir = dataDir(node);
+    const nodeSeed = seed(node);
+    return nodes.some(
+        (existing) =>
+            existing?.implementation === implementation &&
+            ((!!dir && dataDir(existing) === dir) ||
+                (!!nodeSeed && seed(existing) === nodeSeed))
+    );
+};
 
 // True for files written before the v2 format: a v1 CryptoJS blob (MD5
 // key derivation, one iteration) or an unencrypted envelope. They still

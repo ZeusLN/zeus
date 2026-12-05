@@ -250,6 +250,37 @@ describe('KeychainRecoveryUtils', () => {
             );
         });
 
+        it('offers the settings the keychain purge moved out of iCloud', async () => {
+            // Device-local, under the copy keys KeychainPurgeUtils writes
+            keychain.getInternetCredentials.mockImplementation(
+                async (key: string, options?: any) =>
+                    !options?.cloudSync &&
+                    (key === `${STORAGE_KEY}-icloud-copy` ||
+                        key === `${LEGACY_STORAGE_KEY}-icloud-copy`)
+                        ? ({ password: SETTINGS } as any)
+                        : (false as any)
+            );
+
+            const result = await utils.scanForRecoverableData();
+
+            expect(result.settingsFound).toEqual([
+                expect.objectContaining({
+                    key: `${STORAGE_KEY}-icloud-copy`,
+                    source: 'unprefixed-local',
+                    data: SETTINGS,
+                    description:
+                        'Wallet Configurations moved from iCloud Keychain'
+                }),
+                expect.objectContaining({
+                    key: `${LEGACY_STORAGE_KEY}-icloud-copy`,
+                    source: 'unprefixed-local',
+                    data: SETTINGS,
+                    description:
+                        'Legacy Wallet Configurations moved from iCloud Keychain'
+                })
+            ]);
+        });
+
         it('keeps scanning when one source throws', async () => {
             storage.getItem.mockRejectedValue(new Error('keychain locked'));
             encrypted.getItem.mockImplementation(async (key: string) =>

@@ -37,6 +37,7 @@ import {
     LNC_STORAGE_KEY,
     hash as lncHash
 } from '../backends/LNC/credentialStore';
+import { isSameWallet } from './WalletIdentityUtils';
 
 // Not exported by SettingsStore; same local definition as KeychainRecoveryUtils
 const LEGACY_STORAGE_KEY = 'zeus-settings';
@@ -145,6 +146,44 @@ const migratedCounterpartServers = (server: string): string[] => {
 const isXprvCache = (server: string): boolean =>
     server.endsWith('-extended-private-keys');
 
+const isSettingsBlob = (server: string): boolean =>
+    server === STORAGE_KEY || server === LEGACY_STORAGE_KEY;
+
+/**
+ * Device-local key that receives a synchronizable legacy settings blob the
+ * purge may not delete (see executePurge). Only the purge writes it and only
+ * Keychain Recovery reads it, so no legacy load path picks it up.
+ */
+export const iCloudCopyKey = (server: string): string =>
+    `${server}-icloud-copy`;
+
+export const SETTINGS_ICLOUD_COPY_KEYS = [STORAGE_KEY, LEGACY_STORAGE_KEY].map(
+    iCloudCopyKey
+);
+
+const parseNodes = (settingsJson: string): any[] => {
+    const settings = JSON.parse(settingsJson);
+    if (!settings || typeof settings !== 'object') {
+        throw new Error('settings blob is not an object');
+    }
+    return Array.isArray(settings.nodes) ? settings.nodes : [];
+};
+
+/**
+ * Whether the live settings blob holds every wallet of a legacy settings
+ * blob: each legacy node needs a live node that isSameWallet accepts.
+ * Throws when either blob does not parse.
+ */
+export const liveSettingsCoverLegacy = (
+    legacyJson: string,
+    liveJson: string
+): boolean => {
+    const liveNodes = parseNodes(liveJson);
+    return parseNodes(legacyJson).every((node: any) =>
+        liveNodes.some((live: any) => isSameWallet(node, live))
+    );
+};
+
 const probeExists = async (server: string): Promise<boolean> => {
     try {
         return (await getRawItem(server, false)) !== null;
@@ -243,9 +282,14 @@ export const scanPurgeCandidates = async (): Promise<PurgeScan> => {
 
     if (Platform.OS === 'ios') {
         const syncServers = await getInternetPasswordServers(true);
+        // The iCloud copies are the purge's own output, not legacy data
         const legacyLocalServers = (
             await getInternetPasswordServers(false)
-        ).filter((server) => !server.startsWith(KEY_PREFIX));
+        ).filter(
+            (server) =>
+                !server.startsWith(KEY_PREFIX) &&
+                !SETTINGS_ICLOUD_COPY_KEYS.includes(server)
+        );
         return { syncServers, legacyLocalServers, hasLegacyEncryptedSettings };
     }
 
@@ -414,9 +458,29 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
     // xprv cache is the exception: it is derived, never migrated, and the
     // app only ever deletes it, so waiting for a counterpart would keep it
     // in iCloud forever.
-    const hasMigratedCounterpart = async (server: string): Promise<boolean> => {
+    //
+    // For a settings blob the counterpart always exists (the preflight
+    // requires the live blob), so its existence proves nothing. The live
+    // blob can also lack wallets the legacy blob has: migrateKey prefers the
+    // device-local original over the synchronizable copy, and v0.12.0 and
+    // v0.12.1 wrote only to the synchronizable copy. A legacy settings blob
+    // is therefore deletable only when the live blob holds every wallet in
+    // it; one that cannot be read or parsed is kept.
+    const hasMigratedCounterpart = async (
+        server: string,
+        read: () => Promise<string | false | null>
+    ): Promise<boolean> => {
         if (isXprvCache(server)) return true;
         try {
+            if (isSettingsBlob(server)) {
+                const live = await getRawItem(
+                    `${KEY_PREFIX}${STORAGE_KEY}`,
+                    false
+                );
+                const legacy = await read();
+                if (live === null || !legacy) return false;
+                return liveSettingsCoverLegacy(legacy, live);
+            }
             for (const counterpart of migratedCounterpartServers(server)) {
                 if ((await getRawItem(counterpart, false)) !== null) {
                     return true;
@@ -429,7 +493,11 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
     };
 
     for (const server of scan.legacyLocalServers) {
-        if (!(await hasMigratedCounterpart(server))) {
+        if (
+            !(await hasMigratedCounterpart(server, () =>
+                getRawItem(server, false)
+            ))
+        ) {
             skipped.push(server);
             continue;
         }
@@ -443,9 +511,53 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
         server.startsWith(KEY_PREFIX)
     );
 
+    // A synchronizable settings blob the live blob does not cover must not
+    // stay in iCloud either: a fresh install on another device loads it as
+    // its live settings (migrateKey falls back to it), and that device's
+    // purge then deletes it here too. It is copied to a device-local key
+    // instead, and the synchronizable item is deleted only once the copy
+    // reads back the same. A copy that already holds something else is left
+    // alone, and the synchronizable item with it.
+    const moveToDevice = async (server: string) => {
+        const copyKey = iCloudCopyKey(server);
+        try {
+            const value = await getRawItem(server, true);
+            if (!value) {
+                skipped.push(server);
+                return;
+            }
+            const existing = await getRawItem(copyKey, false);
+            if (existing === null) {
+                await setRawLocalItem(copyKey, value);
+                if ((await getRawItem(copyKey, false)) !== value) {
+                    // Ours, written just now: clear it so a re-run can
+                    // write it again
+                    await removeRawItem(copyKey, false);
+                    failures.push(server);
+                    return;
+                }
+            } else if (existing !== value) {
+                skipped.push(server);
+                return;
+            }
+        } catch {
+            failures.push(server);
+            return;
+        }
+        await remove(server, true);
+    };
+
     for (const server of unprefixedSync) {
-        if (!(await hasMigratedCounterpart(server))) {
-            skipped.push(server);
+        if (
+            !(await hasMigratedCounterpart(server, () =>
+                getRawItem(server, true)
+            ))
+        ) {
+            if (isSettingsBlob(server)) {
+                await moveToDevice(server);
+            } else {
+                skipped.push(server);
+            }
             continue;
         }
         await remove(server, true);
