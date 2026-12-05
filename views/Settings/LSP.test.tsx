@@ -22,7 +22,7 @@ jest.mock('../../stores/SettingsStore', () => ({
     })
 }));
 jest.mock('../../utils/BackendUtils', () => ({
-    supportsSimpleTaprootChannels: () => false
+    supportsSimpleTaprootChannels: jest.fn(() => false)
 }));
 jest.mock('../../utils/LocaleUtils');
 jest.mock('../../utils/ThemeUtils', () => ({
@@ -41,6 +41,7 @@ jest.mock('../../components/TextInput', () => 'TextInput');
 import * as React from 'react';
 import { act, render, screen } from '@testing-library/react-native';
 import LSP from './LSP';
+import BackendUtils from '../../utils/BackendUtils';
 
 const mount = async (settings: any, nodeInfo: any = {}) => {
     const SettingsStore = {
@@ -157,5 +158,73 @@ describe('LSP settings discount code', () => {
         expect(SettingsStore.updateSettings).toHaveBeenLastCalledWith({
             lspAccessKey: 'key-for-lsp-b'
         });
+    });
+});
+
+describe('LSP settings simple taproot request', () => {
+    // the Enable LSP switch, then the simple taproot switch when the
+    // backend supports simple taproot channels
+    const switches = () =>
+        screen.container.queryAll((n: any) => n.type === 'Switch');
+    const resetButtons = () =>
+        screen.container.queryAll((n: any) => n.type === 'Button');
+    // everything else at its default, so only the request decides
+    // whether reset is offered
+    const defaults = {
+        lspMainnet: 'https://flow.zeuslsp.com',
+        lspAccessKey: ''
+    };
+
+    beforeEach(() => {
+        jest.mocked(BackendUtils.supportsSimpleTaprootChannels).mockReturnValue(
+            true
+        );
+    });
+
+    afterEach(() => {
+        jest.mocked(BackendUtils.supportsSimpleTaprootChannels).mockReturnValue(
+            false
+        );
+    });
+
+    it('reads an absent setting as off and offers no reset', async () => {
+        await mount(defaults);
+
+        expect(switches()).toHaveLength(2);
+        expect(switches()[1].props.value).toBe(false);
+        expect(resetButtons()).toHaveLength(0);
+    });
+
+    it('offers a reset when the request is on, and reset turns it off', async () => {
+        const { SettingsStore } = await mount({
+            ...defaults,
+            requestSimpleTaproot: true
+        });
+
+        expect(switches()[1].props.value).toBe(true);
+        expect(resetButtons()).toHaveLength(1);
+
+        await act(async () => resetButtons()[0].props.onPress());
+
+        expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
+            enableLSP: true,
+            lspMainnet: 'https://flow.zeuslsp.com',
+            lspTestnet: 'https://flow.testnet.zeuslsp.com',
+            lspMutinynet: 'https://flow.mutinynet.zeuslsp.com',
+            lspAccessKey: '',
+            requestSimpleTaproot: false
+        });
+        expect(switches()[1].props.value).toBe(false);
+    });
+
+    it('offers no reset for the request when the backend does not support simple taproot channels', async () => {
+        jest.mocked(BackendUtils.supportsSimpleTaprootChannels).mockReturnValue(
+            false
+        );
+
+        await mount({ ...defaults, requestSimpleTaproot: true });
+
+        expect(switches()).toHaveLength(1);
+        expect(resetButtons()).toHaveLength(0);
     });
 });

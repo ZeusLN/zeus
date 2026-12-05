@@ -1691,7 +1691,7 @@ export const DEFAULT_SETTINGS: Settings = {
     lspTestnet: DEFAULT_LSP_TESTNET,
     lspMutinynet: DEFAULT_LSP_MUTINYNET,
     lspAccessKey: '',
-    requestSimpleTaproot: true,
+    requestSimpleTaproot: false,
     //lsps1
     lsps1RestMainnet: DEFAULT_LSPS1_REST_MAINNET,
     lsps1RestTestnet: DEFAULT_LSPS1_REST_TESTNET,
