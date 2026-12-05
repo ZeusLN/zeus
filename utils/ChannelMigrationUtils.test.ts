@@ -95,6 +95,7 @@ import { Alert, Platform } from 'react-native';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import Share from 'react-native-share';
 import BackendUtils from './BackendUtils';
+import DateTimeUtils from './DateTimeUtils';
 import { signMessageNodePubkey } from '../lndmobile/wallet';
 import { LNURLAUTH_CANONICAL_PHRASE } from './LnurlAuthUtils';
 import { stopLnd } from './LndMobileUtils';
@@ -1320,6 +1321,20 @@ describe('ChannelMigrationUtils', () => {
             expect(mockUnlink).toHaveBeenCalledWith(BACKUP_ZIP);
             expect(mockUnlink).not.toHaveBeenCalledWith(BACKUP_ENC);
         });
+
+        it('shows the replace-backup prompt with the DateTimeUtils-formatted server date', async () => {
+            mockOlympusServer({ lastBackupAt: 1700000000000 });
+
+            await upload();
+
+            expect(Alert.alert).toHaveBeenCalledWith(
+                'views.Tools.migration.export.existingBackupFound',
+                `views.Tools.migration.export.replaceBackup ${DateTimeUtils.formatDateTime(
+                    1700000000000
+                )}`,
+                expect.any(Array)
+            );
+        });
     });
 
     describe('restoreChannelBackupFromOlympus staging files', () => {
@@ -1674,9 +1689,9 @@ describe('ChannelMigrationUtils', () => {
                 expect(await restore()).toBe(true);
 
                 expect(prompt?.message).toBe(
-                    `views.Tools.migration.import.backupFoundMessage ${new Date(
+                    `views.Tools.migration.import.backupFoundMessage ${DateTimeUtils.formatDateTime(
                         SEALED_DATE
-                    ).toLocaleString()}`
+                    )}`
                 );
             });
 
@@ -1716,9 +1731,9 @@ describe('ChannelMigrationUtils', () => {
                 expect(await restore()).toBe(true);
 
                 expect(prompt?.message).toBe(
-                    `views.Tools.migration.import.backupFoundMessageUnverified ${new Date(
+                    `views.Tools.migration.import.backupFoundMessageUnverified ${DateTimeUtils.formatDateTime(
                         SERVER_DATE
-                    ).toLocaleString()}`
+                    )}`
                 );
                 expect(mockMoveFile).toHaveBeenCalledTimes(BACKUP_FILES.length);
             });

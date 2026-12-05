@@ -1,3 +1,12 @@
+jest.mock('../../stores/Stores', () => ({
+    settingsStore: {
+        settings: {
+            display: {
+                dateFormat: 'iso'
+            }
+        }
+    }
+}));
 import React from 'react';
 import { render, screen, within } from '@testing-library/react-native';
 
@@ -68,7 +77,6 @@ jest.mock('../../stores/CashuStore', () => ({}));
 jest.mock('../../stores/SwapStore', () => ({}));
 jest.mock('../../stores/NodeInfoStore', () => ({}));
 jest.mock('../../stores/LSPStore', () => ({ LSPS_ORDERS_KEY: 'lsps' }));
-jest.mock('../../stores/Stores', () => ({}));
 jest.mock('../../storage', () => ({}));
 
 import { DEFAULT_FILTERS } from '../../stores/ActivityStore';
@@ -136,5 +144,20 @@ describe('ActivityFilter', () => {
         // control was the last of six children and lost the inset.
         expect(row).toHaveProp('childCount', 2);
         expect(row).toHaveStyle({ paddingRight: 16 });
+    });
+
+    it('shows the start and end dates in the Date format setting', async () => {
+        await renderFilter();
+
+        expect(
+            within(rowWithLabel('views.ActivityFilter.startDate')).getByText(
+                '2026-10-02'
+            )
+        ).toBeTruthy();
+        expect(
+            within(rowWithLabel('views.ActivityFilter.endDate')).getByText(
+                '2026-10-04'
+            )
+        ).toBeTruthy();
     });
 });

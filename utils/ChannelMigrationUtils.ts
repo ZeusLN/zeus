@@ -7,6 +7,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import { localeString } from './LocaleUtils';
 import { stopLnd } from './LndMobileUtils';
 import BackendUtils from './BackendUtils';
+import DateTimeUtils from './DateTimeUtils';
 import { isValidAuthChallenge } from './AuthChallengeUtils';
 import { signMessageNodePubkey } from '../lndmobile/wallet';
 import Base64Utils from './Base64Utils';
@@ -589,7 +590,7 @@ export const uploadChannelBackupToOlympus = async (
         };
 
         if (last_backup_at) {
-            const dateStr = new Date(last_backup_at).toLocaleString();
+            const dateStr = DateTimeUtils.formatDateTime(last_backup_at);
 
             Alert.alert(
                 localeString(
@@ -809,11 +810,11 @@ export const restoreChannelBackupFromOlympus = async (
                 sealedDate !== null
                     ? localeString(
                           'views.Tools.migration.import.backupFoundMessage',
-                          { date: new Date(sealedDate).toLocaleString() }
+                          { date: DateTimeUtils.formatDateTime(sealedDate) }
                       )
                     : localeString(
                           'views.Tools.migration.import.backupFoundMessageUnverified',
-                          { date: new Date(last_backup_at).toLocaleString() }
+                          { date: DateTimeUtils.formatDateTime(last_backup_at) }
                       );
             Alert.alert(
                 localeString('views.Tools.migration.export.backupFound'),
