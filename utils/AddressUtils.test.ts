@@ -6,6 +6,8 @@ jest.mock('react-native-encrypted-storage', () => ({
 }));
 
 jest.mock('../stores/Stores', () => ({
+    // read by localeString
+    settingsStore: { settings: { locale: 'en' } },
     SettingsStore: {
         settings: {
             display: {
@@ -453,11 +455,138 @@ describe('AddressUtils', () => {
         });
     });
 
+    describe('processBIP21Uri payment params', () => {
+        const address = 'bc1q7065ezyhcd3qtqlcvwcmp9t2weaxc4sguuvlwu';
+        const invoice =
+            'lnbc17760n1p4r4flypp5k56kq3v2935rl3glkqu9vngfueud2zj87hjcff3t0kn0yrge0pfqdzjgfexzmn5vysz6gzyv4mx2mr0wpjhygzvd9nksarwd9hxwgz6v4ex7gztdehhwmr9v3nk2gz90psk6urvv5cqzzsxq97zvuqsp5hut3t0l0s5mvp9yr06v4253kqtf452z6c65s6g9sga445hc03v6s9qxpqysgqqm430zkk9uymjgvllr3aha88hc6q59etxasfqswn8r8pfm3dstlpp46azv906xtcj3wzprxup5fxn65a5wymt7zzq9sw9qdzx8rgdhcpk80nrg';
+        const otherInvoice =
+            'lnbc1pwxmpg5pp5pfc6hq9cn2059n8q6n0qhlxlyk6y38f7yxsg0cdq0s3s8xryaj6qdph235hqurfdcsyuet9wfsk5j6pyq58g6tswp5kutndv55jsaf5x5mrs2gcqzysxqyz5vq54gltey50ra8utdya5xj5yr9d30s4p627ftz4fjp78ky2slka2gskvp096jjefq3d5ujhnqwrrh70espxyh09kdmq8q64n3jaj8ldegq5m4ddp';
+        const offer =
+            'lno1pgqpvggr3l9u9ppv79mzn7g9v98cf8zw900skucuz53zr5vvjss454zrnyes';
+        const noffer = 'noffer1qqqsyqcyq5rqwzqf';
+        const repeated =
+            'This payment code lists more than one Lightning invoice or offer, so it is not clear which one to pay';
+
+        // the last lowercase value used to win, so a URL parser (which
+        // keeps the first, any case) and ZEUS paid different invoices
+        it.each([
+            ['twice', `lightning=${invoice}&lightning=${otherInvoice}`],
+            [
+                'with the same value',
+                `lightning=${invoice}&lightning=${invoice}`
+            ],
+            [
+                'in upper then lower case',
+                `LIGHTNING=${invoice}&lightning=${otherInvoice}`
+            ],
+            ['in mixed case', `Lightning=${invoice}&lightning=${otherInvoice}`],
+            [
+                'with a percent-encoded key',
+                `%6Cightning=${invoice}&lightning=${otherInvoice}`
+            ],
+            ['as lno', `lno=${offer}&LNO=${offer}`],
+            ['as noffer', `noffer=${noffer}&noffer=${noffer}`]
+        ])('rejects a payment param that appears %s', (_case, query) => {
+            expect(() =>
+                AddressUtils.processBIP21Uri(`bitcoin:${address}?${query}`)
+            ).toThrow(repeated);
+        });
+
+        it('reads a payment param in any case', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?Lightning=${invoice}&Lno=${offer}&NOffer=${noffer}`
+                )
+            ).toEqual({
+                value: address,
+                lightning: invoice,
+                offer,
+                clinkNoffer: noffer
+            });
+        });
+
+        it('keeps an = inside a param value', () => {
+            const lnurl = 'lnurlp://demo.lnbits.com/api/v1/lnurl/abc?pin=13';
+            expect(
+                AddressUtils.processBIP21Uri(`bitcoin:?lightning=${lnurl}`)
+            ).toEqual({ value: '', lightning: lnurl });
+        });
+
+        it('ignores a key that is not valid percent-encoding', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?%E0%A4%A=x&lightning=${invoice}`
+                )
+            ).toEqual({ value: address, lightning: invoice });
+        });
+
+        it('drops the # fragment', () => {
+            // a URL parser stops the query at #, so a param after it must
+            // not become a payment destination
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?amount=0.001#&lightning=${otherInvoice}`
+                )
+            ).toEqual({ value: address, satAmount: '100000' });
+            expect(
+                AddressUtils.processBIP21Uri(`bitcoin:${address}#top`)
+            ).toEqual({ value: address });
+        });
+    });
+
+    describe('processBIP21Uri lightning: scheme', () => {
+        const invoice =
+            'lnbc17760n1p4r4flypp5k56kq3v2935rl3glkqu9vngfueud2zj87hjcff3t0kn0yrge0pfqdzjgfexzmn5vysz6gzyv4mx2mr0wpjhygzvd9nksarwd9hxwgz6v4ex7gztdehhwmr9v3nk2gz90psk6urvv5cqzzsxq97zvuqsp5hut3t0l0s5mvp9yr06v4253kqtf452z6c65s6g9sga445hc03v6s9qxpqysgqqm430zkk9uymjgvllr3aha88hc6q59etxasfqswn8r8pfm3dstlpp46azv906xtcj3wzprxup5fxn65a5wymt7zzq9sw9qdzx8rgdhcpk80nrg';
+        const otherInvoice =
+            'lnbc1pwxmpg5pp5pfc6hq9cn2059n8q6n0qhlxlyk6y38f7yxsg0cdq0s3s8xryaj6qdph235hqurfdcsyuet9wfsk5j6pyq58g6tswp5kutndv55jsaf5x5mrs2gcqzysxqyz5vq54gltey50ra8utdya5xj5yr9d30s4p627ftz4fjp78ky2slka2gskvp096jjefq3d5ujhnqwrrh70espxyh09kdmq8q64n3jaj8ldegq5m4ddp';
+
+        it('accepts the lightning: scheme in any case', () => {
+            for (const scheme of ['lightning:', 'LIGHTNING:', 'Lightning:']) {
+                expect(
+                    AddressUtils.processBIP21Uri(`${scheme}${invoice}`)
+                ).toEqual({ value: invoice });
+            }
+        });
+
+        it('splits on the scheme the input starts with, not one in a parameter', () => {
+            // lightning: used to be found anywhere, and was preferred over
+            // the LIGHTNING: the input started with
+            const nested = `LIGHTNING:${invoice}?x=lightning:${otherInvoice}`;
+            expect(AddressUtils.processBIP21Uri(nested)).toEqual({
+                value: `${invoice}?x=lightning:${otherInvoice}`
+            });
+        });
+
+        it('only treats lightning: as a scheme at the start of the input', () => {
+            const prefixed = `note lightning:${invoice}`;
+            expect(AddressUtils.processBIP21Uri(prefixed)).toEqual({
+                value: prefixed
+            });
+        });
+
+        it('parses a lightning: URI wrapped in a zeusln: deep link', () => {
+            expect(
+                AddressUtils.processBIP21Uri(`zeusln:lightning:${invoice}`)
+            ).toEqual({ value: invoice });
+            expect(
+                AddressUtils.processBIP21Uri(`zeusln://LIGHTNING:${invoice}`)
+            ).toEqual({ value: invoice });
+        });
+    });
+
     describe('extractBolt12Offer', () => {
         const offer =
             'lno1pgqpvggr3l9u9ppv79mzn7g9v98cf8zw900skucuz53zr5vvjss454zrnyes';
         const sp =
             'sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv';
+
+        it('returns undefined for a URI that repeats lno', () => {
+            expect(
+                AddressUtils.extractBolt12Offer(
+                    `bitcoin:?lno=${offer}&LNO=${offer}`
+                )
+            ).toBeUndefined();
+        });
 
         it('returns a bare offer as is', () => {
             expect(AddressUtils.extractBolt12Offer(offer)).toEqual(offer);
