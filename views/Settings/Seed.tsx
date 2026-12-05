@@ -42,6 +42,7 @@ import {
 } from '../../utils/SwapUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import { TEST_IDS } from '../../utils/TestIds';
 import { IS_BACKED_UP_KEY } from '../../utils/MigrationUtils';
 import {
     graphDataExists,
@@ -116,6 +117,7 @@ const MnemonicWord = ({ index, word }: { index: any; word: any }) => {
                 </Text>
             </View>
             <Text
+                testID={TEST_IDS.seed.word(index + 1)}
                 style={{
                     flex: 1,
                     fontFamily: 'Roboto-Medium',
@@ -345,6 +347,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
             <TouchableOpacity
                 onPress={() => this.setState({ showModal: true })}
                 style={{ marginLeft: 10 }}
+                testID={TEST_IDS.seed.copyButton}
             >
                 <Skull fill={themeColor('text')} />
             </TouchableOpacity>
@@ -366,6 +369,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                     )
                 }
                 style={{ marginLeft: isRefundRescueKey ? 20 : 14 }}
+                testID={TEST_IDS.seed.qrButton}
             >
                 <QR fill={themeColor('text')} />
             </TouchableOpacity>
@@ -527,6 +531,9 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                                                 seedPhrase?.join(' ') || ''
                                             }
                                             sensitive
+                                            testID={
+                                                TEST_IDS.seed.copyConfirmButton
+                                            }
                                             icon={{
                                                 name: 'warning',
                                                 size: 25
@@ -542,6 +549,9 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                                                 this.setState({
                                                     showModal: false
                                                 })
+                                            }
+                                            testID={
+                                                TEST_IDS.seed.copyCancelButton
                                             }
                                         />
                                     </View>
@@ -630,6 +640,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                             }}
                         >
                             <Button
+                                testID={TEST_IDS.seed.understandButton}
                                 onPress={() =>
                                     this.setState({ understood: true })
                                 }
@@ -694,6 +705,7 @@ export default class Seed extends React.PureComponent<SeedProps, SeedState> {
                             }}
                         >
                             <Button
+                                testID={TEST_IDS.seed.backupCompleteButton}
                                 onPress={async () => {
                                     if (isRefundRescueKey) {
                                         navigation.goBack();

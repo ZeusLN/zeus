@@ -23,6 +23,7 @@ import { hash, LNC_STORAGE_KEY } from '../../backends/LNC/credentialStore';
 import AddressUtils, { CUSTODIAL_LNDHUBS } from '../../utils/AddressUtils';
 import ConnectionFormatUtils from '../../utils/ConnectionFormatUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import { TEST_IDS } from '../../utils/TestIds';
 import BackendUtils from '../../utils/BackendUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
@@ -1713,6 +1714,7 @@ export default class WalletConfiguration extends React.Component<
 
         const WalletInterface = () => (
             <DropdownSetting
+                testID={TEST_IDS.walletConfiguration.interfaceDropdown}
                 title={localeString(
                     'views.Settings.WalletConfiguration.walletInterface'
                 )}
@@ -1985,6 +1987,7 @@ export default class WalletConfiguration extends React.Component<
                         ref={this.scrollViewRef}
                         style={{ flex: 1, paddingHorizontal: 20 }}
                         keyboardShouldPersistTaps="handled"
+                        testID={TEST_IDS.walletConfiguration.scrollView}
                     >
                         <View style={{ ...styles.form, marginBottom: 20 }}>
                             {!!importError && (
@@ -2213,6 +2216,10 @@ export default class WalletConfiguration extends React.Component<
                                                     'views.Settings.WalletConfiguration.seedPhraseLength'
                                                 )}
                                                 selectedValue={ldkSeedWordCount}
+                                                testID={
+                                                    TEST_IDS.walletConfiguration
+                                                        .seedLengthDropdown
+                                                }
                                                 onValueChange={(
                                                     value: number
                                                 ) => {
@@ -2330,6 +2337,10 @@ export default class WalletConfiguration extends React.Component<
                                         )}
                                     </Text>
                                     <TextInput
+                                        testID={
+                                            TEST_IDS.walletConfiguration
+                                                .lndhubUrlInput
+                                        }
                                         placeholder={'https://'}
                                         textColor={
                                             lndhubUrlError
@@ -2588,6 +2599,10 @@ export default class WalletConfiguration extends React.Component<
                                         )}
                                     </Text>
                                     <TextInput
+                                        testID={
+                                            TEST_IDS.walletConfiguration
+                                                .hostInput
+                                        }
                                         placeholder={'localhost'}
                                         textColor={
                                             hostError
@@ -3290,6 +3305,11 @@ export default class WalletConfiguration extends React.Component<
                                                                 )
                                                         }
                                                     )}
+                                                    testID={
+                                                        TEST_IDS
+                                                            .walletConfiguration
+                                                            .createLdkWalletButton
+                                                    }
                                                     onPress={async () => {
                                                         await this.createLdkNodeNewWallet(
                                                             ldkNetwork ||
@@ -3464,6 +3484,10 @@ export default class WalletConfiguration extends React.Component<
                                     title={localeString(
                                         'views.Settings.NodeConfiguration.backUpWallet'
                                     )}
+                                    testID={
+                                        TEST_IDS.walletConfiguration
+                                            .backUpButton
+                                    }
                                     onPress={() => {
                                         // SettingsStore only mirrors the active
                                         // node. Pass this node's seed only when

@@ -135,6 +135,25 @@ describe('KeypadAmountDisplay formatting', () => {
     });
 });
 
+describe('KeypadAmountDisplay accessibility label', () => {
+    it.each([
+        ['sats', '1234', '1,234 sats'],
+        ['sats', '1', '1 sat'],
+        ['sats', '5.', '5.000 sats'],
+        ['fiat', '12.', '$12.00'],
+        ['BTC', '0.1', '₿0.10 000 000']
+    ])('reads %s %p as the amount shown, %p', async (units, amount, text) => {
+        unitsStore.units = units;
+        await renderDisplay({ amount, testID: 'amount' });
+
+        expect(screen.getByTestId('amount')).toHaveProp(
+            'accessibilityLabel',
+            text
+        );
+        expect(shown()).toBe(text);
+    });
+});
+
 describe('KeypadAmountDisplay decimal placeholder', () => {
     it.each([
         ['fiat', '12.', '$12.00'],

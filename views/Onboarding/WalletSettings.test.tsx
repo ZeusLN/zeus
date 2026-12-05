@@ -42,7 +42,7 @@ jest.mock('../../components/Button', () => {
 });
 jest.mock('../../components/DropdownSetting', () => {
     const { View } = require('react-native');
-    return (props: any) => <View testID="ratesSource" {...props} />;
+    return (props: any) => <View {...props} />;
 });
 jest.mock('../../components/Header', () => 'Header');
 jest.mock('../../components/LoadingIndicator', () => 'LoadingIndicator');
@@ -59,6 +59,7 @@ import * as React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import WalletSettings from './WalletSettings';
 import { createOnboardingWallet } from '../../utils/WalletCreationUtils';
+import { TEST_IDS } from '../../utils/TestIds';
 
 const renderView = async (saved: any, params: any = {}) => {
     const SettingsStore = {
@@ -95,7 +96,11 @@ const flip = (sw: any, value: boolean) =>
     fireEvent(sw, 'change', { nativeEvent: { value } });
 
 const pickRatesSource = (value: string) =>
-    fireEvent(screen.getByTestId('ratesSource'), 'valueChange', value);
+    fireEvent(
+        screen.getByTestId(TEST_IDS.walletSettings.fiatRatesSourceDropdown),
+        'valueChange',
+        value
+    );
 
 const currencyRow = () =>
     screen.getByText(/views\.Settings\.Currency\.selectCurrency/);
@@ -172,10 +177,9 @@ describe('onboarding WalletSettings', () => {
         expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
             fiatRatesSource: 'Yadio'
         });
-        expect(screen.getByTestId('ratesSource')).toHaveProp(
-            'selectedValue',
-            'Yadio'
-        );
+        expect(
+            screen.getByTestId(TEST_IDS.walletSettings.fiatRatesSourceDropdown)
+        ).toHaveProp('selectedValue', 'Yadio');
         expect(currencyRow()).toHaveTextContent(/\(EUR\)/);
     });
 

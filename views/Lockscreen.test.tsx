@@ -53,7 +53,7 @@ jest.mock('../components/ShowHideToggle', () => {
 });
 jest.mock('../components/TextInput', () => {
     const { TextInput } = require('react-native');
-    return (props: any) => <TextInput testID="passphrase" {...props} />;
+    return (props: any) => <TextInput {...props} />;
 });
 jest.mock('../components/SuccessErrorMessage', () => {
     const { Text } = require('react-native');
@@ -104,6 +104,7 @@ import { restartApp } from '../utils/RestartUtils';
 import * as LockKdf from '../utils/LockKdf';
 import * as LockVerifierUtils from '../utils/LockVerifierUtils';
 import { deriveVerifier, VerifierRecord } from '../utils/LockVerifierUtils';
+import { TEST_IDS } from '../utils/TestIds';
 import Lockscreen from './Lockscreen';
 
 const PIN = '1234';
@@ -1335,7 +1336,7 @@ describe('Lockscreen passphrase form', () => {
 
 describe('Lockscreen passphrase form controls', () => {
     const PASSPHRASE = 'open sesame';
-    const field = () => screen.getByTestId('passphrase');
+    const field = () => screen.getByTestId(TEST_IDS.lockscreen.passwordInput);
 
     it('unlocks from the button', async () => {
         const saved: any = {
