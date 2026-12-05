@@ -335,6 +335,10 @@ export default class KeypadPane extends React.PureComponent<
         const { isSyncing } = SyncStore!;
 
         const noMints = CashuStore?.mintUrls.length === 0;
+        const hasInvalidAmount =
+            !ecashMode &&
+            new BigNumber(amount).gt(0) &&
+            new BigNumber(getSatAmount(amount, UnitsStore!.units)).isZero();
 
         return (
             <>
@@ -548,10 +552,11 @@ export default class KeypadPane extends React.PureComponent<
                                                 {
                                                     amount,
                                                     autoGenerate:
-                                                        ecashMode &&
-                                                        amount === '0'
-                                                            ? false
-                                                            : true
+                                                        !hasInvalidAmount &&
+                                                        !(
+                                                            ecashMode &&
+                                                            amount === '0'
+                                                        )
                                                 }
                                             );
                                             this.clearValue(true);

@@ -126,6 +126,76 @@ const makeView = (state: { value: string; satAmount: string | number }) => {
     view.state = { ...view.state, ...state };
     return view;
 };
+describe('Receive auto-generating invoices from route params', () => {
+    const makeAutoGenerateView = (params: any) => {
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params },
+            InvoicesStore: { reset: jest.fn() },
+            SettingsStore: {
+                settings: {},
+                posStatus: 'inactive',
+                getSettings: jest.fn().mockResolvedValue({})
+            },
+            LightningAddressStore: {
+                status: jest.fn(),
+                lightningAddressHandle: undefined
+            },
+            LSPStore: {},
+            NodeInfoStore: {
+                flowLspNotConfigured: jest.fn(() => ({
+                    flowLspNotConfigured: true
+                }))
+            },
+            ChannelsStore: {
+                haveAnnouncedChannels: false,
+                totalInbound: 0
+            }
+        } as unknown as React.ComponentProps<typeof Receive>);
+
+        jest.spyOn(view, 'setState').mockImplementation(() => {});
+        const autoGenerate = jest
+            .spyOn(view, 'autoGenerateInvoice')
+            .mockImplementation(jest.fn() as any);
+
+        return { view, autoGenerate };
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (getSatAmount as jest.Mock).mockReturnValue(0);
+    });
+
+    it('does not auto-generate an invoice when a positive amount converts to zero sats', async () => {
+        const { view, autoGenerate } = makeAutoGenerateView({
+            amount: '50',
+            autoGenerate: true
+        });
+
+        await view.componentDidMount();
+
+        expect(autoGenerate).not.toHaveBeenCalled();
+    });
+
+    it('preserves amountless invoice auto-generation when no amount is provided', async () => {
+        const { view, autoGenerate } = makeAutoGenerateView({
+            autoGenerate: true
+        });
+
+        await view.componentDidMount();
+
+        expect(autoGenerate).toHaveBeenCalledWith(
+            '0',
+            expect.any(String),
+            expect.any(String),
+            expect.anything(),
+            expect.anything(),
+            expect.anything(),
+            expect.any(String),
+            expect.anything()
+        );
+    });
+});
 
 describe('Receive.subscribeInvoice', () => {
     beforeEach(() => jest.clearAllMocks());

@@ -17,7 +17,8 @@
       "<rootDir>/node_modules"
     ],
     "transformIgnorePatterns": [
-      "node_modules/(?!(react-native|@react-native|react-native-blob-util|react-native-randombytes|react-native-nfc-manager|@react-navigation|dateformat|nostr-tools|@noble|@scure|uuid|uint8array-tools|query-string|decode-uri-component|filter-obj|split-on-first|@react-native-vector-icons)/)"
+      "node_modules/.pnpm/(?!(?:react-native|react-native-blob-util|react-native-randombytes|react-native-nfc-manager|dateformat|nostr-tools|uuid|uint8array-tools|query-string|decode-uri-component|filter-obj|split-on-first|@react-native\\+[^@/]+|@react-navigation\\+[^@/]+|@noble\\+[^@/]+|@scure\\+[^@/]+|@react-native-vector-icons\\+[^@/]+)@)",
+      "node_modules/(?!(?:\\.pnpm|react-native|@react-native|react-native-blob-util|react-native-randombytes|react-native-nfc-manager|@react-navigation|dateformat|nostr-tools|@noble|@scure|uuid|uint8array-tools|query-string|decode-uri-component|filter-obj|split-on-first|@react-native-vector-icons)/)"
     ],
     "testPathIgnorePatterns": [
       "zeus_modules"
