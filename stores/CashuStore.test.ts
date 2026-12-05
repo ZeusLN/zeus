@@ -2438,9 +2438,32 @@ describe('CashuStore single-mint melt state', () => {
         });
 
         expect(store.paymentSuccess).toBe(false);
-        expect(store.payments).toEqual([]);
         // the mint may have taken the ecash and be paying: reconciliation
         // decides, not the failed round trip
+        expect(store.pendingMelts).toHaveLength(1);
+    });
+
+    // #5963: a quote check that fails for any reason other than a timeout
+    // says nothing about the payment, so it is in flight, not failed
+    it('reports a melt as in flight when its quote check fails', async () => {
+        const store = payingStore();
+        (CashuDevKit.melt as jest.Mock).mockRejectedValue(
+            new Error('network request failed')
+        );
+        (CashuDevKit.checkMeltQuote as jest.Mock).mockRejectedValue(
+            new Error('connection refused')
+        );
+
+        await store.payLnInvoiceFromEcash({
+            amount: '1000',
+            paymentRequest: 'lnbc10n1ptestinvoice'
+        });
+
+        expect(store.paymentSuccess).toBe(false);
+        expect(store.paymentErrorMsg).toBe('stores.CashuStore.paymentInFlight');
+        expect(store.inFlightPayment).toBeDefined();
+        expect(store.payments).toHaveLength(1);
+        expect(store.payments[0].isInTransit).toBe(true);
         expect(store.pendingMelts).toHaveLength(1);
     });
 

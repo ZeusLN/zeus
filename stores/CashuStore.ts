@@ -5806,12 +5806,13 @@ export default class CashuStore {
                         'CDK payLnInvoiceFromEcash: Failed to check melt quote after error:',
                         checkError
                     );
-                    // A mint that does not answer may still be paying. One
+                    // A check that fails says nothing about the payment. A
+                    // mint that does not answer may still be paying (one
                     // backed by LND does not answer while the payee holds
-                    // the invoice.
-                    if (isMeltQuoteCheckTimeout(checkError)) {
-                        outcome = 'inFlight';
-                    }
+                    // the invoice), and one that is unreachable may have
+                    // taken the ecash. The melt stays tracked, so report it
+                    // as in flight and let reconcilePendingMelts settle it.
+                    outcome = 'inFlight';
                 }
 
                 if (quote && outcome === 'paid') {
