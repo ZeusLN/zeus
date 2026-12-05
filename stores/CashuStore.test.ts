@@ -584,7 +584,7 @@ describe('CashuStore mint list', () => {
         jest.spyOn(store, 'initializeWallet').mockResolvedValue({} as any);
         jest.spyOn(store, 'fetchMintInfo').mockResolvedValue(null as any);
         jest.spyOn(store, 'syncCDKBalances').mockResolvedValue(undefined);
-        jest.spyOn(store, 'nostrBackupMints').mockResolvedValue(undefined);
+        jest.spyOn(store, 'nostrBackupMints').mockResolvedValue('published');
         return store;
     };
 

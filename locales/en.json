@@ -1049,6 +1049,7 @@
     "views.Tools.NostrKeys.lastBackup": "Last backup",
     "views.Tools.NostrKeys.backupSuccess": "Mint list backed up to Nostr successfully",
     "views.Tools.NostrKeys.backupError": "Failed to backup mint list to Nostr",
+    "views.Tools.NostrKeys.backupHeldBack": "Backup paused until the existing mint backup on Nostr can be read. It is read the next time the wallet starts with a relay reachable.",
     "views.Tools.NostrKeys.restoreError": "No mint backup found on Nostr relays",
     "views.Tools.NostrKeys.mintsFound": "Mints found on Nostr",
     "views.Tools.NostrKeys.noNewMints": "No new mints",
