@@ -2068,3 +2068,35 @@ describe('LightningNodeConnect.lnurlAuth', () => {
         );
     });
 });
+
+describe('LightningNodeConnect.getRoutes', () => {
+    const sentFor = async (urlParams: Array<string | number>) => {
+        mockSettings.implementation = 'lightning-node-connect';
+        mockSettings.mailboxServer = 'mailbox.example.com:443';
+        const backend = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        const queryRoutes = jest.fn(async () => ({ routes: [] }));
+        (lnc.lnd.lightning as any).queryRoutes = queryRoutes;
+
+        await backend.getRoutes(urlParams);
+
+        expect(queryRoutes).toHaveBeenCalledTimes(1);
+        return (queryRoutes.mock.calls as any)[0][0];
+    };
+
+    it('sends a fee limit as fee_limit.fixed', async () => {
+        expect(await sentFor(['02ab', 5000, 5000])).toEqual({
+            pub_key: '02ab',
+            amt: 5000,
+            fee_limit: { fixed: '5000' }
+        });
+    });
+
+    it('sends no fee limit when none is given', async () => {
+        expect(await sentFor(['02ab', 5000])).toEqual({
+            pub_key: '02ab',
+            amt: 5000,
+            fee_limit: undefined
+        });
+    });
+});

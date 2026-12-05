@@ -469,8 +469,15 @@ export default class EmbeddedLND extends LND {
         );
     };
 
+    // urlParams: destination, amount and an optional fee limit, all in sats
     getRoutes = async (urlParams?: Array<any>) =>
-        urlParams && (await queryRoutes(urlParams[0], urlParams[1]));
+        urlParams &&
+        (await queryRoutes(
+            urlParams[0],
+            urlParams[1],
+            undefined,
+            urlParams[2]
+        ));
     // getForwardingHistory = () => N/A
     // // Coin Control
     fundPsbt = async (data: any) => await fundPsbt(data);

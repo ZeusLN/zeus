@@ -261,7 +261,8 @@ export interface ILndMobileInjections {
         queryRoutes: (
             pubkey: string,
             amount?: Long,
-            routeHints?: lnrpc.IRouteHint[]
+            routeHints?: lnrpc.IRouteHint[],
+            feeLimitSat?: number | string
         ) => Promise<lnrpc.QueryRoutesResponse>;
         listPayments: (
             params?: LndPaymentListParams

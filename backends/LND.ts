@@ -813,10 +813,15 @@ export default class LND {
     // takes a raw PolicyUpdateRequest, used by Developer Tools
     updateChannelPolicy = (data: any) =>
         this.postRequest('/v1/chanpolicy', data);
-    getRoutes = (urlParams?: Array<string>) =>
+    // urlParams: destination, amount and an optional fee limit, all in sats
+    getRoutes = (urlParams?: Array<string | number>) =>
         this.getRequest(
             `/v1/graph/routes/${urlParams && urlParams[0]}/${
                 urlParams && urlParams[1]
+            }${
+                urlParams && urlParams[2]
+                    ? `?fee_limit.fixed=${urlParams[2]}`
+                    : ''
             }`
         );
     getForwardingHistory = (
