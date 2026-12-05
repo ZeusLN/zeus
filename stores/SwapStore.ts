@@ -24,6 +24,8 @@ import {
     verifyReverseSwapInvoice,
     verifyReverseSwapResponse,
     verifySubmarineSwapResponse,
+    isSwapAmountInRange,
+    swapNetworkFee,
     checkLockupOutput,
     MIN_REVERSE_SWAP_CLAIM_BLOCKS,
     MAX_SUBMARINE_SWAP_TIMEOUT_BLOCKS,
@@ -241,6 +243,10 @@ const repairRescuedPreimage = (stored: any, rescued: any) => {
     if (!stored.keys) stored.keys = rescued.keys;
 };
 
+// How long the swap shortcuts in Send and PaymentRequest use rates before
+// asking the host again
+export const SHORTCUT_RATES_TTL_MS = 10 * 60 * 1000;
+
 export default class SwapStore {
     @observable public subInfo: SubmarineSwapInfo = {};
     @observable public reverseInfo: ReverseSwapInfo = {};
@@ -251,8 +257,10 @@ export default class SwapStore {
     @observable public DERIVATION_PATH = 'm/44/0/0/0';
     @observable ECPair: ECPairAPI;
     // host the swap rates were last fetched from; rates are only
-    // fetched from the Swaps view, never on startup
+    // fetched from the Swaps view and the swap shortcuts, never on startup
     @observable public fetchedRatesHost: string | undefined;
+    // when the rates from fetchedRatesHost were fetched
+    public fetchedRatesAt: number | undefined;
 
     nodeInfoStore: NodeInfoStore;
     settingsStore: SettingsStore;
@@ -515,8 +523,95 @@ export default class SwapStore {
         }
         // only record the host once both fetches succeed, so a failed
         // fetch is retried the next time the Swaps view gains focus
-        if (!this.apiError) this.fetchedRatesHost = host;
+        if (!this.apiError) {
+            this.fetchedRatesHost = host;
+            this.fetchedRatesAt = Date.now();
+        }
         this.loading = false;
+    };
+
+    // The host the swap shortcuts in Send and PaymentRequest last asked for
+    // rates, and when
+    private shortcutRatesRequest: { host: string; at: number } | undefined;
+
+    // Swaps are mainnet only, so the shortcuts are too
+    @computed get swapShortcutsAvailable(): boolean {
+        return !!this.nodeInfoStore?.nodeInfo?.isMainNet;
+    }
+
+    /**
+     * Fetches rates for the swap shortcuts in Send and PaymentRequest, only
+     * for users who have set up swaps: the Swaps view creates the rescue
+     * key on first use. Other users never contact the swap host from these
+     * screens. Rates are refetched once they are SHORTCUT_RATES_TTL_MS old,
+     * and a host is asked at most once in that time, so a host that is down
+     * is not hit on every edit; the Swaps view still retries on focus.
+     */
+    public fetchSwapFeesForShortcut = async (): Promise<void> => {
+        if (!this.swapShortcutsAvailable) return;
+        const host = this.getHost;
+        const now = Date.now();
+        const isRecent = (at: number | undefined) =>
+            at !== undefined && now - at < SHORTCUT_RATES_TTL_MS;
+        if (
+            (this.fetchedRatesHost === host && isRecent(this.fetchedRatesAt)) ||
+            (this.shortcutRatesRequest?.host === host &&
+                isRecent(this.shortcutRatesRequest.at))
+        ) {
+            return;
+        }
+        // recorded before the storage read: Send calls this on every update
+        this.shortcutRatesRequest = { host, at: now };
+        try {
+            if (!(await Storage.getItem(SWAPS_RESCUE_KEY))) return;
+        } catch (e) {
+            return;
+        }
+        await this.getSwapFees();
+    };
+
+    // Rates from another host must not decide whether a shortcut shows
+    private get shortcutRatesReady(): boolean {
+        return (
+            this.swapShortcutsAvailable &&
+            !!this.fetchedRatesHost &&
+            this.fetchedRatesHost === this.getHost
+        );
+    }
+
+    /**
+     * Whether a reverse swap can deliver onchainSats, the amount entered in
+     * Send. The claim fee follows the Swaps view: the host's quote raised to
+     * the given rate when the rate is usable.
+     */
+    public canReverseSwap = (
+        onchainSats: number | string | undefined,
+        feeRate?: unknown
+    ): boolean => {
+        if (!this.shortcutRatesReady) return false;
+        const claimFee =
+            this.getReverseClaimMinerFee(feeRate) ?? this.claimMinerFee;
+        const networkFee =
+            claimFee + (this.reverseInfo?.fees?.minerFees?.lockup || 0);
+        return isSwapAmountInRange(
+            this.reverseInfo,
+            onchainSats,
+            networkFee,
+            true
+        );
+    };
+
+    /** Whether a submarine swap can pay an invoice for invoiceSats */
+    public canSubmarineSwap = (
+        invoiceSats: number | string | undefined
+    ): boolean => {
+        if (!this.shortcutRatesReady) return false;
+        return isSwapAmountInRange(
+            this.subInfo,
+            invoiceSats,
+            swapNetworkFee(this.subInfo, false),
+            false
+        );
     };
 
     @action

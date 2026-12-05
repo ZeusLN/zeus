@@ -28,6 +28,7 @@ import NodeInfoStore from '../stores/NodeInfoStore';
 import SettingsStore, {
     DEFAULT_SLIDE_TO_PAY_THRESHOLD
 } from '../stores/SettingsStore';
+import SwapStore from '../stores/SwapStore';
 import TransactionsStore from '../stores/TransactionsStore';
 import UTXOsStore from '../stores/UTXOsStore';
 
@@ -60,6 +61,7 @@ import { clearPendingPaymentData } from '../utils/GraphSyncUtils';
 import NFC from '../assets/images/SVG/NFC-alt.svg';
 import ContactIcon from '../assets/images/SVG/PeersContact.svg';
 import Scan from '../assets/images/SVG/Scan.svg';
+import SwapIcon from '../assets/images/SVG/Swap.svg';
 
 import Contact from '../models/Contact';
 import { AdditionalOutput } from '../models/TransactionRequest';
@@ -73,6 +75,7 @@ interface SendProps {
     ModalStore: ModalStore;
     NodeInfoStore: NodeInfoStore;
     SettingsStore: SettingsStore;
+    SwapStore: SwapStore;
     TransactionsStore: TransactionsStore;
     UTXOsStore: UTXOsStore;
     route: Route<
@@ -131,6 +134,7 @@ interface SendState {
     'ModalStore',
     'NodeInfoStore',
     'SettingsStore',
+    'SwapStore',
     'TransactionsStore',
     'UTXOsStore'
 )
@@ -196,6 +200,8 @@ export default class Send extends React.Component<SendProps, SendState> {
     async componentDidUpdate(prevProps: SendProps) {
         const { route } = this.props;
         const { route: prevRoute } = prevProps;
+
+        this.fetchSwapRatesForShortcut();
 
         if (JSON.stringify(route.params) !== JSON.stringify(prevRoute.params)) {
             const {
@@ -316,6 +322,20 @@ export default class Send extends React.Component<SendProps, SendState> {
         this.appStateSubscription?.remove();
         if (this.focusListener) this.focusListener();
     }
+
+    // Swap rates are fetched only once an on-chain send has an amount, for
+    // the header shortcut that pays the address with a reverse swap.
+    // SwapStore limits how often a host is asked.
+    fetchSwapRatesForShortcut = () => {
+        const { transactionType, satAmount } = this.state;
+        if (
+            transactionType === 'On-chain' &&
+            Number(satAmount) > 0 &&
+            BackendUtils.supportsOnchainSends()
+        ) {
+            this.props.SwapStore.fetchSwapFeesForShortcut();
+        }
+    };
 
     readClipboard = async () => {
         const { SettingsStore } = this.props;
@@ -717,6 +737,7 @@ export default class Send extends React.Component<SendProps, SendState> {
             UTXOsStore,
             ContactStore,
             NodeInfoStore,
+            SwapStore,
             TransactionsStore,
             navigation
         } = this.props;
@@ -789,6 +810,17 @@ export default class Send extends React.Component<SendProps, SendState> {
         const isFractionalOnchainAmount =
             !fundMax && !isWholeSatAmount(satAmount);
 
+        // Offer to pay the address from lightning with a reverse swap. A
+        // swap pays one address a fixed amount, so not with send max or
+        // extra outputs.
+        const showSwapShortcut =
+            transactionType === 'On-chain' &&
+            BackendUtils.supportsOnchainSends() &&
+            !fundMax &&
+            additionalOutputs.length === 0 &&
+            !isFractionalOnchainAmount &&
+            SwapStore.canReverseSwap(satAmount, fee);
+
         const slideToPayThreshold =
             SettingsStore.settings?.payments?.slideToPayThreshold ??
             DEFAULT_SLIDE_TO_PAY_THRESHOLD;
@@ -818,6 +850,32 @@ export default class Send extends React.Component<SendProps, SendState> {
                             {loading && (
                                 <View style={{ marginRight: 15 }}>
                                     <LoadingIndicator size={30} />
+                                </View>
+                            )}
+                            {showSwapShortcut && (
+                                <View style={{ marginRight: 15 }}>
+                                    <TouchableOpacity
+                                        testID="send-swap-shortcut"
+                                        accessibilityRole="button"
+                                        accessibilityLabel={localeString(
+                                            'views.Swaps.title'
+                                        )}
+                                        onPress={() =>
+                                            navigation.navigate('Swaps', {
+                                                initialInvoice: destination,
+                                                initialAmountSats:
+                                                    satAmount.toString(),
+                                                initialReverse: true,
+                                                initialFee: fee
+                                            })
+                                        }
+                                    >
+                                        <SwapIcon
+                                            fill={themeColor('text')}
+                                            width="36"
+                                            height="26"
+                                        />
+                                    </TouchableOpacity>
                                 </View>
                             )}
                             {nfcSupported && (

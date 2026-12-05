@@ -17,7 +17,7 @@ jest.mock('../utils/handleAnything', () => ({
     isClipboardValue: jest.fn()
 }));
 jest.mock('../utils/BackendUtils', () => ({
-    supportsOnchainSends: () => true,
+    supportsOnchainSends: jest.fn(() => true),
     supportsOnchainSendMax: () => true,
     supportsOnchainSendFeeRate: () => false,
     supportsOnchainBatching: jest.fn(() => false),
@@ -65,6 +65,7 @@ jest.mock('../components/UTXOPicker', () => 'UTXOPicker');
 jest.mock('../assets/images/SVG/NFC-alt.svg', () => 'NFC');
 jest.mock('../assets/images/SVG/PeersContact.svg', () => 'ContactIcon');
 jest.mock('../assets/images/SVG/Scan.svg', () => 'Scan');
+jest.mock('../assets/images/SVG/Swap.svg', () => 'SwapIcon');
 jest.mock('../models/Contact', () => class Contact {});
 jest.mock('../stores/SettingsStore', () => ({
     __esModule: true,
@@ -93,7 +94,11 @@ const renderView = async ({
     InvoicesStore = {},
     settings = {},
     storeSettings = {},
-    lightningBalance = 0
+    lightningBalance = 0,
+    SwapStore = {
+        fetchSwapFeesForShortcut: jest.fn(),
+        canReverseSwap: jest.fn(() => false)
+    }
 }: {
     params?: any;
     TransactionsStore?: any;
@@ -102,6 +107,7 @@ const renderView = async ({
     // SettingsStore.settings, which render reads synchronously
     storeSettings?: any;
     lightningBalance?: number;
+    SwapStore?: any;
 } = {}) => {
     const navigation = {
         navigate: jest.fn(),
@@ -128,12 +134,13 @@ const renderView = async ({
                     settings: storeSettings,
                     getSettings: jest.fn(async () => settings)
                 },
+                SwapStore,
                 TransactionsStore,
                 UTXOsStore: {}
             } as any)}
         />
     );
-    return { navigation, BalanceStore };
+    return { navigation, BalanceStore, SwapStore };
 };
 
 const hosts = (type: string) =>
@@ -278,6 +285,10 @@ describe('Send request arriving on the open screen', () => {
                 implementation: 'lnd',
                 settings: {},
                 getSettings: jest.fn(async () => ({}))
+            },
+            SwapStore: {
+                fetchSwapFeesForShortcut: jest.fn(),
+                canReverseSwap: jest.fn(() => false)
             },
             TransactionsStore: {},
             UTXOsStore: {}
@@ -924,5 +935,161 @@ describe('Send NFC scan', () => {
         await fireEvent.press(hosts('NFC')[0]);
 
         expect(scanNfcTag).toHaveBeenCalledWith(expect.anything(), 'pay');
+    });
+});
+
+describe('Send swap shortcut', () => {
+    afterEach(() => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
+        (BackendUtils.supportsOnchainBatching as jest.Mock).mockReturnValue(
+            false
+        );
+        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(false);
+    });
+
+    const swappable = () => ({
+        fetchSwapFeesForShortcut: jest.fn(),
+        canReverseSwap: jest.fn(() => true)
+    });
+
+    const keysendParams = {
+        destination: '02' + 'cd'.repeat(32),
+        transactionType: 'Keysend',
+        isValid: true
+    };
+
+    // Header is mocked, so draw its buttons on their own
+    const swapShortcut = async () => {
+        await render(hosts('Header')[0].props.rightComponent);
+        return screen.queryByTestId('send-swap-shortcut');
+    };
+
+    it('fetches swap rates once an on-chain amount is entered', async () => {
+        const { SwapStore } = await renderView();
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+
+        await enterAmount('50000', 50000);
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalled();
+    });
+
+    // such a backend hides the amount input, but a bitcoin: URI can still
+    // hand Send an address with an amount
+    const onchainRequest = {
+        destination: 'bcrt1qexample',
+        transactionType: 'On-chain',
+        isValid: true,
+        satAmount: '50000'
+    };
+
+    it('fetches swap rates for an on-chain request with an amount', async () => {
+        const { SwapStore } = await renderView({ params: onchainRequest });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates on a backend without on-chain sends', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
+        const { SwapStore } = await renderView({ params: onchainRequest });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates for a keysend', async () => {
+        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(true);
+        const { SwapStore } = await renderView({ params: keysendParams });
+
+        await enterAmount('50000', 50000);
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('opens Swaps with the address and amount for a reverse swap', async () => {
+        const SwapStore = swappable();
+        const { navigation } = await renderView({ SwapStore });
+        await enterAmount('50000', 50000);
+
+        expect(SwapStore.canReverseSwap).toHaveBeenLastCalledWith(50000, '');
+        await fireEvent.press((await swapShortcut())!);
+
+        expect(navigation.navigate).toHaveBeenCalledWith('Swaps', {
+            initialInvoice: 'bcrt1qexample',
+            initialAmountSats: '50000',
+            initialReverse: true,
+            initialFee: ''
+        });
+    });
+
+    it('passes the entered fee rate to the range check and Swaps', async () => {
+        const SwapStore = swappable();
+        const { navigation } = await renderView({
+            SwapStore,
+            params: {
+                destination: 'bcrt1qexample',
+                transactionType: 'On-chain',
+                isValid: true,
+                fee: '12'
+            }
+        });
+        await enterAmount('50000', 50000);
+
+        expect(SwapStore.canReverseSwap).toHaveBeenLastCalledWith(50000, '12');
+        await fireEvent.press((await swapShortcut())!);
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'Swaps',
+            expect.objectContaining({ initialFee: '12' })
+        );
+    });
+
+    it('hides the shortcut when the amount cannot be swapped', async () => {
+        await renderView();
+        await enterAmount('50000', 50000);
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut with send max on', async () => {
+        await renderView({ SwapStore: swappable() });
+        await enterAmount('50000', 50000);
+        await turnSendMaxOn();
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut once another output is added', async () => {
+        (BackendUtils.supportsOnchainBatching as jest.Mock).mockReturnValue(
+            true
+        );
+        await renderView({ SwapStore: swappable() });
+        await enterAmount('50000', 50000);
+        await fireEvent.press(button('views.Send.addOutput'));
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut for a fractional sat amount', async () => {
+        await renderView({ SwapStore: swappable() });
+        await enterAmount('50000.5', 50000.5);
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut on a backend without on-chain sends', async () => {
+        await renderView({ SwapStore: swappable(), params: onchainRequest });
+        // control: the request alone shows the shortcut
+        expect(await swapShortcut()).not.toBeNull();
+
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
+        await renderView({ SwapStore: swappable(), params: onchainRequest });
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut for a keysend', async () => {
+        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(true);
+        await renderView({ SwapStore: swappable(), params: keysendParams });
+        await enterAmount('50000', 50000);
+
+        expect(await swapShortcut()).toBeNull();
     });
 });
