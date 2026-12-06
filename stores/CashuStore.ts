@@ -919,23 +919,37 @@ export default class CashuStore {
 
     /**
      * Records that the restore of the mint list from Nostr reached no relay
-     * (pending) or that a relay answered (not pending). A failed write is
-     * logged: the restore result for this session stands either way.
+     * (pending) or that a relay answered (not pending). Throws if the write
+     * fails.
      */
     private setNostrRestorePending = async (
         nodeDir: string,
         pending: boolean
     ) => {
         const key = `${nodeDir}-cashu-nostrMintRestorePending`;
-        try {
-            if (pending) {
-                await Storage.setItem(key, 'true');
-            } else {
-                await Storage.removeItem(key);
-            }
-        } catch (e) {
-            console.warn('Failed to record the Nostr mint restore state:', e);
+        if (pending) {
+            await Storage.setItem(key, 'true');
+        } else {
+            await Storage.removeItem(key);
         }
+    };
+
+    /**
+     * Stores this.mintUrls. While the restore from Nostr is owed, the
+     * pending key is stored first: a stored list without it tells the next
+     * start that no restore is owed, and the next backup would replace the
+     * one that was never read. If that write fails, the list is not stored
+     * and the error is thrown.
+     */
+    private storeMintUrls = async () => {
+        const nodeDir = this.getNodeDir();
+        if (this.nostrMintRestorePending) {
+            await this.setNostrRestorePending(nodeDir, true);
+        }
+        await Storage.setItem(
+            `${nodeDir}-cashu-mintUrls`,
+            JSON.stringify(this.mintUrls)
+        );
     };
 
     /**
@@ -3682,10 +3696,7 @@ export default class CashuStore {
             });
 
             // Backup to local storage for migration on restart
-            await Storage.setItem(
-                `${this.getNodeDir()}-cashu-mintUrls`,
-                JSON.stringify(this.mintUrls)
-            );
+            await this.storeMintUrls();
 
             // set mint as selected if it's the first one
             if (this.mintUrls.length === 1) {
@@ -3758,10 +3769,7 @@ export default class CashuStore {
             this.mintUrls = updatedMintUrls;
         });
 
-        await Storage.setItem(
-            `${this.getNodeDir()}-cashu-mintUrls`,
-            JSON.stringify(this.mintUrls)
-        );
+        await this.storeMintUrls();
 
         if (
             this.selectedMintUrl === mintUrl ||
@@ -4749,6 +4757,10 @@ export default class CashuStore {
             Storage.getItem(`${lndDir}-cashu-seed`),
             Storage.getItem(`${lndDir}-cashu-randomizeMintSelection`),
             Storage.getItem(`${lndDir}-cashu-multiMintSelectedUrls`),
+            // Not caught, unlike getPendingRestoreMints: reading a failure
+            // as "no restore owed" would let the next backup replace the
+            // unread one. A throw stops initializeWallets before the seed
+            // is loaded, so no backup can be published
             Storage.getItem(`${lndDir}-cashu-nostrMintRestorePending`)
         ]);
 
@@ -4931,7 +4943,8 @@ export default class CashuStore {
                             );
                         }
                         // Cleared after the list is stored: a crash in
-                        // between asks the relays again
+                        // between, or a failed clear, asks the relays again
+                        // at the next start
                         if (storedNostrRestorePending) {
                             await this.setNostrRestorePending(lndDir, false);
                         }
@@ -4940,7 +4953,19 @@ export default class CashuStore {
                         restoreOwed =
                             e instanceof MintBackupRelaysUnreachableError;
                         if (restoreOwed && !storedNostrRestorePending) {
-                            await this.setNostrRestorePending(lndDir, true);
+                            // On failure the list stays unset below, which
+                            // also makes the next start ask, and
+                            // storeMintUrls tries the key again before it
+                            // stores a list
+                            await this.setNostrRestorePending(
+                                lndDir,
+                                true
+                            ).catch((err) =>
+                                console.warn(
+                                    'Failed to record the Nostr mint restore state:',
+                                    err
+                                )
+                            );
                         }
                     }
                 }
@@ -5053,8 +5078,9 @@ export default class CashuStore {
                 // Enrich tokens with proofs if missing (migration for old tokens)
                 await this.enrichTokensWithProofs();
 
-                // Any stored list, even an empty one, ends the restore, so
-                // keep it unset while the restore is still owed
+                // Keep the list unset while the restore is still owed: if
+                // the pending key could not be stored, an unset list is
+                // what makes the next start ask the relays again
                 if (!this.nostrMintRestorePending) {
                     await Storage.setItem(
                         `${lndDir}-cashu-mintUrls`,
