@@ -1349,3 +1349,21 @@ describe('BackendUtils.call on LDK Node', () => {
         expect(error.channelClosed).toBe(true);
     });
 });
+
+describe('ChannelsStore.getChannelsWithPolling', () => {
+    it('stops after the initial pass when shouldContinuePolling returns false', async () => {
+        const store = new ChannelsStore(
+            { implementation: 'ldk-node', settings: {} } as any,
+            {} as any
+        );
+        const getChannels = jest
+            .spyOn(store, 'getChannels')
+            .mockImplementation(async () => {
+                store.channels = [{ isActive: false } as any];
+            });
+
+        await store.getChannelsWithPolling(3000, 20, () => false);
+
+        expect(getChannels).toHaveBeenCalledTimes(1);
+    });
+});

@@ -264,12 +264,13 @@ export default class BalanceStore {
     @action
     public getCombinedBalance = async (reset: boolean = false) => {
         if (reset) this.reset();
-        let lightning, onChain: any;
-        lightning = await this.getLightningBalance(false);
         const supportsOnchainBalance = BackendUtils.supportsOnchainBalance();
-        if (supportsOnchainBalance) {
-            onChain = await this.getBlockchainBalance(false, false);
-        }
+        const [lightning, onChain]: any[] = await Promise.all([
+            this.getLightningBalance(false),
+            supportsOnchainBalance
+                ? this.getBlockchainBalance(false, false)
+                : Promise.resolve(undefined)
+        ]);
 
         // a failed fetch keeps the last known values instead of writing 0:
         // views other than the wallet view don't check `error` and would
