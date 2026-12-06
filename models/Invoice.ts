@@ -6,7 +6,11 @@ import Base64Utils from '../utils/Base64Utils';
 import DateTimeUtils from '../utils/DateTimeUtils';
 import Bolt11Utils, { DecodedBolt11 } from '../utils/Bolt11Utils';
 import { localeString } from '../utils/LocaleUtils';
-import { decodeMemo, readableHashedDescription } from '../utils/MemoUtils';
+import {
+    decodeMemo,
+    isZapRequest,
+    readableHashedDescription
+} from '../utils/MemoUtils';
 import { notesStore } from '../stores/Stores';
 
 interface HopHint {
@@ -418,6 +422,14 @@ export default class Invoice extends BaseModel {
     @computed public get isZeusPay(): boolean {
         if (this.getMemo?.toLowerCase().startsWith('zeus pay')) return true;
         return false;
+    }
+
+    // Made with the hash of a NIP-57 zap request. Only the lnd backends list
+    // the hash, and they keep the description as memo.
+    @computed public get isZap(): boolean {
+        return (
+            !!this.getDescriptionHash && !!this.memo && isZapRequest(this.memo)
+        );
     }
 
     @computed private get decodedPaymentRequest(): DecodedBolt11 | undefined {

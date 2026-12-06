@@ -232,6 +232,49 @@ describe('Invoice.getMemo', () => {
     });
 });
 
+describe('Invoice.isZap', () => {
+    const description_hash = Buffer.from('ab'.repeat(32), 'hex').toString(
+        'base64'
+    );
+    const zapRequest = JSON.stringify({
+        kind: 9734,
+        content: 'Great post',
+        tags: [['relays', 'wss://relay.example.com']]
+    });
+
+    it('is a zap when the memo is the hashed zap request', () => {
+        const invoice = new Invoice({ memo: zapRequest, description_hash });
+        expect(invoice.isZap).toBe(true);
+    });
+
+    it('is a zap when the stored zap request was cut', () => {
+        const invoice = new Invoice({
+            memo: zapRequest.slice(0, 20),
+            description_hash
+        });
+        expect(invoice.isZap).toBe(true);
+        expect(invoice.getMemo).toBeUndefined();
+    });
+
+    it('is not a zap without a description hash', () => {
+        const invoice = new Invoice({ memo: zapRequest });
+        expect(invoice.isZap).toBe(false);
+    });
+
+    it('is not a zap with no memo', () => {
+        const invoice = new Invoice({ description_hash });
+        expect(invoice.isZap).toBe(false);
+    });
+
+    it('is not a zap for LNURL metadata', () => {
+        const invoice = new Invoice({
+            memo: JSON.stringify([['text/plain', 'Payment to alice']]),
+            description_hash
+        });
+        expect(invoice.isZap).toBe(false);
+    });
+});
+
 describe('Invoice.determineFormattedOriginalTimeUntilExpiry', () => {
     it('humanizes the fallback expiry seconds', () => {
         const invoice = new Invoice({

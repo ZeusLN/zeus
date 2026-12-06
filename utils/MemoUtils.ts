@@ -56,3 +56,17 @@ export function readableHashedDescription(memo: string): string | undefined {
 
     return undefined;
 }
+
+// Whether a hashed description is a NIP-57 zap request. A zap request is
+// often longer than the 1024 bytes kept of a memo (lndInvoiceMemo), and a cut
+// one does not parse, so a memo that starts like an object and holds the zap
+// request kind counts as one too.
+export function isZapRequest(memo: string): boolean {
+    if (!memo.startsWith('{')) return false;
+
+    try {
+        return JSON.parse(memo).kind === ZAP_REQUEST_KIND;
+    } catch {
+        return memo.includes(`"kind":${ZAP_REQUEST_KIND}`);
+    }
+}

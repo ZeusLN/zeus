@@ -1,4 +1,8 @@
-import { decodeMemo, readableHashedDescription } from './MemoUtils';
+import {
+    decodeMemo,
+    isZapRequest,
+    readableHashedDescription
+} from './MemoUtils';
 
 const lnurlMetadata = JSON.stringify([
     ['text/identifier', 'alice@example.com'],
@@ -81,6 +85,33 @@ describe('MemoUtils.readableHashedDescription', () => {
         expect(readableHashedDescription('ZEUS Pay: tip')).toBe(
             'ZEUS Pay: tip'
         );
+    });
+});
+
+describe('MemoUtils.isZapRequest', () => {
+    it('recognizes a zap request', () => {
+        expect(isZapRequest(zapRequest('Great post'))).toBe(true);
+    });
+
+    it('recognizes a zap request cut short, as lnd stores a long one', () => {
+        const cut = zapRequest('Great post').slice(0, 200);
+        expect(() => JSON.parse(cut)).toThrow();
+        expect(isZapRequest(cut)).toBe(true);
+    });
+
+    it('does not take an event of another kind for a zap request', () => {
+        expect(isZapRequest(JSON.stringify({ kind: 1, content: 'hi' }))).toBe(
+            false
+        );
+    });
+
+    it('does not take an object cut short without the kind', () => {
+        expect(isZapRequest('{"content":"hi","tags":[["relays"')).toBe(false);
+    });
+
+    it('does not take LNURL metadata or text for a zap request', () => {
+        expect(isZapRequest(lnurlMetadata)).toBe(false);
+        expect(isZapRequest('Zap me: "kind":9734')).toBe(false);
     });
 });
 
