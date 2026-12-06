@@ -228,6 +228,33 @@ describe('BalanceStore balance fetch', () => {
 
         expect(store.error).toBe(false);
     });
+
+    it('fetches lightning and blockchain balances concurrently in getCombinedBalance', async () => {
+        let resolveLightning!: (value: any) => void;
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValue(
+            new Promise((resolve) => {
+                resolveLightning = resolve;
+            })
+        );
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValue({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        const store = new BalanceStore();
+
+        const combined = store.getCombinedBalance();
+        await Promise.resolve();
+
+        // Blockchain balance must already be requested before lightning resolves
+        expect(BackendUtils.getBlockchainBalance).toHaveBeenCalledTimes(1);
+
+        resolveLightning({ balance: '50000', pending_open_balance: '1000' });
+        await combined;
+
+        expect(store.lightningBalance).toBe(50000);
+        expect(store.totalBlockchainBalance).toBe(100000);
+    });
 });
 
 describe('BalanceStore cooperative close overlap', () => {

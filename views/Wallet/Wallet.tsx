@@ -753,6 +753,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             settings.expressGraphSync && embeddedLndNetwork === 'Mainnet';
 
         let start;
+        let connectivityReady: Promise<unknown> | undefined;
+        let cashuInitPromise: Promise<void> | undefined;
         if (connecting) {
             start = new Date().getTime();
             AlertStore.reset();
@@ -783,6 +785,19 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 SettingsStore.justCreatedNodeDir = undefined;
             }
 
+            // LDK Node, Embedded LND (EGS / SyncStore), and Cashu skip
+            // network-bound init work (VSS, chain sync, EGS, Nostr mint
+            // restore) while offline. Kick off the probe now so it overlaps
+            // with local teardown before any branch reads isOffline.
+            if (
+                implementation === 'ldk-node' ||
+                implementation === 'embedded-lnd' ||
+                settings?.ecash?.enableCashu
+            ) {
+                ConnectivityStore.start();
+                connectivityReady = ConnectivityStore.checkNow();
+            }
+
             // Stop any running on-device daemon belonging to a different
             // implementation so two embedded nodes never sync concurrently.
             if (
@@ -806,14 +821,6 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 await stopLdkNode();
                 SettingsStore.ldkNodeStarted = false;
                 if (!isCurrent()) return;
-            }
-
-            // LDK Node and Cashu skip network-bound init work (VSS, chain
-            // sync, Nostr mint restore) while offline, so isOffline has to
-            // be current before they start
-            if (implementation === 'ldk-node' || settings?.ecash?.enableCashu) {
-                ConnectivityStore.start();
-                await ConnectivityStore.checkNow();
             }
         }
 
@@ -842,17 +849,30 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
             if (!justCreated) {
                 console.log('[LDK startup] stopping previous instance');
-                await stopLdkNode();
+                await Promise.all([stopLdkNode(), connectivityReady]);
                 SettingsStore.ldkNodeStarted = false;
                 console.log('[LDK startup] stopped');
                 if (!isCurrent()) return;
             } else {
+                await connectivityReady;
+                if (!isCurrent()) return;
                 console.log(
                     '[LDK startup] node already built, skipping stop + init'
                 );
             }
 
             if (ldkMnemonic && ldkNodeDir) {
+                // Cashu initialization only reads settings/keychain and CDK
+                // SQLite, so run it concurrently with LDK Node build/start
+                // once connectivity is known instead of blocking serially.
+                if (settings?.ecash?.enableCashu) {
+                    cashuInitPromise = CashuStore.initializeWallets().catch(
+                        (e: any) => {
+                            console.warn('[Wallet] Cashu init failed:', e);
+                        }
+                    );
+                }
+
                 // Get LSPS1 config from settings based on network
                 const lspConfig = getLspConfigForNetwork(
                     settings,
@@ -932,10 +952,6 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 if (ldkResult?.rgsError) {
                     AlertStore.setRgsError(ldkResult.rgsError);
                 }
-
-                if (settings?.ecash?.enableCashu)
-                    await CashuStore.initializeWallets();
-                if (!isCurrent()) return;
             } else {
                 console.error(
                     'LDK Node configuration missing mnemonic or nodeDir'
@@ -1015,13 +1031,24 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         // for this wallet sets justCreatedNodeDir to its lndDir
                         // and skips this branch
                         if (SettingsStore.embeddedLndStarted) {
-                            await stopLnd();
+                            await Promise.all([stopLnd(), connectivityReady]);
+                            if (!isCurrent()) return;
+                        } else if (connectivityReady) {
+                            await connectivityReady;
                             if (!isCurrent()) return;
                         }
 
-                        if (settings?.ecash?.enableCashu)
-                            await CashuStore.initializeWallets();
-                        if (!isCurrent()) return;
+                        if (settings?.ecash?.enableCashu) {
+                            cashuInitPromise =
+                                CashuStore.initializeWallets().catch(
+                                    (e: any) => {
+                                        console.warn(
+                                            '[Wallet] Cashu init failed:',
+                                            e
+                                        );
+                                    }
+                                );
+                        }
 
                         console.log('lndDir', lndDir);
 
@@ -1072,7 +1099,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             initialLoad: false
                         });
                     } else {
-                        if (expressGraphSyncEnabled) {
+                        if (
+                            expressGraphSyncEnabled &&
+                            !ConnectivityStore.isOffline
+                        ) {
                             const expressGraphSyncStart = new Date().getTime();
                             console.log(
                                 '[Performance] Express Graph Sync starting...'
@@ -1096,6 +1126,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                     resetExpressGraphSyncOnStartup: false
                                 });
                             }
+                        } else if (expressGraphSyncEnabled) {
+                            console.log(
+                                '[Performance] Express Graph Sync skipped (offline)'
+                            );
                         } else {
                             console.log(
                                 '[Performance] Express Graph Sync skipped (disabled) - faster startup'
@@ -1173,10 +1207,20 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     try {
                         // LND was just created and is already running — skip stop→init→start
                         AlertStore.checkNeutrinoPeers();
-
-                        if (settings?.ecash?.enableCashu)
-                            await CashuStore.initializeWallets();
+                        await connectivityReady;
                         if (!isCurrent()) return;
+
+                        if (settings?.ecash?.enableCashu) {
+                            cashuInitPromise =
+                                CashuStore.initializeWallets().catch(
+                                    (e: any) => {
+                                        console.warn(
+                                            '[Wallet] Cashu init failed:',
+                                            e
+                                        );
+                                    }
+                                );
+                        }
 
                         await waitForRpcReady();
                         if (!isCurrent()) return;
@@ -1301,7 +1345,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 if (!isCurrent()) return;
                 await BalanceStore.getCombinedBalance(false);
                 if (!isCurrent()) return;
-                ChannelsStore.getChannelsWithPolling().then(() => {
+                if (cashuInitPromise) {
+                    await cashuInitPromise;
+                    if (!isCurrent()) return;
+                }
+                ChannelsStore.getChannelsWithPolling(
+                    3000,
+                    20,
+                    () => !ConnectivityStore.isOffline && isCurrent()
+                ).then(() => {
                     if (!isCurrent()) return;
                     // Resetting or rebuilding the SQLite graph database
                     // drops our own channel edges, so recreate any that
@@ -1472,14 +1524,22 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 console.log('[LDK startup] waiting for node to be ready');
                 await waitForLdkNodeReady();
                 if (!isCurrent()) return;
-                console.log('[LDK startup] fetching node info');
-                await NodeInfoStore.getNodeInfo();
+                console.log('[LDK startup] fetching node info and balance');
+                await Promise.all([
+                    NodeInfoStore.getNodeInfo(),
+                    BalanceStore.getCombinedBalance()
+                ]);
                 if (!isCurrent()) return;
-                console.log('[LDK startup] fetching balance');
-                await BalanceStore.getCombinedBalance();
-                if (!isCurrent()) return;
+                if (cashuInitPromise) {
+                    await cashuInitPromise;
+                    if (!isCurrent()) return;
+                }
                 console.log('[LDK startup] polling channels');
-                ChannelsStore.getChannelsWithPolling().then(() => {
+                ChannelsStore.getChannelsWithPolling(
+                    3000,
+                    20,
+                    () => !ConnectivityStore.isOffline && isCurrent()
+                ).then(() => {
                     if (!isCurrent()) return;
                     // Check for sweep to self-custody threshold after channels are online
                     if (settings?.ecash?.enableCashu) {
@@ -1523,65 +1583,6 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             }
         }
 
-        if (
-            lightningAddress.enabled &&
-            !NodeInfoStore.testnet &&
-            // all ZEUS Pay calls authenticate with the node pubkey; without
-            // it (connection failure) they can only fail server-side
-            NodeInfoStore.nodeInfo?.identity_pubkey &&
-            BackendUtils.supportsLightningAddress()
-        ) {
-            if (connecting) {
-                try {
-                    await LightningAddressStore.status();
-                    if (!isCurrent()) return;
-
-                    if (
-                        settings?.lightningAddress?.automaticallyAccept &&
-                        LightningAddressStore.lightningAddressType === 'cashu'
-                    ) {
-                        LightningAddressStore.prepareToAutomaticallyAcceptCashu();
-                    }
-
-                    if (
-                        // TODO add enum
-                        SettingsStore.settings.lightningAddress
-                            ?.notifications === 1
-                    ) {
-                        LightningAddressStore.updatePushCredentials().catch(
-                            (e) =>
-                                console.log(
-                                    'Failed to update push credentials',
-                                    e
-                                )
-                        );
-                    }
-                } catch (e) {
-                    console.error('Lightning address error', e);
-                }
-            }
-        }
-
-        // Auto-create Cashu Lightning address on first connection
-        // if Cashu was enabled during onboarding but no address exists yet
-        if (
-            connecting &&
-            settings?.ecash?.enableCashu &&
-            !lightningAddress.enabled &&
-            (settings?.ecash?.initialMintUrls?.length ?? 0) > 0 &&
-            !NodeInfoStore.testnet &&
-            BackendUtils.supportsCashuWallet()
-        ) {
-            try {
-                const mintUrl = settings.ecash.initialMintUrls![0];
-                await LightningAddressStore.createCashu(mintUrl);
-                if (!isCurrent()) return;
-                LightningAddressStore.prepareToAutomaticallyAcceptCashu();
-            } catch (e) {
-                console.error('Auto Lightning address creation failed', e);
-            }
-        }
-
         // check for swaps after node info is fetched
         // NOTE: swap rates are only fetched from the Swaps view
         if (!isCurrent()) return;
@@ -1604,7 +1605,79 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             }
         }
 
-        LSPStore.initFlowLSP();
+        // ZEUS Pay (Lightning Address) sync hits zeuspay.com over HTTPS and is
+        // not required to show wallet balances, so run it after clearing the
+        // connecting state and skip while offline to avoid blocking startup on
+        // network timeouts.
+        if (connecting && !ConnectivityStore.isOffline) {
+            if (
+                lightningAddress.enabled &&
+                !NodeInfoStore.testnet &&
+                // all ZEUS Pay calls authenticate with the node pubkey; without
+                // it (connection failure) they can only fail server-side
+                NodeInfoStore.nodeInfo?.identity_pubkey &&
+                BackendUtils.supportsLightningAddress()
+            ) {
+                (async () => {
+                    try {
+                        await LightningAddressStore.status();
+                        if (!isCurrent()) return;
+
+                        if (
+                            settings?.lightningAddress?.automaticallyAccept &&
+                            LightningAddressStore.lightningAddressType ===
+                                'cashu'
+                        ) {
+                            LightningAddressStore.prepareToAutomaticallyAcceptCashu();
+                        }
+
+                        if (
+                            // TODO add enum
+                            SettingsStore.settings.lightningAddress
+                                ?.notifications === 1
+                        ) {
+                            LightningAddressStore.updatePushCredentials().catch(
+                                (e) =>
+                                    console.log(
+                                        'Failed to update push credentials',
+                                        e
+                                    )
+                            );
+                        }
+                    } catch (e) {
+                        console.error('Lightning address error', e);
+                    }
+                })();
+            }
+
+            // Auto-create Cashu Lightning address on first connection
+            // if Cashu was enabled during onboarding but no address exists yet
+            if (
+                settings?.ecash?.enableCashu &&
+                !lightningAddress.enabled &&
+                (settings?.ecash?.initialMintUrls?.length ?? 0) > 0 &&
+                !NodeInfoStore.testnet &&
+                BackendUtils.supportsCashuWallet()
+            ) {
+                (async () => {
+                    try {
+                        const mintUrl = settings.ecash.initialMintUrls![0];
+                        await LightningAddressStore.createCashu(mintUrl);
+                        if (!isCurrent()) return;
+                        LightningAddressStore.prepareToAutomaticallyAcceptCashu();
+                    } catch (e) {
+                        console.error(
+                            'Auto Lightning address creation failed',
+                            e
+                        );
+                    }
+                })();
+            }
+        }
+
+        if (!ConnectivityStore.isOffline) {
+            LSPStore.initFlowLSP();
+        }
 
         if (connecting && BackendUtils.supportsNostrWalletConnectService()) {
             try {
