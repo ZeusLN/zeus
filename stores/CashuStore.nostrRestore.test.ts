@@ -457,22 +457,36 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
     // end the restore
     describe('when a mint is added before a relay could be reached', () => {
         const PENDING_KEY = 'lnd-cashu-nostrMintRestorePending';
+        const THIRD_MINT = 'https://mint.third.example';
         let storage: Map<string, string>;
         let cdkMints: Set<string>;
+        // Writes (set or remove) to these keys fail this many more times
+        let failingWrites: Map<string, number>;
+
+        const failIfFailing = (key: string) => {
+            const left = failingWrites.get(key) ?? 0;
+            if (left > 0) {
+                failingWrites.set(key, left - 1);
+                throw new Error('keychain write failed');
+            }
+        };
 
         beforeEach(() => {
             storage = new Map();
+            failingWrites = new Map();
             (Storage.getItem as jest.Mock).mockImplementation(
                 async (key: string) => storage.get(key) ?? null
             );
             (Storage.setItem as jest.Mock).mockImplementation(
                 async (key: string, value: string) => {
+                    failIfFailing(key);
                     storage.set(key, value);
                     return true;
                 }
             );
             (Storage.removeItem as jest.Mock).mockImplementation(
                 async (key: string) => {
+                    failIfFailing(key);
                     storage.delete(key);
                     return true;
                 }
@@ -556,8 +570,114 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
                 JSON.stringify([OTHER_MINT])
             );
 
+            // a mint added once nothing is owed does not store the key
+            await store.addMint(THIRD_MINT);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+
             await newStore().initializeWallets();
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+        });
+
+        it('asks the relays again when the pending key could not be stored at the first start', async () => {
+            // the write at startup fails, the one before addMint stores the
+            // list succeeds
+            failingWrites.set(PENDING_KEY, 1);
+            await addMintWhileUnreachable();
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            // the failed write did not end the start up in the fallback
+            expect(console.warn).not.toHaveBeenCalledWith(
+                'CDK initialization failed:',
+                expect.anything()
+            );
+
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const store = newStore();
+            await store.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+            expect(store.mintUrls).toEqual([OTHER_MINT, SAVED_MINT]);
+            await store.nostrBackupMints();
+            expect((backupMintsToNostr as jest.Mock).mock.calls[0][2]).toEqual([
+                OTHER_MINT,
+                SAVED_MINT
+            ]);
+        });
+
+        it('does not store the mint list while the pending key cannot be stored', async () => {
+            failingWrites.set(PENDING_KEY, Infinity);
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+            const first = newStore();
+            await first.initializeWallets();
+            await first.addMint(OTHER_MINT);
+
+            expect(first.errorAddingMint).toBe(true);
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+
+            // the unset list makes the next start ask
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const store = newStore();
+            await store.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+            expect(store.mintUrls).toEqual([SAVED_MINT]);
+        });
+
+        it('asks the relays once more when the pending key could not be removed', async () => {
+            await addMintWhileUnreachable();
+
+            failingWrites.set(PENDING_KEY, 1);
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            await newStore().initializeWallets();
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+
+            const store = newStore();
+            await store.initializeWallets();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(3);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            expect(store.mintUrls).toEqual([OTHER_MINT, SAVED_MINT]);
+
+            await newStore().initializeWallets();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(3);
+        });
+
+        it('stops before loading the seed when the pending key cannot be read', async () => {
+            await addMintWhileUnreachable();
+            storage.set(
+                'lnd-cashu-seed-phrase',
+                JSON.stringify(Array(12).fill('abandon'))
+            );
+
+            (Storage.getItem as jest.Mock).mockImplementation(
+                async (key: string) => {
+                    if (key === PENDING_KEY) {
+                        throw new Error('keychain read failed');
+                    }
+                    return storage.get(key) ?? null;
+                }
+            );
+            const store = newStore();
+            await expect(store.initializeWallets()).rejects.toThrow(
+                'keychain read failed'
+            );
+
+            // getNostrBackupSeed has nothing to derive from, so no backup
+            // can be published
+            expect((store as any).seedPhrase).toBeUndefined();
+            expect((store as any).seed).toBeUndefined();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(1);
+            expect(storage.get(PENDING_KEY)).toEqual('true');
         });
 
         // getNostrBackupSeed returns null rather than throwing when there
@@ -577,8 +697,10 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
         });
 
-        // Current behaviour: nostrRestoreMints returns null without asking
-        // the relays, which counts as a relay answering with no backup
+        // Cannot happen in the app: the restore runs only after
+        // initializeCDK returned true, which needs a seed phrase (stored,
+        // derived from the node seed, recovered or generated). This pins
+        // what the restore does with a null result that asked no relay
         it('stops asking when there is no seed at the next start', async () => {
             await addMintWhileUnreachable();
 
