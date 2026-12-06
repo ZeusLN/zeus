@@ -26,6 +26,7 @@ import CashuInvoice from '../models/CashuInvoice';
 import { lnrpc } from '../proto/lightning';
 
 import Base64Utils from './Base64Utils';
+import { sha256StringToHex } from './HashingUtils';
 import { FAILURE_REASON_LOCALE_KEYS } from './ErrorUtils';
 import { localeString } from './LocaleUtils';
 import { isInvoiceNotFoundError } from './PaymentLookupUtils';
@@ -1881,13 +1882,21 @@ export default class NostrConnectUtils {
         // With a description hash the stored memo is the description the
         // hash was made from (LNURL metadata or a zap request). Clients
         // check it against description_hash, so it is sent as stored, not
-        // as the readable part getMemo shows.
-        const description =
-            (description_hash &&
-                (lightningInvoice?.memo || lightningInvoice?.description)) ||
-            activity.invoice?.getMemo ||
-            activity.payment?.getMemo ||
-            '';
+        // as the readable part getMemo shows, and only when it hashes to
+        // description_hash: a memo over 1024 bytes is stored cut
+        // (lndInvoiceMemo). Only the lnd backends list the hash, and they
+        // keep the description as memo.
+        let description: string;
+        if (description_hash) {
+            const storedMemo = lightningInvoice?.memo ?? '';
+            description =
+                sha256StringToHex(storedMemo) === description_hash
+                    ? storedMemo
+                    : '';
+        } else {
+            description =
+                activity.invoice?.getMemo || activity.payment?.getMemo || '';
+        }
 
         const preimage =
             activity.preimage ||
