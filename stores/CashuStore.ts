@@ -3898,6 +3898,10 @@ export default class CashuStore {
      */
     @action
     public nostrRestoreMints = async (): Promise<string[] | null> => {
+        // The relays can take seconds to answer, and a wallet switch in
+        // that time points getNodeDir() at the next wallet
+        const nodeDir = this.getNodeDir();
+        const session = this.walletSession;
         const seed = this.getNostrBackupSeed();
         if (!seed) return null;
 
@@ -3915,15 +3919,17 @@ export default class CashuStore {
             // Ratchet the freshness floor to the accepted backup so
             // older replays can never be restored later, even if the
             // backup turns out to be empty
-            runInAction(() => {
-                this.nostrMintBackupTimestamp = result.timestamp;
-            });
+            if (!this.walletChangedSince(session, nodeDir)) {
+                runInAction(() => {
+                    this.nostrMintBackupTimestamp = result.timestamp;
+                });
+            }
             // A failed write must not discard the backup: returning null
             // would count as no backup found, and the next backup would
             // replace this one without its mints
             try {
                 await Storage.setItem(
-                    `${this.getNodeDir()}-cashu-nostrMintBackupTimestamp`,
+                    `${nodeDir}-cashu-nostrMintBackupTimestamp`,
                     String(result.timestamp)
                 );
             } catch (e) {
@@ -4974,6 +4980,18 @@ export default class CashuStore {
                                 )
                             );
                         }
+                    }
+                    // The wallet changed while the relays were asked. The
+                    // list and the pending key above went to this wallet's
+                    // node dir; the rest of this run would add this
+                    // wallet's mints to the next wallet's CDK database and
+                    // set the next wallet's mint list and backup state
+                    if (this.walletChangedSince(session, lndDir)) {
+                        runInAction(() => {
+                            this.loadingMsg = undefined;
+                            this.initializing = false;
+                        });
+                        return;
                     }
                 }
 
