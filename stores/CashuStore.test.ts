@@ -67,7 +67,8 @@ jest.mock('../cashu-cdk', () => ({
     getBalances: jest.fn().mockResolvedValue({}),
     getTotalBalance: jest.fn().mockResolvedValue(0),
     listTransactions: jest.fn().mockResolvedValue([]),
-    receive: jest.fn()
+    receive: jest.fn(),
+    restore: jest.fn().mockResolvedValue(0)
 }));
 jest.mock('../storage', () => ({
     setItem: jest.fn().mockResolvedValue(true),
@@ -4931,5 +4932,101 @@ describe('CashuStore restoreMintUrlsAtStartup', () => {
             restoreOwed: true
         });
         expect(Storage.setItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('CashuStore.initializeWallets startup optimizations', () => {
+    const MINT = 'https://mint.example.com';
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        (Storage.setItem as jest.Mock).mockReset().mockResolvedValue(true);
+        (Storage.removeItem as jest.Mock).mockReset().mockResolvedValue(true);
+        (CashuDevKit.initializeWallet as jest.Mock)
+            .mockReset()
+            .mockResolvedValue(undefined);
+        (CashuDevKit.getBalances as jest.Mock)
+            .mockReset()
+            .mockResolvedValue({ [MINT]: 100 });
+        (CashuDevKit.getTotalBalance as jest.Mock)
+            .mockReset()
+            .mockResolvedValue(100);
+        (CashuDevKit as any).listTransactions = jest.fn().mockResolvedValue([]);
+        (CashuDevKit.addMint as jest.Mock)
+            .mockReset()
+            .mockResolvedValue(undefined);
+        (CashuDevKit.restore as jest.Mock).mockReset().mockResolvedValue(0);
+    });
+
+    afterEach(() => {
+        (connectivityStore as any).isOffline = false;
+        (Storage.getItem as jest.Mock).mockReset();
+        (CashuDevKit.getMintUrls as jest.Mock).mockReset();
+        jest.restoreAllMocks();
+    });
+
+    it('skips redundant keychain writes/deletes and double getMintUrls on a clean repeat boot', async () => {
+        const stored: Record<string, string> = {
+            'lnd-cashu-mintUrls': JSON.stringify([MINT]),
+            'lnd-cashu-selectedMintUrl': MINT,
+            'lnd-cashu-selectedMintUrls': JSON.stringify([MINT]),
+            'lnd-cashu-multiMintSelectedUrls': JSON.stringify([MINT]),
+            'lnd-cashu-seed-phrase': JSON.stringify(mnemonic.split(' ')),
+            'lnd-cashu-seed-version': 'v2-bip39',
+            [`lnd==${MINT}-pubkey`]: '02' + 'aa'.repeat(32)
+        };
+        (Storage.getItem as jest.Mock).mockImplementation(
+            async (key: string) => stored[key] ?? false
+        );
+        (CashuDevKit.getMintUrls as jest.Mock).mockResolvedValue([MINT]);
+
+        const store = newStore();
+        jest.spyOn(store, 'startConnectivityMonitoring').mockReturnValue(
+            undefined
+        );
+        jest.spyOn(store, 'fetchMintInfo').mockResolvedValue(undefined as any);
+        jest.spyOn(store, 'checkPendingItems').mockResolvedValue(
+            undefined as any
+        );
+
+        await store.initializeWallets();
+
+        expect(store.mintUrls).toEqual([MINT]);
+        expect(CashuDevKit.getMintUrls).toHaveBeenCalledTimes(1);
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalled();
+    });
+
+    it('skips network CDK restore when migrating a local mint while offline', async () => {
+        (connectivityStore as any).isOffline = true;
+        const stored: Record<string, string> = {
+            'lnd-cashu-mintUrls': JSON.stringify([MINT]),
+            'lnd-cashu-selectedMintUrl': MINT,
+            'lnd-cashu-selectedMintUrls': JSON.stringify([MINT]),
+            'lnd-cashu-multiMintSelectedUrls': JSON.stringify([MINT]),
+            'lnd-cashu-seed-phrase': JSON.stringify(mnemonic.split(' ')),
+            'lnd-cashu-seed-version': 'v2-bip39',
+            [`lnd==${MINT}-pubkey`]: '02' + 'aa'.repeat(32)
+        };
+        (Storage.getItem as jest.Mock).mockImplementation(
+            async (key: string) => stored[key] ?? false
+        );
+        // First getMintUrls sees empty CDK; second sees the added mint
+        (CashuDevKit.getMintUrls as jest.Mock)
+            .mockResolvedValueOnce([])
+            .mockResolvedValueOnce([MINT]);
+
+        const store = newStore();
+        jest.spyOn(store, 'startConnectivityMonitoring').mockReturnValue(
+            undefined
+        );
+
+        await store.initializeWallets();
+
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(MINT);
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(store.mintUrls).toEqual([MINT]);
     });
 });
