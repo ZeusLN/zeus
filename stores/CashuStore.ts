@@ -3918,10 +3918,17 @@ export default class CashuStore {
             runInAction(() => {
                 this.nostrMintBackupTimestamp = result.timestamp;
             });
-            await Storage.setItem(
-                `${this.getNodeDir()}-cashu-nostrMintBackupTimestamp`,
-                String(result.timestamp)
-            );
+            // A failed write must not discard the backup: returning null
+            // would count as no backup found, and the next backup would
+            // replace this one without its mints
+            try {
+                await Storage.setItem(
+                    `${this.getNodeDir()}-cashu-nostrMintBackupTimestamp`,
+                    String(result.timestamp)
+                );
+            } catch (e) {
+                console.warn('Failed to store the Nostr mint backup time:', e);
+            }
 
             return result.mints.length > 0 ? result.mints : null;
         } catch (e) {
