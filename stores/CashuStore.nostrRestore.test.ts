@@ -678,6 +678,75 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             ]);
         });
 
+        // Another wallet is opened while the relays are asked
+        const switchWalletDuringRestore = async (
+            nextWalletOwesRestore: boolean,
+            settle: (restore: {
+                resolve: (value: any) => void;
+                reject: (e: any) => void;
+            }) => void
+        ) => {
+            let restore!: {
+                resolve: (value: any) => void;
+                reject: (e: any) => void;
+            };
+            (restoreMintsFromNostr as jest.Mock).mockReturnValueOnce(
+                new Promise((resolve, reject) => {
+                    restore = { resolve, reject };
+                })
+            );
+            const store = newStore();
+            const run = store.initializeWallets();
+            await untilCalled(restoreMintsFromNostr);
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            // set by the next wallet's own start
+            (store as any).nostrMintRestorePending = nextWalletOwesRestore;
+            settle(restore);
+            await run;
+            return store;
+        };
+
+        const nextWalletKeys = () =>
+            [...storage.keys()].filter((key) => key.startsWith('lnd2-'));
+
+        it('applies a restore that a relay answered after a wallet switch only to its own wallet', async () => {
+            const store = await switchWalletDuringRestore(true, ({ resolve }) =>
+                resolve({ mints: [SAVED_MINT], timestamp: 1768435200 })
+            );
+
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([SAVED_MINT])
+            );
+            expect(storage.get('lnd-cashu-nostrMintBackupTimestamp')).toEqual(
+                '1768435200'
+            );
+            expect(nextWalletKeys()).toEqual([]);
+            expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+            expect(store.mintUrls).toEqual([]);
+            expect(store.nostrMintBackupTimestamp).toBeUndefined();
+            expect((store as any).nostrMintRestorePending).toBe(true);
+
+            // the wallet's next start adds the restored mint to CDK
+            await newStore().initializeWallets();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(1);
+            expect(CashuDevKit.addMint).toHaveBeenCalledWith(SAVED_MINT);
+        });
+
+        it('stores the pending key of a restore that reached no relay after a wallet switch under its own wallet', async () => {
+            const store = await switchWalletDuringRestore(false, ({ reject }) =>
+                reject(new MintBackupRelaysUnreachableError())
+            );
+
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            expect(nextWalletKeys()).toEqual([]);
+            expect(store.mintUrls).toEqual([]);
+            expect((store as any).nostrMintRestorePending).toBe(false);
+
+            await newStore().initializeWallets();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+        });
+
         it('stops before loading the seed when the pending key cannot be read', async () => {
             await addMintWhileUnreachable();
             storage.set(
