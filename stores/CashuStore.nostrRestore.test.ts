@@ -652,6 +652,32 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(3);
         });
 
+        it('keeps the restored mints when the backup time cannot be stored', async () => {
+            await addMintWhileUnreachable();
+
+            failingWrites.set('lnd-cashu-nostrMintBackupTimestamp', 1);
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const store = newStore();
+            await store.initializeWallets();
+
+            expect(storage.has('lnd-cashu-nostrMintBackupTimestamp')).toBe(
+                false
+            );
+            expect(store.mintUrls).toEqual([OTHER_MINT, SAVED_MINT]);
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([OTHER_MINT, SAVED_MINT])
+            );
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            await store.nostrBackupMints();
+            expect((backupMintsToNostr as jest.Mock).mock.calls[0][2]).toEqual([
+                OTHER_MINT,
+                SAVED_MINT
+            ]);
+        });
+
         it('stops before loading the seed when the pending key cannot be read', async () => {
             await addMintWhileUnreachable();
             storage.set(
