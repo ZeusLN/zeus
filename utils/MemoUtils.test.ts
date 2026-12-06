@@ -37,6 +37,15 @@ describe('MemoUtils.readableHashedDescription', () => {
         expect(readableHashedDescription(zapRequest(''))).toBeUndefined();
     });
 
+    // The NWC client chooses the description, so it can be any JSON
+    it('skips metadata entries that are not arrays', () => {
+        expect(
+            readableHashedDescription(
+                JSON.stringify([null, ['text/plain', 'x']])
+            )
+        ).toBe('x');
+    });
+
     it('returns nothing for LNURL metadata without a text/plain entry', () => {
         expect(
             readableHashedDescription(
