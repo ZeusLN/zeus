@@ -761,6 +761,85 @@ describe('ActivityFilter swap states the rows show', () => {
         expect(applied.swaps).toBe(true);
     });
 
+    it('turns Submarine and swaps back on when one state is turned on', async () => {
+        setBackend(NWC);
+        const { ActivityStore, filter } = await renderFilter({
+            filters: swapsOff()
+        });
+
+        await filter.handleToggle([
+            'submarine',
+            SWAP_FILTER_STATES.submarine[0]
+        ]);
+
+        const applied = ActivityStore.setFilters.mock.calls[0][0];
+        expect(applied.submarine).toBe(true);
+        expect(applied.swaps).toBe(true);
+        expect(applied.reverse).toBe(false);
+    });
+
+    it('pins the offered swap-state inventory and covers every persisted state', () => {
+        expect(SWAP_FILTER_STATES.submarine).toHaveLength(11);
+        expect(SWAP_FILTER_STATES.reverse).toHaveLength(8);
+
+        const persistedStates = Object.keys(
+            DEFAULT_FILTERS.swapFilter.submarine
+        ).sort();
+        const offeredStates = [
+            ...new Set([
+                ...SWAP_FILTER_STATES.submarine,
+                ...SWAP_FILTER_STATES.reverse
+            ])
+        ].sort();
+
+        expect(offeredStates).toEqual(persistedStates);
+    });
+
+    it('keeps swaps on when the last shown Reverse state goes off while Submarine is on', async () => {
+        setBackend(NWC);
+        const last = SWAP_FILTER_STATES.reverse[0];
+        const filters = withShownOff('reverse', [last]);
+        const { ActivityStore, filter } = await renderFilter({ filters });
+
+        await filter.handleToggle(['reverse', last]);
+
+        const applied = ActivityStore.setFilters.mock.calls[0][0];
+        expect(applied.reverse).toBe(false);
+        expect(applied.swaps).toBe(true);
+    });
+
+    it('clears swaps when the Reverse row is turned off and Submarine shows off', async () => {
+        setBackend(NWC);
+        const filters = withShownOff('submarine');
+        const { ActivityStore, filter } = await renderFilter({ filters });
+
+        await filter.handleToggle('reverse');
+
+        const applied = ActivityStore.setFilters.mock.calls[0][0];
+        expect(applied.reverse).toBe(false);
+        expect(applied.swaps).toBe(false);
+    });
+
+    it('turns on every persisted Submarine state from all off without turning on Reverse', async () => {
+        setBackend(NWC);
+        const { ActivityStore, filter } = await renderFilter({
+            filters: swapsOff()
+        });
+
+        await filter.handleToggle('submarine');
+
+        const applied = ActivityStore.setFilters.mock.calls[0][0];
+        expect(applied.swaps).toBe(true);
+        expect(applied.submarine).toBe(true);
+        expect(applied.reverse).toBe(false);
+        Object.keys(applied.swapFilter.submarine).forEach((state) => {
+            expect(applied.swapFilter.submarine[state]).toBe(true);
+        });
+        Object.keys(applied.swapFilter.reverse).forEach((state) => {
+            expect(applied.swapFilter.reverse[state]).toBe(false);
+        });
+    });
+
     it('keeps swaps on when the Submarine row is turned off while Reverse is partial', async () => {
         setBackend(NWC);
         const filters = filtersWith();
