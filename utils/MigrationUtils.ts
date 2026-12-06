@@ -1008,9 +1008,11 @@ class MigrationsUtils {
     // Turn off requestSimpleTaproot. It defaulted to on (and older
     // versions' 'lsp-taproot-mod' migration turned it on), so an install
     // that chose it cannot be told from one that never touched it:
-    // everyone is moved off and can turn it back on in Settings > LSP. A simple taproot
-    // channel's funding output is P2TR, which shows its key on chain while
-    // the channel is open; an anchors channel's P2WSH output shows a hash.
+    // everyone is moved off and can turn it back on in Settings > LSP.
+    // A simple taproot channel's funding output is P2TR, which shows its
+    // key on chain while the channel is open, so a future quantum computer
+    // could derive the private key and spend it; an anchors channel's
+    // P2WSH output shows only a hash.
     public applySimpleTaprootRequestOff(settings: any): boolean {
         if (settings?.requestSimpleTaproot !== true) {
             return false;

@@ -220,7 +220,7 @@ Per-network TRIPLETS (mainnet/testnet/mutinynet). The canonical resolver is `get
 | `enableLSP` | `true` |
 | `lspMainnet` / `lspTestnet` / `lspMutinynet` (Flow hosts, `DEFAULT_LSP_*`) | `https://flow.zeuslsp.com` / `https://flow.testnet.zeuslsp.com` / `https://flow.mutinynet.zeuslsp.com`. Stored values equal to the old `lnolymp.us` defaults are rewritten by `MigrationUtils.applyOlympusHostsToZeusLsp`; custom hosts are left alone |
 | `lspAccessKey` | `''` |
-| `requestSimpleTaproot` | `true` |
+| `requestSimpleTaproot` | `false`. Readers treat an absent value as off. The `SETTINGS_VERSION` 4 migration `applySimpleTaprootRequestOff` turns `true` off on existing installs (#5981) |
 | `lsps1RestMainnet` / `...Testnet` / `...Mutinynet` | `https://lsps1.zeuslsp.com` / `https://lsps1.testnet.zeuslsp.com` / `https://lsps1.mutinynet.zeuslsp.com` (same migration) |
 | `lsps1PubkeyMainnet` / `...Testnet` / `...Mutinynet` | Olympus node pubkeys (see `DEFAULT_LSPS1_PUBKEY_*` consts) |
 | `lsps1HostMainnet` / `...Testnet` / `...Mutinynet` | `45.79.192.236:9735` / `139.144.22.237:9735` / `45.79.201.241:9735` |

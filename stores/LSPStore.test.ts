@@ -2167,6 +2167,13 @@ describe('LSPStore.getZeroConfInvoice', () => {
             );
         };
 
+        // proposalBody's mockReset drops the file's default; restore it
+        afterEach(() => {
+            jest.mocked(BackendUtils.supportsSimpleTaprootChannels)
+                .mockReset()
+                .mockReturnValue(true);
+        });
+
         it('is not requested when the setting is off', async () => {
             // the default; SettingsStore.test.ts checks DEFAULT_SETTINGS
             const body = await proposalBody({ requestSimpleTaproot: false });
