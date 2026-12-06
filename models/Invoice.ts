@@ -187,8 +187,9 @@ export default class Invoice extends BaseModel {
 
         memo = decodeMemo(memo);
 
-        // NameDesc
-        if (memo?.includes(':  ')) {
+        // NameDesc is a convention for the bolt11 description field, which an
+        // invoice with a description hash does not carry
+        if (!this.getDescriptionHash && memo?.includes(':  ')) {
             return memo.split(':  ')[1];
         }
         if (memo) return memo;
@@ -197,6 +198,8 @@ export default class Invoice extends BaseModel {
     }
 
     @computed public get getNameDescReceiver(): string | undefined {
+        if (this.getDescriptionHash) return undefined;
+
         const source = this.memo || this.description;
 
         let memo;

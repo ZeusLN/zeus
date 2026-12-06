@@ -194,6 +194,19 @@ describe('Invoice.getMemo', () => {
             expect(invoice.getMemo).toBe('Great post');
         });
 
+        it('does not split a zap request as NameDesc', () => {
+            const invoice = new Invoice({
+                memo: JSON.stringify({
+                    kind: 9734,
+                    content: 'Re:  thanks',
+                    tags: [['relays', 'wss://relay.example.com']]
+                }),
+                description_hash
+            });
+            expect(invoice.getMemo).toBe('Re:  thanks');
+            expect(invoice.getNameDescReceiver).toBeUndefined();
+        });
+
         it('shows no memo for a description that does not parse', () => {
             const invoice = new Invoice({
                 memo: lnurlMetadata.slice(0, 30),
