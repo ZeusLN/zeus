@@ -11,6 +11,7 @@ import Text from '../../../components/Text';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import {
     SuccessMessage,
+    WarningMessage,
     ErrorMessage
 } from '../../../components/SuccessErrorMessage';
 import CashuStore from '../../../stores/CashuStore';
@@ -179,7 +180,7 @@ export default class NostrMintSync extends React.Component<
                         />
                     )}
                     {backupHeldBack && (
-                        <ErrorMessage
+                        <WarningMessage
                             message={localeString(
                                 'views.Tools.NostrKeys.backupHeldBack'
                             )}

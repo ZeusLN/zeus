@@ -37,6 +37,9 @@ jest.mock('../../../components/SuccessErrorMessage', () => {
         SuccessMessage: ({ message }: any) => (
             <Text>{`success: ${message}`}</Text>
         ),
+        WarningMessage: ({ message }: any) => (
+            <Text>{`warning: ${message}`}</Text>
+        ),
         ErrorMessage: ({ message }: any) => <Text>{`error: ${message}`}</Text>
     };
 });
@@ -72,8 +75,9 @@ describe('NostrMintSync backup', () => {
     it('reports the backup as paused while the existing backup is unread', async () => {
         await pressBackup(jest.fn().mockResolvedValue('heldBack'));
 
-        expect(screen.getByText(`error: ${KEY}.backupHeldBack`)).toBeTruthy();
+        expect(screen.getByText(`warning: ${KEY}.backupHeldBack`)).toBeTruthy();
         expect(screen.queryByText(/^success: /)).toBeNull();
+        expect(screen.queryByText(/^error: /)).toBeNull();
     });
 
     it('reports the missing seed instead of success', async () => {
