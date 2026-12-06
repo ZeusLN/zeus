@@ -2894,8 +2894,9 @@ export default class SettingsStore {
 
     // Turns lurker mode on or off for good, ending any reveal started by
     // toggleLurker so its timer cannot hide the values again afterwards.
-    // The in-memory setting changes before the write lands so the toggle
-    // responds on the press.
+    // The in-memory setting changes when the write lands. Setting it
+    // earlier does not help: the queued write first reloads the persisted
+    // settings, which puts the old value back until the write is done.
     @action
     public setLurkerMode = (enabled: boolean): Promise<Settings> => {
         if (this.lurkerTimeout) {
@@ -2903,9 +2904,6 @@ export default class SettingsStore {
             this.lurkerTimeout = null;
         }
         this.lurkerExposed = false;
-        if (this.settings.privacy) {
-            this.settings.privacy.lurkerMode = enabled;
-        }
 
         return this.updateSettingsGroup('privacy', { lurkerMode: enabled });
     };

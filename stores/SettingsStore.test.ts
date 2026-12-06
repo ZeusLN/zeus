@@ -1482,16 +1482,27 @@ describe('SettingsStore.setLurkerMode', () => {
         expect(store.settings.privacy.lurkerMode).toBe(true);
     });
 
-    it('updates the in-memory setting before the write lands', async () => {
-        seedSettings({ privacy: PRIVACY });
-        const store = new SettingsStore();
-        await store.getSettings();
+    // The queued write reloads the persisted settings before it writes, so
+    // a value set in memory ahead of the write flipped back to the old one
+    // until the write landed, and the balance blinked.
+    it.each([true, false])(
+        'changes the in-memory setting once (enabled: %s)',
+        async (enabled) => {
+            seedSettings({ privacy: { ...PRIVACY, lurkerMode: !enabled } });
+            const store = new SettingsStore();
+            await store.getSettings();
+            const seen: Array<boolean | undefined> = [];
+            const dispose = reaction(
+                () => store.settings.privacy?.lurkerMode,
+                (value) => seen.push(value)
+            );
 
-        const write = store.setLurkerMode(true);
+            await store.setLurkerMode(enabled);
+            dispose();
 
-        expect(store.settings.privacy.lurkerMode).toBe(true);
-        await write;
-    });
+            expect(seen).toEqual([enabled]);
+        }
+    );
 
     it('stays off when turned off during a long press reveal', async () => {
         jest.useFakeTimers();
