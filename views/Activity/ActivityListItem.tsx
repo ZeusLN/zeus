@@ -5,6 +5,8 @@ import { observer } from 'mobx-react';
 
 import Amount from '../../components/Amount';
 
+import NostrichIcon from '../../assets/images/SVG/Nostrich.svg';
+
 import {
     getRightTitleTheme,
     getTransactionSubtitle
@@ -64,9 +66,21 @@ const ActivityListItem = observer(
                 ? localeString('views.Activity.requestedPaymentAmp')
                 : localeString('views.Activity.requestedPayment');
             const keysendMessageOrMemo = item.getKeysendMessageOrMemo;
+            const isZap = item.isPaid && item.isZap;
             subTitle = (
                 <Text>
-                    {item.isPaid
+                    {isZap && (
+                        <>
+                            <NostrichIcon
+                                fill={themeColor('secondaryText')}
+                                width={14}
+                                height={14}
+                            />{' '}
+                        </>
+                    )}
+                    {isZap
+                        ? localeString('general.zap')
+                        : item.isPaid
                         ? localeString('general.lightning')
                         : localeString('views.PaymentRequest.title')}
                     {keysendMessageOrMemo ? ': ' : ''}

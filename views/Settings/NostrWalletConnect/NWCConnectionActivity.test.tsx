@@ -14,6 +14,7 @@ jest.mock('../../../components/Header', () => () => null);
 jest.mock('../../../components/Amount', () => () => null);
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../assets/images/SVG/Filter On.svg', () => 'Filter');
+jest.mock('../../../assets/images/SVG/Nostrich.svg', () => 'NostrichIcon');
 jest.mock('@rneui/themed', () => {
     const { Text, TouchableOpacity, View } = require('react-native');
     const ListItem: any = ({ children, onPress }: any) => (
@@ -181,5 +182,44 @@ describe('NWCConnectionActivity pay_invoice hold release', () => {
         expect(navigation.navigate).toHaveBeenCalledWith('Payment', {
             payment
         });
+    });
+});
+
+describe('NWCConnectionActivity make_invoice subtitle', () => {
+    const nostrichIcons = () =>
+        screen.container.queryAll((n) => n.type === 'NostrichIcon');
+    const madeInvoice = (status: string, isZap: boolean) => ({
+        id: 'lnbc1zap',
+        type: 'make_invoice',
+        payment_source: 'lightning',
+        status,
+        satAmount: 22,
+        createdAt: new Date(),
+        invoice: { isZap, getMemo: 'Great post' }
+    });
+
+    it('shows a paid zap invoice as a zap, with the Nostrich icon', async () => {
+        await renderActivity([madeInvoice('success', true)]);
+
+        expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(1);
+    });
+
+    it('shows other paid invoices as Lightning', async () => {
+        await renderActivity([madeInvoice('success', false)]);
+
+        expect(
+            screen.getByText('general.lightning: Great post')
+        ).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(0);
+    });
+
+    it('shows a pending zap invoice as a payment request', async () => {
+        await renderActivity([madeInvoice('pending', true)]);
+
+        expect(
+            screen.getByText('views.PaymentRequest.title: Great post')
+        ).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(0);
     });
 });

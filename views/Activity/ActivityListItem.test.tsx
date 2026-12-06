@@ -32,8 +32,13 @@ jest.mock('../../models/Swap', () => ({
     SwapType: { Submarine: 'Submarine', Reverse: 'Reverse' }
 }));
 jest.mock('../../stores/SwapStore', () => ({}));
+jest.mock('../../assets/images/SVG/Nostrich.svg', () => 'NostrichIcon');
 
 import ActivityListItem from './ActivityListItem';
+import Invoice from '../../models/Invoice';
+
+const nostrichIcons = () =>
+    screen.container.queryAll((n) => n.type === 'NostrichIcon');
 
 const renderOrder = (model: string, state: any) =>
     render(
@@ -73,5 +78,46 @@ describe('ActivityListItem LSP orders', () => {
                 screen.getByText('general.state: [object object]')
             ).toBeOnTheScreen();
         });
+    });
+});
+
+describe('ActivityListItem invoices', () => {
+    const renderInvoice = (fields: object) =>
+        render(
+            <ActivityListItem
+                item={Object.assign(new (Invoice as any)(), {
+                    getAmount: 22,
+                    getDisplayTimeShort: 'Dec 5',
+                    getKeysendMessageOrMemo: 'Great post',
+                    ...fields
+                })}
+                onItemPress={jest.fn()}
+                swapStore={{} as any}
+            />
+        );
+
+    it('shows a received zap as a zap, with the Nostrich icon', async () => {
+        await renderInvoice({ isPaid: true, isZap: true });
+
+        expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(1);
+    });
+
+    it('shows other received payments as Lightning', async () => {
+        await renderInvoice({ isPaid: true, isZap: false });
+
+        expect(
+            screen.getByText('general.lightning: Great post')
+        ).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(0);
+    });
+
+    it('shows an unpaid zap invoice as a payment request', async () => {
+        await renderInvoice({ isPaid: false, isExpired: true, isZap: true });
+
+        expect(
+            screen.getByText('views.PaymentRequest.title: Great post')
+        ).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(0);
     });
 });

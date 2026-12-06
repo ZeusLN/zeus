@@ -30,6 +30,7 @@ import dateTimeUtils from '../../../utils/DateTimeUtils';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 
 import Filter from '../../../assets/images/SVG/Filter On.svg';
+import NostrichIcon from '../../../assets/images/SVG/Nostrich.svg';
 
 export interface NWCFilterState {
     sent: boolean;
@@ -315,6 +316,7 @@ export default class NWCConnectionActivity extends React.Component<
             : '';
 
         let baseLabel: string;
+        let isZap = false;
         if (item.type === 'make_invoice') {
             if (item.payment_source === 'cashu') {
                 baseLabel =
@@ -322,10 +324,13 @@ export default class NWCConnectionActivity extends React.Component<
                         ? localeString('general.cashu')
                         : localeString('views.Cashu.CashuInvoice.title');
             } else {
-                baseLabel =
-                    item.status === 'success'
-                        ? localeString('general.lightning')
-                        : localeString('views.PaymentRequest.title');
+                const invoice: any = item.invoice;
+                isZap = item.status === 'success' && !!invoice?.isZap;
+                baseLabel = isZap
+                    ? localeString('general.zap')
+                    : item.status === 'success'
+                    ? localeString('general.lightning')
+                    : localeString('views.PaymentRequest.title');
             }
         } else if (item.payment_source === 'cashu') {
             baseLabel = localeString('general.cashu');
@@ -335,6 +340,15 @@ export default class NWCConnectionActivity extends React.Component<
 
         return (
             <Text>
+                {isZap && (
+                    <>
+                        <NostrichIcon
+                            fill={themeColor('secondaryText')}
+                            width={14}
+                            height={14}
+                        />{' '}
+                    </>
+                )}
                 {baseLabel}
                 {memo ? ': ' : ''}
                 {memo ? (
