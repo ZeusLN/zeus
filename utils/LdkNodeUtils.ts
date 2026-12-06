@@ -262,7 +262,8 @@ async function initNode({
     trustedPeers0conf,
     vssServerUrl,
     failOnVssError,
-    skipVss
+    skipVss,
+    hasLocalDb
 }: {
     storagePath: string;
     mnemonic: string;
@@ -282,6 +283,7 @@ async function initNode({
     failOnVssError?: boolean;
     // Build on the local store only; see startLdkNodeWallet
     skipVss?: boolean;
+    hasLocalDb?: boolean;
 }): Promise<{ vssError?: string }> {
     const networkType = getNetworkType(network);
     const esploraUrl = esploraServerUrl || getDefaultEsploraServer(network);
@@ -316,7 +318,8 @@ async function initNode({
         trustedPeers0conf,
         vssConfig,
         vssKey,
-        failOnVssError
+        failOnVssError,
+        hasLocalDb
     });
 }
 
@@ -466,16 +469,18 @@ export async function startLdkNodeWallet({
         // device via cloud keychain sync), this start is effectively a
         // restore-from-seed: building a fresh local node on VSS failure
         // would look like an empty wallet and shadow the VSS backup.
-        let hasLocalDb = await RNFS.exists(
-            `${storagePath}/ldk_node_data.sqlite`
-        );
+        const restoreMarker = getLdkNodeRestoreMarkerPath(nodeDir);
+        const [dbExists, markerExists] = await Promise.all([
+            RNFS.exists(`${storagePath}/ldk_node_data.sqlite`),
+            RNFS.exists(restoreMarker)
+        ]);
+        let hasLocalDb = dbExists;
         // A restore fills the local DB key by key. If the process died
         // mid-restore (app closed while waiting on VSS) the file exists
         // but holds only part of the wallet, and ldk-node would read it
         // instead of VSS and come up with no channels. The marker written
         // below outlives the process, so start the restore over.
-        const restoreMarker = getLdkNodeRestoreMarkerPath(nodeDir);
-        if (hasLocalDb && (await RNFS.exists(restoreMarker))) {
+        if (hasLocalDb && markerExists) {
             if (!restoresBegun.has(nodeDir)) {
                 await RNFS.unlink(storagePath);
             }
@@ -504,7 +509,8 @@ export async function startLdkNodeWallet({
             // skip it: without a local DB this start is a restore and must
             // fail rather than build an empty wallet. VSS is used again on
             // the next start while online.
-            skipVss: offline && hasLocalDb
+            skipVss: offline && hasLocalDb,
+            hasLocalDb
         });
         vssError = result.vssError;
         // A hard-fail build only resolves once the local DB holds the

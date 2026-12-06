@@ -893,7 +893,8 @@ const initializeNode = async ({
     trustedPeers0conf,
     vssConfig,
     vssKey,
-    failOnVssError
+    failOnVssError,
+    hasLocalDb: callerHasLocalDb
 }: {
     network: Network;
     storagePath: string;
@@ -915,84 +916,65 @@ const initializeNode = async ({
     };
     vssKey?: { privateKey: Uint8Array; publicKey: Uint8Array };
     failOnVssError?: boolean;
+    hasLocalDb?: boolean;
 }): Promise<{ vssError?: string }> => {
     const t0 = Date.now();
     const elapsed = () => `${Date.now() - t0}ms`;
     console.log('LDK Node: Initializing...');
     await createBuilder();
-    await setNetwork(network);
-    console.log(`LDK Node: [${elapsed()}] Network set to ${network}`);
-    await setStorageDirPath(storagePath);
-    await setEsploraServer(esploraServerUrl);
-    console.log(
-        `LDK Node: [${elapsed()}] Esplora server set to ${esploraServerUrl}`
-    );
+
+    // All builder setters operate on independent fields once createBuilder()
+    // has reset native state, so dispatch them in one batch instead of waiting
+    // on a dozen serial bridge round-trips.
+    const setters: Array<Promise<unknown>> = [
+        setNetwork(network),
+        setStorageDirPath(storagePath),
+        setEsploraServer(esploraServerUrl)
+    ];
 
     if (rgsServerUrl) {
-        await setGossipSourceRgs(rgsServerUrl);
-        console.log(`LDK Node: RGS server set to ${rgsServerUrl}`);
-    } else {
-        console.log('LDK Node: No RGS server configured, using P2P gossip');
+        setters.push(setGossipSourceRgs(rgsServerUrl));
     }
 
     if (scorerUrl) {
-        await setPathfindingScoresSource(scorerUrl);
-        console.log(`LDK Node: Scorer URL set to ${scorerUrl}`);
+        setters.push(setPathfindingScoresSource(scorerUrl));
     }
 
     if (listeningAddresses && listeningAddresses.length > 0) {
-        await setListeningAddresses(listeningAddresses);
+        setters.push(setListeningAddresses(listeningAddresses));
     }
 
-    // Configure LSPS1 liquidity source if provided (for buying inbound liquidity)
+    // Configure LSPS1/LSPS2/LSPS7 liquidity sources if provided
     if (lsps1Config && lsps1Config.nodeId && lsps1Config.address) {
-        try {
-            await setLiquiditySourceLsps1({
-                nodeId: lsps1Config.nodeId,
-                address: lsps1Config.address,
-                token: lsps1Config.token
-            });
-            console.log('LDK Node: LSPS1 liquidity source configured');
-        } catch (e) {
-            console.log(
-                'LDK Node: LSPS1 configuration failed, REST API will be used'
-            );
-        }
-
-        // Also configure LSPS2 with the same LSP for JIT channels
-        try {
-            await setLiquiditySourceLsps2({
-                nodeId: lsps1Config.nodeId,
-                address: lsps1Config.address,
-                token: lsps1Config.token
-            });
-            console.log('LDK Node: LSPS2 liquidity source configured');
-        } catch (e) {
-            console.log('LDK Node: LSPS2 configuration failed');
-        }
-
-        // Also configure LSPS7 with the same LSP for channel lease extensions
-        try {
-            await setLiquiditySourceLsps7({
-                nodeId: lsps1Config.nodeId,
-                address: lsps1Config.address,
-                token: lsps1Config.token
-            });
-            console.log('LDK Node: LSPS7 liquidity source configured');
-        } catch (e) {
-            console.log('LDK Node: LSPS7 configuration failed');
-        }
+        const lspsParams = {
+            nodeId: lsps1Config.nodeId,
+            address: lsps1Config.address,
+            token: lsps1Config.token
+        };
+        setters.push(
+            setLiquiditySourceLsps1(lspsParams).catch(() => {
+                console.log(
+                    'LDK Node: LSPS1 configuration failed, REST API will be used'
+                );
+            }),
+            setLiquiditySourceLsps2(lspsParams).catch(() => {
+                console.log('LDK Node: LSPS2 configuration failed');
+            }),
+            setLiquiditySourceLsps7(lspsParams).catch(() => {
+                console.log('LDK Node: LSPS7 configuration failed');
+            })
+        );
     }
 
     // Set trusted peers for zero-conf channels (e.g., LSP)
     if (trustedPeers0conf && trustedPeers0conf.length > 0) {
-        await setTrustedPeers0conf(trustedPeers0conf);
-        console.log(
-            `LDK Node: Trusted peers for 0-conf set: ${trustedPeers0conf.length} peer(s)`
-        );
+        setters.push(setTrustedPeers0conf(trustedPeers0conf));
     }
 
-    // Configure VSS (Versioned Storage Service) for cloud backup
+    // Configure VSS (Versioned Storage Service) for cloud backup. When
+    // vssConfig is omitted (e.g. offline build of an existing local wallet),
+    // createBuilder() already cleared stored VSS state so we skip the FS
+    // check and VSS bridge calls altogether.
     if (vssConfig && vssConfig.url && vssConfig.storeId) {
         let vssHeaders: Record<string, string> | undefined;
         try {
@@ -1014,38 +996,51 @@ const initializeNode = async ({
                 e
             );
         }
-        const tVssSet = Date.now();
-        await setVssServer(vssConfig.url, vssConfig.storeId, vssHeaders);
-        console.log(
-            `LDK Node: [${elapsed()}] VSS server set to ${vssConfig.url} (${
-                Date.now() - tVssSet
-            }ms)`
+        setters.push(
+            setVssServer(vssConfig.url, vssConfig.storeId, vssHeaders)
+        );
+
+        // Use a longer timeout for restore-from-seed (no local DB yet) since
+        // every read falls through to VSS sequentially. Even existing nodes
+        // may have an incomplete local DB (e.g. after a previous fallback
+        // build), so the default is generous to avoid false alerts.
+        // Hard-fail (restore) builds get the longest window: on slow
+        // connections the full state download legitimately takes minutes,
+        // and timing out means the restore fails outright.
+        setters.push(
+            (async () => {
+                const hasLocalDb =
+                    callerHasLocalDb !== undefined
+                        ? callerHasLocalDb
+                        : await RNFS.exists(
+                              `${storagePath}/ldk_node_data.sqlite`
+                          );
+                const vssBuildTimeout = failOnVssError
+                    ? 180
+                    : hasLocalDb
+                    ? 30
+                    : 60;
+                await Promise.all([
+                    setVssBuildTimeout(vssBuildTimeout),
+                    // On restore, a silent fallback to an empty local store looks
+                    // like a successful restore with no channels — make VSS
+                    // failures fatal instead
+                    setVssFailOnError(!!failOnVssError)
+                ]);
+                console.log(
+                    `LDK Node: [${elapsed()}] VSS build timeout set to ${vssBuildTimeout}s (${
+                        failOnVssError
+                            ? 'restore, fail on VSS error'
+                            : hasLocalDb
+                            ? 'existing node'
+                            : 'first run'
+                    })`
+                );
+            })()
         );
     }
 
-    // Use a longer timeout for restore-from-seed (no local DB yet) since
-    // every read falls through to VSS sequentially. Even existing nodes
-    // may have an incomplete local DB (e.g. after a previous fallback
-    // build), so the default is generous to avoid false alerts.
-    // Hard-fail (restore) builds get the longest window: on slow
-    // connections the full state download legitimately takes minutes,
-    // and timing out means the restore fails outright.
-    const localDbPath = `${storagePath}/ldk_node_data.sqlite`;
-    const hasLocalDb = await RNFS.exists(localDbPath);
-    const vssBuildTimeout = failOnVssError ? 180 : hasLocalDb ? 30 : 60;
-    await setVssBuildTimeout(vssBuildTimeout);
-    // On restore, a silent fallback to an empty local store looks like a
-    // successful restore with no channels — make VSS failures fatal instead
-    await setVssFailOnError(!!failOnVssError);
-    console.log(
-        `LDK Node: [${elapsed()}] VSS build timeout set to ${vssBuildTimeout}s (${
-            failOnVssError
-                ? 'restore, fail on VSS error'
-                : hasLocalDb
-                ? 'existing node'
-                : 'first run'
-        })`
-    );
+    await Promise.all(setters);
 
     console.log(`LDK Node: [${elapsed()}] Starting buildNode...`);
     const tBuild = Date.now();
@@ -1352,6 +1347,7 @@ export interface ILdkNodeInjections {
                 publicKey: Uint8Array;
             };
             failOnVssError?: boolean;
+            hasLocalDb?: boolean;
         }) => Promise<{ vssError?: string }>;
     };
 }
