@@ -214,12 +214,10 @@ describe('NWCConnectionActivity make_invoice subtitle', () => {
         expect(nostrichIcons()).toHaveLength(0);
     });
 
-    it('shows a pending zap invoice as a payment request', async () => {
+    it('shows a pending zap invoice as a zap, with the Nostrich icon', async () => {
         await renderActivity([madeInvoice('pending', true)]);
 
-        expect(
-            screen.getByText('views.PaymentRequest.title: Great post')
-        ).toBeOnTheScreen();
-        expect(nostrichIcons()).toHaveLength(0);
+        expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(1);
     });
 });

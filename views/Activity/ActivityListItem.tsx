@@ -66,10 +66,9 @@ const ActivityListItem = observer(
                 ? localeString('views.Activity.requestedPaymentAmp')
                 : localeString('views.Activity.requestedPayment');
             const keysendMessageOrMemo = item.getKeysendMessageOrMemo;
-            const isZap = item.isPaid && item.isZap;
             subTitle = (
                 <Text>
-                    {isZap && (
+                    {item.isZap && (
                         <>
                             <NostrichIcon
                                 fill={themeColor('secondaryText')}
@@ -78,7 +77,7 @@ const ActivityListItem = observer(
                             />{' '}
                         </>
                     )}
-                    {isZap
+                    {item.isZap
                         ? localeString('general.zap')
                         : item.isPaid
                         ? localeString('general.lightning')

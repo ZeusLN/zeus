@@ -112,12 +112,10 @@ describe('ActivityListItem invoices', () => {
         expect(nostrichIcons()).toHaveLength(0);
     });
 
-    it('shows an unpaid zap invoice as a payment request', async () => {
+    it('shows an unpaid zap invoice as a zap, with the Nostrich icon', async () => {
         await renderInvoice({ isPaid: false, isExpired: true, isZap: true });
 
-        expect(
-            screen.getByText('views.PaymentRequest.title: Great post')
-        ).toBeOnTheScreen();
-        expect(nostrichIcons()).toHaveLength(0);
+        expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
+        expect(nostrichIcons()).toHaveLength(1);
     });
 });

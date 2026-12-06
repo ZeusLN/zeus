@@ -325,7 +325,7 @@ export default class NWCConnectionActivity extends React.Component<
                         : localeString('views.Cashu.CashuInvoice.title');
             } else {
                 const invoice: any = item.invoice;
-                isZap = item.status === 'success' && !!invoice?.isZap;
+                isZap = !!invoice?.isZap;
                 baseLabel = isZap
                     ? localeString('general.zap')
                     : item.status === 'success'
