@@ -1,7 +1,6 @@
 import RNFS from 'react-native-fs';
 import { saveDocuments } from '@react-native-documents/picker';
 import * as CryptoJS from 'crypto-js';
-import moment from 'moment';
 
 import SettingsStore, { Node, Settings } from '../stores/SettingsStore';
 import {
@@ -149,6 +148,18 @@ export const saveNodeConfigs = async (
     }));
 };
 
+const formatExportTimestamp = (date: Date = new Date(Date.now())): string => {
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return (
+        `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(
+            date.getDate()
+        )}` +
+        `-${pad(date.getHours())}${pad(date.getMinutes())}${pad(
+            date.getSeconds()
+        )}`
+    );
+};
+
 // Encrypts the selected node configs with the user's password using the native
 // AES-256-GCM primitive (ZipUtils, PBKDF2-HMAC-SHA256), then prompts the user
 // for a destination via the system save dialog (SAF on Android, the Files
@@ -169,7 +180,7 @@ export const exportNodeConfigs = async (
         );
     }
 
-    const timestamp = moment().format('YYYYMMDD-HHmmss');
+    const timestamp = formatExportTimestamp();
     const filename = `${timestamp}${NODE_CONFIG_EXPORT_SUFFIX}`;
 
     const cacheDir = RNFS.CachesDirectoryPath;
