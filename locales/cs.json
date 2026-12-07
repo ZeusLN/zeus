@@ -43,6 +43,7 @@
     "general.share": "Sdílet",
     "general.goBack": "Přejít zpět",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Žádost o výběr prostředků",
     "general.bolt12Requirement": "Poznámka: Alespoň jeden z kanálů vaší protistrany musí podporovat BOLT 12 onion zprávy, aby tato funkce mohla fungovat.",
