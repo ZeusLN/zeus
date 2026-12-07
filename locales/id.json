@@ -43,6 +43,7 @@
     "general.share": "Bagikan",
     "general.goBack": "Kembali",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Permintaan penarikan",
     "general.bolt12Requirement": "Note: At least one of your channel partners must support BOLT 12 onion messaging for this feature to work.",
