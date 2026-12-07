@@ -199,6 +199,23 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(mockStorage.has(pendingKey)).toBe(false);
     });
 
+    // CDK keeps a mint once it is added, and a later start retries only the
+    // recorded ones, so the app closing before the record must not be
+    // possible
+    it('records the restore as pending before CDK adds the mint', async () => {
+        let pendingDuringAdd;
+        (CashuDevKit.addMint as jest.Mock).mockImplementationOnce(
+            async (url: string) => {
+                pendingDuringAdd = mockStorage.get(pendingKey);
+                mockCdkMints.push(url);
+            }
+        );
+
+        await startApp();
+        expect(pendingDuringAdd).toBe(JSON.stringify([mintUrl]));
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
     it('retries only the mint whose restore failed', async () => {
         (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
             mints: [mintUrl, otherMintUrl],

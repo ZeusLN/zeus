@@ -955,9 +955,10 @@ export default class CashuStore {
     /**
      * Adds a mint to CDK and restores its funds from the seed. Failures are
      * non-fatal: the mint stays in the pending list and is retried on the
-     * next start. It is recorded before the attempt so that closing the app
-     * mid-restore counts too. isCurrent is checked after each step so a
-     * background retry stops once the wallet changes.
+     * next start. It is recorded before the mint is added, so that a run
+     * that stops after CDK added it (the app is closed, or isCurrent turns
+     * false) leaves it to the retry. isCurrent is checked after each step
+     * so a run stops once the wallet changes.
      */
     private addMintAndRestore = async (
         mintUrl: string,
@@ -965,6 +966,16 @@ export default class CashuStore {
         isCurrent: () => boolean = () => true,
         showProgress: boolean = true
     ) => {
+        try {
+            await this.setRestorePending(mintUrl, true, nodeDir);
+        } catch (e) {
+            console.warn(
+                `CDK: Failed to record pending restore for ${mintUrl}:`,
+                e
+            );
+        }
+        if (!isCurrent()) return;
+
         try {
             await CashuDevKit.addMint(mintUrl);
             if (!isCurrent()) return;
@@ -979,15 +990,6 @@ export default class CashuStore {
             return;
         }
 
-        try {
-            await this.setRestorePending(mintUrl, true, nodeDir);
-        } catch (e) {
-            console.warn(
-                `CDK: Failed to record pending restore for ${mintUrl}:`,
-                e
-            );
-        }
-        if (!isCurrent()) return;
         if (this.originalSeedVersion === 'v1') {
             if (showProgress) {
                 runInAction(() => {
@@ -5015,8 +5017,15 @@ export default class CashuStore {
                             this.normalizeMintUrl(mintUrl)
                     );
                     if (!inCdk) {
-                        // Restore any existing funds for this mint
-                        await this.addMintAndRestore(mintUrl, lndDir);
+                        // Restore any existing funds for this mint. Once
+                        // the wallet changes, the rest of the mints are only
+                        // recorded as pending: CDK would add them to the
+                        // next wallet's database
+                        await this.addMintAndRestore(
+                            mintUrl,
+                            lndDir,
+                            () => !this.walletChangedSince(session, lndDir)
+                        );
                     } else if (
                         pendingRestoreMints.includes(
                             this.normalizeMintUrl(mintUrl)
@@ -5026,6 +5035,19 @@ export default class CashuStore {
                         // retry it after startup
                         retryRestoreMints.push(mintUrl);
                     }
+                }
+                // The wallet changed while mints were added or restored.
+                // The rest of this run would set the next wallet's mint
+                // list and backup state from its CDK database, and store
+                // that list as this wallet's. The mints left unrestored are
+                // in this wallet's stored list or pending restores, so its
+                // next start picks them up
+                if (this.walletChangedSince(session, lndDir)) {
+                    runInAction(() => {
+                        this.loadingMsg = undefined;
+                        this.initializing = false;
+                    });
+                    return;
                 }
 
                 // Get mint URLs from CDK (source of truth) and populate
