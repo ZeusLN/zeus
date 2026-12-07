@@ -1106,6 +1106,23 @@ describe('LSPStore.cancelGetOrder', () => {
 
             expectUntouched(store);
         });
+
+        it('drops the peer binding of a request that never got a reply', async () => {
+            const store = makeStore();
+            const request = sendCustom(store, service);
+            const id = store[idKey];
+            const peers = (store as any).customMessageRequestPeers;
+            expect(peers[id]).toBeDefined();
+
+            cancel(store, service);
+            await request;
+            // the next request must not leave the cancelled id behind
+            const next = sendCustom(store, service);
+
+            expect(peers[id]).toBeUndefined();
+            cancel(store, service);
+            await next;
+        });
     });
 
     const promiseCases: Array<
