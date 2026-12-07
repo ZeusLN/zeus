@@ -321,19 +321,26 @@ export default class ActivityStore {
 
     getSortedActivity = async () => {
         const activity: any[] = [];
+        const append = (items?: any[]) => {
+            if (!items) return;
+            for (let i = 0; i < items.length; i++) {
+                activity.push(items[i]);
+            }
+        };
+
         const payments = this.activityPayments ?? this.paymentsStore.payments;
         const transactions = this.transactionsStore.transactions;
         const invoices = this.activityInvoices ?? this.invoicesStore.invoices;
         const swaps = this.swapStore.swaps;
         const lspOrders = await this.getLSPOrders();
 
-        let additions = payments.concat(invoices);
-
-        additions = additions.concat(swaps);
-        additions = additions.concat(lspOrders);
+        append(payments);
+        append(invoices);
+        append(swaps);
+        append(lspOrders);
 
         if (BackendUtils.supportsOnchainSends()) {
-            additions = additions.concat(transactions);
+            append(transactions);
         }
 
         if (
@@ -341,52 +348,36 @@ export default class ActivityStore {
             this.settingsStore.settings?.ecash?.enableCashu
         ) {
             // CDK transaction history (completed, pending and failed receives)
-            additions = additions.concat(this.cashuStore.cdkInvoices);
-            additions = additions.concat(this.cashuStore.payments || []);
+            append(this.cashuStore.cdkInvoices);
+            append(this.cashuStore.payments);
             // CDK-recorded melts (settled or in flight) missing from local storage
-            additions = additions.concat(this.cashuStore.cdkPayments);
+            append(this.cashuStore.cdkPayments);
 
             // Include pending/unpaid Cashu invoices (from local storage)
             const pendingCashuInvoices = this.cashuStore.invoices?.filter(
                 (invoice) => !invoice.isPaid
             );
-            if (pendingCashuInvoices) {
-                additions = additions.concat(pendingCashuInvoices);
-            }
+            append(pendingCashuInvoices);
 
             // Include sent Cashu tokens (received tokens are tracked
             // via CDK transaction history in cdkInvoices above)
-            if (this.cashuStore.sentTokens) {
-                additions = additions.concat(this.cashuStore.sentTokens);
-            }
-            if (this.cashuStore.offlinePendingTokens) {
-                additions = additions.concat(
-                    this.cashuStore.offlinePendingTokens
-                );
-            }
+            append(this.cashuStore.sentTokens);
+            append(this.cashuStore.offlinePendingTokens);
         }
 
-        // push payments, txs, invoices to one array
-        activity.push.apply(activity, additions);
         // sort activity by timestamp
-        const resolvedTuples = await Promise.all(
-            activity.map(async (item: any) => {
-                let timestamp = item.getTimestamp;
-                return [item, timestamp] as const;
-            })
-        );
-
-        const sortedActivity = resolvedTuples
+        return activity
+            .map((item: any) => [item, item.getTimestamp] as const)
             .sort((a, b) => b[1] - a[1])
             .map(([item]) => item);
-
-        return sortedActivity;
     };
 
     private getActivity = async (filters: Filter) => {
-        this.activity = [];
-        this.activityPayments = undefined;
-        this.activityInvoices = undefined;
+        runInAction(() => {
+            this.activity = [];
+            this.activityPayments = undefined;
+            this.activityInvoices = undefined;
+        });
         const paymentDateRange = BackendUtils.isLNDBased()
             ? getLndCreationDateRange(filters.startDate, filters.endDate)
             : undefined;
@@ -398,42 +389,60 @@ export default class ActivityStore {
             ? getLndInvoiceCreationDateRange(filters.endDate)
             : undefined;
 
-        if (paymentDateRange) {
-            const [activityPayments] = await Promise.all([
-                this.paymentsStore.fetchPayments(paymentDateRange),
-                this.paymentsStore.getPayments()
-            ]);
-            this.activityPayments = activityPayments;
-        } else {
-            await this.paymentsStore.getPayments();
-        }
-        if (BackendUtils.supportsOnchainSends())
-            await this.transactionsStore.getTransactions();
-        if (invoiceDateRange) {
-            const canonicalRefresh = this.invoicesStore.getInvoices();
-            try {
-                const { invoices } = await this.invoicesStore.fetchInvoices(
-                    invoiceDateRange
-                );
-                this.activityInvoices = invoices;
-            } catch {
-                this.activityInvoices = [];
-            }
-            await canonicalRefresh;
-        } else {
-            await this.invoicesStore.getInvoices();
-        }
+        const paymentsTask = paymentDateRange
+            ? Promise.all([
+                  this.paymentsStore.fetchPayments(paymentDateRange),
+                  this.paymentsStore.getPayments()
+              ]).then(([activityPayments]) => activityPayments)
+            : Promise.resolve(this.paymentsStore.getPayments()).then(
+                  () => undefined
+              );
 
-        if (
+        const transactionsTask = BackendUtils.supportsOnchainSends()
+            ? this.transactionsStore.getTransactions()
+            : Promise.resolve();
+
+        const invoicesTask = invoiceDateRange
+            ? (async () => {
+                  const canonicalRefresh = this.invoicesStore.getInvoices();
+                  let activityInvoices: any[];
+                  try {
+                      const { invoices } =
+                          await this.invoicesStore.fetchInvoices(
+                              invoiceDateRange
+                          );
+                      activityInvoices = invoices;
+                  } catch {
+                      activityInvoices = [];
+                  }
+                  await canonicalRefresh;
+                  return activityInvoices;
+              })()
+            : Promise.resolve(this.invoicesStore.getInvoices()).then(
+                  () => undefined
+              );
+
+        const cashuTask =
             BackendUtils.supportsCashuWallet() &&
             this.settingsStore.settings?.ecash?.enableCashu
-        ) {
-            // refresh CDK transaction history so activity reflects
-            // records written since the last explicit sync
-            await this.cashuStore.loadTransactions();
-        }
+                ? // refresh CDK transaction history so activity reflects
+                  // records written since the last explicit sync
+                  this.cashuStore.loadTransactions()
+                : Promise.resolve();
 
-        await this.swapStore.fetchAndUpdateSwaps();
+        const swapsTask = this.swapStore.fetchAndUpdateSwaps();
+
+        const [activityPayments, , activityInvoices] = await Promise.all([
+            paymentsTask,
+            transactionsTask,
+            invoicesTask,
+            cashuTask,
+            swapsTask
+        ]);
+
+        this.activityPayments = activityPayments;
+        this.activityInvoices = activityInvoices;
+
         const sortedActivity = await this.getSortedActivity();
 
         runInAction(() => {
@@ -461,19 +470,25 @@ export default class ActivityStore {
             await this.invoicesStore.getInvoices();
             this.activityInvoices = undefined;
         }
-        await runInAction(async () => {
-            this.activity = await this.getSortedActivity();
-            await this.setFilters(this.filters, locale);
+        const sortedActivity = await this.getSortedActivity();
+        let filterPromise: Promise<void> | undefined;
+        runInAction(() => {
+            this.activity = sortedActivity;
+            filterPromise = this.setFilters(this.filters, locale);
         });
+        await filterPromise;
     };
 
     public updateTransactions = async (locale: string | undefined) => {
         if (BackendUtils.supportsOnchainSends())
             await this.transactionsStore.getTransactions();
-        await runInAction(async () => {
-            this.activity = await this.getSortedActivity();
-            await this.setFilters(this.filters, locale);
+        const sortedActivity = await this.getSortedActivity();
+        let filterPromise: Promise<void> | undefined;
+        runInAction(() => {
+            this.activity = sortedActivity;
+            filterPromise = this.setFilters(this.filters, locale);
         });
+        await filterPromise;
     };
 
     public async getFilters() {
