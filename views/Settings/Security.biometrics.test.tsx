@@ -118,7 +118,9 @@ describe('Security biometrics toggle', () => {
         }
     );
 
-    it.each(['success', 'invalidated'])(
+    // only a cancel keeps biometrics on: a key that stopped working without
+    // being reported as invalidated must not leave them stuck on
+    it.each(['success', 'invalidated', 'failed'])(
         'turns biometrics off when verification is %s',
         async (result) => {
             mockedVerifyBiometry.mockResolvedValue(result);
@@ -134,21 +136,6 @@ describe('Security biometrics toggle', () => {
             expect(ModalStore.toggleInfoModal).not.toHaveBeenCalled();
         }
     );
-
-    it('stays on and explains why when verification fails while disabling', async () => {
-        mockedVerifyBiometry.mockResolvedValue('failed');
-        const { SettingsStore, ModalStore } = await renderSecurity({
-            isBiometryEnabled: true
-        });
-
-        await toggleBiometrics(false);
-
-        expect(SettingsStore.disableBiometry).not.toHaveBeenCalled();
-        expect(biometricsSwitch()).toBeChecked();
-        expect(ModalStore.toggleInfoModal).toHaveBeenCalledWith({
-            text: 'views.Settings.Security.Biometrics.disableFailed'
-        });
-    });
 
     it('stays on without a message when the user cancels disabling', async () => {
         mockedVerifyBiometry.mockResolvedValue('cancelled');
