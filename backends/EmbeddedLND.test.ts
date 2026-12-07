@@ -1085,3 +1085,27 @@ describe('EmbeddedLND.getRoutes', () => {
         );
     });
 });
+
+describe('EmbeddedLND isolation from LND REST transport', () => {
+    it('does not inherit LND REST transport or unimplemented REST methods', () => {
+        const LND = require('./LND').default;
+        const embedded = new EmbeddedLND();
+
+        expect(embedded).not.toBeInstanceOf(LND);
+        for (const restOnlyMethod of [
+            'restReq',
+            'getRequest',
+            'postRequest',
+            'deleteRequest',
+            'createWebSocket',
+            'getFees',
+            'setFees',
+            'getForwardingHistory',
+            'subscribeInvoice',
+            'subscribeTransactions',
+            'initChanAcceptor'
+        ]) {
+            expect((embedded as any)[restOnlyMethod]).toBeUndefined();
+        }
+    });
+});

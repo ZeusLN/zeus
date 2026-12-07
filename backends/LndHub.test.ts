@@ -453,3 +453,36 @@ describe('LndHub.lookupInvoice', () => {
         expect(isInvoiceNotFoundError(error)).toBe(false);
     });
 });
+
+describe('LndHub isolation from LND RPC methods', () => {
+    it('does not inherit LND RPC methods via extends LND', () => {
+        const LND = require('./LND').default;
+        const lndHub = new LndHub();
+
+        expect(lndHub).not.toBeInstanceOf(LND);
+        for (const lndOnlyMethod of [
+            'sendCoins',
+            'openChannelSync',
+            'openChannelStream',
+            'closeChannel',
+            'getChannels',
+            'getPendingChannels',
+            'getClosedChannels',
+            'getFees',
+            'setFees',
+            'getForwardingHistory',
+            'signPsbt',
+            'fundPsbt',
+            'finalizePsbt',
+            'listPeers',
+            'connectPeer',
+            'addWatchtower',
+            'lookupPayment',
+            'subscribeInvoice',
+            'subscribeTransactions',
+            'initChanAcceptor'
+        ]) {
+            expect((lndHub as any)[lndOnlyMethod]).toBeUndefined();
+        }
+    });
+});
