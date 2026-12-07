@@ -3,12 +3,13 @@ module.exports = {
   // (preserving native classes for Hermes V1). Because MobX 5 legacy decorators
   // require @babel/plugin-transform-class-properties and @react-native/babel-preset
   // runs flow-strip-types before its own TypeScript override, strip TS types
-  // (including `declare` fields on BaseModel subclasses) first for .ts/.tsx,
-  // then run legacy decorators + loose class-properties.
+  // (including `declare` fields on BaseModel subclasses) first for first-party
+  // .ts/.tsx files, then run legacy decorators + loose class-properties.
   presets: ['module:@react-native/babel-preset'],
   overrides: [
     {
       test: /\.ts$/,
+      exclude: /node_modules/,
       plugins: [
         [
           '@babel/plugin-transform-typescript',
@@ -20,6 +21,7 @@ module.exports = {
     },
     {
       test: /\.tsx$/,
+      exclude: /node_modules/,
       plugins: [
         [
           '@babel/plugin-transform-typescript',
