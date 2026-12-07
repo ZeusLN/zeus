@@ -43,6 +43,7 @@
     "general.share": "分享",
     "general.goBack": "返回",
     "general.lightning": "闪电网络",
+    "general.zap": "Zap",
     "general.onchain": "链上",
     "general.withdrawalRequest": "提现请求",
     "general.bolt12Requirement": "请注意：要使此功能正常工作，您的通道对方中至少有一家必须支持 BOLT 12 的洋葱消息传递。",
