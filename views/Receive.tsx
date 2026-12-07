@@ -77,6 +77,7 @@ import UTXOsStore from '../stores/UTXOsStore';
 import { getLnurlHost } from '../utils/LnurlPayUtils';
 import { localeString } from '../utils/LocaleUtils';
 import BackendUtils from '../utils/BackendUtils';
+import { maxRouteHints } from '../utils/RouteHintUtils';
 import { toWalletrpcAddressTypeName } from '../utils/LndUtils';
 import { isNfcWithdraw, scanNfcTag } from '../utils/NFCUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -2848,6 +2849,8 @@ export default class Receive extends React.Component<
                                                             !lspIsActive &&
                                                             routeHints && (
                                                                 <Row>
+                                                                    {/* without the route hints switch (LDK Node)
+                                                                    this row has to say what the mode is for */}
                                                                     <Text
                                                                         style={{
                                                                             ...styles.secondaryText,
@@ -2855,9 +2858,29 @@ export default class Receive extends React.Component<
                                                                                 'secondaryText'
                                                                             )
                                                                         }}
+                                                                        infoModalText={
+                                                                            BackendUtils.supportsRouteHintUserChannelIds()
+                                                                                ? [
+                                                                                      localeString(
+                                                                                          'views.Receive.routeHintModeExplainer1'
+                                                                                      ),
+                                                                                      localeString(
+                                                                                          'views.Receive.routeHintModeExplainer2'
+                                                                                      ),
+                                                                                      localeString(
+                                                                                          'views.Receive.routeHintModeExplainer3',
+                                                                                          {
+                                                                                              count: maxRouteHints()
+                                                                                          }
+                                                                                      )
+                                                                                  ]
+                                                                                : undefined
+                                                                        }
                                                                     >
                                                                         {localeString(
-                                                                            'general.mode'
+                                                                            BackendUtils.supportsRouteHintUserChannelIds()
+                                                                                ? 'views.Receive.routeHintMode'
+                                                                                : 'general.mode'
                                                                         )}
                                                                     </Text>
                                                                     <ButtonGroup
