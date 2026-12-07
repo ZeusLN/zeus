@@ -14,6 +14,10 @@
 //   setInvalidatedByBiometricEnrollment(true) explicitly, and makes
 //   createSignature() reject with the code 'key_invalidated' when the key
 //   was invalidated, so Zeus can tell that apart from other failures.
+// - iOS: the Face ID / Touch ID prompt runs during the createSignature()
+//   key lookup, so cancelling it fails the lookup with errSecUserCanceled
+//   and upstream rejects that as a missing key. This patch resolves it as
+//   { success: false }, the same result as a cancel on Android.
 //
 // Upstream: react-native-biometrics 3.0.1 (latest at time of writing).
 //
@@ -34,6 +38,24 @@ const PATCHES = [
         name: 'createKeys access control',
         buggy: `SecAccessControlCreateFlags secCreateFlag = kSecAccessControlBiometryAny;`,
         fixed: `SecAccessControlCreateFlags secCreateFlag = kSecAccessControlBiometryCurrentSet;`
+    },
+    {
+        path: IOS_PATH,
+        name: 'createSignature cancel during key lookup',
+        buggy: `    } else {
+      NSString *message = [NSString stringWithFormat:@"Key not found: %@",[self keychainErrorToString:status]];
+      reject(@"storage_error", message, nil);
+    }`,
+        fixed: `    } else if (status == errSecUserCanceled) {
+      NSDictionary *result = @{
+        @"success": @(NO),
+        @"error": @"User cancellation"
+      };
+      resolve(result);
+    } else {
+      NSString *message = [NSString stringWithFormat:@"Key not found: %@",[self keychainErrorToString:status]];
+      reject(@"storage_error", message, nil);
+    }`
     },
     {
         path: ANDROID_PATH,

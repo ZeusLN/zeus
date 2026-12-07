@@ -1758,6 +1758,8 @@ export const DEFAULT_SETTINGS: Settings = {
 // allowlist would silently skip a needed one.
 const REFRESH_EXEMPT_SETTINGS: Array<keyof Settings> = [
     'authenticationAttempts',
+    'isBiometryEnabled',
+    'biometryKeyBound',
     'supportedBiometryType',
     'initialLoad',
     'resetExpressGraphSyncOnStartup',
