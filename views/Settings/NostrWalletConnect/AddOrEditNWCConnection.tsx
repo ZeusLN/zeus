@@ -1,12 +1,5 @@
 import React from 'react';
-import {
-    BackHandler,
-    View,
-    StyleSheet,
-    ScrollView,
-    Text,
-    TouchableOpacity
-} from 'react-native';
+import { BackHandler, View, StyleSheet, ScrollView, Text } from 'react-native';
 import { ButtonGroup, Icon } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -43,6 +36,7 @@ import NostrWalletConnectStore, {
 import ModalStore from '../../../stores/ModalStore';
 
 import NWCConnection, {
+    ConnectionPaymentSourceType,
     PermissionType,
     TimeUnit
 } from '../../../models/NWCConnection';
@@ -78,7 +72,7 @@ interface AddOrEditNWCConnectionState {
     customExpiryUnit: TimeUnit;
     budgetValue: number;
     maxBudgetLimit: number;
-    maxBudgetSource: 'lightning' | 'cashu';
+    paymentSource: ConnectionPaymentSourceType;
 }
 
 @inject('NostrWalletConnectStore', 'ModalStore')
@@ -107,13 +101,14 @@ export default class AddOrEditNWCConnection extends React.Component<
             customExpiryUnit: NostrConnectUtils.TIME_UNITS[1],
             budgetValue: 0,
             maxBudgetLimit: 0,
-            maxBudgetSource: 'lightning'
+            paymentSource: 'lightning'
         };
     }
 
     private unsubscribeFocus?: () => void;
     private scrollViewRef = React.createRef<ScrollView>();
     private releaseNavGuard?: () => void;
+    private paymentSourcePicked = false;
 
     // Hiding the header Back button (see render()) doesn't stop the
     // hardware back button or the iOS swipe-back gesture from leaving
@@ -157,14 +152,37 @@ export default class AddOrEditNWCConnection extends React.Component<
         });
     }
 
+    // A new connection starts on Lightning, unless only ecash has a balance
     updateMaxBudgetLimit = async () => {
         const { NostrWalletConnectStore } = this.props;
-        const maxLimit = NostrWalletConnectStore.maxBudgetLimit;
-        const existingBudgetValue = this.state.budgetValue || 0;
+        const paymentSource = this.paymentSourcePicked
+            ? this.state.paymentSource
+            : NostrWalletConnectStore.getMaxBudget('lightning') <= 0 &&
+              NostrWalletConnectStore.getMaxBudget('cashu') > 0
+            ? 'cashu'
+            : 'lightning';
         this.setState({
-            maxBudgetLimit: Math.max(0, maxLimit),
-            maxBudgetSource: NostrWalletConnectStore.maxBudgetSource,
-            budgetValue: existingBudgetValue
+            paymentSource,
+            maxBudgetLimit: Math.max(
+                0,
+                NostrWalletConnectStore.getMaxBudget(paymentSource)
+            )
+        });
+    };
+
+    selectPaymentSource = (paymentSource: ConnectionPaymentSourceType) => {
+        const { NostrWalletConnectStore } = this.props;
+        const maxBudgetLimit = Math.max(
+            0,
+            NostrWalletConnectStore.getMaxBudget(paymentSource)
+        );
+        this.paymentSourcePicked = true;
+        this.updateStateWithChangeTracking({
+            paymentSource,
+            maxBudgetLimit,
+            // a budget cannot be set above the balance it is drawn from
+            budgetValue: Math.min(this.state.budgetValue, maxBudgetLimit),
+            error: ''
         });
     };
 
@@ -215,7 +233,9 @@ export default class AddOrEditNWCConnection extends React.Component<
             const isCustomRelay = !DEFAULT_NOSTR_RELAYS.find(
                 (relay) => relay === connection.relayUrl
             );
-            const maxBudgetLimit = NostrWalletConnectStore.maxBudgetLimit;
+            const paymentSource = connection.paymentSource || 'lightning';
+            const maxBudgetLimit =
+                NostrWalletConnectStore.getMaxBudget(paymentSource);
             this.setState({
                 connectionName: connection.name,
                 selectedRelayUrl: isCustomRelay
@@ -234,7 +254,7 @@ export default class AddOrEditNWCConnection extends React.Component<
                 customExpiryUnit,
                 budgetValue,
                 maxBudgetLimit: Math.max(0, maxBudgetLimit),
-                maxBudgetSource: NostrWalletConnectStore.maxBudgetSource
+                paymentSource
             });
         }
     };
@@ -244,6 +264,7 @@ export default class AddOrEditNWCConnection extends React.Component<
         if (!originalConnection) return false;
         const currentState: any = {
             name: this.state.connectionName.trim(),
+            paymentSource: this.state.paymentSource,
             relayUrl:
                 this.state.selectedRelayUrl === localeString('general.custom')
                     ? this.state.customRelayUrl
@@ -266,6 +287,7 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
         const originalState: any = {
             name: originalConnection.name,
+            paymentSource: originalConnection.paymentSource || 'lightning',
             relayUrl: originalConnection.relayUrl || DEFAULT_NOSTR_RELAYS[0],
             permissions: [...originalConnection.permissions].sort(),
             maxAmountSats: originalConnection.maxAmountSats,
@@ -586,7 +608,8 @@ export default class AddOrEditNWCConnection extends React.Component<
             name: connectionName.trim(),
             relayUrl: isCustomRelay ? customRelayUrl : selectedRelayUrl,
             permissions: selectedPermissions,
-            budgetRenewal
+            budgetRenewal,
+            paymentSource: this.state.paymentSource
         };
 
         // Budget is required when pay_invoice is among the permissions
@@ -896,7 +919,6 @@ export default class AddOrEditNWCConnection extends React.Component<
             error,
             loading,
             maxBudgetLimit,
-            maxBudgetSource,
             showCustomExpiryInput,
             customExpiryValue,
             customExpiryUnit,
@@ -1123,6 +1145,34 @@ export default class AddOrEditNWCConnection extends React.Component<
                             </View>
                         </View>
 
+                        {/* Payment source: offered with ecash enabled, and
+                            to move a connection off ecash once it is not */}
+                        {(NostrWalletConnectStore.isCashuAvailable ||
+                            this.state.paymentSource === 'cashu') && (
+                            <View style={{ marginHorizontal: 10 }}>
+                                <DropdownSetting
+                                    title={localeString(
+                                        'views.Settings.NostrWalletConnect.paymentSource'
+                                    )}
+                                    selectedValue={this.state.paymentSource}
+                                    disabled={loading}
+                                    onValueChange={this.selectPaymentSource}
+                                    values={[
+                                        {
+                                            key: localeString(
+                                                'general.lightning'
+                                            ),
+                                            value: 'lightning'
+                                        },
+                                        {
+                                            key: localeString('general.cashu'),
+                                            value: 'cashu'
+                                        }
+                                    ]}
+                                />
+                            </View>
+                        )}
+
                         {NostrConnectUtils.hasPaymentPermissions(
                             this.state.selectedPermissions
                         ) && (
@@ -1276,7 +1326,8 @@ export default class AddOrEditNWCConnection extends React.Component<
                                                     fontSize: 14
                                                 }}
                                             >
-                                                {maxBudgetSource === 'cashu'
+                                                {this.state.paymentSource ===
+                                                'cashu'
                                                     ? localeString(
                                                           'views.Settings.NostrWalletConnect.noCashuBalanceAvailable'
                                                       )
@@ -1284,31 +1335,6 @@ export default class AddOrEditNWCConnection extends React.Component<
                                                           'views.Settings.NostrWalletConnect.noBalanceAvailable'
                                                       )}
                                             </Text>
-                                            {NostrWalletConnectStore.canOfferCashuSwitch && (
-                                                <TouchableOpacity
-                                                    onPress={() =>
-                                                        navigation.navigate(
-                                                            'NWCSettings'
-                                                        )
-                                                    }
-                                                >
-                                                    <Text
-                                                        style={{
-                                                            color: themeColor(
-                                                                'highlight'
-                                                            ),
-                                                            fontFamily:
-                                                                'Roboto-Regular',
-                                                            fontSize: 16,
-                                                            marginTop: 10
-                                                        }}
-                                                    >
-                                                        {localeString(
-                                                            'views.Settings.NostrWalletConnect.enableCashuInSettings'
-                                                        )}
-                                                    </Text>
-                                                </TouchableOpacity>
-                                            )}
                                         </View>
                                     )}
                                 </View>
