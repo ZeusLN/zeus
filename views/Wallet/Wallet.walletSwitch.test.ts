@@ -1720,3 +1720,72 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
         expect(settings.error).toBe(true);
     });
 });
+
+describe('post-getNodeInfo parallel fetches', () => {
+    it('fetches accounts, balance, and channels concurrently on remote nodes', async () => {
+        const { BackendUtils, view, runner, refresh, settings } = setup(1);
+        BackendUtils.supportsAccounts = () => true;
+
+        const accounts = deferred();
+        const balance = deferred();
+        const channels = deferred();
+        view.props.UTXOsStore.listAccounts.mockReturnValueOnce(
+            accounts.promise
+        );
+        view.props.BalanceStore.getCombinedBalance.mockReturnValueOnce(
+            balance.promise
+        );
+        view.props.ChannelsStore.getChannels.mockReturnValueOnce(
+            channels.promise
+        );
+
+        const pending = runner.run(refresh);
+        await flush();
+
+        // All three start concurrently once getNodeInfo resolves
+        expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledTimes(1);
+        expect(
+            view.props.BalanceStore.getCombinedBalance
+        ).toHaveBeenCalledTimes(1);
+        expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
+
+        accounts.resolve();
+        balance.resolve();
+        channels.resolve();
+        await pending;
+
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('fetches accounts and balance concurrently on embedded LND', async () => {
+        const { view, runner, refresh, settings } = setup(2);
+
+        const accounts = deferred();
+        const balance = deferred();
+        view.props.UTXOsStore.listAccounts.mockReturnValueOnce(
+            accounts.promise
+        );
+        view.props.BalanceStore.getCombinedBalance.mockReturnValueOnce(
+            balance.promise
+        );
+
+        const pending = runner.run(refresh);
+        await flush();
+
+        expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledTimes(1);
+        expect(
+            view.props.BalanceStore.getCombinedBalance
+        ).toHaveBeenCalledTimes(1);
+
+        accounts.resolve();
+        balance.resolve();
+        await pending;
+
+        expect(
+            view.props.ChannelsStore.getChannelsWithPolling
+        ).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(false);
+    });
+});

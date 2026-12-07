@@ -168,4 +168,34 @@ describe('fetchLncData', () => {
         expect(stores.ChannelsStore.getChannels).not.toHaveBeenCalled();
         expect(stores.BalanceStore.getCombinedBalance).toHaveBeenCalled();
     });
+
+    it('runs accounts, balance, and channels concurrently after getNodeInfo', async () => {
+        const stores = makeStores();
+        let resolveAccounts!: (value: never[]) => void;
+        let resolveBalance!: (value: any) => void;
+        let resolveChannels!: (value: never[]) => void;
+
+        stores.UTXOsStore.listAccounts.mockImplementation(
+            () => new Promise<never[]>((res) => (resolveAccounts = res))
+        );
+        stores.BalanceStore.getCombinedBalance.mockImplementation(
+            () => new Promise<any>((res) => (resolveBalance = res))
+        );
+        stores.ChannelsStore.getChannels.mockImplementation(
+            () => new Promise<never[]>((res) => (resolveChannels = res))
+        );
+
+        const pending = fetchLncData(false, stores);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        expect(stores.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(stores.UTXOsStore.listAccounts).toHaveBeenCalledTimes(1);
+        expect(stores.BalanceStore.getCombinedBalance).toHaveBeenCalledTimes(1);
+        expect(stores.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
+
+        resolveAccounts([]);
+        resolveBalance({});
+        resolveChannels([]);
+        expect(await pending).toBe(true);
+    });
 });
