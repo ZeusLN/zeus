@@ -46,6 +46,19 @@ const activityItem = (timestamp: number) => ({
     getDate: new Date(timestamp * 1000)
 });
 
+const deferred = (value?: any) => {
+    let settle = () => {};
+    const fn = jest.fn(
+        () =>
+            new Promise<any>((resolve) => {
+                settle = () => resolve(value);
+            })
+    );
+    return { fn, resolve: () => settle() };
+};
+
+const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe('ActivityStore scoped LND fetches', () => {
     beforeEach(() => {
         (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(true);
@@ -256,55 +269,41 @@ describe('ActivityStore scoped LND fetches', () => {
         ]);
     });
 
-    it('fetches activity sources concurrently', async () => {
+    it('loads Cashu and swaps alongside the node calls, one node call at a time', async () => {
         (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(false);
         (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
         (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
 
         try {
-            const resolvers: Array<() => void> = [];
-            const deferredMock = () =>
-                jest.fn(
-                    () =>
-                        new Promise<void>((resolve) => {
-                            resolvers.push(resolve);
-                        })
-                );
-
-            const paymentsStore = {
-                payments: [],
-                getPayments: deferredMock()
-            };
-            const invoicesStore = {
-                invoices: [],
-                getInvoices: deferredMock()
-            };
-            const transactionsStore = {
-                transactions: [],
-                getTransactions: deferredMock()
-            };
+            const getPayments = deferred();
+            const getTransactions = deferred();
+            const getInvoices = deferred();
+            const loadTransactions = deferred();
+            const fetchAndUpdateSwaps = deferred();
             const cashuStore = {
                 checkPendingItems: jest.fn(),
-                loadTransactions: deferredMock(),
+                loadTransactions: loadTransactions.fn,
                 cdkInvoices: [],
                 payments: [],
                 cdkPayments: [],
                 invoices: []
-            };
-            const swapStore = {
-                swaps: [],
-                fetchAndUpdateSwaps: deferredMock()
             };
             const store = new ActivityStore(
                 {
                     implementation: 'ldk-node',
                     settings: { ecash: { enableCashu: true } }
                 } as any,
-                paymentsStore as any,
-                invoicesStore as any,
-                transactionsStore as any,
+                { payments: [], getPayments: getPayments.fn } as any,
+                { invoices: [], getInvoices: getInvoices.fn } as any,
+                {
+                    transactions: [],
+                    getTransactions: getTransactions.fn
+                } as any,
                 cashuStore as any,
-                swapStore as any,
+                {
+                    swaps: [],
+                    fetchAndUpdateSwaps: fetchAndUpdateSwaps.fn
+                } as any,
                 { nodeInfo: {} } as any
             );
 
@@ -313,14 +312,24 @@ describe('ActivityStore scoped LND fetches', () => {
                 DEFAULT_FILTERS
             );
 
-            // All 5 independent fetches should be in flight simultaneously
-            expect(paymentsStore.getPayments).toHaveBeenCalledTimes(1);
-            expect(transactionsStore.getTransactions).toHaveBeenCalledTimes(1);
-            expect(invoicesStore.getInvoices).toHaveBeenCalledTimes(1);
-            expect(cashuStore.loadTransactions).toHaveBeenCalledTimes(1);
-            expect(swapStore.fetchAndUpdateSwaps).toHaveBeenCalledTimes(1);
+            expect(getPayments.fn).toHaveBeenCalledTimes(1);
+            expect(loadTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(fetchAndUpdateSwaps.fn).toHaveBeenCalledTimes(1);
+            expect(getTransactions.fn).not.toHaveBeenCalled();
+            expect(getInvoices.fn).not.toHaveBeenCalled();
 
-            resolvers.forEach((resolve) => resolve());
+            getPayments.resolve();
+            await flushPromises();
+            expect(getTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(getInvoices.fn).not.toHaveBeenCalled();
+
+            getTransactions.resolve();
+            await flushPromises();
+            expect(getInvoices.fn).toHaveBeenCalledTimes(1);
+
+            getInvoices.resolve();
+            loadTransactions.resolve();
+            fetchAndUpdateSwaps.resolve();
             await pending;
         } finally {
             (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(true);
@@ -332,61 +341,43 @@ describe('ActivityStore scoped LND fetches', () => {
             );
         }
     });
-    it('fetches scoped and canonical LND activity concurrently', async () => {
+
+    it('runs each scoped LND fetch with its canonical refresh, one pair at a time', async () => {
         (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
-        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
 
         try {
             const scopedPayment = activityItem(3);
             const scopedInvoice = activityItem(4);
-            const resolvers: Array<() => void> = [];
-            const deferredMock = (value?: any) =>
-                jest.fn(
-                    () =>
-                        new Promise<any>((resolve) => {
-                            resolvers.push(() => resolve(value));
-                        })
-                );
-
-            const paymentsStore = {
-                payments: [],
-                getPayments: deferredMock(),
-                fetchPayments: deferredMock([scopedPayment])
-            };
-            const invoicesStore = {
-                invoices: [],
-                getInvoices: deferredMock(),
-                fetchInvoices: deferredMock({
-                    invoices: [scopedInvoice],
-                    count: 1
-                })
-            };
-            const transactionsStore = {
-                transactions: [],
-                getTransactions: deferredMock()
-            };
-            const cashuStore = {
-                checkPendingItems: jest.fn(),
-                loadTransactions: deferredMock(),
-                cdkInvoices: [],
-                payments: [],
-                cdkPayments: [],
-                invoices: []
-            };
-            const swapStore = {
-                swaps: [],
-                fetchAndUpdateSwaps: deferredMock()
-            };
+            const fetchPayments = deferred([scopedPayment]);
+            const getPayments = deferred();
+            const getTransactions = deferred();
+            const fetchInvoices = deferred({
+                invoices: [scopedInvoice],
+                count: 1
+            });
+            const getInvoices = deferred();
+            const fetchAndUpdateSwaps = deferred();
             const store = new ActivityStore(
+                { implementation: 'lnd', settings: {} } as any,
                 {
-                    implementation: 'lnd',
-                    settings: { ecash: { enableCashu: true } }
+                    payments: [],
+                    getPayments: getPayments.fn,
+                    fetchPayments: fetchPayments.fn
                 } as any,
-                paymentsStore as any,
-                invoicesStore as any,
-                transactionsStore as any,
-                cashuStore as any,
-                swapStore as any,
+                {
+                    invoices: [],
+                    getInvoices: getInvoices.fn,
+                    fetchInvoices: fetchInvoices.fn
+                } as any,
+                {
+                    transactions: [],
+                    getTransactions: getTransactions.fn
+                } as any,
+                { checkPendingItems: jest.fn() } as any,
+                {
+                    swaps: [],
+                    fetchAndUpdateSwaps: fetchAndUpdateSwaps.fn
+                } as any,
                 { nodeInfo: { version: '0.20.0-beta' } } as any
             );
 
@@ -396,24 +387,34 @@ describe('ActivityStore scoped LND fetches', () => {
                 endDate: new Date(2024, 4, 12)
             });
 
-            // every fetch is in flight before any of them settles
-            expect(paymentsStore.fetchPayments).toHaveBeenCalledTimes(1);
-            expect(paymentsStore.getPayments).toHaveBeenCalledTimes(1);
-            expect(invoicesStore.fetchInvoices).toHaveBeenCalledTimes(1);
-            expect(invoicesStore.getInvoices).toHaveBeenCalledTimes(1);
-            expect(transactionsStore.getTransactions).toHaveBeenCalledTimes(1);
-            expect(cashuStore.loadTransactions).toHaveBeenCalledTimes(1);
-            expect(swapStore.fetchAndUpdateSwaps).toHaveBeenCalledTimes(1);
+            expect(fetchPayments.fn).toHaveBeenCalledTimes(1);
+            expect(getPayments.fn).toHaveBeenCalledTimes(1);
+            expect(fetchAndUpdateSwaps.fn).toHaveBeenCalledTimes(1);
+            expect(getTransactions.fn).not.toHaveBeenCalled();
 
-            resolvers.forEach((resolve) => resolve());
+            fetchPayments.resolve();
+            await flushPromises();
+            // the canonical payments refresh is still out
+            expect(getTransactions.fn).not.toHaveBeenCalled();
+
+            getPayments.resolve();
+            await flushPromises();
+            expect(getTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(fetchInvoices.fn).not.toHaveBeenCalled();
+
+            getTransactions.resolve();
+            await flushPromises();
+            expect(fetchInvoices.fn).toHaveBeenCalledTimes(1);
+            expect(getInvoices.fn).toHaveBeenCalledTimes(1);
+
+            fetchInvoices.resolve();
+            getInvoices.resolve();
+            fetchAndUpdateSwaps.resolve();
             await pending;
 
             expect(store.activity).toEqual([scopedInvoice, scopedPayment]);
         } finally {
             (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(
-                false
-            );
-            (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(
                 false
             );
         }

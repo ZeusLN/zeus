@@ -389,39 +389,44 @@ export default class ActivityStore {
             ? getLndInvoiceCreationDateRange(filters.endDate)
             : undefined;
 
-        const paymentsTask = paymentDateRange
-            ? Promise.all([
-                  this.paymentsStore.fetchPayments(paymentDateRange),
-                  this.paymentsStore.getPayments()
-              ]).then(([activityPayments]) => activityPayments)
-            : Promise.resolve(this.paymentsStore.getPayments()).then(
-                  () => undefined
-              );
+        // The node list calls run one after another, as before. Over Tor
+        // they share one circuit, so running them together does not
+        // shorten the load when the link is the bottleneck, and the
+        // largest response can then run past the request timeout.
+        const nodeTask = (async () => {
+            let activityPayments: Array<Payment | any> | undefined;
+            if (paymentDateRange) {
+                [activityPayments] = await Promise.all([
+                    this.paymentsStore.fetchPayments(paymentDateRange),
+                    this.paymentsStore.getPayments()
+                ]);
+            } else {
+                await this.paymentsStore.getPayments();
+            }
 
-        const transactionsTask = BackendUtils.supportsOnchainSends()
-            ? this.transactionsStore.getTransactions()
-            : Promise.resolve();
+            if (BackendUtils.supportsOnchainSends())
+                await this.transactionsStore.getTransactions();
 
-        const invoicesTask = invoiceDateRange
-            ? (async () => {
-                  const canonicalRefresh = this.invoicesStore.getInvoices();
-                  let activityInvoices: any[];
-                  try {
-                      const { invoices } =
-                          await this.invoicesStore.fetchInvoices(
-                              invoiceDateRange
-                          );
-                      activityInvoices = invoices;
-                  } catch {
-                      activityInvoices = [];
-                  }
-                  await canonicalRefresh;
-                  return activityInvoices;
-              })()
-            : Promise.resolve(this.invoicesStore.getInvoices()).then(
-                  () => undefined
-              );
+            let activityInvoices: Array<Invoice> | undefined;
+            if (invoiceDateRange) {
+                const canonicalRefresh = this.invoicesStore.getInvoices();
+                try {
+                    const { invoices } = await this.invoicesStore.fetchInvoices(
+                        invoiceDateRange
+                    );
+                    activityInvoices = invoices;
+                } catch {
+                    activityInvoices = [];
+                }
+                await canonicalRefresh;
+            } else {
+                await this.invoicesStore.getInvoices();
+            }
 
+            return { activityPayments, activityInvoices };
+        })();
+
+        // Cashu and swaps do not call the node, so they load alongside it
         const cashuTask =
             BackendUtils.supportsCashuWallet() &&
             this.settingsStore.settings?.ecash?.enableCashu
@@ -432,10 +437,8 @@ export default class ActivityStore {
 
         const swapsTask = this.swapStore.fetchAndUpdateSwaps();
 
-        const [activityPayments, , activityInvoices] = await Promise.all([
-            paymentsTask,
-            transactionsTask,
-            invoicesTask,
+        const [{ activityPayments, activityInvoices }] = await Promise.all([
+            nodeTask,
             cashuTask,
             swapsTask
         ]);
