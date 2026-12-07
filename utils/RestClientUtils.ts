@@ -29,6 +29,16 @@ export const extractLastNewlineDelimitedLine = (body: string): string => {
     return body.slice(prevNewline + 1, lastNewline);
 };
 
+// Evict only our own entry: a request that settles after a timeout or a
+// clearCachedCalls() must not drop a newer in-flight request for the same key.
+const evict = (
+    calls: Map<string, Promise<any>>,
+    id: string,
+    promise: Promise<any>
+) => {
+    if (calls.get(id) === promise) calls.delete(id);
+};
+
 export const executeRestRequest = async ({
     calls,
     headers,
@@ -48,35 +58,33 @@ export const executeRestRequest = async ({
     }
 
     if (useTor === true) {
-        calls.set(
-            id,
-            doTorRequest(
-                url,
-                method as RequestMethod,
-                JSON.stringify(data),
-                headers,
-                // .onion-over-Tor: bypass TLS validation (the .onion
-                // address authenticates at the Tor layer, upstream
-                // self-signed certs can't match anyway).
-                // Clearnet-over-Tor: keep strict TLS because exit
-                // nodes can MITM.
-                isOnionHttpsUrl(url),
-                // undefined keeps doTorRequest's own default; only
-                // request-scoped deadlines (payments) override it
-                timeout
-            )
-                .then((response: any) => {
-                    calls.delete(id);
-                    return response;
-                })
-                .catch((error: any) => {
-                    // evict rejected requests too, otherwise every
-                    // subsequent identical call gets the same cached
-                    // rejection until the next reconnect clears the map
-                    calls.delete(id);
-                    throw error;
-                })
-        );
+        const torPromise: Promise<any> = doTorRequest(
+            url,
+            method as RequestMethod,
+            JSON.stringify(data),
+            headers,
+            // .onion-over-Tor: bypass TLS validation (the .onion
+            // address authenticates at the Tor layer, upstream
+            // self-signed certs can't match anyway).
+            // Clearnet-over-Tor: keep strict TLS because exit
+            // nodes can MITM.
+            isOnionHttpsUrl(url),
+            // undefined keeps doTorRequest's own default; only
+            // request-scoped deadlines (payments) override it
+            timeout
+        )
+            .then((response: any) => {
+                evict(calls, id, torPromise);
+                return response;
+            })
+            .catch((error: any) => {
+                // evict rejected requests too, otherwise every
+                // subsequent identical call gets the same cached
+                // rejection until the next reconnect clears the map
+                evict(calls, id, torPromise);
+                throw error;
+            });
+        calls.set(id, torPromise);
     } else {
         const effectiveTimeout = timeout || defaultTimeout;
         let timeoutId: ReturnType<typeof setTimeout> | undefined;
@@ -98,7 +106,6 @@ export const executeRestRequest = async ({
         })
             .fetch(method, url, headers, data ? JSON.stringify(data) : data)
             .then((response: any) => {
-                calls.delete(id);
                 if (response.info().status < 300) {
                     // handle ws / newline-delimited responses
                     if (response.data.includes('\n')) {
@@ -111,14 +118,18 @@ export const executeRestRequest = async ({
                 throw parseErrorResponse(response);
             });
 
-        const racePromise = Promise.race([fetchPromise, timeoutPromise]).then(
+        const racePromise: Promise<any> = Promise.race([
+            fetchPromise,
+            timeoutPromise
+        ]).then(
             (result) => {
                 if (timeoutId !== undefined) clearTimeout(timeoutId);
+                evict(calls, id, racePromise);
                 return result;
             },
             (error) => {
                 if (timeoutId !== undefined) clearTimeout(timeoutId);
-                calls.delete(id);
+                evict(calls, id, racePromise);
                 onError?.(error, url);
                 throw error;
             }

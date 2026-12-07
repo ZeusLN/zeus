@@ -13,6 +13,7 @@ jest.mock('./TorUtils', () => ({
 
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { doTorRequest } from './TorUtils';
+import { deferred } from './StreamRequestUtils';
 import {
     executeRestRequest,
     extractLastNewlineDelimitedLine
@@ -21,6 +22,10 @@ import {
 const mockFetch = ReactNativeBlobUtil.fetch as jest.Mock;
 const mockConfig = ReactNativeBlobUtil.config as jest.Mock;
 const mockDoTorRequest = doTorRequest as jest.Mock;
+
+const flushMicrotasks = async () => {
+    for (let i = 0; i < 5; i++) await Promise.resolve();
+};
 
 const response = (status: number, data: string) => ({
     info: () => ({ status }),
@@ -142,5 +147,91 @@ describe('executeRestRequest', () => {
             recovered: true
         });
         expect(mockDoTorRequest).toHaveBeenCalledTimes(2);
+    });
+
+    describe('a stale request does not evict a newer one with the same key', () => {
+        const clearnetOpts = () => ({
+            calls,
+            headers: {},
+            url: 'https://node.example.com/v1/getinfo',
+            method: 'get',
+            timeout: 5000,
+            parseErrorResponse: () => new Error('err')
+        });
+        const torOpts = () => ({
+            ...clearnetOpts(),
+            url: 'https://abc.onion:8080/v1/getinfo',
+            useTor: true
+        });
+
+        it('keeps a retry deduped when a timed-out request answers late', async () => {
+            const stale = deferred();
+            const fresh = deferred();
+            mockFetch
+                .mockReturnValueOnce(stale.promise)
+                .mockReturnValueOnce(fresh.promise);
+
+            const first = executeRestRequest(clearnetOpts());
+            jest.advanceTimersByTime(5000);
+            await expect(first).rejects.toThrow('Request timeout');
+
+            const retry = executeRestRequest(clearnetOpts());
+            stale.resolve(response(200, '{"stale":true}'));
+            await flushMicrotasks();
+
+            const joined = executeRestRequest(clearnetOpts());
+            fresh.resolve(response(200, '{"fresh":true}'));
+
+            await expect(retry).resolves.toEqual({ fresh: true });
+            await expect(joined).resolves.toEqual({ fresh: true });
+            expect(mockFetch).toHaveBeenCalledTimes(2);
+        });
+
+        it.each([
+            ['clearnet', 'resolves'],
+            ['clearnet', 'rejects'],
+            ['Tor', 'resolves'],
+            ['Tor', 'rejects']
+        ])(
+            '%s request that %s after clearCachedCalls keeps the newer entry',
+            async (transport, outcome) => {
+                const mock = transport === 'Tor' ? mockDoTorRequest : mockFetch;
+                const opts = transport === 'Tor' ? torOpts : clearnetOpts;
+                const old = deferred();
+                const current = deferred();
+                mock.mockReturnValueOnce(old.promise).mockReturnValueOnce(
+                    current.promise
+                );
+
+                const before = executeRestRequest(opts());
+                // what clearCachedCalls() does on reconnect
+                calls.clear();
+                const after = executeRestRequest(opts());
+
+                if (outcome === 'resolves') {
+                    old.resolve(
+                        transport === 'Tor'
+                            ? { old: true }
+                            : response(200, '{"old":true}')
+                    );
+                    await expect(before).resolves.toEqual({ old: true });
+                } else {
+                    old.reject(new Error('old failed'));
+                    await expect(before).rejects.toThrow('old failed');
+                }
+
+                const joined = executeRestRequest(opts());
+                current.resolve(
+                    transport === 'Tor'
+                        ? { current: true }
+                        : response(200, '{"current":true}')
+                );
+
+                await expect(after).resolves.toEqual({ current: true });
+                await expect(joined).resolves.toEqual({ current: true });
+                expect(mock).toHaveBeenCalledTimes(2);
+                expect(calls.size).toBe(0);
+            }
+        );
     });
 });

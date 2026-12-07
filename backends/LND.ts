@@ -82,7 +82,7 @@ export default class LND {
                 );
             },
             onError: (_error, reqUrl) => {
-                console.log('Request timed out for:', reqUrl);
+                console.log('Request failed for:', reqUrl);
             }
         });
 
