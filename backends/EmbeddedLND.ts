@@ -1,8 +1,17 @@
-import LND from './LND';
+import { nodeInfoStore } from '../stores/Stores';
 import OpenChannelRequest from '../models/OpenChannelRequest';
 import Base64Utils from './../utils/Base64Utils';
-import { markNodeResponded } from './../utils/PaymentLookupUtils';
-import { TransactionPageRequest } from '../utils/OnchainTransactionUtils';
+import VersionUtils from './../utils/VersionUtils';
+import { sha256Bytes } from './../utils/HashingUtils';
+import {
+    findPaymentByHash,
+    markNodeResponded
+} from './../utils/PaymentLookupUtils';
+import {
+    DEFAULT_MAX_TRANSACTIONS,
+    getNewestTransactions,
+    TransactionPageRequest
+} from '../utils/OnchainTransactionUtils';
 import { localeString } from '../utils/LocaleUtils';
 
 import lndMobile from '../lndmobile/LndMobileInjection';
@@ -100,12 +109,46 @@ import {
     toWalletrpcAddressTypeNum
 } from '../utils/LndUtils';
 
-export default class EmbeddedLND extends LND {
+export default class EmbeddedLND {
     openChannelListener: any;
+
+    private supports = (minVersion: string, eosVersion?: string) => {
+        const { nodeInfo } = nodeInfoStore;
+        const { version } = nodeInfo;
+        const { isSupportedVersion } = VersionUtils;
+        return isSupportedVersion(version, minVersion, eosVersion);
+    };
 
     getTransactionsPage = async (data?: TransactionPageRequest | null) => {
         const response = await getTransactions(data);
         return { transactions: response.transactions || [] };
+    };
+    getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
+        // callers that pick their own range get exactly that range
+        if (
+            data?.start_height !== undefined ||
+            data?.end_height !== undefined
+        ) {
+            return await this.getTransactionsPage({
+                start_height: data.start_height,
+                end_height: data.end_height,
+                max_transactions:
+                    data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+            });
+        }
+        const transactions = await getNewestTransactions({
+            fetchPage: (request) =>
+                this.getTransactionsPage(request).then(
+                    (page: any) => page.transactions
+                ),
+            // a stale height only widens the recent blocks, which are read
+            // to the top
+            getTipHeight: async () =>
+                Number(nodeInfoStore.nodeInfo?.currentBlockHeight) ||
+                this.getMyNodeInfo().then((info: any) => info.block_height),
+            limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+        });
+        return { transactions };
     };
     getChannels = async () => await listChannels();
     getPendingChannels = async () => await pendingChannels();
@@ -332,7 +375,11 @@ export default class EmbeddedLND extends LND {
         try {
             return await trackPaymentV2(data.payment_hash, data.trackTimeoutMs);
         } catch {
-            return await this.scanForPayment(data);
+            return await findPaymentByHash(
+                (request) => this.getPayments(request),
+                data.payment_hash,
+                data.creation_date_start
+            );
         }
     };
     // The native call returns once the request is handed to LND, before LND
@@ -669,6 +716,15 @@ export default class EmbeddedLND extends LND {
     // initChannelAcceptor = async (callback: any) =>
     //     await channelAcceptor(callback);
     supportsWatchtowerClient = () => true;
+    lnurlAuth = async (r_hash: string) => {
+        const signed = await this.signMessage(r_hash);
+        return {
+            signature: sha256Bytes(
+                Base64Utils.stringToUint8Array(signed.signature)
+            )
+        };
+    };
+
     supportsPeers = () => true;
     supportsMessageSigning = () => true;
     supportsMessageVerification = () => true;
@@ -681,6 +737,7 @@ export default class EmbeddedLND extends LND {
     supportsUnconfirmedTransactionOrigin = () => true;
     supportsLightningSends = () => true;
     supportsKeysend = () => true;
+    supportsPaymentLookup = () => true;
     supportsChannelManagement = () => true;
     supportsCircularRebalancing = () => true;
     supportsForceClose = () => true;
@@ -701,6 +758,9 @@ export default class EmbeddedLND extends LND {
     supportsNestedSegWit = () => true;
     supportsTaproot = () => this.supports('v0.15.0');
     supportsBumpFee = () => true;
+    supportsOnchainSendFeeRate = () => true;
+    supportsChannelOpenFeeRate = () => true;
+    supportsChannelOpenMinConfs = () => true;
     supportsFlowLSP = () => true;
     supportsNetworkInfo = () => true;
     supportsSimpleTaprootChannels = () => this.supports('v0.17.0');
