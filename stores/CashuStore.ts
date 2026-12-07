@@ -5457,6 +5457,16 @@ export default class CashuStore {
                         retryRestoreMints.push(mintUrl);
                     }
                 }
+                // The wallet changed while mints were added or restored.
+                // The rest of this run would set the next wallet's mint
+                // list and backup state from its CDK database, and store
+                // that list as this wallet's. The mints left unrestored are
+                // in this wallet's stored list or pending restores, so its
+                // next start picks them up
+                if (!isCurrent()) {
+                    clearInitializing();
+                    return;
+                }
 
                 // Get mint URLs from CDK (source of truth) and populate
                 // cache. The on-demand mints still in CDK stay out of the
