@@ -1,5 +1,6 @@
 import {
     authChallengeRequestBody,
+    isServiceAuthChallengeMessage,
     isValidAuthChallenge,
     OLYMPUS_AUTH_TAG,
     ZEUS_PAY_AUTH_TAG
@@ -132,6 +133,79 @@ describe('AuthChallengeUtils', () => {
                     tag
                 )
             ).toBe(false);
+        });
+    });
+
+    describe('isServiceAuthChallengeMessage', () => {
+        it('matches challenges for either service', () => {
+            expect(isServiceAuthChallengeMessage(ZEUS_PAY_CHALLENGE)).toBe(
+                true
+            );
+            expect(isServiceAuthChallengeMessage(OLYMPUS_CHALLENGE)).toBe(true);
+        });
+
+        it('matches any text after a tag, not only a valid nonce', () => {
+            expect(
+                isServiceAuthChallengeMessage(`${ZEUS_PAY_AUTH_TAG}hello`)
+            ).toBe(true);
+            expect(
+                isServiceAuthChallengeMessage(
+                    `${OLYMPUS_AUTH_TAG}${'f'.repeat(4)}`
+                )
+            ).toBe(true);
+        });
+
+        it('matches case and whitespace variants of the tags', () => {
+            expect(
+                isServiceAuthChallengeMessage(`  ZEUSPAY.COM  Auth\n${NONCE}`)
+            ).toBe(true);
+            expect(
+                isServiceAuthChallengeMessage(
+                    `\tBackups.LnOlymp.us\tAUTH ${NONCE}`
+                )
+            ).toBe(true);
+        });
+
+        // Legacy /auth issues a bare nonce, which both servers accept until
+        // legacyAuth is turned off.
+        it('matches a bare legacy nonce', () => {
+            expect(isServiceAuthChallengeMessage(NONCE)).toBe(true);
+            expect(isServiceAuthChallengeMessage(NONCE.toUpperCase())).toBe(
+                true
+            );
+            expect(isServiceAuthChallengeMessage(` ${NONCE}\n`)).toBe(true);
+        });
+
+        it('does not match hex of other lengths', () => {
+            expect(isServiceAuthChallengeMessage(NONCE.slice(1))).toBe(false);
+            expect(isServiceAuthChallengeMessage(`${NONCE}a`)).toBe(false);
+            expect(isServiceAuthChallengeMessage(NONCE.slice(64))).toBe(false);
+            expect(
+                isServiceAuthChallengeMessage(
+                    `${NONCE.slice(0, 64)} ${NONCE.slice(64)}`
+                )
+            ).toBe(false);
+        });
+
+        it('does not match other messages', () => {
+            expect(isServiceAuthChallengeMessage('hello world')).toBe(false);
+            expect(isServiceAuthChallengeMessage(`${NONCE.slice(1)}g`)).toBe(
+                false
+            );
+            expect(isServiceAuthChallengeMessage(CANONICAL_PHRASE)).toBe(false);
+            expect(
+                isServiceAuthChallengeMessage(`see zeuspay.com auth ${NONCE}`)
+            ).toBe(false);
+            expect(isServiceAuthChallengeMessage('zeuspay.com auth')).toBe(
+                false
+            );
+            expect(isServiceAuthChallengeMessage('')).toBe(false);
+        });
+
+        it('does not match non-string values', () => {
+            expect(isServiceAuthChallengeMessage(undefined)).toBe(false);
+            expect(isServiceAuthChallengeMessage(null)).toBe(false);
+            expect(isServiceAuthChallengeMessage(42)).toBe(false);
         });
     });
 

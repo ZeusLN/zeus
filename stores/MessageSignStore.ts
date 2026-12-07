@@ -3,6 +3,7 @@ import BackendUtils from './../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
 import addressUtils from '../utils/AddressUtils';
 import { isReservedSigningMessage } from '../utils/LnurlAuthUtils';
+import { isServiceAuthChallengeMessage } from '../utils/AuthChallengeUtils';
 
 interface VerificationRequest {
     msg: string;
@@ -178,11 +179,14 @@ export default class MessageSignStore {
         text: string,
         mode?: 'lightning' | 'onchain'
     ): Promise<string | null> => {
-        if (isReservedSigningMessage(text)) {
+        const refusal = isReservedSigningMessage(text)
+            ? 'views.Settings.SignMessage.reservedMessage'
+            : isServiceAuthChallengeMessage(text)
+            ? 'views.Settings.SignMessage.serviceAuthChallenge'
+            : null;
+        if (refusal) {
             this.error = true;
-            this.errorMessage = localeString(
-                'views.Settings.SignMessage.reservedMessage'
-            );
+            this.errorMessage = localeString(refusal);
             this.signature = null;
             this.loading = false;
             return Promise.resolve(null);
