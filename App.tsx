@@ -65,257 +65,224 @@ import RatingModal from './components/Modals/RatingModal';
 import RestoreChannelModal from './components/Modals/RestoreChannelModal';
 
 // Views
-import Transaction from './views/Transaction';
 import Wallet from './views/Wallet/Wallet';
-import Send from './views/Send';
-import LnurlPay from './views/LnurlPay/LnurlPay';
-import ClinkPay from './views/ClinkPay/ClinkPay';
-import LnurlChannel from './views/LnurlChannel';
-import LnurlAuth from './views/LnurlAuth';
-import Receive from './views/Receive';
-import PaymentRequest from './views/PaymentRequest';
-import Bolt12OfferReview from './views/Bolt12OfferReview';
-import HandleAnythingQRScanner from './views/HandleAnythingQRScanner';
-import SwapsQRScanner from './views/SwapsQRScanner';
-import RefundSwapQRScanner from './views/RefundSwapQRScanner';
-import NodeQRScanner from './views/NodeQRScanner';
-import OpenChannel from './views/OpenChannel';
-import SendingOnChain from './views/SendingOnChain';
-import VerifyOnChain from './views/VerifyOnChain';
-import SendingLightning from './views/SendingLightning';
-import Channel from './views/Channels/Channel';
-import Payment from './views/Payment';
-import PaymentPaths from './views/PaymentPaths';
-import Invoice from './views/Invoice';
-import OnChainAddresses from './views/OnChainAddresses';
-import DonateToZEUS from './views/DonateToZEUS';
-import ChangeDonationSettings from './views/ChangeDonationSettings';
-
-import NodeInfo from './views/NodeInfo';
-import Lockscreen from './views/Lockscreen';
-import NostrContacts from './views/NostrContacts';
-import MultiQR from './views/MultiQR';
-
-// Settings views
-import Settings from './views/Settings/Settings';
-import WalletConfiguration from './views/Settings/WalletConfiguration';
-import Wallets from './views/Settings/Wallets';
-import Networking from './views/Settings/Networking';
-import Privacy from './views/Settings/Privacy';
-import StealthMode from './views/Settings/StealthMode';
-import Security from './views/Settings/Security';
-import SetPassword from './views/Settings/SetPassword';
-import SetDuressPassword from './views/Settings/SetDuressPassword';
-import SetPin from './views/Settings/SetPin';
-import SetDuressPin from './views/Settings/SetDuressPin';
-import Language from './views/Settings/Language';
-import Currency from './views/Settings/Currency';
-import SelectCurrency from './views/Settings/SelectCurrency';
-import Display from './views/Settings/Display';
-import DateTime from './views/Settings/DateTime';
-import CertInstallInstructions from './views/Settings/CertInstallInstructions';
-import Support from './views/Settings/Support';
-import Help from './views/Settings/Help';
-import SocialMedia from './views/Settings/SocialMedia';
-import Sponsors from './views/Settings/Sponsors';
-import Olympians from './views/Settings/Olympians';
-import Gods from './views/Settings/Gods';
-import Mortals from './views/Settings/Mortals';
-import PointOfSale from './views/Settings/PointOfSale';
-import PointOfSaleRecon from './views/Settings/PointOfSaleRecon';
-import PointOfSaleReconExport from './views/Settings/PointOfSaleReconExport';
-import Categories from './views/POS/Categories';
-import ProductCategoryDetails from './views/POS/ProductCategoryDetails';
-import Products from './views/POS/Products';
-import ProductDetails from './views/POS/ProductDetails';
-import PaymentsSettings from './views/Settings/PaymentsSettings';
-import InvoicesSettings from './views/Settings/InvoicesSettings';
-import LSP from './views/Settings/LSP';
-import ChannelsSettings from './views/Settings/ChannelsSettings';
-import SetWalletPicture from './views/Settings/SetWalletPicture';
-import ChoosePaymentMethod from './views/ChoosePaymentMethod';
-import NWCConnectionsList from './views/Settings/NostrWalletConnect/NWCConnectionsList';
-import AddOrEditNWCConnection from './views/Settings/NostrWalletConnect/AddOrEditNWCConnection';
-import NWCConnectionDetails from './views/Settings/NostrWalletConnect/NWCConnectionDetails';
-import NWCConnectionQR from './views/Settings/NostrWalletConnect/NWCConnectionQR';
-import NWCSettings from './views/Settings/NostrWalletConnect/NWCSettings';
-import NWCConnectionActivity from './views/Settings/NostrWalletConnect/NWCConnectionActivity';
-import NWCConnectionActivityFilter from './views/Settings/NostrWalletConnect/NWCConnectionActivityFilter';
-// Lightning address
-import LightningAddress from './views/LightningAddress';
-import CreateNWCLightningAddress from './views/LightningAddress/CreateNWCLightningAddress';
-import NWCAddressInfo from './views/LightningAddress/NWCAddressInfo';
-import LightningAddressSettings from './views/LightningAddress/LightningAddressSettings';
-import LightningAddressQR from './views/LightningAddress/LightningAddressQR';
-import NWCAddressSettings from './views/LightningAddress/NWCAddressSettings';
-import ChangeAddress from './views/LightningAddress/ChangeAddress';
-import EditProfile from './views/LightningAddress/EditProfile';
-import ZeusPayPlus from './views/LightningAddress/ZeusPayPlus';
-import ZeusPayPlusPerks from './views/LightningAddress/ZeusPayPlusPerks';
-import WebPortalPOS from './views/LightningAddress/WebPortalPOS';
-
-// BOLT 12
-import PayCodes from './views/PayCodes';
-import PayCode from './views/PayCode';
-import CreatePayCode from './views/PayCodeCreate';
-import Bolt12Address from './views/Settings/Bolt12Address';
-
-// Embedded Node
-import EmbeddedNode from './views/Settings/EmbeddedNode';
-import DisasterRecovery from './views/Settings/EmbeddedNode/DisasterRecovery';
-import DisasterRecoveryAdvanced from './views/Settings/EmbeddedNode/DisasterRecoveryAdvanced';
-import Pathfinding from './views/Settings/EmbeddedNode/Pathfinding';
-import ExpressGraphSync from './views/Settings/EmbeddedNode/ExpressGraphSync';
-import RapidGossipSync from './views/Settings/EmbeddedNode/RapidGossipSync';
-import EsploraServer from './views/Settings/EmbeddedNode/EsploraServer';
-import VssServer from './views/Settings/EmbeddedNode/VssServer';
-import PathfindingScorer from './views/Settings/EmbeddedNode/PathfindingScorer';
-import LNDLogs from './views/Settings/EmbeddedNode/LNDLogs';
-import LDKLogs from './views/Settings/EmbeddedNode/LDKLogs';
-import Peers from './views/Settings/EmbeddedNode/Peers';
-import NeutrinoPeers from './views/Settings/EmbeddedNode/Peers/NeutrinoPeers';
-import ZeroConfPeers from './views/Settings/EmbeddedNode/Peers/ZeroConfPeers';
-import Advanced from './views/Settings/EmbeddedNode/Advanced';
-import AdvancedRescan from './views/Settings/EmbeddedNode/AdvancedRescan';
-import Troubleshooting from './views/Settings/EmbeddedNode/Troubleshooting';
-
-// Routing
-import Routing from './views/Routing/Routing';
-import RoutingEvent from './views/Routing/RoutingEvent';
-import SetFees from './views/Routing/SetFees';
-
-// new views
-import Activity from './views/Activity/Activity';
-import ActivityFilter from './views/Activity/ActivityFilter';
-import CoinControl from './views/UTXOs/CoinControl';
-import Utxo from './views/UTXOs/UTXO';
-import QR from './views/QR';
-import AddNotes from './views/AddNotes';
-import Contacts from './views/Settings/Contacts';
-import AddContact from './views/Settings/AddContact';
-import ContactDetails from './views/ContactDetails';
-
-import PendingHTLCs from './views/PendingHTLCs';
-import Swaps from './views/Swaps/index';
-import SwapDetails from './views/Swaps/SwapDetails';
-import SwapsPane from './views/Swaps/SwapsPane';
-import RefundSwap from './views/Swaps/Refund';
-import SwapSettings from './views/Swaps/Settings';
-
-// POS
-import Order from './views/Order';
-
-import IntroSplash from './views/IntroSplash';
-
-// Onboarding
-import Onboarding1 from './views/Onboarding/Onboarding1';
-import RecommendedSettings from './views/Onboarding/RecommendedSettings';
-import WalletSetup from './views/Onboarding/WalletSetup';
-import WalletType from './views/Onboarding/WalletType';
-import NodeChoice from './views/Onboarding/NodeChoice';
-import MintDiscovery from './views/Onboarding/MintDiscovery';
-import WalletSettings from './views/Onboarding/WalletSettings';
-
-import EditFee from './views/EditFee';
-
-// Embedded LND/LDK
-import Seed from './views/Settings/Seed';
-import SeedRecovery from './views/Settings/SeedRecovery';
-import LdkWalletRecoverySettings from './views/Settings/LdkRecovery/LdkWalletRecoverySettings';
-import LdkRecoveryVssServer from './views/Settings/LdkRecovery/LdkRecoveryVssServer';
-import SeedQRExport from './views/Settings/SeedQRExport';
-import Sync from './views/Sync';
-import SyncRecovery from './views/SyncRecovery';
-import LspExplanationFees from './views/Explanations/LspExplanationFees';
-import LspExplanationRouting from './views/Explanations/LspExplanationRouting';
-import LspExplanationWrappedInvoices from './views/Explanations/LspExplanationWrappedInvoices';
-import LspExplanationOverview from './views/Explanations/LspExplanationOverview';
-import RestoreChannelBackups from './views/Settings/EmbeddedNode/RestoreChannelBackups';
-
-// LSP
-import LSPServicesList from './views/Settings/LSPServicesList';
-
-// LSPS1
-import LSPS1 from './views/LSPS1/index';
-import LSPS1Settings from './views/LSPS1/Settings';
-import OrdersPane from './views/LSPS1/OrdersPane';
-import LSPS1Order from './views/LSPS1/Order';
-import LSPPaymentAwait from './views/LSPS/LSPPaymentAwait';
-// LSPS7
-import LSPS7 from './views/LSPS7/index';
-import LSPS7Order from './views/LSPS7/Order';
-
-// Cashu Ecash
-import EcashSettings from './views/Settings/EcashSettings';
-import ReceiveEcash from './views/Cashu/ReceiveEcash';
-import CashuInvoice from './views/Cashu/CashuInvoice';
-import CashuPayment from './views/Cashu/CashuPayment';
-import CashuPaymentRequest from './views/Cashu/CashuPaymentRequest';
-import CashuSendingLightning from './views/Cashu/CashuSendingLightning';
-import MultimintPayment from './views/Cashu/MultimintPayment';
-import Mint from './views/Cashu/Mint';
-import Mints from './views/Cashu/Mints';
-import AddMint from './views/Cashu/AddMint';
-import CashuToken from './views/Cashu/CashuToken';
-import SendEcash from './views/Cashu/SendEcash';
-import UnspentTokens from './views/Cashu/UnspentTokens';
-import CashuSeed from './views/Cashu/CashuSeed';
-import CashuLockSettings from './views/Cashu/CashuLockSettings';
-import LegacySeedRecovery from './views/Cashu/LegacySeedRecovery';
-import RecoverMintQuote from './views/Cashu/RecoverMintQuote';
-
-// Cashu Lightning address
-import CreateCashuLightningAddress from './views/Cashu/LightningAddress/CreateCashuLightningAddress';
-import CashuLightningAddressInfo from './views/Cashu/LightningAddress/LightningAddressInfo';
-import CashuLightningAddressSettings from './views/Cashu/LightningAddress/LightningAddressSettings';
-
-// Chantools
-import Chantools from './views/Settings/EmbeddedNode/Chantools';
-import Sweepremoteclosed from './views/Settings/EmbeddedNode/Chantools/Sweepremoteclosed';
-
-import RawTxHex from './views/RawTxHex';
-import AmountKeypad from './views/AmountKeypad';
-
-import CustodialWalletWarning from './views/Settings/CustodialWalletWarning';
-
-import PSBT from './views/PSBT';
-import TxHex from './views/TxHex';
-
-import Menu from './views/Menu';
-
-// Tools
-import Tools from './views/Tools';
-import ActivityExport from './views/Tools/ActivityExport';
-import BumpFee from './views/Tools/BumpFee';
-import CurrencyConverter from './views/Tools/CurrencyConverter';
-import DeveloperTools from './views/Tools/DeveloperTools';
-import Rebalance from './views/Tools/Rebalance';
-import RebalancingChannels from './views/Tools/RebalancingChannels';
-import SignVerifyMessage from './views/Tools/SignVerifyMessage';
-import Sweep from './views/Tools/Sweep';
-import Accounts from './views/Tools/Accounts/Accounts';
-import ImportAccount from './views/Tools/Accounts/ImportAccount';
-import ImportingAccount from './views/Tools/Accounts/ImportingAccount';
-import CashuTools from './views/Tools/CashuTools';
-import NostrKeysTools from './views/Tools/NostrKeys';
-import NostrMintSync from './views/Tools/NostrKeys/NostrMintSync';
-import NodeConfigExportImport from './views/Tools/NodeConfigExportImport';
-import KeychainCleanup from './views/Tools/KeychainCleanup';
-import Watchtowers from './views/Tools/Watchtowers/WatchtowerList';
-import AddWatchtower from './views/Tools/Watchtowers/AddWatchtower';
-import WatchtowerDetails from './views/Tools/Watchtowers/WatchtowerDetails';
-import ShareIntentProcessing from './views/ShareIntentProcessing';
-import WIFSweeper from './views/Tools/WIFSweeper';
 
 import { isLightTheme, themeColor } from './utils/ThemeUtils';
 import LinkingUtils from './utils/LinkingUtils';
 import { lockRouteGuard } from './utils/NavigationUtils';
 import { shouldSkipBackgroundLock } from './utils/BackgroundLockUtils';
-import CreateWithdrawalRequest from './views/Tools/CreateWithdrawalRequest';
-import WithdrawalRequestInfo from './views/WithdrawalRequestInfo';
-import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
 
-const Stack = createNativeStackNavigator();
+export type RootStackParamList = {
+    Wallet: any;
+    IntroSplash: any;
+    Onboarding1: any;
+    RecommendedSettings: any;
+    WalletSetup: any;
+    WalletType: any;
+    NodeChoice: any;
+    MintDiscovery: any;
+    WalletSettings: any;
+    Lockscreen: any;
+    Accounts: any;
+    ChoosePaymentMethod: any;
+    ShareIntentProcessing: any;
+    Send: any;
+    Sweep: any;
+    EditFee: any;
+    Menu: any;
+    Settings: any;
+    Tools: any;
+    WalletConfiguration: any;
+    Wallets: any;
+    Networking: any;
+    Privacy: any;
+    StealthMode: any;
+    Security: any;
+    SetPassword: any;
+    SetDuressPassword: any;
+    SetPin: any;
+    SetDuressPin: any;
+    Language: any;
+    Currency: any;
+    SelectCurrency: any;
+    Display: any;
+    DateTime: any;
+    Support: any;
+    Help: any;
+    Sponsors: any;
+    Olympians: any;
+    Gods: any;
+    Mortals: any;
+    CertInstallInstructions: any;
+    SignVerifyMessage: any;
+    Transaction: any;
+    Channel: any;
+    Payment: any;
+    PaymentPaths: any;
+    Invoice: any;
+    LnurlPay: any;
+    ClinkPay: any;
+    Receive: any;
+    LnurlChannel: any;
+    LnurlAuth: any;
+    PaymentRequest: any;
+    Bolt12OfferReview: any;
+    OpenChannel: any;
+    VerifyOnChain: any;
+    SendingOnChain: any;
+    SendingLightning: any;
+    NodeInfo: any;
+    Routing: any;
+    RoutingEvent: any;
+    SetFees: any;
+    Rebalance: any;
+    RebalancingChannels: any;
+    Activity: any;
+    ActivityFilter: any;
+    CoinControl: any;
+    Utxo: any;
+    ImportAccount: any;
+    ImportingAccount: any;
+    HandleAnythingQRScanner: any;
+    SwapsQRScanner: any;
+    RefundSwapQRScanner: any;
+    NodeQRCodeScanner: any;
+    Order: any;
+    PointOfSaleSettings: any;
+    PointOfSaleRecon: any;
+    PointOfSaleReconExport: any;
+    Categories: any;
+    ProductCategoryDetails: any;
+    Products: any;
+    ProductDetails: any;
+    PaymentsSettings: any;
+    InvoicesSettings: any;
+    NostrWalletConnect: any;
+    AddOrEditNWCConnection: any;
+    NWCConnectionDetails: any;
+    NWCConnectionQR: any;
+    NWCConnectionActivity: any;
+    NWCConnectionActivityFilter: any;
+    NWCSettings: any;
+    Seed: any;
+    SeedRecovery: any;
+    LdkWalletRecoverySettings: any;
+    LdkRecoveryVssServer: any;
+    SeedQRExport: any;
+    Sync: any;
+    SyncRecovery: any;
+    BumpFee: any;
+    QR: any;
+    AmountKeypad: any;
+    AddNotes: any;
+    LspExplanationFees: any;
+    LspExplanationRouting: any;
+    LspExplanationWrappedInvoices: any;
+    LspExplanationOverview: any;
+    EmbeddedNodeSettings: any;
+    DisasterRecovery: any;
+    DisasterRecoveryAdvanced: any;
+    Pathfinding: any;
+    ExpressGraphSync: any;
+    RapidGossipSync: any;
+    EsploraServer: any;
+    VssServer: any;
+    PathfindingScorer: any;
+    LNDLogs: any;
+    LDKLogs: any;
+    Peers: any;
+    NeutrinoPeers: any;
+    ZeroConfPeers: any;
+    EmbeddedNodeSettingsAdvanced: any;
+    EmbeddedNodeTroubleshooting: any;
+    AdvancedRescan: any;
+    LSPSettings: any;
+    LightningAddress: any;
+    LightningAddressQR: any;
+    LightningAddressSettings: any;
+    CreateCashuLightningAddress: any;
+    CashuLightningAddressInfo: any;
+    CashuLightningAddressSettings: any;
+    Contacts: any;
+    AddContact: any;
+    ContactDetails: any;
+    ChangeAddress: any;
+    EditProfile: any;
+    PayCodes: any;
+    PayCode: any;
+    CreatePayCode: any;
+    Bolt12Address: any;
+    SocialMedia: any;
+    NostrContacts: any;
+    MultiQR: any;
+    CurrencyConverter: any;
+    ChannelsSettings: any;
+    RawTxHex: any;
+    RestoreChannelBackups: any;
+    SetWalletPicture: any;
+    CustodialWalletWarning: any;
+    PSBT: any;
+    TxHex: any;
+    LSPServicesList: any;
+    LSPS1: any;
+    LSPS1Settings: any;
+    OrdersPane: any;
+    LSPS1Order: any;
+    LSPS1PaymentAwait: any;
+    LSPS7: any;
+    LSPS7Order: any;
+    LSPS7PaymentAwait: any;
+    PendingHTLCs: any;
+    OnChainAddresses: any;
+    DeveloperTools: any;
+    Watchtowers: any;
+    WatchtowerDetails: any;
+    AddWatchtower: any;
+    Chantools: any;
+    Sweepremoteclosed: any;
+    ActivityExport: any;
+    EcashSettings: any;
+    ReceiveEcash: any;
+    CashuInvoice: any;
+    CashuPayment: any;
+    CashuToken: any;
+    SendEcash: any;
+    CashuLockSettings: any;
+    UnspentTokens: any;
+    CashuSeed: any;
+    LegacySeedRecovery: any;
+    RecoverMintQuote: any;
+    CashuPaymentRequest: any;
+    CashuSendingLightning: any;
+    MultimintPayment: any;
+    Mint: any;
+    Mints: any;
+    AddMint: any;
+    CashuTools: any;
+    NostrKeysTools: any;
+    NostrMintSync: any;
+    ZeusPayPlus: any;
+    ZeusPayPlusPerks: any;
+    WebPortalPOS: any;
+    CreateNWCLightningAddress: any;
+    NWCAddressInfo: any;
+    NWCAddressSettings: any;
+    Swaps: any;
+    SwapDetails: any;
+    SwapsPane: any;
+    RefundSwap: any;
+    SwapSettings: any;
+    NodeConfigExportImport: any;
+    KeychainCleanup: any;
+    CreateWithdrawalRequest: any;
+    WithdrawalRequestInfo: any;
+    RedeemWithdrawalRequest: any;
+    DonateToZEUS: any;
+    ChangeDonationSettings: any;
+    WIFSweeper: any;
+};
+
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export default class App extends React.PureComponent {
     private backPressListenerSubscription: NativeEventSubscription;
@@ -592,317 +559,72 @@ export default class App extends React.PureComponent {
                                                             }
                                                         >
                                                             <Stack.Screen
-                                                                name="Wallet" // @ts-ignore:next-line
+                                                                name="Wallet"
                                                                 component={
-                                                                    Wallet
+                                                                    Wallet as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="IntroSplash" // @ts-ignore:next-line
-                                                                component={
-                                                                    IntroSplash
+                                                                name="IntroSplash"
+                                                                getComponent={() =>
+                                                                    require('./views/IntroSplash')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Onboarding1" // @ts-ignore:next-line
-                                                                component={
-                                                                    Onboarding1
+                                                                name="Onboarding1"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/Onboarding1')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RecommendedSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    RecommendedSettings
+                                                                name="RecommendedSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/RecommendedSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WalletSetup" // @ts-ignore:next-line
-                                                                component={
-                                                                    WalletSetup
+                                                                name="WalletSetup"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/WalletSetup')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WalletType" // @ts-ignore:next-line
-                                                                component={
-                                                                    WalletType
+                                                                name="WalletType"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/WalletType')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NodeChoice" // @ts-ignore:next-line
-                                                                component={
-                                                                    NodeChoice
+                                                                name="NodeChoice"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/NodeChoice')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="MintDiscovery" // @ts-ignore:next-line
-                                                                component={
-                                                                    MintDiscovery
+                                                                name="MintDiscovery"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/MintDiscovery')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WalletSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    WalletSettings
+                                                                name="WalletSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Onboarding/WalletSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Lockscreen" // @ts-ignore:next-line
-                                                                component={
-                                                                    Lockscreen
-                                                                }
-                                                                options={{
-                                                                    gestureEnabled:
-                                                                        false // disables swipe back
-                                                                }}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Accounts" // @ts-ignore:next-line
-                                                                component={
-                                                                    Accounts
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="ChoosePaymentMethod" // @ts-ignore:next-line
-                                                                component={
-                                                                    ChoosePaymentMethod
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="ShareIntentProcessing" // @ts-ignore:next-line
-                                                                component={
-                                                                    ShareIntentProcessing
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Send" // @ts-ignore:next-line
-                                                                component={Send}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Sweep" // @ts-ignore:next-line
-                                                                component={
-                                                                    Sweep
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="EditFee" // @ts-ignore:next-line
-                                                                component={
-                                                                    EditFee
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Menu" // @ts-ignore:next-line
-                                                                component={Menu}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Settings" // @ts-ignore:next-line
-                                                                component={
-                                                                    Settings
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Tools" // @ts-ignore:next-line
-                                                                component={
-                                                                    Tools
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="WalletConfiguration" // @ts-ignore:next-line
-                                                                component={
-                                                                    WalletConfiguration
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Wallets" // @ts-ignore:next-line
-                                                                component={
-                                                                    Wallets
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Networking" // @ts-ignore:next-line
-                                                                component={
-                                                                    Networking
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Privacy" // @ts-ignore:next-line
-                                                                component={
-                                                                    Privacy
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="StealthMode" // @ts-ignore:next-line
-                                                                component={
-                                                                    StealthMode
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Security" // @ts-ignore:next-line
-                                                                component={
-                                                                    Security
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SetPassword" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetPassword
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SetDuressPassword" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetDuressPassword
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SetPin" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetPin
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SetDuressPin" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetDuressPin
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Language" // @ts-ignore:next-line
-                                                                component={
-                                                                    Language
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Currency" // @ts-ignore:next-line
-                                                                component={
-                                                                    Currency
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SelectCurrency" // @ts-ignore:next-line
-                                                                component={
-                                                                    SelectCurrency
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Display" // @ts-ignore:next-line
-                                                                component={
-                                                                    Display
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="DateTime" // @ts-ignore:next-line
-                                                                component={
-                                                                    DateTime
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Support" // @ts-ignore:next-line
-                                                                component={
-                                                                    Support
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Help" // @ts-ignore:next-line
-                                                                component={Help}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Sponsors" // @ts-ignore:next-line
-                                                                component={
-                                                                    Sponsors
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Olympians" // @ts-ignore:next-line
-                                                                component={
-                                                                    Olympians
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Gods" // @ts-ignore:next-line
-                                                                component={Gods}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Mortals" // @ts-ignore:next-line
-                                                                component={
-                                                                    Mortals
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="CertInstallInstructions" // @ts-ignore:next-line
-                                                                component={
-                                                                    CertInstallInstructions
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="SignVerifyMessage" // @ts-ignore:next-line
-                                                                component={
-                                                                    SignVerifyMessage
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Transaction" // @ts-ignore:next-line
-                                                                component={
-                                                                    Transaction
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Channel" // @ts-ignore:next-line
-                                                                component={
-                                                                    Channel
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Payment" // @ts-ignore:next-line
-                                                                component={
-                                                                    Payment
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="PaymentPaths" // @ts-ignore:next-line
-                                                                component={
-                                                                    PaymentPaths
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Invoice" // @ts-ignore:next-line
-                                                                component={
-                                                                    Invoice
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="LnurlPay" // @ts-ignore:next-line
-                                                                component={
-                                                                    LnurlPay
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="ClinkPay" // @ts-ignore:next-line
-                                                                component={
-                                                                    ClinkPay
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Receive" // @ts-ignore:next-line
-                                                                component={
-                                                                    Receive
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="LnurlChannel" // @ts-ignore:next-line
-                                                                component={
-                                                                    LnurlChannel
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="LnurlAuth" // @ts-ignore:next-line
-                                                                component={
-                                                                    LnurlAuth
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="PaymentRequest" // @ts-ignore:next-line
-                                                                component={
-                                                                    PaymentRequest
+                                                                name="Lockscreen"
+                                                                getComponent={() =>
+                                                                    require('./views/Lockscreen')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -910,9 +632,304 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="Bolt12OfferReview" // @ts-ignore:next-line
-                                                                component={
-                                                                    Bolt12OfferReview
+                                                                name="Accounts"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Accounts/Accounts')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="ChoosePaymentMethod"
+                                                                getComponent={() =>
+                                                                    require('./views/ChoosePaymentMethod')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="ShareIntentProcessing"
+                                                                getComponent={() =>
+                                                                    require('./views/ShareIntentProcessing')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Send"
+                                                                getComponent={() =>
+                                                                    require('./views/Send')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Sweep"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Sweep')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="EditFee"
+                                                                getComponent={() =>
+                                                                    require('./views/EditFee')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Menu"
+                                                                getComponent={() =>
+                                                                    require('./views/Menu')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Settings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Settings')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Tools"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="WalletConfiguration"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/WalletConfiguration')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Wallets"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Wallets')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Networking"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Networking')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Privacy"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Privacy')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="StealthMode"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/StealthMode')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Security"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Security')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SetPassword"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SetPassword')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SetDuressPassword"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SetDuressPassword')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SetPin"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SetPin')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SetDuressPin"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SetDuressPin')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Language"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Language')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Currency"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Currency')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SelectCurrency"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SelectCurrency')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Display"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Display')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="DateTime"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/DateTime')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Support"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Support')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Help"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Help')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Sponsors"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Sponsors')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Olympians"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Olympians')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Gods"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Gods')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Mortals"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Mortals')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="CertInstallInstructions"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/CertInstallInstructions')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="SignVerifyMessage"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/SignVerifyMessage')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Transaction"
+                                                                getComponent={() =>
+                                                                    require('./views/Transaction')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Channel"
+                                                                getComponent={() =>
+                                                                    require('./views/Channels/Channel')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Payment"
+                                                                getComponent={() =>
+                                                                    require('./views/Payment')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="PaymentPaths"
+                                                                getComponent={() =>
+                                                                    require('./views/PaymentPaths')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Invoice"
+                                                                getComponent={() =>
+                                                                    require('./views/Invoice')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="LnurlPay"
+                                                                getComponent={() =>
+                                                                    require('./views/LnurlPay/LnurlPay')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="ClinkPay"
+                                                                getComponent={() =>
+                                                                    require('./views/ClinkPay/ClinkPay')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Receive"
+                                                                getComponent={() =>
+                                                                    require('./views/Receive')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="LnurlChannel"
+                                                                getComponent={() =>
+                                                                    require('./views/LnurlChannel')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="LnurlAuth"
+                                                                getComponent={() =>
+                                                                    require('./views/LnurlAuth')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="PaymentRequest"
+                                                                getComponent={() =>
+                                                                    require('./views/PaymentRequest')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -920,15 +937,10 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="OpenChannel" // @ts-ignore:next-line
-                                                                component={
-                                                                    OpenChannel
-                                                                }
-                                                            />
-                                                            <Stack.Screen
-                                                                name="VerifyOnChain" // @ts-ignore:next-line
-                                                                component={
-                                                                    VerifyOnChain
+                                                                name="Bolt12OfferReview"
+                                                                getComponent={() =>
+                                                                    require('./views/Bolt12OfferReview')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -936,9 +948,17 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="SendingOnChain" // @ts-ignore:next-line
-                                                                component={
-                                                                    SendingOnChain
+                                                                name="OpenChannel"
+                                                                getComponent={() =>
+                                                                    require('./views/OpenChannel')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="VerifyOnChain"
+                                                                getComponent={() =>
+                                                                    require('./views/VerifyOnChain')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -946,9 +966,10 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="SendingLightning" // @ts-ignore:next-line
-                                                                component={
-                                                                    SendingLightning
+                                                                name="SendingOnChain"
+                                                                getComponent={() =>
+                                                                    require('./views/SendingOnChain')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -956,724 +977,868 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="NodeInfo" // @ts-ignore:next-line
-                                                                component={
-                                                                    NodeInfo
+                                                                name="SendingLightning"
+                                                                getComponent={() =>
+                                                                    require('./views/SendingLightning')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                                options={{
+                                                                    gestureEnabled:
+                                                                        false // disables swipe back
+                                                                }}
+                                                            />
+                                                            <Stack.Screen
+                                                                name="NodeInfo"
+                                                                getComponent={() =>
+                                                                    require('./views/NodeInfo')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Routing" // @ts-ignore:next-line
-                                                                component={
-                                                                    Routing
+                                                                name="Routing"
+                                                                getComponent={() =>
+                                                                    require('./views/Routing/Routing')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RoutingEvent" // @ts-ignore:next-line
-                                                                component={
-                                                                    RoutingEvent
+                                                                name="RoutingEvent"
+                                                                getComponent={() =>
+                                                                    require('./views/Routing/RoutingEvent')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SetFees" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetFees
+                                                                name="SetFees"
+                                                                getComponent={() =>
+                                                                    require('./views/Routing/SetFees')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Rebalance" // @ts-ignore:next-line
-                                                                component={
-                                                                    Rebalance
+                                                                name="Rebalance"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Rebalance')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
                                                                 name="RebalancingChannels"
-                                                                // @ts-ignore:next-line
-                                                                component={
-                                                                    RebalancingChannels
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/RebalancingChannels')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Activity" // @ts-ignore:next-line
-                                                                component={
-                                                                    Activity
+                                                                name="Activity"
+                                                                getComponent={() =>
+                                                                    require('./views/Activity/Activity')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ActivityFilter" // @ts-ignore:next-line
-                                                                component={
-                                                                    ActivityFilter
+                                                                name="ActivityFilter"
+                                                                getComponent={() =>
+                                                                    require('./views/Activity/ActivityFilter')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CoinControl" // @ts-ignore:next-line
-                                                                component={
-                                                                    CoinControl
+                                                                name="CoinControl"
+                                                                getComponent={() =>
+                                                                    require('./views/UTXOs/CoinControl')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Utxo" // @ts-ignore:next-line
-                                                                component={Utxo}
+                                                                name="Utxo"
+                                                                getComponent={() =>
+                                                                    require('./views/UTXOs/UTXO')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="ImportAccount" // @ts-ignore:next-line
-                                                                component={
-                                                                    ImportAccount
+                                                                name="ImportAccount"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Accounts/ImportAccount')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ImportingAccount" // @ts-ignore:next-line
-                                                                component={
-                                                                    ImportingAccount
+                                                                name="ImportingAccount"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Accounts/ImportingAccount')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="HandleAnythingQRScanner" // @ts-ignore:next-line
-                                                                component={
-                                                                    HandleAnythingQRScanner
+                                                                name="HandleAnythingQRScanner"
+                                                                getComponent={() =>
+                                                                    require('./views/HandleAnythingQRScanner')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SwapsQRScanner" // @ts-ignore:next-line
-                                                                component={
-                                                                    SwapsQRScanner
+                                                                name="SwapsQRScanner"
+                                                                getComponent={() =>
+                                                                    require('./views/SwapsQRScanner')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RefundSwapQRScanner" // @ts-ignore:next-line
-                                                                component={
-                                                                    RefundSwapQRScanner
+                                                                name="RefundSwapQRScanner"
+                                                                getComponent={() =>
+                                                                    require('./views/RefundSwapQRScanner')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NodeQRCodeScanner" // @ts-ignore:next-line
-                                                                component={
-                                                                    NodeQRScanner
+                                                                name="NodeQRCodeScanner"
+                                                                getComponent={() =>
+                                                                    require('./views/NodeQRScanner')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Order" // @ts-ignore:next-line
-                                                                component={
-                                                                    Order
+                                                                name="Order"
+                                                                getComponent={() =>
+                                                                    require('./views/Order')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PointOfSaleSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    PointOfSale
+                                                                name="PointOfSaleSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/PointOfSale')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PointOfSaleRecon" // @ts-ignore:next-line
-                                                                component={
-                                                                    PointOfSaleRecon
+                                                                name="PointOfSaleRecon"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/PointOfSaleRecon')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PointOfSaleReconExport" // @ts-ignore:next-line
-                                                                component={
-                                                                    PointOfSaleReconExport
+                                                                name="PointOfSaleReconExport"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/PointOfSaleReconExport')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Categories" // @ts-ignore:next-line
-                                                                component={
-                                                                    Categories
+                                                                name="Categories"
+                                                                getComponent={() =>
+                                                                    require('./views/POS/Categories')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ProductCategoryDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    ProductCategoryDetails
+                                                                name="ProductCategoryDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/POS/ProductCategoryDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Products" // @ts-ignore:next-line
-                                                                component={
-                                                                    Products
+                                                                name="Products"
+                                                                getComponent={() =>
+                                                                    require('./views/POS/Products')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ProductDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    ProductDetails
+                                                                name="ProductDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/POS/ProductDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PaymentsSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    PaymentsSettings
+                                                                name="PaymentsSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/PaymentsSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="InvoicesSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    InvoicesSettings
+                                                                name="InvoicesSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/InvoicesSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NostrWalletConnect" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCConnectionsList
+                                                                name="NostrWalletConnect"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCConnectionsList')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AddOrEditNWCConnection" // @ts-ignore:next-line
-                                                                component={
-                                                                    AddOrEditNWCConnection
+                                                                name="AddOrEditNWCConnection"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/AddOrEditNWCConnection')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCConnectionDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCConnectionDetails
+                                                                name="NWCConnectionDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCConnectionDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCConnectionQR" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCConnectionQR
+                                                                name="NWCConnectionQR"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCConnectionQR')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCConnectionActivity" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCConnectionActivity
+                                                                name="NWCConnectionActivity"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCConnectionActivity')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCConnectionActivityFilter" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCConnectionActivityFilter
+                                                                name="NWCConnectionActivityFilter"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCConnectionActivityFilter')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCSettings
+                                                                name="NWCSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/NostrWalletConnect/NWCSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Seed" // @ts-ignore:next-line
-                                                                component={Seed}
+                                                                name="Seed"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Seed')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="SeedRecovery" // @ts-ignore:next-line
-                                                                component={
-                                                                    SeedRecovery
+                                                                name="SeedRecovery"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SeedRecovery')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LdkWalletRecoverySettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    LdkWalletRecoverySettings
+                                                                name="LdkWalletRecoverySettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/LdkRecovery/LdkWalletRecoverySettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LdkRecoveryVssServer" // @ts-ignore:next-line
-                                                                component={
-                                                                    LdkRecoveryVssServer
+                                                                name="LdkRecoveryVssServer"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/LdkRecovery/LdkRecoveryVssServer')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SeedQRExport" // @ts-ignore:next-line
-                                                                component={
-                                                                    SeedQRExport
+                                                                name="SeedQRExport"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SeedQRExport')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Sync" // @ts-ignore:next-line
-                                                                component={Sync}
+                                                                name="Sync"
+                                                                getComponent={() =>
+                                                                    require('./views/Sync')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="SyncRecovery" // @ts-ignore:next-line
-                                                                component={
-                                                                    SyncRecovery
+                                                                name="SyncRecovery"
+                                                                getComponent={() =>
+                                                                    require('./views/SyncRecovery')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="BumpFee" // @ts-ignore:next-line
-                                                                component={
-                                                                    BumpFee
+                                                                name="BumpFee"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/BumpFee')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="QR" // @ts-ignore:next-line
-                                                                component={QR}
+                                                                name="QR"
+                                                                getComponent={() =>
+                                                                    require('./views/QR')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="AmountKeypad" // @ts-ignore:next-line
-                                                                component={
-                                                                    AmountKeypad
+                                                                name="AmountKeypad"
+                                                                getComponent={() =>
+                                                                    require('./views/AmountKeypad')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AddNotes" // @ts-ignore:next-line
-                                                                component={
-                                                                    AddNotes
+                                                                name="AddNotes"
+                                                                getComponent={() =>
+                                                                    require('./views/AddNotes')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LspExplanationFees" // @ts-ignore:next-line
-                                                                component={
-                                                                    LspExplanationFees
+                                                                name="LspExplanationFees"
+                                                                getComponent={() =>
+                                                                    require('./views/Explanations/LspExplanationFees')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LspExplanationRouting" // @ts-ignore:next-line
-                                                                component={
-                                                                    LspExplanationRouting
+                                                                name="LspExplanationRouting"
+                                                                getComponent={() =>
+                                                                    require('./views/Explanations/LspExplanationRouting')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LspExplanationWrappedInvoices" // @ts-ignore:next-line
-                                                                component={
-                                                                    LspExplanationWrappedInvoices
+                                                                name="LspExplanationWrappedInvoices"
+                                                                getComponent={() =>
+                                                                    require('./views/Explanations/LspExplanationWrappedInvoices')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LspExplanationOverview" // @ts-ignore:next-line
-                                                                component={
-                                                                    LspExplanationOverview
+                                                                name="LspExplanationOverview"
+                                                                getComponent={() =>
+                                                                    require('./views/Explanations/LspExplanationOverview')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EmbeddedNodeSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    EmbeddedNode
+                                                                name="EmbeddedNodeSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="DisasterRecovery" // @ts-ignore:next-line
-                                                                component={
-                                                                    DisasterRecovery
+                                                                name="DisasterRecovery"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/DisasterRecovery')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="DisasterRecoveryAdvanced" // @ts-ignore:next-line
-                                                                component={
-                                                                    DisasterRecoveryAdvanced
+                                                                name="DisasterRecoveryAdvanced"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/DisasterRecoveryAdvanced')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Pathfinding" // @ts-ignore:next-line
-                                                                component={
-                                                                    Pathfinding
+                                                                name="Pathfinding"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Pathfinding')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ExpressGraphSync" // @ts-ignore:next-line
-                                                                component={
-                                                                    ExpressGraphSync
+                                                                name="ExpressGraphSync"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/ExpressGraphSync')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RapidGossipSync" // @ts-ignore:next-line
-                                                                component={
-                                                                    RapidGossipSync
+                                                                name="RapidGossipSync"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/RapidGossipSync')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EsploraServer" // @ts-ignore:next-line
-                                                                component={
-                                                                    EsploraServer
+                                                                name="EsploraServer"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/EsploraServer')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="VssServer" // @ts-ignore:next-line
-                                                                component={
-                                                                    VssServer
+                                                                name="VssServer"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/VssServer')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PathfindingScorer" // @ts-ignore:next-line
-                                                                component={
-                                                                    PathfindingScorer
+                                                                name="PathfindingScorer"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/PathfindingScorer')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LNDLogs" // @ts-ignore:next-line
-                                                                component={
-                                                                    LNDLogs
+                                                                name="LNDLogs"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/LNDLogs')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LDKLogs" // @ts-ignore:next-line
-                                                                component={
-                                                                    LDKLogs
+                                                                name="LDKLogs"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/LDKLogs')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Peers" // @ts-ignore:next-line
-                                                                component={
-                                                                    Peers
+                                                                name="Peers"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Peers')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NeutrinoPeers" // @ts-ignore:next-line
-                                                                component={
-                                                                    NeutrinoPeers
+                                                                name="NeutrinoPeers"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Peers/NeutrinoPeers')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ZeroConfPeers" // @ts-ignore:next-line
-                                                                component={
-                                                                    ZeroConfPeers
+                                                                name="ZeroConfPeers"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Peers/ZeroConfPeers')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EmbeddedNodeSettingsAdvanced" // @ts-ignore:next-line
-                                                                component={
-                                                                    Advanced
+                                                                name="EmbeddedNodeSettingsAdvanced"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Advanced')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EmbeddedNodeTroubleshooting" // @ts-ignore:next-line
-                                                                component={
-                                                                    Troubleshooting
+                                                                name="EmbeddedNodeTroubleshooting"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Troubleshooting')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AdvancedRescan" // @ts-ignore:next-line
-                                                                component={
-                                                                    AdvancedRescan
+                                                                name="AdvancedRescan"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/AdvancedRescan')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPSettings" // @ts-ignore:next-line
-                                                                component={LSP}
+                                                                name="LSPSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/LSP')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="LightningAddress" // @ts-ignore:next-line
-                                                                component={
-                                                                    LightningAddress
+                                                                name="LightningAddress"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LightningAddressQR" // @ts-ignore:next-line
-                                                                component={
-                                                                    LightningAddressQR
+                                                                name="LightningAddressQR"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/LightningAddressQR')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LightningAddressSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    LightningAddressSettings
+                                                                name="LightningAddressSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/LightningAddressSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CreateCashuLightningAddress" // @ts-ignore:next-line
-                                                                component={
-                                                                    CreateCashuLightningAddress
+                                                                name="CreateCashuLightningAddress"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/LightningAddress/CreateCashuLightningAddress')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuLightningAddressInfo" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuLightningAddressInfo
+                                                                name="CashuLightningAddressInfo"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/LightningAddress/LightningAddressInfo')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuLightningAddressSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuLightningAddressSettings
+                                                                name="CashuLightningAddressSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/LightningAddress/LightningAddressSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Contacts" // @ts-ignore:next-line
-                                                                component={
-                                                                    Contacts
+                                                                name="Contacts"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Contacts')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AddContact" // @ts-ignore:next-line
-                                                                component={
-                                                                    AddContact
+                                                                name="AddContact"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/AddContact')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ContactDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    ContactDetails
+                                                                name="ContactDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/ContactDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ChangeAddress" // @ts-ignore:next-line
-                                                                component={
-                                                                    ChangeAddress
+                                                                name="ChangeAddress"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/ChangeAddress')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EditProfile" // @ts-ignore:next-line
-                                                                component={
-                                                                    EditProfile
+                                                                name="EditProfile"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/EditProfile')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PayCodes" // @ts-ignore:next-line
-                                                                component={
-                                                                    PayCodes
+                                                                name="PayCodes"
+                                                                getComponent={() =>
+                                                                    require('./views/PayCodes')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PayCode" // @ts-ignore:next-line
-                                                                component={
-                                                                    PayCode
+                                                                name="PayCode"
+                                                                getComponent={() =>
+                                                                    require('./views/PayCode')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CreatePayCode" // @ts-ignore:next-line
-                                                                component={
-                                                                    CreatePayCode
+                                                                name="CreatePayCode"
+                                                                getComponent={() =>
+                                                                    require('./views/PayCodeCreate')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Bolt12Address" // @ts-ignore:next-line
-                                                                component={
-                                                                    Bolt12Address
+                                                                name="Bolt12Address"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/Bolt12Address')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SocialMedia" // @ts-ignore:next-line
-                                                                component={
-                                                                    SocialMedia
+                                                                name="SocialMedia"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SocialMedia')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NostrContacts" // @ts-ignore:next-line
-                                                                component={
-                                                                    NostrContacts
+                                                                name="NostrContacts"
+                                                                getComponent={() =>
+                                                                    require('./views/NostrContacts')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="MultiQR" // @ts-ignore:next-line
-                                                                component={
-                                                                    MultiQR
+                                                                name="MultiQR"
+                                                                getComponent={() =>
+                                                                    require('./views/MultiQR')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CurrencyConverter" // @ts-ignore:next-line
-                                                                component={
-                                                                    CurrencyConverter
+                                                                name="CurrencyConverter"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/CurrencyConverter')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ChannelsSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    ChannelsSettings
+                                                                name="ChannelsSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/ChannelsSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RawTxHex" // @ts-ignore:next-line
-                                                                component={
-                                                                    RawTxHex
+                                                                name="RawTxHex"
+                                                                getComponent={() =>
+                                                                    require('./views/RawTxHex')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RestoreChannelBackups" // @ts-ignore:next-line
-                                                                component={
-                                                                    RestoreChannelBackups
+                                                                name="RestoreChannelBackups"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/RestoreChannelBackups')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SetWalletPicture" // @ts-ignore:next-line
-                                                                component={
-                                                                    SetWalletPicture
+                                                                name="SetWalletPicture"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/SetWalletPicture')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CustodialWalletWarning" // @ts-ignore:next-line
-                                                                component={
-                                                                    CustodialWalletWarning
+                                                                name="CustodialWalletWarning"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/CustodialWalletWarning')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PSBT" // @ts-ignore:next-line
-                                                                component={PSBT}
+                                                                name="PSBT"
+                                                                getComponent={() =>
+                                                                    require('./views/PSBT')
+                                                                        .default as React.ComponentType<any>
+                                                                }
                                                             />
                                                             <Stack.Screen
-                                                                name="TxHex" // @ts-ignore:next-line
-                                                                component={
-                                                                    TxHex
+                                                                name="TxHex"
+                                                                getComponent={() =>
+                                                                    require('./views/TxHex')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPServicesList" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPServicesList
+                                                                name="LSPServicesList"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/LSPServicesList')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS1" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPS1
+                                                                name="LSPS1"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS1/index')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS1Settings" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPS1Settings
+                                                                name="LSPS1Settings"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS1/Settings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="OrdersPane" // @ts-ignore:next-line
-                                                                component={
-                                                                    OrdersPane
+                                                                name="OrdersPane"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS1/OrdersPane')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS1Order" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPS1Order
+                                                                name="LSPS1Order"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS1/Order')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS1PaymentAwait" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPPaymentAwait
+                                                                name="LSPS1PaymentAwait"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS/LSPPaymentAwait')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS7" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPS7
+                                                                name="LSPS7"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS7/index')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS7Order" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPS7Order
+                                                                name="LSPS7Order"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS7/Order')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LSPS7PaymentAwait" // @ts-ignore:next-line
-                                                                component={
-                                                                    LSPPaymentAwait
+                                                                name="LSPS7PaymentAwait"
+                                                                getComponent={() =>
+                                                                    require('./views/LSPS/LSPPaymentAwait')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="PendingHTLCs" // @ts-ignore:next-line
-                                                                component={
-                                                                    PendingHTLCs
+                                                                name="PendingHTLCs"
+                                                                getComponent={() =>
+                                                                    require('./views/PendingHTLCs')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="OnChainAddresses" // @ts-ignore:next-line
-                                                                component={
-                                                                    OnChainAddresses
+                                                                name="OnChainAddresses"
+                                                                getComponent={() =>
+                                                                    require('./views/OnChainAddresses')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="DeveloperTools" // @ts-ignore:next-line
-                                                                component={
-                                                                    DeveloperTools
+                                                                name="DeveloperTools"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/DeveloperTools')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Watchtowers" // @ts-ignore:next-line
-                                                                component={
-                                                                    Watchtowers
+                                                                name="Watchtowers"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Watchtowers/WatchtowerList')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WatchtowerDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    WatchtowerDetails
+                                                                name="WatchtowerDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Watchtowers/WatchtowerDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AddWatchtower" // @ts-ignore:next-line
-                                                                component={
-                                                                    AddWatchtower
+                                                                name="AddWatchtower"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/Watchtowers/AddWatchtower')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Chantools" // @ts-ignore:next-line
-                                                                component={
-                                                                    Chantools
+                                                                name="Chantools"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Chantools')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Sweepremoteclosed" // @ts-ignore:next-line
-                                                                component={
-                                                                    Sweepremoteclosed
+                                                                name="Sweepremoteclosed"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EmbeddedNode/Chantools/Sweepremoteclosed')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ActivityExport" // @ts-ignore:next-line
-                                                                component={
-                                                                    ActivityExport
+                                                                name="ActivityExport"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/ActivityExport')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="EcashSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    EcashSettings
+                                                                name="EcashSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Settings/EcashSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ReceiveEcash" // @ts-ignore:next-line
-                                                                component={
-                                                                    ReceiveEcash
+                                                                name="ReceiveEcash"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/ReceiveEcash')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuInvoice" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuInvoice
+                                                                name="CashuInvoice"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuInvoice')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuPayment" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuPayment
+                                                                name="CashuPayment"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuPayment')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuToken" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuToken
+                                                                name="CashuToken"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuToken')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SendEcash" // @ts-ignore:next-line
-                                                                component={
-                                                                    SendEcash
+                                                                name="SendEcash"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/SendEcash')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuLockSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuLockSettings
+                                                                name="CashuLockSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuLockSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="UnspentTokens" // @ts-ignore:next-line
-                                                                component={
-                                                                    UnspentTokens
+                                                                name="UnspentTokens"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/UnspentTokens')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuSeed" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuSeed
+                                                                name="CashuSeed"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuSeed')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="LegacySeedRecovery" // @ts-ignore:next-line
-                                                                component={
-                                                                    LegacySeedRecovery
+                                                                name="LegacySeedRecovery"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/LegacySeedRecovery')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RecoverMintQuote" // @ts-ignore:next-line
-                                                                component={
-                                                                    RecoverMintQuote
+                                                                name="RecoverMintQuote"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/RecoverMintQuote')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuPaymentRequest" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuPaymentRequest
+                                                                name="CashuPaymentRequest"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuPaymentRequest')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -1681,15 +1846,17 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuSendingLightning" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuSendingLightning
+                                                                name="CashuSendingLightning"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/CashuSendingLightning')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="MultimintPayment" // @ts-ignore:next-line
-                                                                component={
-                                                                    MultimintPayment
+                                                                name="MultimintPayment"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/MultimintPayment')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                                 options={{
                                                                     gestureEnabled:
@@ -1697,151 +1864,178 @@ export default class App extends React.PureComponent {
                                                                 }}
                                                             />
                                                             <Stack.Screen
-                                                                name="Mint" // @ts-ignore:next-line
-                                                                component={Mint}
-                                                            />
-                                                            <Stack.Screen
-                                                                name="Mints" // @ts-ignore:next-line
-                                                                component={
-                                                                    Mints
+                                                                name="Mint"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/Mint')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="AddMint" // @ts-ignore:next-line
-                                                                component={
-                                                                    AddMint
+                                                                name="Mints"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/Mints')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CashuTools" // @ts-ignore:next-line
-                                                                component={
-                                                                    CashuTools
+                                                                name="AddMint"
+                                                                getComponent={() =>
+                                                                    require('./views/Cashu/AddMint')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NostrKeysTools" // @ts-ignore:next-line
-                                                                component={
-                                                                    NostrKeysTools
+                                                                name="CashuTools"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/CashuTools')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NostrMintSync" // @ts-ignore:next-line
-                                                                component={
-                                                                    NostrMintSync
+                                                                name="NostrKeysTools"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/NostrKeys')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ZeusPayPlus" // @ts-ignore:next-line
-                                                                component={
-                                                                    ZeusPayPlus
+                                                                name="NostrMintSync"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/NostrKeys/NostrMintSync')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ZeusPayPlusPerks" // @ts-ignore:next-line
-                                                                component={
-                                                                    ZeusPayPlusPerks
+                                                                name="ZeusPayPlus"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/ZeusPayPlus')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WebPortalPOS" // @ts-ignore:next-line
-                                                                component={
-                                                                    WebPortalPOS
+                                                                name="ZeusPayPlusPerks"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/ZeusPayPlusPerks')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CreateNWCLightningAddress" // @ts-ignore:next-line
-                                                                component={
-                                                                    CreateNWCLightningAddress
+                                                                name="WebPortalPOS"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/WebPortalPOS')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCAddressInfo" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCAddressInfo
+                                                                name="CreateNWCLightningAddress"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/CreateNWCLightningAddress')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NWCAddressSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    NWCAddressSettings
+                                                                name="NWCAddressInfo"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/NWCAddressInfo')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="Swaps" // @ts-ignore:next-line
-                                                                component={
-                                                                    Swaps
+                                                                name="NWCAddressSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/LightningAddress/NWCAddressSettings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SwapDetails" // @ts-ignore:next-line
-                                                                component={
-                                                                    SwapDetails
+                                                                name="Swaps"
+                                                                getComponent={() =>
+                                                                    require('./views/Swaps/index')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SwapsPane" // @ts-ignore:next-line
-                                                                component={
-                                                                    SwapsPane
+                                                                name="SwapDetails"
+                                                                getComponent={() =>
+                                                                    require('./views/Swaps/SwapDetails')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RefundSwap" // @ts-ignore:next-line
-                                                                component={
-                                                                    RefundSwap
+                                                                name="SwapsPane"
+                                                                getComponent={() =>
+                                                                    require('./views/Swaps/SwapsPane')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="SwapSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    SwapSettings
+                                                                name="RefundSwap"
+                                                                getComponent={() =>
+                                                                    require('./views/Swaps/Refund')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="NodeConfigExportImport" // @ts-ignore:next-line
-                                                                component={
-                                                                    NodeConfigExportImport
+                                                                name="SwapSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/Swaps/Settings')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="KeychainCleanup" // @ts-ignore:next-line
-                                                                component={
-                                                                    KeychainCleanup
+                                                                name="NodeConfigExportImport"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/NodeConfigExportImport')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="CreateWithdrawalRequest" // @ts-ignore:next-line
-                                                                component={
-                                                                    CreateWithdrawalRequest
+                                                                name="KeychainCleanup"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/KeychainCleanup')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WithdrawalRequestInfo" // @ts-ignore:next-line
-                                                                component={
-                                                                    WithdrawalRequestInfo
+                                                                name="CreateWithdrawalRequest"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/CreateWithdrawalRequest')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="RedeemWithdrawalRequest" // @ts-ignore:next-line
-                                                                component={
-                                                                    RedeemWithdrawalRequest
+                                                                name="WithdrawalRequestInfo"
+                                                                getComponent={() =>
+                                                                    require('./views/WithdrawalRequestInfo')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="DonateToZEUS" // @ts-ignore:next-line
-                                                                component={
-                                                                    DonateToZEUS
+                                                                name="RedeemWithdrawalRequest"
+                                                                getComponent={() =>
+                                                                    require('./views/RedeemWithdrawalRequest')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="ChangeDonationSettings" // @ts-ignore:next-line
-                                                                component={
-                                                                    ChangeDonationSettings
+                                                                name="DonateToZEUS"
+                                                                getComponent={() =>
+                                                                    require('./views/DonateToZEUS')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                             <Stack.Screen
-                                                                name="WIFSweeper" // @ts-ignore:next-line
-                                                                component={
-                                                                    WIFSweeper
+                                                                name="ChangeDonationSettings"
+                                                                getComponent={() =>
+                                                                    require('./views/ChangeDonationSettings')
+                                                                        .default as React.ComponentType<any>
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="WIFSweeper"
+                                                                getComponent={() =>
+                                                                    require('./views/Tools/WIFSweeper')
+                                                                        .default as React.ComponentType<any>
                                                                 }
                                                             />
                                                         </Stack.Navigator>

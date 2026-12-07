@@ -50,9 +50,12 @@ const LOCKED_ROUTES = ['Lockscreen', 'ShareIntentProcessing'];
 // While a POS session is active on a wallet with a login method, any
 // action that would put a screen outside POS_ROUTES in front opens the
 // Lockscreen instead, with that screen as its pendingNavigation.
-const lockRouteGuard = <Action extends NavigationAction>(
-    original: Router<StackNavigationState<ParamListBase>, Action>
-): Partial<Router<StackNavigationState<ParamListBase>, Action>> => ({
+const lockRouteGuard = <
+    P extends ParamListBase,
+    Action extends NavigationAction
+>(
+    original: Router<StackNavigationState<P>, Action>
+): Partial<Router<StackNavigationState<P>, Action>> => ({
     getStateForAction(state, action, options) {
         const next = original.getStateForAction(state, action, options);
 
@@ -64,8 +67,8 @@ const lockRouteGuard = <Action extends NavigationAction>(
         if (settingsStore.posStatus !== 'active') {
             if (
                 settingsStore.loginRequired() &&
-                LOCKED_ROUTES.includes(current?.name) &&
-                !LOCKED_ROUTES.includes(top?.name)
+                LOCKED_ROUTES.includes(String(current?.name)) &&
+                !LOCKED_ROUTES.includes(String(top?.name))
             ) {
                 return state;
             }
@@ -76,7 +79,7 @@ const lockRouteGuard = <Action extends NavigationAction>(
 
         if (
             !top ||
-            POS_ROUTES.includes(top.name) ||
+            POS_ROUTES.includes(String(top.name)) ||
             (top.key && top.key === current?.key)
         ) {
             return next;
