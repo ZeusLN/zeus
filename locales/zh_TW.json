@@ -43,6 +43,7 @@
     "general.share": "分享",
     "general.goBack": "回上頁",
     "general.lightning": "閃電網",
+    "general.zap": "Zap",
     "general.onchain": "主鏈",
     "general.withdrawalRequest": "取款請求",
     "general.bolt12Requirement": "Note: At least one of your channel partners must support BOLT 12 onion messaging for this feature to work.",
