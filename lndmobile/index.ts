@@ -1020,12 +1020,3 @@ export const subscribeChannelGraph = async (): Promise<string> => {
     );
     return response;
 };
-
-export type IReadLndLogResponse = string[];
-/**
- * @throws
- * TODO remove
- */
-export const readLndLog = async (): Promise<IReadLndLogResponse> => {
-    return [''];
-};
