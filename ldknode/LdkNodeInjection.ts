@@ -878,6 +878,18 @@ const sweepRemoteClosedOutputs = async ({
 // ============================================================================
 
 /**
+ * Lets the caller of initializeNode abandon a build it no longer needs.
+ */
+export interface NodeBuildControl {
+    // Throws if the caller no longer wants the build
+    throwIfCancelled: () => void;
+    // Rejects once the caller no longer wants the build
+    cancelled: Promise<never>;
+    // Receives the native build promise as soon as it is dispatched
+    onBuildStarted: (build: Promise<unknown>) => void;
+}
+
+/**
  * Initialize and build a new LDK Node with common defaults
  */
 const initializeNode = async ({
@@ -893,7 +905,8 @@ const initializeNode = async ({
     trustedPeers0conf,
     vssConfig,
     vssKey,
-    failOnVssError
+    failOnVssError,
+    buildControl
 }: {
     network: Network;
     storagePath: string;
@@ -915,6 +928,7 @@ const initializeNode = async ({
     };
     vssKey?: { privateKey: Uint8Array; publicKey: Uint8Array };
     failOnVssError?: boolean;
+    buildControl?: NodeBuildControl;
 }): Promise<{ vssError?: string }> => {
     const t0 = Date.now();
     const elapsed = () => `${Date.now() - t0}ms`;
@@ -1047,9 +1061,22 @@ const initializeNode = async ({
         })`
     );
 
+    // Checked after the setters and before the build: the setters must run
+    // to completion either way (an abandoned run left mid-way would write
+    // its config over the next wallet's), and buildNode advances the native
+    // build generation, so a native stop() that landed during the setters
+    // would not cancel it
+    buildControl?.throwIfCancelled();
     console.log(`LDK Node: [${elapsed()}] Starting buildNode...`);
     const tBuild = Date.now();
-    const buildResult = await buildNode(mnemonic, passphrase);
+    const build = buildNode(mnemonic, passphrase);
+    buildControl?.onBuildStarted(build);
+    // A build can wait on VSS for up to the timeout above. Once the caller
+    // cancels it stops waiting; the native build can no longer publish its
+    // node after the next stop() or buildNode()
+    const buildResult = buildControl
+        ? await Promise.race([build, buildControl.cancelled])
+        : await build;
     const buildDuration = Date.now() - tBuild;
     const vssError = buildResult?.vssError;
     if (vssError) {
@@ -1352,6 +1379,7 @@ export interface ILdkNodeInjections {
                 publicKey: Uint8Array;
             };
             failOnVssError?: boolean;
+            buildControl?: NodeBuildControl;
         }) => Promise<{ vssError?: string }>;
     };
 }
