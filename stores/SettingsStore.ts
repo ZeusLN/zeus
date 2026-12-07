@@ -819,7 +819,8 @@ export const CURRENCY_KEYS = [
         key: 'Indonesian Rupiah',
         value: 'IDR',
         flag: '🇮🇩',
-        supportedSources: ['Zeus', 'Yadio']
+        // the ZEUS rates feed does not serve BTC_IDR
+        supportedSources: ['Yadio']
     },
     {
         key: 'Romanian Leu',
@@ -951,7 +952,10 @@ export const CURRENCY_KEYS = [
         key: 'Bulgarian Lev',
         value: 'BGN',
         flag: '🇧🇬',
-        supportedSources: ['Zeus', 'Yadio']
+        // Bulgaria adopted the euro on 2026-01-01 and neither rates source
+        // serves BGN. The entry stays so a saved BGN setting still resolves,
+        // but the currency pickers no longer offer it.
+        supportedSources: []
     },
     {
         key: 'Bahraini Dinar',
