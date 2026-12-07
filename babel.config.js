@@ -1,4 +1,4 @@
-module.exports = {
+module.exports = function (api) {
   // RN 0.87 changed the preset's default transform profile from 'default' to
   // 'hermes-stable', which sets preserveClasses and therefore stops shipping
   // @babel/plugin-transform-class-properties. MobX 5's legacy decorators
@@ -13,11 +13,18 @@ module.exports = {
   //
   // TODO: migrate the models' type-only fields to `declare` so the
   // hermes-stable profile (and its Hermes V1 optimisations) can be restored.
-  presets: [
-    ["module:@react-native/babel-preset", { unstable_transformProfile: "default" }]
-  ],
-  plugins: [
-    ["@babel/plugin-proposal-decorators", { legacy: true }],
-    'react-native-reanimated/plugin'
-  ]
-}
+  const isProd = api.env('production');
+
+  return {
+    presets: [
+      ["module:@react-native/babel-preset", { unstable_transformProfile: "default" }]
+    ],
+    plugins: [
+      ["@babel/plugin-proposal-decorators", { legacy: true }],
+      ...(isProd
+        ? [["./babel-plugins/remove-console-prod", { exclude: ["error", "assert"] }]]
+        : []),
+      'react-native-reanimated/plugin'
+    ]
+  };
+};
