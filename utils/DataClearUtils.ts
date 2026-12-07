@@ -85,6 +85,7 @@ import {
     stopLdkNode
 } from './LdkNodeUtils';
 import { isValidNodeDir } from './NodeDirUtils';
+import { SETTINGS_ICLOUD_COPY_KEYS } from './KeychainPurgeUtils';
 import { sleep } from './SleepUtils';
 import { forgetCredentials } from '../backends/LNC/credentialStore';
 import { sha256StringToHex } from './HashingUtils';
@@ -103,6 +104,8 @@ const KEY_PREFIX = 'zeus:';
 const STORAGE_KEYS = [
     // Current keys
     STORAGE_KEY,
+    // Legacy settings the keychain purge moved out of iCloud
+    ...SETTINGS_ICLOUD_COPY_KEYS,
     CONTACTS_KEY,
     NOTES_KEY,
     LAST_CHANNEL_BACKUP_STATUS,

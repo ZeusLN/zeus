@@ -27,6 +27,7 @@ import {
     SWAPS_RESCUE_KEY,
     SWAPS_LAST_USED_KEY
 } from '../utils/SwapUtils';
+import { iCloudCopyKey } from './KeychainPurgeUtils';
 
 // Legacy storage key used before v0.10.0
 const LEGACY_STORAGE_KEY = 'zeus-settings';
@@ -73,7 +74,17 @@ export interface RecoveryScanResult {
 // Keys to scan for recovery
 const CRITICAL_KEYS = [
     { key: STORAGE_KEY, description: 'Wallet Configurations' },
-    { key: LEGACY_STORAGE_KEY, description: 'Legacy Wallet Configurations' }
+    { key: LEGACY_STORAGE_KEY, description: 'Legacy Wallet Configurations' },
+    // Synchronizable legacy settings the keychain purge moved out of iCloud
+    // because the live settings do not cover them
+    {
+        key: iCloudCopyKey(STORAGE_KEY),
+        description: 'Wallet Configurations moved from iCloud Keychain'
+    },
+    {
+        key: iCloudCopyKey(LEGACY_STORAGE_KEY),
+        description: 'Legacy Wallet Configurations moved from iCloud Keychain'
+    }
 ];
 
 // The legacy prefixed-cloud copy is usually a snapshot from the day the desync
