@@ -471,24 +471,20 @@ export default class ActivityStore {
             this.activityInvoices = undefined;
         }
         const sortedActivity = await this.getSortedActivity();
-        let filterPromise: Promise<void> | undefined;
         runInAction(() => {
             this.activity = sortedActivity;
-            filterPromise = this.setFilters(this.filters, locale);
+            this.setFilters(this.filters, locale);
         });
-        await filterPromise;
     };
 
     public updateTransactions = async (locale: string | undefined) => {
         if (BackendUtils.supportsOnchainSends())
             await this.transactionsStore.getTransactions();
         const sortedActivity = await this.getSortedActivity();
-        let filterPromise: Promise<void> | undefined;
         runInAction(() => {
             this.activity = sortedActivity;
-            filterPromise = this.setFilters(this.filters, locale);
+            this.setFilters(this.filters, locale);
         });
-        await filterPromise;
     };
 
     public async getFilters() {
