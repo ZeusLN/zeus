@@ -291,6 +291,45 @@ describe('ActivityUtils', () => {
                 'Unknown-3'
             );
             expect(getActivityItemKey(null, 2)).toBe('activity-2');
+            expect(
+                getActivityItemKey({ model: 'Invoice', label: 'shared' }, 0)
+            ).toBe('Invoice-0');
+            expect(
+                getActivityItemKey({ model: 'Invoice', label: 'shared' }, 1)
+            ).toBe('Invoice-1');
+        });
+
+        it('ignores placeholder id: 0 in favor of paymentHash and disambiguates retried payments', () => {
+            const first = getActivityItemKey(
+                { model: 'Payment', id: 0, paymentHash: 'hash-a' },
+                0
+            );
+            const second = getActivityItemKey(
+                { model: 'Payment', id: 0, paymentHash: 'hash-b' },
+                1
+            );
+            expect(first).toBe('Payment:hash-a');
+            expect(second).toBe('Payment:hash-b');
+
+            const failedAttempt = getActivityItemKey(
+                {
+                    model: 'Payment',
+                    paymentHash: 'retry-hash',
+                    groupid: 1,
+                    created_at: 1700000001
+                },
+                0
+            );
+            const succeededAttempt = getActivityItemKey(
+                {
+                    model: 'Payment',
+                    paymentHash: 'retry-hash',
+                    groupid: 2,
+                    created_at: 1700000005
+                },
+                1
+            );
+            expect(failedAttempt).not.toBe(succeededAttempt);
         });
     });
 });
