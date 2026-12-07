@@ -2,7 +2,6 @@ const bitcoin = require('bitcoinjs-lib');
 import { action, observable, reaction, runInAction } from 'mobx';
 import BigNumber from 'bignumber.js';
 // leave as is, do not do tree-shaking
-import { chain } from 'lodash';
 import { randomBytes } from 'react-native-randombytes';
 
 import Channel from '../models/Channel';
@@ -679,12 +678,12 @@ export default class ChannelsStore {
         const channelsWithMissingNodeInfos = channels?.filter(
             (c) => this.nodes[c.remotePubkey] == null
         );
-        const publicKeysOfToBeLoadedNodeInfos = chain(
-            channelsWithMissingAliases.concat(channelsWithMissingNodeInfos)
-        )
-            .map((c) => c.remotePubkey)
-            .uniq()
-            .value();
+        const publicKeysOfToBeLoadedNodeInfos = Array.from(
+            new Set([
+                ...channelsWithMissingAliases.map((c) => c.remotePubkey),
+                ...channelsWithMissingNodeInfos.map((c) => c.remotePubkey)
+            ])
+        );
 
         this.loading = true;
         await Promise.all(
