@@ -103,11 +103,24 @@ const normalizeKeyPart = (value: unknown): string | undefined => {
     return undefined;
 };
 
+const normalizeNonZeroId = (value: unknown): string | undefined => {
+    const normalized = normalizeKeyPart(value);
+    if (!normalized || normalized === '0') {
+        return undefined;
+    }
+    return normalized;
+};
+
 export const getActivityItemKey = (item: any, index: number): string => {
     const prefix = item?.model || 'activity';
     if (!item || typeof item !== 'object') {
         return `${prefix}-${index}`;
     }
+
+    const paymentHashKey =
+        normalizeKeyPart(item.paymentHash) ??
+        normalizeKeyPart(item.r_hash) ??
+        normalizeKeyPart(item.payment_hash);
 
     const uniqueId =
         normalizeKeyPart(item.cdkTransactionId) ??
@@ -116,10 +129,8 @@ export const getActivityItemKey = (item: any, index: number): string => {
         normalizeKeyPart(item.quote) ??
         normalizeKeyPart(item.cdkQuoteId) ??
         normalizeKeyPart(item.meltResponse?.quote?.quote) ??
-        normalizeKeyPart(item.id) ??
-        normalizeKeyPart(item.paymentHash) ??
-        normalizeKeyPart(item.r_hash) ??
-        normalizeKeyPart(item.payment_hash) ??
+        paymentHashKey ??
+        normalizeNonZeroId(item.id) ??
         normalizeKeyPart(item.encodedToken) ??
         normalizeKeyPart(item.proofs?.[0]?.secret) ??
         normalizeKeyPart(item.payment_request) ??
@@ -129,8 +140,7 @@ export const getActivityItemKey = (item: any, index: number): string => {
         normalizeKeyPart(item.pay_req) ??
         normalizeKeyPart(item.paymentRequest) ??
         normalizeKeyPart(item.invoice) ??
-        normalizeKeyPart(item.add_index) ??
-        normalizeKeyPart(item.label);
+        normalizeKeyPart(item.add_index);
 
     if (!uniqueId) {
         return `${prefix}-${index}`;
@@ -143,5 +153,19 @@ export const getActivityItemKey = (item: any, index: number): string => {
             ? 'recv:'
             : '';
 
-    return `${prefix}:${direction}${uniqueId}`;
+    // Disambiguate backends (e.g. CLN listpays) that can return multiple
+    // attempt rows sharing the same payment_hash.
+    const attemptDiscriminator =
+        uniqueId === paymentHashKey
+            ? normalizeNonZeroId(item.id) ??
+              normalizeKeyPart(item.payment_index) ??
+              normalizeKeyPart(item.created_index) ??
+              normalizeKeyPart(item.groupid) ??
+              normalizeKeyPart(item.created_at) ??
+              normalizeKeyPart(item.creation_date) ??
+              normalizeKeyPart(item.timestamp)
+            : undefined;
+
+    const suffix = attemptDiscriminator ? `:${attemptDiscriminator}` : '';
+    return `${prefix}:${direction}${uniqueId}${suffix}`;
 };
