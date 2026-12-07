@@ -53,6 +53,39 @@ describe('BalanceStore balance fetch', () => {
         expect(store.error).toBe(false);
     });
 
+    it('fetches Lightning and on-chain balances concurrently in getCombinedBalance', async () => {
+        let resolveLightning = (_value: unknown) => {};
+        let resolveBlockchain = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValue(
+            new Promise((resolve) => {
+                resolveLightning = resolve;
+            })
+        );
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValue(
+            new Promise((resolve) => {
+                resolveBlockchain = resolve;
+            })
+        );
+        const store = new BalanceStore();
+
+        const pending = store.getCombinedBalance();
+
+        // Both RPCs must be dispatched before either settles
+        expect(BackendUtils.getLightningBalance).toHaveBeenCalledTimes(1);
+        expect(BackendUtils.getBlockchainBalance).toHaveBeenCalledTimes(1);
+
+        resolveBlockchain({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        resolveLightning({ balance: '50000', pending_open_balance: '1000' });
+        await pending;
+
+        expect(store.lightningBalance).toEqual(50000);
+        expect(store.totalBlockchainBalance).toEqual(100000);
+    });
+
     it('sets error when the Lightning balance request fails', async () => {
         (BackendUtils.getLightningBalance as jest.Mock).mockRejectedValue(
             new Error('Request timeout')
