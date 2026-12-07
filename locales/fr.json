@@ -43,6 +43,7 @@
     "general.share": "Partager",
     "general.goBack": "Retour",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Demande de retrait",
     "general.bolt12Requirement": "Remarque : Au moins un de vos partenaires de canal doit prendre en charge la messagerie onion BOLT 12 pour que cette fonctionnalité soit opérationnelle.",

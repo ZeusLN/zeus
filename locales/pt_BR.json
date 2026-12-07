@@ -43,6 +43,7 @@
     "general.share": "Compartilhar",
     "general.goBack": "Voltar",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Solicitação de retirada",
     "general.bolt12Requirement": "Observação: Para que esse recurso funcione, pelo menos um dos seus parceiros de canal deve ser compatível com o protocolo de mensagens Onion do BOLT 12.",

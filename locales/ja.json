@@ -43,6 +43,7 @@
     "general.share": "共有",
     "general.goBack": "戻る",
     "general.lightning": "ライトニング",
+    "general.zap": "Zap",
     "general.onchain": "オンチェーン",
     "general.withdrawalRequest": "出金リクエスト",
     "general.bolt12Requirement": "注意:この機能を使用するには、1人以上のチャンネルパートナーがBOLT 12のオニオンメッセージに対応している必要があります。",

@@ -43,6 +43,7 @@
     "general.share": "Distribuie",
     "general.goBack": "Înapoi",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Cerere de retragere",
     "general.bolt12Requirement": "Notă: Cel puțin unul dintre partenerii dvs. de canal trebuie să accepte BOLT 12 mesageria onion pentru ca această funcție să funcționeze.",

@@ -43,6 +43,7 @@
     "general.share": "공유",
     "general.goBack": "뒤로",
     "general.lightning": "라이트닝",
+    "general.zap": "Zap",
     "general.onchain": "온체인",
     "general.withdrawalRequest": "출금 요청",
     "general.bolt12Requirement": "참고: 이 기능이 작동하려면 채널 상대방 중 최소 한 곳이 BOLT 12 어니언 메시징을 지원해야 합니다.",

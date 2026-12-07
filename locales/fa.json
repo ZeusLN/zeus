@@ -43,6 +43,7 @@
     "general.share": "Share",
     "general.goBack": "بازگشت",
     "general.lightning": "لایتنینگ",
+    "general.zap": "Zap",
     "general.onchain": "روی زنجیره",
     "general.withdrawalRequest": "Withdrawal request",
     "general.bolt12Requirement": "Note: At least one of your channel partners must support BOLT 12 onion messaging for this feature to work.",

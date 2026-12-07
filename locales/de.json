@@ -43,6 +43,7 @@
     "general.share": "Teilen",
     "general.goBack": "Zurück",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "On-Chain",
     "general.withdrawalRequest": "Abhebungsanfrage",
     "general.bolt12Requirement": "Hinweis: Mindestens einer deiner Kanal-Partner muss BOLT 12 Onion-Messaging unterstützen, damit dieses Feature funktioniert.",
