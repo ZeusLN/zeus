@@ -424,11 +424,14 @@ export default class Invoice extends BaseModel {
         return false;
     }
 
-    // Made with the hash of a NIP-57 zap request. Only the lnd backends list
-    // the hash, and they keep the description as memo.
+    // Made with the hash of a NIP-57 zap request. The lnd backends keep the
+    // hashed description as memo, an NWC wallet sends it as description.
     @computed public get isZap(): boolean {
+        const source = this.memo || this.description;
         return (
-            !!this.getDescriptionHash && !!this.memo && isZapRequest(this.memo)
+            !!this.getDescriptionHash &&
+            typeof source === 'string' &&
+            isZapRequest(source)
         );
     }
 

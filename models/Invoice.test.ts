@@ -273,6 +273,15 @@ describe('Invoice.isZap', () => {
         });
         expect(invoice.isZap).toBe(false);
     });
+
+    it('is a zap when an NWC wallet sends the zap request as description', () => {
+        const invoice = new Invoice({
+            description: zapRequest,
+            description_hash: 'ab'.repeat(32)
+        });
+        expect(invoice.isZap).toBe(true);
+        expect(invoice.getMemo).toBe('Great post');
+    });
 });
 
 describe('Invoice.determineFormattedOriginalTimeUntilExpiry', () => {

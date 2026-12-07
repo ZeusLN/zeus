@@ -1884,8 +1884,9 @@ export default class NostrConnectUtils {
         // check it against description_hash, so it is sent as stored, not
         // as the readable part getMemo shows, and only when it hashes to
         // description_hash: a memo over 1024 bytes is stored cut
-        // (lndInvoiceMemo). Only the lnd backends list the hash, and they
-        // keep the description as memo.
+        // (lndInvoiceMemo). Of the backends that make an invoice with a
+        // description hash for make_invoice, only the lnd ones list the
+        // hash, and they keep the description as memo.
         let description: string;
         if (description_hash) {
             const storedMemo = lightningInvoice?.memo ?? '';
