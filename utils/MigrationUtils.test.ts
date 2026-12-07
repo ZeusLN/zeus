@@ -311,7 +311,8 @@ describe('MigrationUtils', () => {
         payments: {
             slideToPayThreshold: 10000
         },
-        requestSimpleTaproot: true,
+        // no requestSimpleTaproot: a legacy blob without it is left
+        // without it, which every reader takes as off
         settingsVersion: SETTINGS_VERSION,
         speedloader: 'https://egs.lnze.us/',
         // backfilled by applyMissingSettingsGroups. clipboard/enableMempoolRates
@@ -394,7 +395,7 @@ describe('MigrationUtils', () => {
                 ...defaultSettings
             });
         });
-        it('handles mod1', async () => {
+        it('keeps a legacy simple taproot request that is off', async () => {
             await expect(
                 MigrationUtils.legacySettingsMigrations(
                     JSON.stringify({
@@ -404,7 +405,18 @@ describe('MigrationUtils', () => {
                 )
             ).resolves.toEqual({
                 ...defaultSettings,
+                requestSimpleTaproot: false,
                 fiatRatesSource: 'Yadio'
+            });
+        });
+        it('turns off a legacy simple taproot request', async () => {
+            await expect(
+                MigrationUtils.legacySettingsMigrations(
+                    JSON.stringify({ requestSimpleTaproot: true })
+                )
+            ).resolves.toEqual({
+                ...defaultSettings,
+                requestSimpleTaproot: false
             });
         });
         it('handles mod2', async () => {
@@ -788,6 +800,39 @@ describe('MigrationUtils', () => {
             const noTheme: any = { display: { defaultView: 'Balance' } };
             expect(MigrationUtils.applyRetiredThemes(noTheme)).toBe(false);
             expect(noTheme.display).toEqual({ defaultView: 'Balance' });
+        });
+    });
+
+    describe('applySimpleTaprootRequestOff', () => {
+        it('turns the request off', () => {
+            const settings: any = {
+                requestSimpleTaproot: true,
+                enableLSP: true
+            };
+
+            expect(MigrationUtils.applySimpleTaprootRequestOff(settings)).toBe(
+                true
+            );
+            expect(settings.requestSimpleTaproot).toBe(false);
+            expect(settings.enableLSP).toBe(true);
+        });
+
+        it('leaves a request that is already off alone', () => {
+            const settings: any = { requestSimpleTaproot: false };
+
+            expect(MigrationUtils.applySimpleTaprootRequestOff(settings)).toBe(
+                false
+            );
+            expect(settings.requestSimpleTaproot).toBe(false);
+        });
+
+        it('does not add the field to a blob without it', () => {
+            const settings: any = {};
+
+            expect(MigrationUtils.applySimpleTaprootRequestOff(settings)).toBe(
+                false
+            );
+            expect(settings).toEqual({});
         });
     });
 
@@ -1514,6 +1559,16 @@ describe('MigrationUtils', () => {
             expect(settings.settingsVersion).toBe(SETTINGS_VERSION);
         });
 
+        it('turns off the simple taproot request for an unstamped blob even when every v1 flag is set', async () => {
+            EncryptedStorage.getItem.mockResolvedValue('true');
+            const settings: any = { requestSimpleTaproot: true };
+
+            await MigrationUtils.runSettingsMigrations(settings, true);
+
+            expect(settings.requestSimpleTaproot).toBe(false);
+            expect(settings.settingsVersion).toBe(SETTINGS_VERSION);
+        });
+
         it('stamps even when nothing needed migrating, then goes quiet', async () => {
             EncryptedStorage.getItem.mockResolvedValue('true');
             const settings: any = {
@@ -1655,7 +1710,7 @@ describe('MigrationUtils', () => {
             expect(settings.settingsVersion).toBe(SETTINGS_VERSION);
         });
 
-        it('skips every block for a blob already stamped at 3', async () => {
+        it('skips the v1 to v3 blocks for a blob already stamped at 3', async () => {
             const settings: any = {
                 settingsVersion: 3,
                 display: { theme: 'mint' }
@@ -1667,6 +1722,45 @@ describe('MigrationUtils', () => {
 
             // the theme retirement is exactly-once, not merely idempotent
             expect(changed).toBe(false);
+            expect(settings.display.theme).toBe('mint');
+        });
+
+        it('applies the v4 simple taproot change to a blob already stamped at 3', async () => {
+            // installs that booted v13.2.3 or later are stamped at 3, so the
+            // v4 block alone turns the request off, without any flag read
+            const settings: any = {
+                settingsVersion: 3,
+                requestSimpleTaproot: true,
+                display: { theme: 'mint' }
+            };
+
+            const changed = await MigrationUtils.applySettingsMigrations(
+                settings
+            );
+
+            expect(changed).toBe(true);
+            expect(settings.requestSimpleTaproot).toBe(false);
+            // the v3 block stays skipped
+            expect(settings.display.theme).toBe('mint');
+            expect(EncryptedStorage.getItem).not.toHaveBeenCalled();
+            expect(settings.settingsVersion).toBe(SETTINGS_VERSION);
+        });
+
+        it('skips every block for a blob already stamped at 4', async () => {
+            // a user who turned the request back on after the v4 change
+            // keeps it on
+            const settings: any = {
+                settingsVersion: 4,
+                requestSimpleTaproot: true,
+                display: { theme: 'mint' }
+            };
+
+            const changed = await MigrationUtils.applySettingsMigrations(
+                settings
+            );
+
+            expect(changed).toBe(false);
+            expect(settings.requestSimpleTaproot).toBe(true);
             expect(settings.display.theme).toBe('mint');
         });
     });

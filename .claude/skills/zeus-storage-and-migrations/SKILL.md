@@ -51,7 +51,7 @@ Persistence contracts for the ZEUS wallet (React Native, Bitcoin/Lightning) and 
 | Layer | Access via | What belongs there | Examples |
 |---|---|---|---|
 | **Keychain (canonical)** | `storage/index.ts` ONLY | Everything persisted by app code: the settings blob, all secrets, per-store data | `zeus-settings-v2`, `zeus-contacts-v2`, `zeus-notes-v2`, `swaps-rescue-key`, `<nodeDir>-cashu-seed-phrase` |
-| **Legacy EncryptedStorage** | `react-native-encrypted-storage` | ONLY two things: (a) the old `zeus-settings` blob read during legacy upgrade, (b) one-shot migration flag keys (`MOD_KEY*`, `ios-keychain-cloud-sync-migration-v1`, …). **Never add new data here.** | `lsp-taproot-mod`, `invoices-expiry-display-fix-v2` (both read-only legacy flags since PR #4477: still read, never written) |
+| **Legacy EncryptedStorage** | `react-native-encrypted-storage` | ONLY two things: (a) the old `zeus-settings` blob read during legacy upgrade, (b) one-shot migration flag keys (`MOD_KEY*`, `ios-keychain-cloud-sync-migration-v1`, …). **Never add new data here.** | `lsp-preview-mod`, `invoices-expiry-display-fix-v2` (both read-only legacy flags since PR #4477: still read, never written) |
 | **AsyncStorage** | `@react-native-async-storage/async-storage` | Non-sensitive UI/service flags only | persistent-service flags (`views/Settings/EmbeddedNode/`), Stealth Mode app data (`views/Stealth/`), NWC service flags |
 | **Native disk + remote** | native modules / FFI | Node and ecash state that app-level storage never sees | LND dirs (deleted via `deleteLndWallet` → `LndMobileTools.deleteLndDirectory`), `Documents/ldk-node/<uuid>/` (`utils/LdkNodeUtils.ts getLdkNodeStoragePath`), CDK SQLite `cashu_wallet_<hash>.db` per wallet (plus legacy `cashu_wallet.db`), remote VSS channel state (one store per wallet) |
 
@@ -154,11 +154,11 @@ getSettings(silentUpdate, fromQueue)
 
 ### The versioned migration recipe (copy this shape)
 
-Settings migrations are gated by a `settingsVersion` stamp stored in the blob, not by per-migration flags (PR #4477; commits `76995a28b`, `1baa3de99`). `SETTINGS_VERSION` lives in `utils/SettingsVersion.ts`. Follow the "Adding a future migration" comment above `runSettingsMigrations` in `utils/MigrationUtils.ts`; the `priorVersion < 3` block calling `applyRetiredThemes` (#4768) is a live example:
+Settings migrations are gated by a `settingsVersion` stamp stored in the blob, not by per-migration flags (PR #4477; commits `76995a28b`, `1baa3de99`). `SETTINGS_VERSION` lives in `utils/SettingsVersion.ts`. Follow the "Adding a future migration" comment above `runSettingsMigrations` in `utils/MigrationUtils.ts`; the `priorVersion < 4` block calling `applySimpleTaprootRequestOff` (#5981) is a live example:
 
 ```ts
 // utils/SettingsVersion.ts
-export const SETTINGS_VERSION = 4;                  // current value + 1
+export const SETTINGS_VERSION = 5;                  // current value + 1
 
 // utils/MigrationUtils.ts: pure mutation, no I/O, returns whether it changed anything
 public applyMyFix(settings: any): boolean {
@@ -170,7 +170,7 @@ public applyMyFix(settings: any): boolean {
 }
 
 // in applySettingsMigrations, after the existing blocks
-if (priorVersion < 4) {
+if (priorVersion < 5) {
     changed = this.applyMyFix(settings) || changed;
 }
 ```
@@ -181,7 +181,7 @@ Hard rules:
 2. **Leave existing `priorVersion < N` blocks untouched** and gate the new block on exactly the bumped version. The test 'keeps the highest version gate equal to SETTINGS_VERSION' in `utils/MigrationUtils.test.ts` scans the source and fails when the highest gate and `SETTINGS_VERSION` differ in either direction.
 3. **A shipped version number is frozen.** Once any public build (alphas and TestFlight included) stamps N, blobs at N skip every `< N` block forever, so a migration added later needs its own bump. This replaces the old rule of bumping a flag key's `-v2` suffix.
 4. **Make the mutation value-conditional** (touch only values still equal to an old default, or still inconsistent), like `applyOlympusHostsToZeusLsp` and `applyInvoiceExpiryDisplay`. The stamp makes a block run exactly once per blob, but an unstamped blob (any install predating #4477) runs every block once, including blocks added long after that install last launched.
-5. **Do not add settings-shape migrations to `legacySettingsMigrations` or to `getSettings`.** `applySettingsMigrations` already runs on both load paths. The flags read there are read-only and never written again: the eight legacy MOD_KEY flags in `legacySettingsMigrations` (`lsp-taproot-mod` through `nostr-relays-2024`, including `'bimodal-bug-9085'` read as `mod7`) and the five v1 flags in the `priorVersion < 1` block (`rgs-defaults-v2`, `zeuslsp-hosts-2026`, `swap-hosts-boltz`, `swap-hosts-retired-eldamar`, `invoices-expiry-display-fix-v2`).
+5. **Do not add settings-shape migrations to `legacySettingsMigrations` or to `getSettings`.** `applySettingsMigrations` already runs on both load paths. The flags read there are read-only and never written again: the seven legacy MOD_KEY flags in `legacySettingsMigrations` (`lsp-preview-mod` through `nostr-relays-2024`, including `'bimodal-bug-9085'` read as `mod7`; `lsp-taproot-mod` is no longer read since #5981) and the five v1 flags in the `priorVersion < 1` block (`rgs-defaults-v2`, `zeuslsp-hosts-2026`, `swap-hosts-boltz`, `swap-hosts-retired-eldamar`, `invoices-expiry-display-fix-v2`).
 6. **New defaults need no migration; CHANGED defaults need a `SETTINGS_VERSION` bump.** A stored blob replaces `DEFAULT_SETTINGS` wholesale; the only backfill is `applyMissingSettingsGroups` (PR #4788, issue #4776), which fills top-level groups absent from the blob from `DEFAULT_SETTINGS` plus `BACKFILL_OVERRIDES` on every load, independent of the version. Keys the user already persisted, and new fields inside an existing group, are not touched. To change behavior for existing users, ship a versioned migration as above (settings axes: `zeus-config-and-flags`).
 
 Keychain and file one-shots that are not settings-shape changes still use flags, through the private `readFlag`/`writeFlag` helpers (cached in `confirmedFlags`, cleared by Clear All Data via `clearConfirmedFlags`): `keychainDesyncMigration` (`keychain-desync-v1`), `keychainCloudSyncMigration` (`ios-keychain-cloud-sync-migration-v1`, `ios-keychain-cashu-fix-v1`), `purgeRescueKeyFiles` (`rescue-key-file-cleanup`). Write the flag only after the work succeeds (`keychainDesyncMigration` leaves it unset when any copy fails), and bump the key suffix to re-run one.

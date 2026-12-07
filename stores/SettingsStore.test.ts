@@ -210,6 +210,12 @@ describe('SettingsStore DEFAULT_SETTINGS', () => {
         const otherStore = new SettingsStore();
         expect(otherStore.settings.privacy.lurkerMode).toBe(false);
     });
+
+    it('does not request simple taproot channels from the LSP', () => {
+        // a simple taproot channel's funding output is P2TR, which shows
+        // its key on chain while the channel is open
+        expect(DEFAULT_SETTINGS.requestSimpleTaproot).toBe(false);
+    });
 });
 
 // The native LNC dial retries on its own until it connects and cannot be

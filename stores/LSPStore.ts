@@ -865,7 +865,7 @@ export default class LSPStore {
                     bolt11,
                     fee_id: quote.feeId,
                     simpleTaproot:
-                        settings.requestSimpleTaproot &&
+                        !!settings.requestSimpleTaproot &&
                         BackendUtils.supportsSimpleTaprootChannels(),
                     client_info: this.getClientInfo()
                 })

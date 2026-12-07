@@ -55,7 +55,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
             lsp: getLspConfigForNetwork(settings, NodeInfoStore!.nodeInfo)
                 .flowHost,
             accessKey: settings.lspAccessKey ?? '',
-            requestSimpleTaproot: settings?.requestSimpleTaproot ?? true
+            requestSimpleTaproot: settings?.requestSimpleTaproot ?? false
         };
         this.savedAccessKey = this.state.accessKey;
         this.savedAccessKeyHost = this.state.lsp ?? '';
@@ -80,7 +80,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
             !enableLSP ||
             accessKey !== '' ||
             (BackendUtils.supportsSimpleTaprootChannels() &&
-                !requestSimpleTaproot) ||
+                requestSimpleTaproot) ||
             lsp !== lspConfig.defaultFlowHost;
 
         return (
@@ -362,7 +362,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                                 enableLSP: true,
                                                 lsp: defaultLsp,
                                                 accessKey: '',
-                                                requestSimpleTaproot: true
+                                                requestSimpleTaproot: false
                                             });
                                             await updateSettings({
                                                 enableLSP: true,
@@ -371,7 +371,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                                 lspMutinynet:
                                                     DEFAULT_LSP_MUTINYNET,
                                                 lspAccessKey: '',
-                                                requestSimpleTaproot: true
+                                                requestSimpleTaproot: false
                                             });
                                         }}
                                     />
