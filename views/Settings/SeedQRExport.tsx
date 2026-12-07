@@ -5,11 +5,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Route } from '@react-navigation/native';
 import { Tab } from '@rneui/themed';
 
-import BIP32Factory from 'bip32';
-import ecc from '../../zeus_modules/noble_ecc';
-
-// You must wrap a tiny-secp256k1 compatible implementation
-const bip32 = BIP32Factory(ecc);
+import { HDKey } from '@scure/bip32';
 
 import Button from '../../components/Button';
 import CollapsedQR from '../../components/CollapsedQR';
@@ -172,21 +168,20 @@ export default class SeedQRExport extends React.PureComponent<
                 }
             };
 
-            const nodeBase58Segwit = bip32
-                .fromSeed(
-                    Buffer.from(entropy, 'hex'),
-                    isTestNet ? SEGWIT_TESTNET.config : SEGWIT_MAINNET.config
-                )
-                .toBase58();
+            const entropyBytes = Buffer.from(entropy, 'hex');
+            const nodeBase58Segwit = HDKey.fromMasterSeed(
+                entropyBytes,
+                isTestNet
+                    ? SEGWIT_TESTNET.config.bip32
+                    : SEGWIT_MAINNET.config.bip32
+            ).privateExtendedKey;
 
-            const nodeBase58NativeSegwit = bip32
-                .fromSeed(
-                    Buffer.from(entropy, 'hex'),
-                    isTestNet
-                        ? NATIVE_SEGWIT_TESTNET.config
-                        : NATIVE_SEGWIT_MAINNET.config
-                )
-                .toBase58();
+            const nodeBase58NativeSegwit = HDKey.fromMasterSeed(
+                entropyBytes,
+                isTestNet
+                    ? NATIVE_SEGWIT_TESTNET.config.bip32
+                    : NATIVE_SEGWIT_MAINNET.config.bip32
+            ).privateExtendedKey;
 
             this.setState({
                 loading: false,

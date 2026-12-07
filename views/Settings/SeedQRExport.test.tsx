@@ -9,13 +9,14 @@ jest.mock('@rneui/themed', () => {
     return { Tab };
 });
 // The derivation itself is not under test: each key names its BIP32 version
-jest.mock('bip32', () => () => ({
-    fromSeed: (_seed: Buffer, network: any) => ({
-        toBase58: () =>
-            network.bip32.private === 0x049d7878 ? 'yprv-key' : 'zprv-key'
-    })
+jest.mock('@scure/bip32', () => ({
+    HDKey: {
+        fromMasterSeed: (_seed: Uint8Array, versions: any) => ({
+            privateExtendedKey:
+                versions.private === 0x049d7878 ? 'yprv-key' : 'zprv-key'
+        })
+    }
 }));
-jest.mock('../../zeus_modules/noble_ecc', () => ({}));
 jest.mock('../../utils/AezeedUtils', () => ({
     decodeAezeedEntropy: jest.fn(async () => Buffer.alloc(16, 1))
 }));
