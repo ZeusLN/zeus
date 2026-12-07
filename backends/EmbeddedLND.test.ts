@@ -1077,4 +1077,24 @@ describe('EmbeddedLND isolation from LND REST transport', () => {
             expect((embedded as any)[restOnlyMethod]).toBeUndefined();
         }
     });
+
+    it('explicitly defines every capability flag present on LND', () => {
+        const LND = require('./LND').default;
+        const lnd = new LND();
+        const embedded = new EmbeddedLND();
+
+        const capabilityFlags = Object.keys(lnd).filter(
+            (key) =>
+                typeof (lnd as any)[key] === 'function' &&
+                /^(supports|support|requires|isLNDBased|singleFeesEarnedTotal)/.test(
+                    key
+                ) &&
+                key !== 'supports'
+        );
+
+        const missing = capabilityFlags.filter(
+            (flag) => typeof (embedded as any)[flag] !== 'function'
+        );
+        expect(missing).toEqual([]);
+    });
 });

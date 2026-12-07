@@ -485,4 +485,24 @@ describe('LndHub isolation from LND RPC methods', () => {
             expect((lndHub as any)[lndOnlyMethod]).toBeUndefined();
         }
     });
+
+    it('explicitly defines every capability flag present on LND', () => {
+        const LND = require('./LND').default;
+        const lnd = new LND();
+        const lndHub = new LndHub();
+
+        const capabilityFlags = Object.keys(lnd).filter(
+            (key) =>
+                typeof (lnd as any)[key] === 'function' &&
+                /^(supports|support|requires|isLNDBased|singleFeesEarnedTotal)/.test(
+                    key
+                ) &&
+                key !== 'supports'
+        );
+
+        const missing = capabilityFlags.filter(
+            (flag) => typeof (lndHub as any)[flag] !== 'function'
+        );
+        expect(missing).toEqual([]);
+    });
 });
