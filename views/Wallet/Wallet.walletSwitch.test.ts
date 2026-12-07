@@ -1533,4 +1533,28 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
         expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
         expect(settings.connecting).toBe(false);
     });
+
+    it('keeps embeddedLndStarted set if stopLnd throws so a later switch retries teardown', async () => {
+        const { settings, runner, refresh, lnd } = setup(1);
+        settings.embeddedLndStarted = true;
+        lnd.stopLnd.mockRejectedValueOnce(new Error('stop timed out'));
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(settings.embeddedLndStarted).toBe(true);
+    });
+
+    it('clears ldkNodeStarted when startLdkNodeWallet fails', async () => {
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        const { settings, runner, refresh, ldk } = setup(0);
+        ldk.startLdkNodeWallet.mockRejectedValueOnce(
+            Object.assign(new Error('VSS unreachable'), { code: 'vss_error' })
+        );
+
+        await runner.run(refresh);
+
+        expect(settings.ldkNodeStarted).toBe(false);
+        expect(settings.error).toBe(true);
+    });
 });

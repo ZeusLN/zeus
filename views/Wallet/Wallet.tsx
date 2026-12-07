@@ -760,20 +760,18 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             ) {
                 try {
                     await stopLnd();
+                    SettingsStore.embeddedLndStarted = false;
                 } catch (e) {
                     console.log('stopLnd on wallet switch:', e);
-                } finally {
-                    SettingsStore.embeddedLndStarted = false;
                 }
                 if (!isCurrent()) return;
             }
             if (implementation !== 'ldk-node' && SettingsStore.ldkNodeStarted) {
                 try {
                     await stopLdkNode();
+                    SettingsStore.ldkNodeStarted = false;
                 } catch (e) {
                     console.log('stopLdkNode on wallet switch:', e);
-                } finally {
-                    SettingsStore.ldkNodeStarted = false;
                 }
                 if (!isCurrent()) return;
             }
@@ -879,6 +877,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     console.warn('[LDK startup] failed:', errMsg);
                     SettingsStore.ldkNodeSyncing = false;
                     if (!isCurrent()) return;
+                    SettingsStore.ldkNodeStarted = false;
                     const isVssError =
                         e?.code === 'vss_error' || errMsg.includes('VSS');
                     SettingsStore.error = true;
