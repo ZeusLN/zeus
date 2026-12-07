@@ -57,6 +57,12 @@ jest.mock('react-native-encrypted-storage', () => ({
     removeItem: jest.fn()
 }));
 
+// Loaded through KeychainPurgeUtils -> RescueKeyRetirementUtils; the real
+// module needs a native module that the react-native mock above lacks.
+jest.mock('@react-native-async-storage/async-storage', () => ({
+    setItem: jest.fn()
+}));
+
 jest.mock('../storage', () => ({
     __esModule: true,
     default: { getItem: jest.fn(), setItem: jest.fn() },
