@@ -82,8 +82,12 @@ export default class ChannelPicker extends React.Component<
             this.setState({
                 selectedChannels: this.state.selectedChannels
                     .map((c1) =>
-                        ChannelsStore.channels.find(
-                            (c2) => c2.channelId === c1.channelId
+                        // channelId changes once a 0-conf channel gets its
+                        // short channel id; the user channel id does not
+                        ChannelsStore.channels.find((c2) =>
+                            c1.user_channel_id
+                                ? c2.user_channel_id === c1.user_channel_id
+                                : c2.channelId === c1.channelId
                         )
                     )
                     .filter((chan) => chan != null) as Channel[]
