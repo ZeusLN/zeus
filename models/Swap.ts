@@ -27,49 +27,49 @@ export enum SwapType {
 }
 
 export default class Swap extends BaseModel {
-    id: string;
-    type: SwapType;
-    status: SwapState;
-    createdAt: number | string;
-    endpoint: string;
-    implementation: string;
-    invoice?: string;
-    keys?: any;
-    lockupAddress?: string;
-    nodePubkey: string;
-    onchainAmount?: number;
-    amount?: number;
-    preimage?: { data: number[]; type: string };
-    refundPublicKey?: string;
-    serviceProvider: string;
-    swapTree?: any;
-    timeoutBlockHeight: number;
-    destinationAddress?: string;
-    expectedAmount?: number;
-    claimPublicKey?: string;
-    refundPrivateKey?: string;
-    acceptZeroConf?: boolean;
-    address?: string;
-    bip21?: string;
+    declare id: string;
+    declare type: SwapType;
+    declare status: SwapState;
+    declare createdAt: number | string;
+    declare endpoint: string;
+    declare implementation: string;
+    declare invoice?: string;
+    declare keys?: any;
+    declare lockupAddress?: string;
+    declare nodePubkey: string;
+    declare onchainAmount?: number;
+    declare amount?: number;
+    declare preimage?: { data: number[]; type: string };
+    declare refundPublicKey?: string;
+    declare serviceProvider: string;
+    declare swapTree?: any;
+    declare timeoutBlockHeight: number;
+    declare destinationAddress?: string;
+    declare expectedAmount?: number;
+    declare claimPublicKey?: string;
+    declare refundPrivateKey?: string;
+    declare acceptZeroConf?: boolean;
+    declare address?: string;
+    declare bip21?: string;
     // a reverse swap's claim fee in sats, and the sat/vB rate it was
     // decided at, both fixed when the swap is created
-    claimMinerFee?: number;
-    claimFeeRate?: number;
-    failureReason?: string;
-    imported?: boolean;
-    claimAddressFromWallet?: boolean;
-    onchainAmountVerified?: boolean;
-    keyIndex?: number;
-    preimageHash?: string;
-    serverPublicKey?: string;
-    symbol?: string;
-    tree?: any;
-    lockupTransaction?: any;
-    txid?: string;
+    declare claimMinerFee?: number;
+    declare claimFeeRate?: number;
+    declare failureReason?: string;
+    declare imported?: boolean;
+    declare claimAddressFromWallet?: boolean;
+    declare onchainAmountVerified?: boolean;
+    declare keyIndex?: number;
+    declare preimageHash?: string;
+    declare serverPublicKey?: string;
+    declare symbol?: string;
+    declare tree?: any;
+    declare lockupTransaction?: any;
+    declare txid?: string;
     // a reverse swap's signed claim, stored before it is first broadcast so
     // a failed broadcast is retried with the same transaction
-    claimTransactionHex?: string;
-    claimTxid?: string;
+    declare claimTransactionHex?: string;
+    declare claimTxid?: string;
 
     @computed public get model(): string {
         return localeString('views.Swaps.title');
