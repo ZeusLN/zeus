@@ -43,6 +43,7 @@
     "general.share": "Partekatu",
     "general.goBack": "Itzuli",
     "general.lightning": "Tximista",
+    "general.zap": "Zap",
     "general.onchain": "On-chain",
     "general.withdrawalRequest": "Erretiro eskaera",
     "general.bolt12Requirement": "Note: At least one of your channel partners must support BOLT 12 onion messaging for this feature to work.",
