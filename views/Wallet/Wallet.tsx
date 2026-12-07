@@ -631,6 +631,12 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             // the next full reconnect. The store ignores the release if this
             // invocation no longer owns the lock.
             SettingsStore.releaseFetchLock(seq);
+            // An embedded LND phase only describes this connect; clear it on
+            // every exit (an error or early return included), unless a newer
+            // connect owns it now
+            if (isCurrent() && this.state.embeddedLndPhase) {
+                this.setState({ embeddedLndPhase: undefined });
+            }
         }
     }
 
@@ -1066,6 +1072,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             isRecovery: recovery,
                             onProgress: showLndPhase
                         });
+                        // startLnd resolves once RPC is ready
+                        showLndPhase(undefined);
                     } catch (error: any) {
                         const errorMessage = error?.message ?? '';
                         console.log('startLnd error:', errorMessage);
@@ -1135,6 +1143,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         showLndPhase('waitingForRpc');
                         await waitForRpcReady();
                         if (!isCurrent()) return;
+                        showLndPhase(undefined);
                         if (!SyncStore.isSyncing) {
                             SyncStore.startSyncing();
                         }
