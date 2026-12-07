@@ -38,6 +38,8 @@ export default class CoinControl extends React.Component<
     CoinControlState
 > {
     reactionDisposer: (() => void) | null = null;
+    focusListener: (() => void) | null = null;
+    private isMountedFlag = false;
 
     constructor(props: CoinControlProps) {
         super(props);
@@ -57,11 +59,17 @@ export default class CoinControl extends React.Component<
     loadUtxoLabels = async () => {
         const { UTXOsStore } = this.props;
         const { utxos } = UTXOsStore;
-        const utxoLabels: Record<string, string> = {};
+        const entries = await Promise.all(
+            utxos.map(async (utxo) => {
+                const key = utxo.getOutpoint;
+                const label = await storage.getItem(key!);
+                return [key, label] as const;
+            })
+        );
+        if (!this.isMountedFlag) return;
 
-        for (const utxo of utxos) {
-            const key = utxo.getOutpoint;
-            const label = await storage.getItem(key!);
+        const utxoLabels: Record<string, string> = {};
+        for (const [key, label] of entries) {
             if (label) {
                 utxoLabels[key] = label;
             }
@@ -71,6 +79,7 @@ export default class CoinControl extends React.Component<
     };
 
     async componentDidMount() {
+        this.isMountedFlag = true;
         const { UTXOsStore, navigation } = this.props;
         const { account } = this.state;
         const { getUTXOs, listAccounts } = UTXOsStore;
@@ -90,14 +99,74 @@ export default class CoinControl extends React.Component<
             }
         );
 
-        navigation.addListener('focus', async () => {
+        this.focusListener = navigation.addListener('focus', async () => {
             await this.loadUtxoLabels();
         });
     }
 
     componentWillUnmount() {
+        this.isMountedFlag = false;
         this.reactionDisposer?.();
+        this.focusListener?.();
     }
+
+    extractUtxoKey = (item: any, index: number) => {
+        const outpoint = item?.getOutpoint;
+        return outpoint && outpoint !== 'undefined:undefined'
+            ? outpoint
+            : `utxo-${index}`;
+    };
+
+    handleRefresh = () => {
+        this.props.UTXOsStore.getUTXOs({ account: this.state.account });
+    };
+
+    renderUtxoItem = ({ item }: { item: any }) => {
+        const { navigation } = this.props;
+        const { utxoLabels } = this.state;
+        const key = item.getOutpoint;
+        const message = utxoLabels[key!];
+        const subTitle = item.address;
+
+        return (
+            <ListItem
+                containerStyle={{
+                    borderBottomWidth: 0,
+                    backgroundColor: 'transparent'
+                }}
+                onPress={() => {
+                    navigation.navigate('Utxo', {
+                        utxo: item
+                    });
+                }}
+            >
+                <ListItem.Content>
+                    <Amount sats={item.getAmount} sensitive />
+                    <ListItem.Subtitle
+                        right
+                        style={{
+                            color: themeColor('secondaryText'),
+                            fontSize: 10
+                        }}
+                    >
+                        {subTitle}
+                    </ListItem.Subtitle>
+
+                    {message && (
+                        <ListItem.Subtitle
+                            right
+                            style={{
+                                color: themeColor('secondaryText'),
+                                fontSize: 10
+                            }}
+                        >
+                            {`${localeString('general.label')}: ${message}`}
+                        </ListItem.Subtitle>
+                    )}
+                </ListItem.Content>
+            </ListItem>
+        );
+    };
 
     renderSeparator = () => (
         <View
@@ -151,66 +220,12 @@ export default class CoinControl extends React.Component<
                 ) : !!utxos && utxos.length > 0 ? (
                     <FlatList
                         data={utxos}
-                        renderItem={({ item }) => {
-                            const key = item.getOutpoint;
-                            const message = utxoLabels[key!];
-                            const subTitle = item.address;
-
-                            return (
-                                <ListItem
-                                    containerStyle={{
-                                        borderBottomWidth: 0,
-                                        backgroundColor: 'transparent'
-                                    }}
-                                    onPress={() => {
-                                        navigation.navigate('Utxo', {
-                                            utxo: item
-                                        });
-                                    }}
-                                >
-                                    <ListItem.Content>
-                                        <Amount
-                                            sats={item.getAmount}
-                                            sensitive
-                                        />
-                                        <ListItem.Subtitle
-                                            right
-                                            style={{
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                ),
-                                                fontSize: 10
-                                            }}
-                                        >
-                                            {subTitle}
-                                        </ListItem.Subtitle>
-
-                                        {message && (
-                                            <ListItem.Subtitle
-                                                right
-                                                style={{
-                                                    color: themeColor(
-                                                        'secondaryText'
-                                                    ),
-                                                    fontSize: 10
-                                                }}
-                                            >
-                                                {`${localeString(
-                                                    'general.label'
-                                                )}: ${message}`}
-                                            </ListItem.Subtitle>
-                                        )}
-                                    </ListItem.Content>
-                                </ListItem>
-                            );
-                        }}
-                        keyExtractor={(_, index) => `utxo-${index}`}
+                        extraData={utxoLabels}
+                        renderItem={this.renderUtxoItem}
+                        keyExtractor={this.extractUtxoKey}
                         ItemSeparatorComponent={this.renderSeparator}
-                        onEndReachedThreshold={50}
                         refreshing={loading}
-                        onRefresh={() => {
-                            getUTXOs({ account });
-                        }}
+                        onRefresh={this.handleRefresh}
                     />
                 ) : (
                     <Button
@@ -220,9 +235,7 @@ export default class CoinControl extends React.Component<
                             size: 25,
                             color: themeColor('text')
                         }}
-                        onPress={async () => {
-                            getUTXOs({ account });
-                        }}
+                        onPress={this.handleRefresh}
                         buttonStyle={{
                             backgroundColor: 'transparent',
                             borderRadius: 30

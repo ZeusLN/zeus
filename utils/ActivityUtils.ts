@@ -76,3 +76,72 @@ export const getTransactionSubtitle = (transaction: Transaction): string =>
         : `${localeString('general.onchain')}: ${localeString(
               'general.unconfirmed'
           )}`;
+
+const normalizeKeyPart = (value: unknown): string | undefined => {
+    if (typeof value === 'string' && value.length > 0) {
+        return value;
+    }
+    if (typeof value === 'number' && Number.isFinite(value)) {
+        return String(value);
+    }
+    if (value instanceof Uint8Array && value.length > 0) {
+        return Array.from(value, (b) => b.toString(16).padStart(2, '0')).join(
+            ''
+        );
+    }
+    if (
+        value &&
+        typeof value === 'object' &&
+        (value as any).type === 'Buffer' &&
+        Array.isArray((value as any).data) &&
+        (value as any).data.length > 0
+    ) {
+        return (value as any).data
+            .map((b: number) => b.toString(16).padStart(2, '0'))
+            .join('');
+    }
+    return undefined;
+};
+
+export const getActivityItemKey = (item: any, index: number): string => {
+    const prefix = item?.model || 'activity';
+    if (!item || typeof item !== 'object') {
+        return `${prefix}-${index}`;
+    }
+
+    const uniqueId =
+        normalizeKeyPart(item.cdkTransactionId) ??
+        normalizeKeyPart(item.tx_hash) ??
+        normalizeKeyPart(item.txid) ??
+        normalizeKeyPart(item.quote) ??
+        normalizeKeyPart(item.cdkQuoteId) ??
+        normalizeKeyPart(item.meltResponse?.quote?.quote) ??
+        normalizeKeyPart(item.id) ??
+        normalizeKeyPart(item.paymentHash) ??
+        normalizeKeyPart(item.r_hash) ??
+        normalizeKeyPart(item.payment_hash) ??
+        normalizeKeyPart(item.encodedToken) ??
+        normalizeKeyPart(item.proofs?.[0]?.secret) ??
+        normalizeKeyPart(item.payment_request) ??
+        normalizeKeyPart(item.request) ??
+        normalizeKeyPart(item.bolt11) ??
+        normalizeKeyPart(item.bolt12) ??
+        normalizeKeyPart(item.pay_req) ??
+        normalizeKeyPart(item.paymentRequest) ??
+        normalizeKeyPart(item.invoice) ??
+        normalizeKeyPart(item.add_index) ??
+        normalizeKeyPart(item.label);
+
+    if (!uniqueId) {
+        return `${prefix}-${index}`;
+    }
+
+    const direction =
+        item.sent && !item.received
+            ? 'sent:'
+            : item.received && !item.sent
+            ? 'recv:'
+            : '';
+
+    return `${prefix}:${direction}${uniqueId}`;
+};

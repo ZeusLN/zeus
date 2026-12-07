@@ -111,7 +111,10 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 import BackendUtils from '../../utils/BackendUtils';
 import Channel from '../../models/Channel';
-import ChannelsPane from './ChannelsPane';
+import ChannelsPane, {
+    getChannelItemKey,
+    getPeerItemKey
+} from './ChannelsPane';
 
 const LSP_SCID = '800000x1x0';
 
@@ -255,5 +258,30 @@ describe('ChannelsPane pending channel status', () => {
         expect(
             screen.getByText('ldk status: · views.Channel.waitingForPeer')
         ).toBeOnTheScreen();
+    });
+});
+
+describe('ChannelsPane key extractors', () => {
+    it('prefers stable channel identifiers over index', () => {
+        expect(
+            getChannelItemKey(
+                { channel_point: 'abc:0', chan_id: '123', remote_pubkey: 'pk' },
+                0
+            )
+        ).toBe('abc:0');
+        expect(
+            getChannelItemKey({ chan_id: '0', remote_pubkey: 'pk' }, 2)
+        ).toBe('pk-2');
+        expect(
+            getChannelItemKey({ chan_id: '987654', remote_pubkey: 'pk' }, 0)
+        ).toBe('987654');
+        expect(getChannelItemKey({ closing_tx_hash: 'deadbeef' }, 0)).toBe(
+            'deadbeef'
+        );
+    });
+
+    it('uses peer pubkey as a stable key with index fallback', () => {
+        expect(getPeerItemKey({ pubkey: '02abc' }, 4)).toBe('peer-02abc');
+        expect(getPeerItemKey({}, 4)).toBe('peer-4');
     });
 });
