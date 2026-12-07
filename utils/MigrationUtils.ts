@@ -2,6 +2,7 @@ import { Platform } from 'react-native';
 import * as Keychain from 'react-native-keychain';
 
 import { sleep } from './SleepUtils';
+import { keychainSurvivedReinstall } from './KeychainReinstallUtils';
 import { settingsStore } from '../stores/Stores';
 import {
     Settings,
@@ -137,6 +138,13 @@ class MigrationsUtils {
     // so caching saves one keychain read per flag per write (#4903).
     private confirmedFlags = new Set<string>();
 
+    // Set once keychainDesyncMigration has seen keychainSurvivedReinstall()
+    // resolve true. The migration flag stays unset on a reinstall, so
+    // without this every getSettings call (every queued settings write)
+    // would read that flag and ask the native module again. The native
+    // flag is never cleared, so true holds for the life of the process.
+    private desyncSkippedForReinstall = false;
+
     private async readFlag(key: string): Promise<string | null> {
         if (this.confirmedFlags.has(key)) return 'true';
         const value = await EncryptedStorage.getItem(key);
@@ -151,6 +159,7 @@ class MigrationsUtils {
 
     public clearConfirmedFlags(): void {
         this.confirmedFlags.clear();
+        this.desyncSkippedForReinstall = false;
     }
 
     /**
@@ -229,7 +238,9 @@ class MigrationsUtils {
             const localCreds = await Keychain.getInternetCredentials(key);
             if (localCreds) return localCreds;
 
-            // Fallback to cloud keychain
+            // Fallback to cloud keychain, except after a reinstall: the
+            // first-run check emptied the local keychain on purpose
+            if (await keychainSurvivedReinstall()) return false;
             return await Keychain.getInternetCredentials(key, {
                 cloudSync: true
             });
@@ -1729,9 +1740,28 @@ class MigrationsUtils {
     public async keychainDesyncMigration() {
         if (Platform.OS !== 'ios') return;
 
+        if (this.desyncSkippedForReinstall) return;
+
         try {
             const hasRun = await this.readFlag(KEYCHAIN_DESYNC_KEY);
             if (hasRun === 'true') return;
+
+            // After a reinstall on the same device the first-run check
+            // emptied the local partition on purpose; copying the
+            // synchronizable one back would restore the old wallets. The flag
+            // stays unset, which also keeps autoPurgeLegacyKeychain from
+            // running: its copy-before-delete step would restore them too, and
+            // deleting the iCloud copies would remove them from any other
+            // device still reading that partition.
+            //
+            // Asked only after the flag check: while the first-run check is
+            // deferred (a launch while the device is locked) the answer waits
+            // for unlock, and an install whose migration already ran must
+            // not wait for it before loading settings.
+            if (await keychainSurvivedReinstall()) {
+                this.desyncSkippedForReinstall = true;
+                return;
+            }
 
             console.log('Attempting keychain desync migration...');
 

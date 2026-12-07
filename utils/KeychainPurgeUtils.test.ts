@@ -16,6 +16,10 @@ jest.mock('../storage', () => ({
     setRawLocalItem: jest.fn().mockResolvedValue(true),
     removeRawItem: jest.fn().mockResolvedValue(undefined)
 }));
+const mockKeychainSurvivedReinstall = jest.fn(async () => false);
+jest.mock('./KeychainReinstallUtils', () => ({
+    keychainSurvivedReinstall: () => mockKeychainSurvivedReinstall()
+}));
 jest.mock('./MigrationUtils', () => ({
     IS_BACKED_UP_KEY: 'backup-complete-v2',
     KEYCHAIN_DESYNC_KEY: 'keychain-desync-v1'
@@ -92,6 +96,8 @@ beforeEach(() => {
     StorageModule.setRawLocalItem.mockResolvedValue(true);
     StorageModule.removeRawItem.mockReset();
     StorageModule.removeRawItem.mockResolvedValue(undefined);
+    mockKeychainSurvivedReinstall.mockReset();
+    mockKeychainSurvivedReinstall.mockResolvedValue(false);
     Platform.OS = 'ios';
 });
 
@@ -254,6 +260,163 @@ describe('KeychainPurgeUtils', () => {
             expect(result.ok).toBe(true);
             expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
         });
+
+        it('copies nothing back after a reinstall on the same device', async () => {
+            // The synchronizable entries are the earlier install's data
+            mockKeychainSurvivedReinstall.mockResolvedValue(true);
+            StorageModule.getItem.mockResolvedValue('{"nodes":[]}');
+            StorageModule.getRawItem.mockImplementation(
+                async (_server: string, cloudSync: boolean) =>
+                    cloudSync ? 'old-install-value' : null
+            );
+
+            const result = await verifyPurgePreflight({
+                syncServers: ['zeus:zeus-contacts-v2'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(result.ok).toBe(true);
+            expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('executePurge after a reinstall on the same device', () => {
+        beforeEach(() => {
+            mockKeychainSurvivedReinstall.mockResolvedValue(true);
+        });
+
+        it("keeps a zeus: sync entry whose local value is this install's", async () => {
+            // The new install always has a local settings blob; the
+            // synchronizable one holds the earlier install's wallets
+            StorageModule.getRawItem.mockImplementation(
+                async (_server: string, cloudSync: boolean) =>
+                    cloudSync ? 'old-install-wallets' : 'new-install-wallets'
+            );
+
+            const result = await executePurge({
+                syncServers: ['zeus:zeus-settings-v2'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem).not.toHaveBeenCalled();
+            expect(result.deleted).toBe(0);
+            expect(result.skipped).toEqual(['zeus:zeus-settings-v2']);
+        });
+
+        it('deletes a zeus: sync entry with an identical local copy', async () => {
+            StorageModule.getRawItem.mockResolvedValue('same-value');
+
+            const result = await executePurge({
+                syncServers: ['zeus:zeus-settings-v2'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem).toHaveBeenCalledWith(
+                'zeus:zeus-settings-v2',
+                true
+            );
+            expect(result.skipped).toEqual([]);
+        });
+
+        it('keeps an unprefixed sync entry whose counterpart differs', async () => {
+            StorageModule.getRawItem.mockImplementation(
+                async (server: string, cloudSync: boolean) => {
+                    if (cloudSync) return 'old-install-value';
+                    return server === 'zeus:zeus-settings-v2'
+                        ? 'new-install-value'
+                        : null;
+                }
+            );
+
+            const result = await executePurge({
+                syncServers: ['zeus-settings'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem).not.toHaveBeenCalled();
+            expect(result.skipped).toEqual(['zeus-settings']);
+        });
+
+        it('deletes an unprefixed sync entry whose counterpart is identical', async () => {
+            StorageModule.getRawItem.mockImplementation(
+                async (server: string, cloudSync: boolean) => {
+                    if (cloudSync) return 'contacts';
+                    return server === 'zeus:zeus-contacts-v2'
+                        ? 'contacts'
+                        : null;
+                }
+            );
+
+            const result = await executePurge({
+                syncServers: ['zeus-contacts-v2'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem).toHaveBeenCalledWith(
+                'zeus-contacts-v2',
+                true
+            );
+            expect(result.skipped).toEqual([]);
+        });
+
+        it('still deletes the legacy xprv cache', async () => {
+            StorageModule.getRawItem.mockImplementation(
+                async (server: string) =>
+                    server.startsWith('zeus:') ? null : 'xprv-cache'
+            );
+
+            const result = await executePurge({
+                syncServers: ['pubkey-extended-private-keys'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem).toHaveBeenCalledWith(
+                'pubkey-extended-private-keys',
+                true
+            );
+            expect(result.skipped).toEqual([]);
+        });
+
+        it('restores and deletes nothing in a Keychain Cleanup run', async () => {
+            // Tools > Keychain Cleanup: preflight, then purge. Only the
+            // settings blob exists locally (written by this install)
+            StorageModule.getItem.mockResolvedValue('{"nodes":[]}');
+            const local: Record<string, string> = {
+                'zeus:zeus-settings-v2': 'new-install-wallets'
+            };
+            StorageModule.getRawItem.mockImplementation(
+                async (server: string, cloudSync: boolean) =>
+                    cloudSync ? `old:${server}` : local[server] ?? null
+            );
+            StorageModule.setRawLocalItem.mockImplementation(
+                async (server: string, value: string) => {
+                    local[server] = value;
+                    return true;
+                }
+            );
+            const scan = {
+                syncServers: [
+                    'zeus:zeus-settings-v2',
+                    'zeus:zeus-contacts-v2',
+                    'zeus:swaps'
+                ],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            };
+
+            expect((await verifyPurgePreflight(scan)).ok).toBe(true);
+            const result = await executePurge(scan);
+
+            expect(StorageModule.setRawLocalItem).not.toHaveBeenCalled();
+            expect(StorageModule.removeRawItem).not.toHaveBeenCalled();
+            expect(result.skipped).toEqual(scan.syncServers);
+        });
     });
 
     describe('executePurge', () => {
@@ -283,6 +446,27 @@ describe('KeychainPurgeUtils', () => {
             ]);
             expect(result.deleted).toBe(4);
             expect(result.failures).toEqual([]);
+            expect(result.skipped).toEqual([]);
+        });
+
+        it('deletes a zeus: sync entry whose local copy is newer', async () => {
+            // Without a reinstall the local entry came from desync, so a
+            // different value is a later edit of the same data
+            StorageModule.getRawItem.mockImplementation(
+                async (_server: string, cloudSync: boolean) =>
+                    cloudSync ? 'old-sync-value' : 'newer-local-value'
+            );
+
+            const result = await executePurge({
+                syncServers: ['zeus:zeus-settings-v2', 'zeus-settings'],
+                legacyLocalServers: [],
+                hasLegacyEncryptedSettings: false
+            });
+
+            expect(StorageModule.removeRawItem.mock.calls).toEqual([
+                ['zeus-settings', true],
+                ['zeus:zeus-settings-v2', true]
+            ]);
             expect(result.skipped).toEqual([]);
         });
 

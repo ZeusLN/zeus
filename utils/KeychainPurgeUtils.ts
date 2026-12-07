@@ -26,6 +26,7 @@ import { UNIT_KEY } from '../stores/UnitsStore';
 import { HIDDEN_ACCOUNTS_KEY } from '../stores/UTXOsStore';
 import { ACTIVITY_FILTERS_KEY } from '../stores/ActivityStore';
 import { IS_BACKED_UP_KEY, KEYCHAIN_DESYNC_KEY } from './MigrationUtils';
+import { keychainSurvivedReinstall } from './KeychainReinstallUtils';
 import { LSPS_ORDERS_KEY } from '../stores/LSPStore';
 import {
     SWAPS_KEY,
@@ -273,6 +274,11 @@ export const scanPurgeCandidates = async (): Promise<PurgeScan> => {
  *   last copy of anything. Local copies that DIFFER from the synchronizable
  *   ones are expected and fine: after the desync migration all writes go to
  *   the local partition, so local is the fresher of the two.
+ *
+ * After a reinstall on the same device (keychainSurvivedReinstall) nothing
+ * is copied: the synchronizable entries belong to the earlier install, and
+ * copying them would restore the data the reinstall discarded. executePurge
+ * then keeps every synchronizable entry without an identical local copy.
  */
 export const verifyPurgePreflight = async (
     scan: PurgeScan
@@ -288,6 +294,10 @@ export const verifyPurgePreflight = async (
         }
     } catch {
         return { ok: false, reason: 'invalid-settings' };
+    }
+
+    if (scan.syncServers.length > 0 && (await keychainSurvivedReinstall())) {
+        return { ok: true };
     }
 
     for (const server of scan.syncServers) {
@@ -387,11 +397,21 @@ const purgeLegacyLncEntries = async (
  * unprefixed entries go first and the zeus:* synchronizable entries last,
  * so the redundant copy of live data survives the longest. Re-runnable;
  * callers must have run verifyPurgePreflight on the same scan first.
+ *
+ * After a reinstall on the same device the desync migration never ran, so a
+ * local entry under the same key was written by this install and is not a
+ * copy of the synchronizable one (the settings blob always exists locally,
+ * while the synchronizable one holds the earlier install's wallets). A
+ * synchronizable entry is then deleted only when a local copy has the
+ * identical value.
  */
 export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
     let deleted = 0;
     const failures: string[] = [];
     const skipped: string[] = [];
+    // Asked before anything is deleted
+    const reinstalled =
+        scan.syncServers.length > 0 && (await keychainSurvivedReinstall());
 
     const remove = async (server: string, cloudSync: boolean) => {
         try {
@@ -443,8 +463,31 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
         server.startsWith(KEY_PREFIX)
     );
 
+    // Reinstall variant of hasMigratedCounterpart for synchronizable entries:
+    // a counterpart only counts when it holds the same value
+    const hasIdenticalCounterpart = async (
+        server: string
+    ): Promise<boolean> => {
+        if (isXprvCache(server)) return true;
+        try {
+            const syncValue = await getRawItem(server, true);
+            if (!syncValue) return true; // nothing of value to keep
+            for (const counterpart of migratedCounterpartServers(server)) {
+                if ((await getRawItem(counterpart, false)) === syncValue) {
+                    return true;
+                }
+            }
+            return false;
+        } catch {
+            return false;
+        }
+    };
+
     for (const server of unprefixedSync) {
-        if (!(await hasMigratedCounterpart(server))) {
+        const deletable = reinstalled
+            ? await hasIdenticalCounterpart(server)
+            : await hasMigratedCounterpart(server);
+        if (!deletable) {
             skipped.push(server);
             continue;
         }
@@ -455,7 +498,10 @@ export const executePurge = async (scan: PurgeScan): Promise<PurgeResult> => {
         // Last line of defense: never delete the only copy of live data
         const local = await getRawItem(server, false);
         const syncValue = await getRawItem(server, true);
-        if (local === null && syncValue) {
+        if (
+            syncValue &&
+            (local === null || (reinstalled && local !== syncValue))
+        ) {
             skipped.push(server);
             continue;
         }
