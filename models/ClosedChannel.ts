@@ -3,10 +3,10 @@ import Channel from './Channel';
 import { lnrpc } from '../proto/lightning';
 
 export default class ClosedChannel extends Channel {
-    time_lock_balance: string;
-    close_time: number;
-    resolutions: any;
-    close_type: string;
+    declare time_lock_balance: string;
+    declare close_time: number;
+    declare resolutions: any;
+    declare close_type: string;
 
     @computed
     public get localBalance(): string {
