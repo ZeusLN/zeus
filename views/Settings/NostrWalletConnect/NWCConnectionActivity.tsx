@@ -22,6 +22,7 @@ import Screen from '../../../components/Screen';
 import Header from '../../../components/Header';
 import Amount from '../../../components/Amount';
 import LoadingIndicator from '../../../components/LoadingIndicator';
+import ZapIcon from '../../../components/ZapIcon';
 
 import { localeString } from '../../../utils/LocaleUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
@@ -315,6 +316,7 @@ export default class NWCConnectionActivity extends React.Component<
             : '';
 
         let baseLabel: string;
+        let isZap = false;
         if (item.type === 'make_invoice') {
             if (item.payment_source === 'cashu') {
                 baseLabel =
@@ -322,10 +324,13 @@ export default class NWCConnectionActivity extends React.Component<
                         ? localeString('general.cashu')
                         : localeString('views.Cashu.CashuInvoice.title');
             } else {
-                baseLabel =
-                    item.status === 'success'
-                        ? localeString('general.lightning')
-                        : localeString('views.PaymentRequest.title');
+                const invoice: any = item.invoice;
+                isZap = !!invoice?.isZap;
+                baseLabel = isZap
+                    ? localeString('general.zap')
+                    : item.status === 'success'
+                    ? localeString('general.lightning')
+                    : localeString('views.PaymentRequest.title');
             }
         } else if (item.payment_source === 'cashu') {
             baseLabel = localeString('general.cashu');
@@ -335,6 +340,11 @@ export default class NWCConnectionActivity extends React.Component<
 
         return (
             <Text>
+                {isZap && (
+                    <>
+                        <ZapIcon />{' '}
+                    </>
+                )}
                 {baseLabel}
                 {memo ? ': ' : ''}
                 {memo ? (

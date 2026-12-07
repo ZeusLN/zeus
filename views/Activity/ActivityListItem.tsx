@@ -5,6 +5,8 @@ import { observer } from 'mobx-react';
 
 import Amount from '../../components/Amount';
 
+import ZapIcon from '../../components/ZapIcon';
+
 import {
     getRightTitleTheme,
     getTransactionSubtitle
@@ -66,7 +68,14 @@ const ActivityListItem = observer(
             const keysendMessageOrMemo = item.getKeysendMessageOrMemo;
             subTitle = (
                 <Text>
-                    {item.isPaid
+                    {item.isZap && (
+                        <>
+                            <ZapIcon />{' '}
+                        </>
+                    )}
+                    {item.isZap
+                        ? localeString('general.zap')
+                        : item.isPaid
                         ? localeString('general.lightning')
                         : localeString('views.PaymentRequest.title')}
                     {keysendMessageOrMemo ? ': ' : ''}

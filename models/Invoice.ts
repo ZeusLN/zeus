@@ -6,7 +6,11 @@ import Base64Utils from '../utils/Base64Utils';
 import DateTimeUtils from '../utils/DateTimeUtils';
 import Bolt11Utils, { DecodedBolt11 } from '../utils/Bolt11Utils';
 import { localeString } from '../utils/LocaleUtils';
-import { decodeMemo } from '../utils/MemoUtils';
+import {
+    decodeMemo,
+    isZapRequest,
+    readableHashedDescription
+} from '../utils/MemoUtils';
 import { notesStore } from '../stores/Stores';
 
 interface HopHint {
@@ -179,10 +183,17 @@ export default class Invoice extends BaseModel {
         if (typeof source === 'string') memo = source;
         if (Array.isArray(source)) memo = source[0];
 
+        // With a description hash the memo is the hashed description, which
+        // can be an LNURL metadata array or a zap request
+        if (memo && this.getDescriptionHash) {
+            memo = readableHashedDescription(memo);
+        }
+
         memo = decodeMemo(memo);
 
-        // NameDesc
-        if (memo?.includes(':  ')) {
+        // NameDesc is a convention for the bolt11 description field, which an
+        // invoice with a description hash does not carry
+        if (!this.getDescriptionHash && memo?.includes(':  ')) {
             return memo.split(':  ')[1];
         }
         if (memo) return memo;
@@ -191,6 +202,8 @@ export default class Invoice extends BaseModel {
     }
 
     @computed public get getNameDescReceiver(): string | undefined {
+        if (this.getDescriptionHash) return undefined;
+
         const source = this.memo || this.description;
 
         let memo;
@@ -409,6 +422,17 @@ export default class Invoice extends BaseModel {
     @computed public get isZeusPay(): boolean {
         if (this.getMemo?.toLowerCase().startsWith('zeus pay')) return true;
         return false;
+    }
+
+    // Made with the hash of a NIP-57 zap request. The lnd backends keep the
+    // hashed description as memo, an NWC wallet sends it as description.
+    @computed public get isZap(): boolean {
+        const source = this.memo || this.description;
+        return (
+            !!this.getDescriptionHash &&
+            typeof source === 'string' &&
+            isZapRequest(source)
+        );
     }
 
     @computed private get decodedPaymentRequest(): DecodedBolt11 | undefined {

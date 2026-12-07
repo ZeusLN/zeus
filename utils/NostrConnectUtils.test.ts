@@ -36,6 +36,7 @@ jest.mock('react-native-notifications', () => ({
     }
 }));
 
+import { createHash } from 'crypto';
 import * as nostrTools from 'nostr-tools';
 import { hexToBytes } from '@noble/hashes/utils.js';
 import { Notifications } from 'react-native-notifications';
@@ -1769,6 +1770,95 @@ describe('NostrConnectUtils', () => {
                     expect(tx.state).toBe(state);
                 }
             );
+
+            describe('with a description hash', () => {
+                const zapRequest = JSON.stringify({
+                    kind: 9734,
+                    content: 'Great post',
+                    tags: [['relays', 'wss://relay.example.com']]
+                });
+                const sha256Hex = (text: string) =>
+                    createHash('sha256').update(text, 'utf8').digest('hex');
+                // an invoice made with the hash of `description`, as lnd
+                // lists it
+                const hashedActivity = (
+                    memo: string | undefined,
+                    description: string
+                ): ConnectionActivity => ({
+                    id: INVOICE_A,
+                    type: 'make_invoice',
+                    payment_source: 'lightning',
+                    status: 'success',
+                    invoice: new Invoice(
+                        lndInvoice({
+                            memo,
+                            description_hash: Base64Utils.hexToBase64(
+                                sha256Hex(description)
+                            )
+                        })
+                    )
+                });
+                const toTransaction = (activity: ConnectionActivity) =>
+                    NostrConnectUtils.convertConnectionActivityToNip47Transaction(
+                        activity
+                    );
+
+                // Clients check the description against description_hash, so
+                // it stays the zap request, not the readable part the app
+                // shows
+                it('sends the stored description', () => {
+                    const activity = hashedActivity(zapRequest, zapRequest);
+
+                    const tx = toTransaction(activity);
+
+                    expect(activity.invoice?.getMemo).toBe('Great post');
+                    expect(tx.description).toBe(zapRequest);
+                    expect(tx.description_hash).toBe(sha256Hex(zapRequest));
+                });
+
+                it('sends no description when the stored memo was cut', () => {
+                    const tx = toTransaction(
+                        hashedActivity(zapRequest.slice(0, 40), zapRequest)
+                    );
+
+                    expect(tx.description).toBe('');
+                    expect(tx.description_hash).toBe(sha256Hex(zapRequest));
+                });
+
+                it('sends no description when the memo does not hash to it', () => {
+                    const tx = toTransaction(hashedActivity('Coffee', 'Tea'));
+
+                    expect(tx.description).toBe('');
+                    expect(tx.description_hash).toBe(sha256Hex('Tea'));
+                });
+
+                it('sends no description for an invoice with no memo', () => {
+                    const tx = toTransaction(hashedActivity(undefined, ''));
+
+                    expect(tx.description).toBe('');
+                    expect(tx.description_hash).toBe(sha256Hex(''));
+                });
+            });
+
+            it('sends the memo the app shows for an invoice without a description hash', () => {
+                const activity: ConnectionActivity = {
+                    id: INVOICE_A,
+                    type: 'make_invoice',
+                    payment_source: 'lightning',
+                    status: 'success',
+                    invoice: new Invoice(
+                        lndInvoice({ memo: 'Alice:  Coffee%20please' })
+                    )
+                };
+
+                const tx =
+                    NostrConnectUtils.convertConnectionActivityToNip47Transaction(
+                        activity
+                    );
+
+                expect(tx.description).toBe('Coffee please');
+                expect(tx.description_hash).toBe('');
+            });
 
             it('never reports the payment request as a payment hash', () => {
                 const activity: ConnectionActivity = {
