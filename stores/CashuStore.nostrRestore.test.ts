@@ -747,6 +747,91 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
         });
 
+        // Another wallet is opened while the first restored mint is added
+        // to CDK (step 'addMint') or restored (step 'restore'). Each wallet
+        // has its own CDK database, and CDK calls go to the one open when
+        // they are made
+        const switchWalletDuringMintRestore = async (
+            step: 'addMint' | 'restore'
+        ) => {
+            const RESTORE_PENDING_KEY = 'lnd-cashu-pendingRestoreMints';
+            const NEXT_WALLET_MINT = 'https://mint.next.example';
+            const cdk: Record<string, Set<string>> = {
+                lnd: new Set(),
+                lnd2: new Set()
+            };
+            let open = 'lnd';
+            let held: (() => void) | undefined;
+            const hold = () =>
+                new Promise<void>((resolve) => {
+                    held = resolve;
+                });
+            (CashuDevKit.getMintUrls as jest.Mock).mockImplementation(
+                async () => [...cdk[open]]
+            );
+            (CashuDevKit.addMint as jest.Mock).mockImplementation(
+                async (url: string) => {
+                    const wallet = open;
+                    if (step === 'addMint' && !held) await hold();
+                    cdk[wallet].add(url);
+                }
+            );
+            (CashuDevKit.restore as jest.Mock).mockImplementation(async () => {
+                if (step === 'restore' && !held) await hold();
+                return 0;
+            });
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValueOnce({
+                mints: [SAVED_MINT, OTHER_MINT],
+                timestamp: 1768435200
+            });
+
+            const store = newStore();
+            const run = store.initializeWallets();
+            await untilCalled((CashuDevKit as any)[step]);
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            // the next wallet's start opened its CDK and set its state
+            open = 'lnd2';
+            store.mintUrls = [NEXT_WALLET_MINT];
+            (store as any).nostrMintRestorePending = true;
+            held!();
+            await run;
+
+            expect(cdk.lnd).toEqual(new Set([SAVED_MINT]));
+            expect(cdk.lnd2).toEqual(new Set());
+            expect(store.mintUrls).toEqual([NEXT_WALLET_MINT]);
+            expect((store as any).nostrMintRestorePending).toBe(true);
+            expect(nextWalletKeys()).toEqual([]);
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([SAVED_MINT, OTHER_MINT])
+            );
+            expect(storage.get(RESTORE_PENDING_KEY)).toEqual(
+                JSON.stringify([SAVED_MINT, OTHER_MINT])
+            );
+
+            // the wallet's next start restores both mints
+            open = 'lnd';
+            (CashuDevKit.restore as jest.Mock).mockClear();
+            const next = newStore();
+            await next.initializeWallets();
+            await (next as any).pendingRestoreRetry;
+            expect(
+                (CashuDevKit.restore as jest.Mock).mock.calls
+                    .map(([url]) => url)
+                    .sort()
+            ).toEqual([OTHER_MINT, SAVED_MINT].sort());
+            expect(next.mintUrls).toEqual([SAVED_MINT, OTHER_MINT]);
+            expect(storage.has(RESTORE_PENDING_KEY)).toBe(false);
+        };
+
+        it('stops adding the restored mints when the wallet changes while one is restored', async () => {
+            await switchWalletDuringMintRestore('restore');
+        });
+
+        it('keeps the restore of a mint owed when the wallet changes while CDK adds it', async () => {
+            await switchWalletDuringMintRestore('addMint');
+        });
+
         it('stops before loading the seed when the pending key cannot be read', async () => {
             await addMintWhileUnreachable();
             storage.set(
