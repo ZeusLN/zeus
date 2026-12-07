@@ -88,6 +88,7 @@ export interface NWCConnectionData {
     nodePubkey: string;
     implementation: string;
     walletConfigId?: string;
+    paymentSource?: ConnectionPaymentSourceType;
     activity?: ConnectionActivity[];
     metadata?: any;
 }
@@ -147,6 +148,9 @@ export default class NWCConnection extends BaseModel {
     // NostrConnectUtils.getWalletConfigId of the wallet config that last
     // loaded this connection
     walletConfigId?: string;
+    // The balance this connection spends from and receives to. Unset only
+    // on a record saved before it was stored; loadConnections fills it in.
+    @observable paymentSource?: ConnectionPaymentSourceType;
     @observable metadata?: any;
     @observable activity: ConnectionActivity[] = [];
     @observable private _warningTypes: ConnectionWarningType[] = [];

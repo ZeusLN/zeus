@@ -203,7 +203,8 @@ export default class NWCConnectionDetails extends React.Component<
             totalSpendSats: connection.totalSpendSats,
             lastBudgetReset: connection.lastBudgetReset,
             activity: connection.activity,
-            createdAt: connection.createdAt
+            createdAt: connection.createdAt,
+            paymentSource: connection.paymentSource
         };
         if (connection.maxAmountSats && connection.maxAmountSats > 0) {
             params.budgetAmount = connection.maxAmountSats;
@@ -459,6 +460,19 @@ export default class NWCConnectionDetails extends React.Component<
                                                       'channel.expirationStatus.expired'
                                                   )
                                                 : localeString('general.active')
+                                        }
+                                    />
+
+                                    <KeyValue
+                                        keyValue={localeString(
+                                            'views.Settings.NostrWalletConnect.paymentSource'
+                                        )}
+                                        value={
+                                            connection.paymentSource === 'cashu'
+                                                ? localeString('general.cashu')
+                                                : localeString(
+                                                      'general.lightning'
+                                                  )
                                         }
                                     />
 
