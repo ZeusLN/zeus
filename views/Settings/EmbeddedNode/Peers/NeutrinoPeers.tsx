@@ -570,19 +570,26 @@ export default class NeutrinoPeers extends React.Component<
                                     (isTestnet
                                         ? settings?.neutrinoPeersTestnet
                                         : settings?.neutrinoPeersMainnet) || [];
+                                // lnd.conf depends on the set of peers and
+                                // on the flag, not on the peers' order
+                                const configOf = (settings: any) =>
+                                    JSON.stringify([
+                                        [...peersOf(settings)].sort(),
+                                        !!settings?.dontAllowOtherPeers
+                                    ]);
                                 this.setState({
                                     loading: true
                                 });
                                 let changed = false;
                                 try {
                                     const { getSettings } = SettingsStore;
-                                    const before = peersOf(await getSettings());
+                                    const before = configOf(
+                                        await getSettings()
+                                    );
                                     await optimizeNeutrinoPeers(isTestnet);
                                     const settings = await getSettings();
                                     const after = peersOf(settings);
-                                    changed =
-                                        JSON.stringify(before) !==
-                                        JSON.stringify(after);
+                                    changed = before !== configOf(settings);
                                     // Optimize also sets dontAllowOtherPeers
                                     this.setState({
                                         neutrinoPeers: after,

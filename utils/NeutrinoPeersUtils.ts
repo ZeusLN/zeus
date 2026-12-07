@@ -23,7 +23,7 @@ export const BITCOIN_MAINNET_P2P_PORT = 8333;
 export const BITCOIN_TESTNET_P2P_PORT = 18333;
 
 // Probe timeouts (ms)
-export const NEUTRINO_PING_TIMEOUT_MS = 3200;
+export const NEUTRINO_PING_TIMEOUT_MS = 1500;
 /**
  * Health-check probes. Anything slower than NEUTRINO_PING_THRESHOLD_MS counts
  * as weak anyway, so waiting much longer only delays the same answer.
@@ -77,23 +77,11 @@ const DNS_DISCOVERY_TOTAL_TIMEOUT_MS = 5200;
 const PER_SEED_DNS_TIMEOUT_MS = 2800;
 const DNS_SEED_PARALLEL_BATCH = 4;
 
-// Errors that prove the peer cannot be reached: the name did not resolve, or
-// nothing listens on the port. On Android, React Native reports most network
-// errors as a generic "Network request failed", so the elapsed-time check
-// below still decides there.
-const UNREACHABLE_MESSAGE_HINTS = [
-    'connection refused', // Android, Linux
-    'econnrefused',
-    'could not connect to the server', // iOS NSURLErrorCannotConnectToHost
-    'unable to resolve host',
-    'no address associated',
-    'could not find the server',
-    'cannot find host',
-    'nodename nor servname',
-    'hostname could not be found',
-    'not known'
-];
-
+// React Native's fetch rejects every network error with the same "Network
+// request failed", so only the elapsed time can tell an instant failure (no
+// DNS answer, no route) from a node that dropped the HTTP request. A refused
+// port fails after one round trip and reads as reachable: telling it apart
+// needs a TCP connect or version handshake from native code.
 const MIN_REACHABLE_ELAPSED_MS = 25;
 
 export interface PingResult {
@@ -228,7 +216,7 @@ export async function probeNeutrinoPeer(
             signal: controller.signal
         });
         reachable = true;
-    } catch (e: any) {
+    } catch {
         if (controller.signal.aborted) {
             return {
                 ms: elapsedMs(start),
@@ -237,12 +225,8 @@ export async function probeNeutrinoPeer(
             };
         }
 
-        if (unreachableHintInMessage(String(e?.message ?? ''))) {
-            reachable = false;
-        } else {
-            reachable =
-                global.performance.now() - start >= MIN_REACHABLE_ELAPSED_MS;
-        }
+        reachable =
+            global.performance.now() - start >= MIN_REACHABLE_ELAPSED_MS;
     } finally {
         clearTimeout(timer);
     }
@@ -441,7 +425,8 @@ export async function waitForNeutrinoPeers(
 }
 
 /**
- * Probe curated defaults, then DNS-derived IPs if needed, then mainnet secondary lists.
+ * Probe curated defaults, then the mainnet secondary lists, then DNS-derived IPs
+ * if the curated peers cannot fill the list.
  * Persists latency-tiered peers; keeps existing settings when nothing is under threshold.
  */
 export async function optimizeNeutrinoPeers(
@@ -454,7 +439,7 @@ export async function optimizeNeutrinoPeers(
         ? DEFAULT_NEUTRINO_PEERS_TESTNET
         : DEFAULT_NEUTRINO_PEERS_MAINNET;
 
-    // DNS-over-HTTPS goes to public resolvers over clearnet, which would
+    // DNS-over-HTTPS goes to a public resolver over clearnet, which would
     // bypass embedded Tor
     const useDnsDiscovery = !settingsStore.settings?.embeddedTor;
 
@@ -474,6 +459,15 @@ export async function optimizeNeutrinoPeers(
 
     await probeAndSelect(uniquePeers(curatedDefaults, seenHosts, defaultPort));
 
+    if (selected.length < peerTargetCount && !testnet) {
+        for (const group of SECONDARY_NEUTRINO_PEERS_MAINNET) {
+            if (selected.length >= peerTargetCount) {
+                break;
+            }
+            await probeAndSelect(uniquePeers(group, seenHosts, defaultPort));
+        }
+    }
+
     if (selected.length < peerTargetCount && useDnsDiscovery) {
         let dnsEndpoints: string[] = [];
         try {
@@ -492,15 +486,6 @@ export async function optimizeNeutrinoPeers(
             );
             dnsBatch.forEach((peer) => dnsPeers.add(peer));
             await probeAndSelect(dnsBatch);
-        }
-    }
-
-    if (selected.length < peerTargetCount && !testnet) {
-        for (const group of SECONDARY_NEUTRINO_PEERS_MAINNET) {
-            if (selected.length >= peerTargetCount) {
-                break;
-            }
-            await probeAndSelect(uniquePeers(group, seenHosts, defaultPort));
         }
     }
 
@@ -553,17 +538,10 @@ function elapsedMs(start: number): number {
     return Math.round(global.performance.now() - start);
 }
 
-function unreachableHintInMessage(message: string): boolean {
-    const lower = message.toLowerCase();
-    return UNREACHABLE_MESSAGE_HINTS.some((hint) => lower.includes(hint));
-}
-
-function dohUrls(fqdn: string): string[] {
-    const encoded = encodeURIComponent(fqdn);
-    return [
-        `https://cloudflare-dns.com/dns-query?name=${encoded}&type=A`,
-        `https://dns.google/resolve?name=${encoded}&type=1`
-    ];
+function dohUrl(fqdn: string): string {
+    return `https://cloudflare-dns.com/dns-query?name=${encodeURIComponent(
+        fqdn
+    )}&type=A`;
 }
 
 function shuffleInPlace<T>(items: T[]): void {
@@ -577,38 +555,33 @@ async function dnsLookupARecords(
     fqdn: string,
     timeoutMs: number
 ): Promise<string[]> {
-    for (const url of dohUrls(fqdn)) {
-        const controller = new AbortController();
-        const timer = setTimeout(() => controller.abort(), timeoutMs);
-        try {
-            const response = await fetch(url, {
-                headers: { Accept: 'application/dns-json' },
-                signal: controller.signal
-            });
-            if (!response.ok) {
-                continue;
-            }
-
-            const json = (await response.json()) as DnsJsonResponse;
-            if (json.Status !== 0 || !json.Answer?.length) {
-                continue;
-            }
-
-            const ips = json.Answer.filter((a) => a.type === 1).map((a) =>
-                a.data.trim()
-            );
-            if (ips.length) {
-                shuffleInPlace(ips);
-                return ips;
-            }
-        } catch {
-            // try next resolver
-        } finally {
-            clearTimeout(timer);
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+        const response = await fetch(dohUrl(fqdn), {
+            headers: { Accept: 'application/dns-json' },
+            signal: controller.signal
+        });
+        if (!response.ok) {
+            return [];
         }
-    }
 
-    return [];
+        const json = (await response.json()) as DnsJsonResponse;
+        if (json.Status !== 0 || !json.Answer?.length) {
+            return [];
+        }
+
+        // These end up in lnd.conf, so keep nothing but dotted IPv4
+        const ips = json.Answer.filter((a) => a.type === 1)
+            .map((a) => a.data.trim())
+            .filter(isBareIpv4);
+        shuffleInPlace(ips);
+        return ips;
+    } catch {
+        return [];
+    } finally {
+        clearTimeout(timer);
+    }
 }
 
 function uniquePeers(
