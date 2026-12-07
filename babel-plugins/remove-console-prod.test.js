@@ -61,6 +61,25 @@ describe('remove-console-prod Babel plugin', () => {
         expect(output).toContain("console.log('keep shadowed')");
     });
 
+    it('preserves calls whose arguments have mutations, awaits, or excluded console calls', () => {
+        const output = transformWithPlugin(`
+            async function run(p) {
+                let n = 0;
+                console.log(++n);
+                console.log((n = 5));
+                console.log(await p);
+                console.log(console.error('nested'));
+                console.log('plain', n);
+                return n;
+            }
+        `);
+        expect(output).toContain('console.log(++n)');
+        expect(output).toContain('console.log(n = 5)');
+        expect(output).toContain('console.log(await p)');
+        expect(output).toContain("console.error('nested')");
+        expect(output).not.toContain("'plain'");
+    });
+
     it('is enabled only in production env in babel.config.js', () => {
         const prodOutput = babel.transformSync(
             "console.log('drop'); console.error('keep');",
