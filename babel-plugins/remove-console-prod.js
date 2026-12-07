@@ -9,35 +9,81 @@
 module.exports = function removeConsoleProdPlugin({ types: t }, options = {}) {
     const exclude = new Set(options.exclude || ['error', 'assert']);
 
-    const isStrippableConsoleCall = (path) => {
-        const callee = path.get('callee');
+    const getConsoleMethodName = (callPath) => {
+        const callee = callPath.get('callee');
         if (!callee.isMemberExpression()) {
-            return false;
+            return null;
         }
         const obj = callee.get('object');
         if (!obj.isIdentifier({ name: 'console' })) {
-            return false;
+            return null;
         }
-        if (path.scope.getBinding('console')) {
-            return false;
+        if (callPath.scope.getBinding('console')) {
+            return null;
         }
         const prop = callee.get('property');
-        let methodName;
         if (!callee.node.computed && prop.isIdentifier()) {
-            methodName = prop.node.name;
-        } else if (callee.node.computed && prop.isStringLiteral()) {
-            methodName = prop.node.value;
-        } else {
-            return false;
+            return prop.node.name;
         }
-        return !exclude.has(methodName);
+        if (callee.node.computed && prop.isStringLiteral()) {
+            return prop.node.value;
+        }
+        return null;
+    };
+
+    const isStrippableConsoleCall = (path) => {
+        const methodName = getConsoleMethodName(path);
+        return methodName !== null && !exclude.has(methodName);
+    };
+
+    const hasSideEffectfulArgument = (callPath) => {
+        let unsafe = false;
+        const markUnsafe = (innerPath) => {
+            unsafe = true;
+            innerPath.stop();
+        };
+        for (const argPath of callPath.get('arguments')) {
+            if (
+                argPath.isUpdateExpression() ||
+                argPath.isAssignmentExpression() ||
+                argPath.isAwaitExpression() ||
+                argPath.isYieldExpression()
+            ) {
+                return true;
+            }
+            if (argPath.isCallExpression()) {
+                const nestedMethod = getConsoleMethodName(argPath);
+                if (nestedMethod !== null && exclude.has(nestedMethod)) {
+                    return true;
+                }
+            }
+            argPath.traverse({
+                UpdateExpression: markUnsafe,
+                AssignmentExpression: markUnsafe,
+                AwaitExpression: markUnsafe,
+                YieldExpression: markUnsafe,
+                CallExpression(innerPath) {
+                    const nestedMethod = getConsoleMethodName(innerPath);
+                    if (nestedMethod !== null && exclude.has(nestedMethod)) {
+                        markUnsafe(innerPath);
+                    }
+                }
+            });
+            if (unsafe) {
+                return true;
+            }
+        }
+        return false;
     };
 
     return {
         name: 'remove-console-prod',
         visitor: {
             CallExpression(path) {
-                if (!isStrippableConsoleCall(path)) {
+                if (
+                    !isStrippableConsoleCall(path) ||
+                    hasSideEffectfulArgument(path)
+                ) {
                     return;
                 }
                 if (path.parentPath.isExpressionStatement()) {
