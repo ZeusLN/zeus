@@ -42,7 +42,7 @@ import {
     getRecipientRejection
 } from '../utils/RecipientRejectionUtils';
 
-import { lnrpc } from '../proto/lightning';
+import { PaymentFailureReason, PaymentStatus } from '../utils/LnrpcEnums';
 import NodeInfoStore from './NodeInfoStore';
 import ChannelsStore from './ChannelsStore';
 import BalanceStore from './BalanceStore';
@@ -88,7 +88,7 @@ const failedPaymentHasReason = (
     if (payment?.payment_error) return true;
     const reason =
         typeof payment?.failure_reason === 'number'
-            ? lnrpc.PaymentFailureReason[payment.failure_reason]
+            ? PaymentFailureReason[payment.failure_reason]
             : payment?.failure_reason;
     if (!reason || reason === 'FAILURE_REASON_NONE') return false;
     return !(
@@ -1405,7 +1405,7 @@ export default class TransactionsStore {
                 // embedded-lnd statuses are numeric protobuf enums
                 let status =
                     typeof payment?.status === 'number'
-                        ? lnrpc.Payment.PaymentStatus[payment.status]
+                        ? PaymentStatus[payment.status]
                         : payment?.status;
 
                 if (
@@ -1635,7 +1635,7 @@ export default class TransactionsStore {
     // TODO modify enum settings for embedded LND
     private getResultStatus = (result: any) =>
         this.settingsStore.implementation === 'embedded-lnd'
-            ? lnrpc.Payment.PaymentStatus[result.status]
+            ? PaymentStatus[result.status]
             : result.status;
 
     @action
@@ -1753,7 +1753,7 @@ export default class TransactionsStore {
             outcome.error = true;
             const failureReason =
                 implementation === 'embedded-lnd'
-                    ? lnrpc.PaymentFailureReason[result.failure_reason]
+                    ? PaymentFailureReason[result.failure_reason]
                     : result.failure_reason;
             const errorContext = isKeysend ? ['Keysend'] : undefined;
             outcome.paymentRejectedByRecipient =
