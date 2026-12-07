@@ -1,7 +1,8 @@
 import { action, observable } from 'mobx';
 import * as bitcoin from 'bitcoinjs-lib';
 import { toXOnly } from 'bitcoinjs-lib/src/psbt/bip371';
-import { getPublicKey } from '@noble/secp256k1';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
+import ecc from '@bitcoinerlab/secp256k1';
 // @ts-ignore:next-line
 import { decode as wifDecode } from 'wif';
 
@@ -11,7 +12,6 @@ import AddressUtils from '../utils/AddressUtils';
 import { AddressType } from '../utils/WIFUtils';
 import { localeString } from '../utils/LocaleUtils';
 import UrlUtils from '../utils/UrlUtils';
-import ecc from '../zeus_modules/noble_ecc';
 
 export default class SweepStore {
     @observable sweepErrorMsg: string | null = null;
@@ -127,7 +127,9 @@ export default class SweepStore {
             );
             this.privateKey = Buffer.from(privateKey).toString('hex');
             this.compressed = compressed;
-            const publicKey = Buffer.from(getPublicKey(privateKey, compressed));
+            const publicKey = Buffer.from(
+                secp256k1.getPublicKey(privateKey, compressed)
+            );
 
             const result = await this.detectAddressWithUtxos(
                 publicKey,

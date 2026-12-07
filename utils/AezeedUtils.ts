@@ -1,11 +1,7 @@
-import BIP32Factory from 'bip32';
-import ecc from '../zeus_modules/noble_ecc';
+import { HDKey } from '@scure/bip32';
 
 import { BIP39_WORD_LIST } from './Bip39Utils';
 import { hashScryptAsync } from './HashingUtils';
-
-// You must wrap a tiny-secp256k1 compatible implementation
-const bip32 = BIP32Factory(ecc);
 
 const aez = require('aez');
 const crc32 = require('fast-crc32c/impls/js_crc32c');
@@ -121,9 +117,12 @@ export function deriveNodeIdFromEntropy(
     nonMainnet: boolean
 ): string {
     const coinType = nonMainnet ? 1 : 0;
-    const { publicKey } = bip32
-        .fromSeed(entropy)
-        .derivePath(`m/1017'/${coinType}'/6'/0/0`);
+    const { publicKey } = HDKey.fromMasterSeed(entropy).derive(
+        `m/1017'/${coinType}'/6'/0/0`
+    );
+    if (!publicKey) {
+        throw new Error('Failed to derive node public key');
+    }
     return Buffer.from(publicKey).toString('hex');
 }
 

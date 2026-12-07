@@ -3,7 +3,7 @@
 import { bech32 } from 'bech32';
 import BigNumber from 'bignumber.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import * as secp from '@noble/secp256k1';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import base64Utils from './Base64Utils';
 import { MAX_SATS, SATS_PER_BTC } from './BitcoinConstants';
 
@@ -46,7 +46,7 @@ export interface DecodedBolt11 {
 }
 
 class Bolt11Utils {
-    // Decoding triggers ECDSA pubkey recovery via @noble/secp256k1, which is
+    // Decoding triggers ECDSA pubkey recovery via @noble/curves, which is
     // ~5–20 ms per call on a phone. The Activity view calls decode() repeatedly
     // for the same payment_request strings (once per invoice, sometimes twice),
     // so an LRU cache keyed by the raw input collapses those into a single
@@ -337,12 +337,12 @@ class Bolt11Utils {
             toSign.set(prefixBytes, 0);
             toSign.set(dataBytes, prefixBytes.length);
             const hash = sha256(toSign);
-            const pubkey = secp.recoverPublicKey(
-                hash,
-                signature,
-                recoveryFlag,
-                true
-            );
+            const recoveredSig = new Uint8Array(65);
+            recoveredSig[0] = recoveryFlag;
+            recoveredSig.set(signature, 1);
+            const pubkey = secp256k1.recoverPublicKey(recoveredSig, hash, {
+                prehash: false
+            });
             return {
                 destination: base64Utils.bytesToHex(Array.from(pubkey)),
                 signature: base64Utils.bytesToHex(Array.from(signature)),

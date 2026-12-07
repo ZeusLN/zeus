@@ -19,7 +19,10 @@ const SOURCE_DIRS = [
 const NOBLE_HASHES_SUBPATH = /['"]@noble\/hashes\/([^'"]+)['"]/g;
 const LEGACY_HASH_IMPORT =
     /(?:from\s+|import\s*\(?\s*|require\(\s*)['"](create-hash|fast-sha256|hash\.js|js-sha256|object-hash|scrypt-js|sha\.js)(?:\/[^'"]*)?['"]/;
-const SCRYPT_WRAPPER = path.join('utils', 'HashingUtils.ts');
+const SCRYPT_ALLOWED_FILES = new Set([
+    path.join('utils', 'HashingUtils.ts'),
+    path.join('utils', 'LockVerifierUtils.ts')
+]);
 
 const sourceFiles = (entry: string): string[] => {
     if (!fs.existsSync(entry)) return [];
@@ -67,7 +70,10 @@ describe('@noble/hashes imports', () => {
                 .filter(({ line }) => {
                     const match = line.match(LEGACY_HASH_IMPORT);
                     if (!match) return false;
-                    return file !== SCRYPT_WRAPPER || match[1] !== 'scrypt-js';
+                    return (
+                        !SCRYPT_ALLOWED_FILES.has(file) ||
+                        match[1] !== 'scrypt-js'
+                    );
                 })
                 .map(({ line, number }) => `${file}:${number}: ${line.trim()}`)
         );

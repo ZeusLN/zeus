@@ -8,7 +8,7 @@ jest.mock('../utils/LocaleUtils');
 import * as bitcoin from 'bitcoinjs-lib';
 
 import SweepStore from './SweepStore';
-import ecc from '../zeus_modules/noble_ecc';
+import ecc from '@bitcoinerlab/secp256k1';
 
 // The app initializes this through the AddressUtils import side effect
 bitcoin.initEccLib(ecc);
