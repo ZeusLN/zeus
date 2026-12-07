@@ -1,4 +1,5 @@
-import { action, observable, runInAction } from 'mobx';
+import { action, computed, observable, runInAction } from 'mobx';
+import isEqual from 'lodash/isEqual';
 
 // LN
 import Payment from './../models/Payment';
@@ -533,6 +534,11 @@ export default class ActivityStore {
                 cashuEnabled: !!this.settingsStore.settings?.ecash?.enableCashu
             })
         );
+
+    @computed
+    public get filtersAreDefault(): boolean {
+        return isEqual(this.getEffectiveFilters(), DEFAULT_FILTERS);
+    }
 
     @action
     public setFilters = async (filters: Filter, locale?: string) => {

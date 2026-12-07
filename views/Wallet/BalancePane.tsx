@@ -953,12 +953,9 @@ export default class BalancePane extends React.PureComponent<
                                                             </Text>
                                                         </View>
                                                         <Amount
-                                                            sats={CashuStore.offlineSpentTokens.reduce(
-                                                                (sum, t) =>
-                                                                    sum +
-                                                                    t.getAmount,
-                                                                0
-                                                            )}
+                                                            sats={
+                                                                CashuStore.offlineSpentBalanceSats
+                                                            }
                                                             sensitive
                                                             toggleable
                                                             colorOverride="#fff"
