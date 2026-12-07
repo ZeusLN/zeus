@@ -43,6 +43,7 @@
     "general.share": "Μοιραστείτε ",
     "general.goBack": "Επιστροφή",
     "general.lightning": "Lightning",
+    "general.zap": "Zap",
     "general.onchain": "Εντός της αλυσίδας",
     "general.withdrawalRequest": "Αίτημα ανάληψης",
     "general.bolt12Requirement": "Σημείωση: Για αυτή τη λειτουργία, πρέπει τουλάχιστον ένας από τους συνεργάτες του καναλιού σας να υποστηρίζει την ανταλλαγή μηνυμάτων BOLT 12 onion.",
