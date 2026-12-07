@@ -20,7 +20,7 @@ import NodeInfoStore from '../../stores/NodeInfoStore';
 import LSPS7OrderResponse from './OrderResponse';
 
 import Storage from '../../storage';
-import { LSPOrderState } from '../../models/LSP';
+import { isResponseForOrder, LSPOrderState } from '../../models/LSP';
 
 interface OrderProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -87,6 +87,11 @@ export default class LSPS7Order extends React.Component<
                             order: temporaryOrder?.order
                         });
 
+                        // an error left by an earlier request is not this
+                        // order's, and hardware back skips onBack
+                        LSPStore.error = false;
+                        LSPStore.error_msg = '';
+
                         this.watchForReply(id, orderShouldUpdate);
 
                         const request = LSPStore.lsps7GetOrderCustomMessage(
@@ -127,9 +132,10 @@ export default class LSPS7Order extends React.Component<
         this.replyDisposer = reaction(
             () => LSPStore.getExtensionOrderResponse,
             (orderData) => {
+                // every get_order caller writes to this slot, so it can hold
+                // another order's reply
+                if (!isResponseForOrder(orderData, id)) return;
                 const result = orderData?.result || orderData;
-                // the slot is shared with the other order requests
-                if (result?.order_id !== id) return;
                 this.replyReceived = true;
                 this.setState({ order: orderData, fetchOldOrder: false });
                 console.log('Latest Order state fetched!');

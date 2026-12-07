@@ -255,6 +255,29 @@ describe.each([
         expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
     });
 
+    it('shows no warning when an earlier request left an error', async () => {
+        store.error = true;
+        store.error_msg = 'timed out';
+        await renderView();
+        await act(async () => settle());
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+    });
+
+    it("does not show an earlier request's message for this order's error", async () => {
+        store.error = true;
+        store.error_msg = 'timed out';
+        await renderView();
+        await act(async () => {
+            runInAction(() => (store.error = true));
+            settle();
+        });
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
+    });
+
     it('shows no warning over a reply when an older error is left', async () => {
         store.error = true;
         store.error_msg = 'timed out';
