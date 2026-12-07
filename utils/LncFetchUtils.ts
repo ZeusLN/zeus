@@ -55,12 +55,15 @@ export const fetchLncData = async (
         if (!isCurrent()) return false;
         await NodeInfoStore.getNodeInfo();
         if (!isCurrent()) return false;
-        if (BackendUtils.supportsAccounts()) await UTXOsStore.listAccounts();
-        if (!isCurrent()) return false;
-        await BalanceStore.getCombinedBalance();
-        if (!isCurrent()) return false;
-        if (BackendUtils.supportsChannelManagement())
-            await ChannelsStore.getChannels();
+        await Promise.all([
+            BackendUtils.supportsAccounts()
+                ? UTXOsStore.listAccounts()
+                : Promise.resolve(),
+            BalanceStore.getCombinedBalance(),
+            BackendUtils.supportsChannelManagement()
+                ? ChannelsStore.getChannels()
+                : Promise.resolve()
+        ]);
         if (!isCurrent()) return false;
         // The session may have come up in the background after an
         // earlier connect() timed out and left its error set
