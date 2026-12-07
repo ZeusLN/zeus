@@ -1744,3 +1744,51 @@ describe('Receive route hint mode label', () => {
         expect(text).not.toContain('views.Receive.routeHintMode');
     });
 });
+
+describe('Receive custom route hints with the LSP', () => {
+    const selected = [{ user_channel_id: 'a' }];
+
+    const pressCreate = (lspIsActive: boolean) => {
+        (BackendUtils as any).supportsRouteHints = jest.fn(() => true);
+        (BackendUtils as any).supportsRouteHintUserChannelIds = jest.fn(
+            () => true
+        );
+        const createUnifiedInvoice = jest.fn(
+            (_params: any) => new Promise(() => {})
+        );
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: { createUnifiedInvoice },
+            SettingsStore: { settings: {} },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: { reset: jest.fn() },
+            ChannelsStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            initialLoad: false,
+            lspIsActive,
+            routeHintMode: 1,
+            selectedRouteHintChannels: selected as any
+        };
+        const find = (node: any): any => {
+            if (Array.isArray(node)) return node.map(find).find(Boolean);
+            if (!node?.props) return undefined;
+            if (node.props.title === 'views.Receive.createInvoice') return node;
+            return find(Object.values(node.props));
+        };
+        find(view.render()).props.onPress();
+        return createUnifiedInvoice.mock.calls[0][0];
+    };
+
+    it('sends the selected channels without the LSP', () => {
+        expect(pressCreate(false).routeHintChannels).toBe(selected);
+    });
+
+    it('does not apply a selection the LSP screen hides', () => {
+        expect(pressCreate(true).routeHintChannels).toBeUndefined();
+    });
+});

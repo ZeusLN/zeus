@@ -22,7 +22,8 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsOnchainReceiving: jest.fn(() => false),
         createInvoice: jest.fn(),
         lookupInvoice: jest.fn(),
-        supportsRouteHintUserChannelIds: jest.fn(() => false)
+        supportsRouteHintUserChannelIds: jest.fn(() => false),
+        getChannels: jest.fn()
     }
 }));
 jest.mock('../utils/LocaleUtils');
@@ -2437,7 +2438,17 @@ describe('InvoicesStore.createInvoice route hints', () => {
         (BackendUtils.supportsRouteHintUserChannelIds as jest.Mock)
             .mockReset()
             .mockReturnValue(true);
+        mockOpenChannels(['a', 'b', 'c', 'd']);
     });
+
+    const mockOpenChannels = (ids: string[]) =>
+        (BackendUtils.getChannels as jest.Mock).mockReset().mockResolvedValue({
+            channels: ids.map((id) => ({
+                user_channel_id: id,
+                is_channel_ready: true,
+                has_counterparty_forwarding_info: true
+            }))
+        });
 
     const hintChannel = (id: string) => ({
         user_channel_id: id,
@@ -2466,13 +2477,13 @@ describe('InvoicesStore.createInvoice route hints', () => {
         expect(req.private).toBe(true);
     });
 
-    it('errors instead of silently dropping channels that are not ready or lack a user channel id', async () => {
+    it('errors when a selected channel has closed since it was picked', async () => {
         const store = newHintStore();
         await store.createInvoice({
             memo: '',
             value: '1000',
             routeHints: true,
-            routeHintChannels: [hintChannel('a'), { canBeRouteHint: false }]
+            routeHintChannels: [hintChannel('a'), hintChannel('gone')]
         } as any);
         expect(BackendUtils.createInvoice).not.toHaveBeenCalled();
         expect(store.creatingInvoiceError).toBe(true);
@@ -2492,16 +2503,31 @@ describe('InvoicesStore.createInvoice route hints', () => {
         expect(BackendUtils.createInvoice).not.toHaveBeenCalled();
         expect(store.creatingInvoiceError).toBe(true);
         expect(store.error_msg).toBe(
-            'stores.InvoicesStore.routeHintsLimitExceeded'
+            'components.HopPicker.routeHintsLimitReached'
         );
     });
+    it('creates no invoice when the channel list cannot be read', async () => {
+        (BackendUtils.getChannels as jest.Mock).mockRejectedValue(
+            new Error('Node not initialized')
+        );
+        const store = newHintStore();
+        await store.createInvoice({
+            memo: '',
+            value: '1000',
+            routeHints: true,
+            routeHintChannels: [hintChannel('a')]
+        } as any);
+        expect(BackendUtils.createInvoice).not.toHaveBeenCalled();
+        expect(store.error_msg).toBe('Error: Node not initialized');
+    });
+
     it('leaves the Receive screen alone when a silent call has an unavailable channel', async () => {
         const store = newHintStore();
         await store.createInvoice({
             memo: '',
             value: '1000',
             routeHints: true,
-            routeHintChannels: [{ canBeRouteHint: false }],
+            routeHintChannels: [hintChannel('gone')],
             silent: true
         } as any);
         expect(BackendUtils.createInvoice).not.toHaveBeenCalled();

@@ -2920,6 +2920,7 @@ export default class Receive extends React.Component<
                                                             )}
 
                                                         {BackendUtils.supportsRouteHints() &&
+                                                            !lspIsActive &&
                                                             routeHints && (
                                                                 <HopPicker
                                                                     ref={(
@@ -3176,8 +3177,9 @@ export default class Receive extends React.Component<
                                                                       false,
                                                             routeHints,
                                                             routeHintChannels:
+                                                                !lspIsActive &&
                                                                 routeHintMode ===
-                                                                RouteHintMode.Custom
+                                                                    RouteHintMode.Custom
                                                                     ? selectedRouteHintChannels
                                                                     : undefined,
                                                             addressType:

@@ -442,29 +442,58 @@ export default class InvoicesStore {
         if (routeHints) {
             if (routeHintChannels?.length) {
                 if (BackendUtils.supportsRouteHintUserChannelIds()) {
-                    const userChannelIds = routeHintChannels
-                        .filter((channel) => channel.canBeRouteHint)
-                        .map((channel) => channel.user_channel_id as string);
-                    const maxHints = maxRouteHints();
-                    if (
-                        userChannelIds.length !== routeHintChannels.length ||
-                        userChannelIds.length > maxHints
-                    ) {
-                        const unavailable =
-                            userChannelIds.length !== routeHintChannels.length;
+                    const fail = (message: string) => {
                         if (shared())
                             runInAction(() => {
                                 this.creatingInvoiceError = true;
                                 this.creatingInvoice = false;
-                                this.error_msg = unavailable
-                                    ? localeString(
-                                          'stores.InvoicesStore.routeHintChannelUnavailable'
-                                      )
-                                    : localeString(
-                                          'stores.InvoicesStore.routeHintsLimitExceeded',
-                                          { count: maxHints }
-                                      );
+                                this.error_msg = message;
                             });
+                    };
+                    // the selected objects date from when they were picked,
+                    // so a channel can have closed since
+                    let availableIds: Set<string | undefined>;
+                    try {
+                        const { channels } = await BackendUtils.getChannels();
+                        availableIds = new Set(
+                            channels
+                                .map((channel: any) => new Channel(channel))
+                                .filter(
+                                    (channel: Channel) => channel.canBeRouteHint
+                                )
+                                .map(
+                                    (channel: Channel) =>
+                                        channel.user_channel_id
+                                )
+                        );
+                    } catch (error: any) {
+                        fail(
+                            error?.toString() ||
+                                localeString(
+                                    'stores.InvoicesStore.errorCreatingInvoice'
+                                )
+                        );
+                        return;
+                    }
+                    const userChannelIds = routeHintChannels
+                        .map((channel) => channel.user_channel_id as string)
+                        .filter((id) => availableIds.has(id));
+                    if (userChannelIds.length !== routeHintChannels.length) {
+                        fail(
+                            localeString(
+                                'stores.InvoicesStore.routeHintChannelUnavailable'
+                            )
+                        );
+                        return;
+                    }
+                    const maxHints = maxRouteHints();
+                    if (userChannelIds.length > maxHints) {
+                        fail(
+                            localeString(
+                                'components.HopPicker.routeHintsLimitReached',
+                                { count: maxHints }
+                            )
+                        );
                         return;
                     }
                     req.route_hint_user_channel_ids = userChannelIds;
