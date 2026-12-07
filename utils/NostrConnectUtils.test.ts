@@ -1816,6 +1816,29 @@ describe('NostrConnectUtils', () => {
                     expect(tx.description_hash).toBe(sha256Hex(zapRequest));
                 });
 
+                // Core Lightning keeps the description as description, and
+                // the hash comes from the bolt11 in hex
+                it('sends the stored description of a Core Lightning invoice', () => {
+                    const activity: ConnectionActivity = {
+                        id: INVOICE_A,
+                        type: 'make_invoice',
+                        payment_source: 'lightning',
+                        status: 'success',
+                        invoice: new Invoice(
+                            lndInvoice({
+                                description: zapRequest,
+                                description_hash: sha256Hex(zapRequest)
+                            })
+                        )
+                    };
+
+                    const tx = toTransaction(activity);
+
+                    expect(activity.invoice?.getMemo).toBe('Great post');
+                    expect(tx.description).toBe(zapRequest);
+                    expect(tx.description_hash).toBe(sha256Hex(zapRequest));
+                });
+
                 it('sends no description when the stored memo was cut', () => {
                     const tx = toTransaction(
                         hashedActivity(zapRequest.slice(0, 40), zapRequest)
