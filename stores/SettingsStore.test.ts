@@ -1417,6 +1417,8 @@ describe('SettingsStore.updateSettings refresh flag', () => {
     // must not cost another refetch (#4751).
     it.each([
         ['authenticationAttempts', 0, 1],
+        ['isBiometryEnabled', true, false],
+        ['biometryKeyBound', false, true],
         ['supportedBiometryType', 'Biometrics', 'FaceID'],
         ['initialLoad', true, false],
         ['resetExpressGraphSyncOnStartup', true, false],
@@ -2834,6 +2836,7 @@ describe('SettingsStore biometrics', () => {
                 isBiometryEnabled: false,
                 biometryKeyBound: false
             });
+            expect(store.triggerSettingsRefresh).toBe(false);
         });
     });
 
@@ -2849,6 +2852,9 @@ describe('SettingsStore biometrics', () => {
             expect(BiometricMock.createBiometryKey).toHaveBeenCalled();
             expect(persistedSettings().biometryKeyBound).toBe(true);
             expect(store.isBiometryConfigured()).toBe(true);
+            // the Lockscreen does not await this, so the write can land
+            // after the Wallet screen took focus; it must not arm a refetch
+            expect(store.triggerSettingsRefresh).toBe(false);
         });
 
         it('does not replace an existing bound key', async () => {

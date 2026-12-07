@@ -245,17 +245,14 @@ export default class Security extends React.Component<
             return;
         }
 
-        // a key invalidated by an enrollment change can no longer verify,
-        // and must not keep biometrics stuck on
+        // Turning biometrics off only removes an unlock method from a session
+        // that is already unlocked, so only a cancel keeps them on. Requiring
+        // a successful verification would leave them stuck on whenever the
+        // key stops working without being reported as invalidated.
         const result = await verifyBiometry(promptMessage);
-        if (result === 'success' || result === 'invalidated') {
-            await SettingsStore.disableBiometry();
-            this.setState({ isBiometryEnabled: false });
-        } else if (result === 'failed') {
-            this.showBiometryError(
-                'views.Settings.Security.Biometrics.disableFailed'
-            );
-        }
+        if (result === 'cancelled') return;
+        await SettingsStore.disableBiometry();
+        this.setState({ isBiometryEnabled: false });
     }
 
     showBiometryError = (localeKey: string) =>
