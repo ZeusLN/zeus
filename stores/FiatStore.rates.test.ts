@@ -48,6 +48,16 @@ const USD = {
 describe('FiatStore.getFiatRates from the ZEUS rates host', () => {
     beforeEach(() => jest.clearAllMocks());
 
+    it('fetches the rates from rates.zeusln.com', async () => {
+        respondWith(200, [USD]);
+        await fetchRates();
+
+        expect(mockFetch).toHaveBeenLastCalledWith(
+            'GET',
+            'https://rates.zeusln.com/api/rates'
+        );
+    });
+
     it('stores an array of rates', async () => {
         respondWith(200, [USD]);
         const store = await fetchRates();
