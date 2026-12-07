@@ -1,10 +1,4 @@
-import ReactNativeBlobUtil from 'react-native-blob-util';
 import { settingsStore, nodeInfoStore } from '../stores/Stores';
-import {
-    doTorRequest,
-    isOnionHttpsUrl,
-    RequestMethod
-} from '../utils/TorUtils';
 import TorWebSocket from '../utils/TorWebSocket';
 import Invoice from './../models/Invoice';
 import OpenChannelRequest from './../models/OpenChannelRequest';
@@ -28,7 +22,7 @@ import {
     TransactionPageRequest
 } from './../utils/OnchainTransactionUtils';
 import { sha256Bytes } from './../utils/HashingUtils';
-import { inFlightRequestKey } from './../utils/InFlightRequestUtils';
+import { executeRestRequest } from './../utils/RestClientUtils';
 import { deferred } from './../utils/StreamRequestUtils';
 import BigNumber from 'bignumber.js';
 
@@ -59,126 +53,38 @@ export default class LND {
         certVerification: boolean = false,
         useTor?: boolean,
         timeout?: number
-    ) => {
-        const id = inFlightRequestKey(headers, url, data);
-        if (calls.has(id)) {
-            return calls.get(id);
-        }
-        // API is a bit of a mess but
-        // If tor enabled in setting, start up the daemon here
-        if (useTor === true) {
-            calls.set(
-                id,
-                doTorRequest(
-                    url,
-                    method as RequestMethod,
-                    JSON.stringify(data),
-                    headers,
-                    // .onion-over-Tor: bypass TLS validation (the .onion
-                    // address authenticates at the Tor layer, upstream
-                    // self-signed certs can't match anyway).
-                    // Clearnet-over-Tor: keep strict TLS because exit
-                    // nodes can MITM.
-                    isOnionHttpsUrl(url),
-                    // undefined keeps doTorRequest's own default; only
-                    // request-scoped deadlines (payments) override it
-                    timeout
-                )
-                    .then((response: any) => {
-                        calls.delete(id);
-                        return response;
-                    })
-                    .catch((error: any) => {
-                        // evict rejected requests too, otherwise every
-                        // subsequent identical call gets the same cached
-                        // rejection until the next reconnect clears the map
-                        calls.delete(id);
-                        throw error;
-                    })
-            );
-        } else {
-            const timeoutPromise = new Promise((_, reject) => {
-                setTimeout(
-                    () => reject(new Error('Request timeout')),
-                    timeout || this.defaultTimeout
+    ) =>
+        executeRestRequest({
+            calls,
+            headers,
+            url,
+            method,
+            data,
+            certVerification,
+            useTor,
+            timeout,
+            defaultTimeout: this.defaultTimeout,
+            parseErrorResponse: (response: any) => {
+                let grpcCode: unknown;
+                try {
+                    grpcCode = grpcErrorCode(response.json());
+                } catch {
+                    // non-JSON body: leave grpcCode undefined
+                }
+                const message =
+                    response.data && typeof response.data === 'string'
+                        ? response.data
+                        : localeString('backends.LND.restReq.connectionError');
+                return markRestErrorResponse(
+                    new Error(message),
+                    grpcCode,
+                    response.info().status
                 );
-            });
-
-            const fetchPromise = ReactNativeBlobUtil.config({
-                trusty: !certVerification,
-                // never replay the macaroon / rune headers to a redirect target
-                followRedirect: false,
-                // RNBlobUtil's native default is 60s; without this a
-                // payment request holding the connection open longer than
-                // that dies natively no matter what the race below allows
-                timeout: timeout || this.defaultTimeout
-            })
-                .fetch(method, url, headers, data ? JSON.stringify(data) : data)
-                .then((response: any) => {
-                    calls.delete(id);
-                    if (response.info().status < 300) {
-                        // handle ws responses
-                        if (response.data.includes('\n')) {
-                            const split = response.data.split('\n');
-                            const length = split.length;
-                            // last instance is empty
-                            return JSON.parse(split[length - 2]);
-                        }
-                        return response.json();
-                    } else {
-                        let grpcCode: unknown;
-                        try {
-                            const errorInfo = response.json();
-                            grpcCode = grpcErrorCode(errorInfo);
-                            throw markRestErrorResponse(
-                                new Error(
-                                    (errorInfo.error &&
-                                        errorInfo.error.message) ||
-                                        errorInfo.message ||
-                                        errorInfo.error
-                                ),
-                                grpcCode,
-                                response.info().status
-                            );
-                        } catch (e) {
-                            if (
-                                response.data &&
-                                typeof response.data === 'string'
-                            ) {
-                                throw markRestErrorResponse(
-                                    new Error(response.data),
-                                    grpcCode,
-                                    response.info().status
-                                );
-                            } else {
-                                throw markRestErrorResponse(
-                                    new Error(
-                                        localeString(
-                                            'backends.LND.restReq.connectionError'
-                                        )
-                                    ),
-                                    grpcCode,
-                                    response.info().status
-                                );
-                            }
-                        }
-                    }
-                });
-
-            const racePromise = Promise.race([
-                fetchPromise,
-                timeoutPromise
-            ]).catch((error) => {
-                calls.delete(id);
-                console.log('Request timed out for:', url);
-                throw error;
-            });
-
-            calls.set(id, racePromise);
-        }
-
-        return await calls.get(id);
-    };
+            },
+            onError: (_error, reqUrl) => {
+                console.log('Request timed out for:', reqUrl);
+            }
+        });
 
     supports = (minVersion: string, eosVersion?: string) => {
         const { nodeInfo } = nodeInfoStore;
