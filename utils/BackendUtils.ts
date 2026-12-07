@@ -116,8 +116,6 @@ class BackendUtils {
         this.call('decodePaymentRequest', args);
     payLightningInvoice = (...args: any[]) =>
         this.call('payLightningInvoice', args);
-    payLightningInvoiceStreaming = (...args: any[]) =>
-        this.call('payLightningInvoiceStreaming', args);
     sendKeysend = (...args: any[]) => this.call('sendKeysend', args);
     closeChannel = (...args: any[]) => this.call('closeChannel', args);
     getNodeInfo = (...args: any[]) => this.call('getNodeInfo', args);
