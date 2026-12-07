@@ -203,8 +203,10 @@ const setup = async ({
         ...edit
     };
     const NostrWalletConnectStore = {
-        maxBudgetLimit: 500_000,
-        maxBudgetSource: 'lightning',
+        getMaxBudget: jest.fn((source?: string) =>
+            source === 'cashu' ? 200_000 : 500_000
+        ),
+        isCashuAvailable: false,
         errorMessage: '',
         connections: [{ id: 'new-id' }],
         loadMaxBudget: jest.fn(() => Promise.resolve()),
@@ -852,5 +854,161 @@ describe('AddOrEditNWCConnection editing', () => {
         expect(
             screen.getByText(/^channel\.expirationStatus\.expired: /)
         ).toBeTruthy();
+    });
+});
+
+describe('AddOrEditNWCConnection payment source', () => {
+    const TITLE = `${NWC}.paymentSource`;
+    const balances = (lightning: number, cashu: number) => ({
+        isCashuAvailable: true,
+        getMaxBudget: jest.fn((source?: string) =>
+            source === 'cashu' ? cashu : lightning
+        )
+    });
+    const pick = async (source: 'lightning' | 'cashu') =>
+        act(async () => {
+            fireEvent.press(screen.getByText(`general.${source}`));
+        });
+
+    it('is not offered without ecash', async () => {
+        await setup();
+        await typeName('My app');
+        await press(NEXT);
+        expect(screen.queryByText(TITLE)).toBeNull();
+        await press('pick:10,000 general.sats');
+        await press(NEXT);
+        expect(screen.queryByLabelText(/paymentSource/)).toBeNull();
+    });
+
+    it('is picked in the budget step, reviewed and saved', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            store: balances(500_000, 200_000)
+        });
+        await typeName('My app');
+        expect(screen.queryByText(TITLE)).toBeNull();
+        await press(NEXT);
+        expect(screen.getByText(TITLE)).toBeTruthy();
+        expect(screen.getByText('500,000 general.sats')).toBeTruthy();
+
+        await pick('cashu');
+        expect(screen.getByText('200,000 general.sats')).toBeTruthy();
+        await press('pick:10,000 general.sats');
+        await press(NEXT);
+        // the summary row opens the budget step again
+        await press(`${TITLE}: general.cashu`);
+        expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
+        await press(NEXT);
+        await press(CREATE);
+        expect(NostrWalletConnectStore.createConnection).toHaveBeenCalledWith(
+            expect.objectContaining({
+                paymentSource: 'cashu',
+                budgetAmount: 10_000
+            })
+        );
+    });
+
+    it('checks the budget against the picked balance', async () => {
+        await setup({ store: balances(500_000, 5_000) });
+        await typeName('My app');
+        await press(NEXT);
+        await press('pick:10,000 general.sats');
+        await pick('cashu');
+        await press(NEXT);
+        expect(
+            screen.getByText(`error:${NWC}.validation.budgetAboveLimit`)
+        ).toBeTruthy();
+        // the amount is kept, so moving back needs no typing
+        await pick('lightning');
+        await press(NEXT);
+        expect(screen.getByText(STEP(3, 3, 'review'))).toBeTruthy();
+    });
+
+    it.each([
+        [0, 500, 'cashu'],
+        [800, 500, 'lightning'],
+        [0, 0, 'lightning']
+    ])(
+        'starts with %i Lightning and %i Cashu sats on %s',
+        async (lightning, cashu, expected) => {
+            const { NostrWalletConnectStore } = await setup({
+                store: balances(lightning, cashu)
+            });
+            await typeName('Reader');
+            await pickAccess(`${NWC}.readOnly`);
+            await press(NEXT);
+            await press(CREATE);
+            expect(
+                NostrWalletConnectStore.createConnection
+            ).toHaveBeenCalledWith(
+                expect.objectContaining({ paymentSource: expected })
+            );
+        }
+    );
+
+    it('keeps the picked source when the balance is loaded again', async () => {
+        const store = balances(0, 500);
+        const { listeners } = await setup({ store });
+        await typeName('My app');
+        await press(NEXT);
+        await pick('lightning');
+        await act(async () => listeners.focus());
+        expect(screen.getByText(`${NWC}.noBalanceAvailable`)).toBeTruthy();
+    });
+
+    it('is picked in Review for a connection with no budget step', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            store: balances(500_000, 200_000)
+        });
+        await typeName('Shop');
+        await pickAccess(`${NWC}.invoiceOnly`);
+        await press(NEXT);
+        expect(screen.getByText(STEP(2, 2, 'review'))).toBeTruthy();
+        await pick('cashu');
+        await press(CREATE);
+        expect(NostrWalletConnectStore.createConnection).toHaveBeenCalledWith(
+            expect.objectContaining({ paymentSource: 'cashu' })
+        );
+    });
+
+    it('moves an ecash connection to Lightning with ecash turned off', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            edit: { paymentSource: 'cashu' }
+        });
+        await pick('lightning');
+        // still offered, to change it back before saving
+        expect(screen.getByText(TITLE)).toBeTruthy();
+        await press(UPDATE);
+        expect(NostrWalletConnectStore.updateConnection).toHaveBeenCalledWith(
+            'id',
+            expect.objectContaining({ paymentSource: 'lightning' })
+        );
+    });
+
+    it('keeps a budget above the balance only on the source it was set for', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            edit: {
+                permissions: NostrConnectUtils.getFullAccessPermissions(),
+                maxAmountSats: 5_000,
+                paymentSource: 'lightning'
+            },
+            store: balances(1_000, 2_000)
+        });
+        await pick('cashu');
+        await press(UPDATE);
+        expect(
+            screen.getByText(`error:${NWC}.validation.budgetAboveLimit`)
+        ).toBeTruthy();
+        expect(NostrWalletConnectStore.updateConnection).not.toHaveBeenCalled();
+
+        await pick('lightning');
+        await typeName('Renamed');
+        await press(UPDATE);
+        expect(NostrWalletConnectStore.updateConnection).toHaveBeenCalledWith(
+            'id',
+            expect.objectContaining({
+                maxAmountSats: 5_000,
+                paymentSource: 'lightning'
+            })
+        );
     });
 });

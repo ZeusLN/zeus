@@ -40,6 +40,7 @@ import ModalStore from '../../../stores/ModalStore';
 
 import NWCConnection, {
     BudgetRenewalType,
+    ConnectionPaymentSourceType,
     PermissionType,
     TimeUnit
 } from '../../../models/NWCConnection';
@@ -51,6 +52,7 @@ import BudgetSection, {
     budgetUnits
 } from './form/BudgetSection';
 import ExpirySection from './form/ExpirySection';
+import PaymentSourceSection from './form/PaymentSourceSection';
 import ReviewSummary from './form/ReviewSummary';
 import StepIndicator from './form/StepIndicator';
 import AnimatedEntry from './form/AnimatedEntry';
@@ -78,8 +80,6 @@ interface AddOrEditNWCConnectionState {
     // 1 after moving forward a step, -1 after moving back
     stepDirection: 1 | -1;
     budgetInput: BudgetInput;
-    maxBudgetSats: number;
-    maxBudgetSource: 'lightning' | 'cashu';
     error: string;
     // the edited connection is being loaded
     loading: boolean;
@@ -109,8 +109,6 @@ export default class AddOrEditNWCConnection extends React.Component<
         stepIndex: 0,
         stepDirection: 1,
         budgetInput: budgetInputFromSats(0),
-        maxBudgetSats: 0,
-        maxBudgetSource: 'lightning',
         error: '',
         loading: this.isEdit,
         checking: false,
@@ -125,6 +123,7 @@ export default class AddOrEditNWCConnection extends React.Component<
     // the next render must not move on a step again
     private advancing = false;
     private maxBudgetRefresh?: Promise<void>;
+    private paymentSourcePicked = false;
 
     get isEdit(): boolean {
         return !!this.props.route.params?.isEdit;
@@ -169,6 +168,7 @@ export default class AddOrEditNWCConnection extends React.Component<
         const maxBudget = this.refreshMaxBudget();
         if (!this.isEdit) {
             await maxBudget;
+            this.selectDefaultPaymentSource();
             return;
         }
         // The form shows once both are in: before that it would be the
@@ -192,20 +192,30 @@ export default class AddOrEditNWCConnection extends React.Component<
     // it again: a refresh still running is shared
     refreshMaxBudget = (): Promise<void> => {
         if (!this.maxBudgetRefresh) {
-            this.maxBudgetRefresh = this.loadMaxBudget().finally(() => {
-                this.maxBudgetRefresh = undefined;
-            });
+            this.maxBudgetRefresh =
+                this.props.NostrWalletConnectStore.loadMaxBudget().finally(
+                    () => {
+                        this.maxBudgetRefresh = undefined;
+                    }
+                );
         }
         return this.maxBudgetRefresh;
     };
 
-    loadMaxBudget = async () => {
+    // A new connection starts on Lightning, unless only ecash has a balance.
+    // Only when the screen opens, and never over a choice already made.
+    selectDefaultPaymentSource = () => {
         const { NostrWalletConnectStore } = this.props;
-        await NostrWalletConnectStore.loadMaxBudget();
-        this.setState({
-            maxBudgetSats: Math.max(0, NostrWalletConnectStore.maxBudgetLimit),
-            maxBudgetSource: NostrWalletConnectStore.maxBudgetSource
-        });
+        if (
+            !this.paymentSourcePicked &&
+            this.state.form.budgetSats === 0 &&
+            NostrWalletConnectStore.getMaxBudget('lightning') <= 0 &&
+            NostrWalletConnectStore.getMaxBudget('cashu') > 0
+        ) {
+            this.setState((state) => ({
+                form: { ...state.form, paymentSource: 'cashu' }
+            }));
+        }
     };
 
     loadConnection = async () => {
@@ -231,13 +241,42 @@ export default class AddOrEditNWCConnection extends React.Component<
         });
     };
 
+    get maxBudgetSats(): number {
+        return Math.max(
+            0,
+            this.props.NostrWalletConnectStore.getMaxBudget(
+                this.state.form.paymentSource
+            )
+        );
+    }
+
+    // The budget the connection is saved with may be kept above the balance,
+    // but only while it draws from the balance it was set for
+    get originalBudgetSats(): number | undefined {
+        const { form, original } = this.state;
+        return original?.paymentSource === form.paymentSource
+            ? original.budgetSats
+            : undefined;
+    }
+
+    // Offered with ecash enabled, and to move a connection off ecash once
+    // it no longer is
+    get showPaymentSource(): boolean {
+        const { form, original } = this.state;
+        return (
+            this.props.NostrWalletConnectStore.isCashuAvailable ||
+            form.paymentSource === 'cashu' ||
+            original?.paymentSource === 'cashu'
+        );
+    }
+
     get formContext(): FormContext {
-        const { original, maxBudgetSats } = this.state;
+        const { original } = this.state;
         return {
             defaultRelays: DEFAULT_NOSTR_RELAYS,
             originalRelayUrl: original ? Form.getRelayUrl(original) : undefined,
-            maxBudgetSats,
-            originalBudgetSats: original?.budgetSats,
+            maxBudgetSats: this.maxBudgetSats,
+            originalBudgetSats: this.originalBudgetSats,
             originalHasNoBudget: !!original && Form.hasNoBudget(original),
             originalOnlySignsMessages:
                 !!original && Form.onlySignsMessages(original)
@@ -300,6 +339,11 @@ export default class AddOrEditNWCConnection extends React.Component<
                 }
             ]
         });
+
+    selectPaymentSource = (paymentSource: ConnectionPaymentSourceType) => {
+        this.paymentSourcePicked = true;
+        this.setField('paymentSource', paymentSource);
+    };
 
     changeBudgetInput = (input: BudgetInput, satAmount: string | number) => {
         // AmountInput reports its amount when it mounts: the same digits in
@@ -525,17 +569,18 @@ export default class AddOrEditNWCConnection extends React.Component<
         );
     };
 
+    renderPaymentSource = () =>
+        this.showPaymentSource && (
+            <PaymentSourceSection
+                selected={this.state.form.paymentSource}
+                disabled={this.state.saving}
+                onSelect={this.selectPaymentSource}
+            />
+        );
+
     renderBudget = () => {
-        const { NostrWalletConnectStore, navigation } = this.props;
-        const {
-            form,
-            budgetInput,
-            maxBudgetSats,
-            maxBudgetSource,
-            original,
-            originalConnection,
-            saving
-        } = this.state;
+        const { form, budgetInput, original, originalConnection, saving } =
+            this.state;
         // saving keeps the budget period running only when there was a
         // budget and its renewal stays the same; otherwise it starts over
         const keepsPeriod =
@@ -546,8 +591,7 @@ export default class AddOrEditNWCConnection extends React.Component<
             <BudgetSection
                 form={form}
                 input={budgetInput}
-                maxBudgetSats={maxBudgetSats}
-                maxBudgetSource={maxBudgetSource}
+                maxBudgetSats={this.maxBudgetSats}
                 spentSats={
                     originalConnection
                         ? keepsPeriod
@@ -557,14 +601,11 @@ export default class AddOrEditNWCConnection extends React.Component<
                               originalConnection.pendingSpendSats
                         : undefined
                 }
-                originalBudgetSats={original?.budgetSats}
+                originalBudgetSats={this.originalBudgetSats}
                 periodStart={
                     keepsPeriod
                         ? originalConnection?.lastBudgetReset
                         : undefined
-                }
-                canOfferCashuSwitch={
-                    NostrWalletConnectStore.canOfferCashuSwitch
                 }
                 disabled={saving}
                 onChangeInput={this.changeBudgetInput}
@@ -573,7 +614,6 @@ export default class AddOrEditNWCConnection extends React.Component<
                     this.setField('budgetRenewal', renewal)
                 }
                 onShowInfo={this.showBudgetInfo}
-                onOpenNWCSettings={() => navigation.navigate('NWCSettings')}
             />
         );
     };
@@ -598,15 +638,25 @@ export default class AddOrEditNWCConnection extends React.Component<
             case 'connection':
                 return this.renderConnection();
             case 'budget':
-                return this.renderBudget();
+                return (
+                    <>
+                        {this.renderPaymentSource()}
+                        {this.renderBudget()}
+                    </>
+                );
             case 'review':
                 return (
                     <>
                         <ReviewSummary
                             form={this.state.form}
+                            showPaymentSource={this.showPaymentSource}
                             disabled={this.state.saving}
                             onEditStep={this.goToStep}
                         />
+                        {/* a connection that cannot pay has no budget step,
+                            but still receives to, or reads, one balance */}
+                        {!Form.canPay(this.state.form) &&
+                            this.renderPaymentSource()}
                         {this.renderExpiry()}
                     </>
                 );
@@ -616,6 +666,7 @@ export default class AddOrEditNWCConnection extends React.Component<
     renderEdit = () => (
         <>
             {this.renderConnection()}
+            {this.renderPaymentSource()}
             {Form.canPay(this.state.form) && this.renderBudget()}
             {this.renderExpiry()}
         </>

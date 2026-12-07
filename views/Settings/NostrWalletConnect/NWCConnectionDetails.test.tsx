@@ -302,4 +302,40 @@ describe('NWCConnectionDetails', () => {
             NostrConnectUtils.getAvailablePermissions as jest.Mock
         ).mockReturnValue([]);
     });
+
+    describe('payment source row', () => {
+        const PAYMENT_SOURCE =
+            'views.Settings.NostrWalletConnect.paymentSource';
+
+        it('is hidden for a Lightning connection while ecash is not available', async () => {
+            await renderDetails(
+                buildConnection(['get_balance'], {
+                    paymentSource: 'lightning'
+                }),
+                { isCashuAvailable: false }
+            );
+
+            expect(screen.queryByText(PAYMENT_SOURCE)).toBeNull();
+        });
+
+        it('shows once ecash is available', async () => {
+            await renderDetails(
+                buildConnection(['get_balance'], {
+                    paymentSource: 'lightning'
+                }),
+                { isCashuAvailable: true }
+            );
+
+            expect(screen.getByText(PAYMENT_SOURCE)).toBeTruthy();
+        });
+
+        it('shows for a Cashu connection even when ecash is no longer available', async () => {
+            await renderDetails(
+                buildConnection(['get_balance'], { paymentSource: 'cashu' }),
+                { isCashuAvailable: false }
+            );
+
+            expect(screen.getByText(PAYMENT_SOURCE)).toBeTruthy();
+        });
+    });
 });

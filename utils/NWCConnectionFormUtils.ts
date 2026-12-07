@@ -3,6 +3,7 @@ import { Nip47Method } from '@getalby/sdk';
 import NWCConnection, {
     BUDGET_RENEWAL_MS,
     BudgetRenewalType,
+    ConnectionPaymentSourceType,
     ExpiryPreset,
     PermissionType,
     TimeUnit
@@ -67,6 +68,8 @@ export interface NWCConnectionForm {
     permissions: Nip47Method[];
     // null when no permission is selected
     permissionType: PermissionType | null;
+    // the balance the connection spends from and receives to
+    paymentSource: ConnectionPaymentSourceType;
     budgetSats: number;
     budgetRenewal: BudgetRenewalType;
     expiryPresetIndex: number;
@@ -84,7 +87,8 @@ export interface FormContext {
     maxBudgetSats: number;
     // the budget the edited connection is saved with: keeping it, or
     // lowering it, is always allowed, even when the balance has dropped
-    // below it since
+    // below it since. Unset once the payment source changes: that budget
+    // was not set against the new balance
     originalBudgetSats?: number;
     // the edited connection can pay with no budget (saved before a budget
     // was required): it can be edited and kept that way
@@ -104,6 +108,7 @@ export const createDefaultForm = (
     customRelayUrl: '',
     permissions: NostrConnectUtils.getFullAccessPermissions(),
     permissionType: PermissionType.FullAccess,
+    paymentSource: 'lightning',
     budgetSats: 0,
     budgetRenewal: BudgetRenewalType.Never,
     expiryPresetIndex: DEFAULT_EXPIRY_PRESET_INDEX,
@@ -139,6 +144,7 @@ export const formFromConnection = (
         permissionType: permissions.length
             ? NostrConnectUtils.determinePermissionType(permissions)
             : null,
+        paymentSource: connection.paymentSource || 'lightning',
         budgetSats: connection.maxAmountSats
             ? Math.floor(Number(connection.maxAmountSats))
             : 0,
@@ -423,6 +429,7 @@ const savedFields = (form: NWCConnectionForm) => ({
     name: form.name.trim(),
     relayUrl: getRelayUrl(form),
     permissions: [...form.permissions].sort(),
+    paymentSource: form.paymentSource,
     budgetSats: canPay(form) ? form.budgetSats : 0,
     budgetRenewal: form.budgetRenewal,
     expiresAt: form.expiresAt?.getTime(),
@@ -461,6 +468,7 @@ export const buildConnectionParams = (
         name: form.name.trim(),
         relayUrl: getRelayUrl(form),
         permissions: form.permissions,
+        paymentSource: form.paymentSource,
         budgetRenewal: form.budgetRenewal,
         // A preset counts from when the connection is created, not from
         // when the form was opened. An edit keeps the date it was given.

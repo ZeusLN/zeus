@@ -38,6 +38,7 @@ import ClockIcon from '../../../assets/images/SVG/Clock.svg';
 
 import BudgetDonut from './BudgetDonut';
 import PermissionChips from './PermissionChips';
+import { paymentSourceTitle } from './form/PaymentSourceSection';
 
 interface NWCConnectionDetailsProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -209,7 +210,8 @@ export default class NWCConnectionDetails extends React.Component<
             totalSpendSats: connection.totalSpendSats,
             lastBudgetReset: connection.lastBudgetReset,
             activity: connection.activity,
-            createdAt: connection.createdAt
+            createdAt: connection.createdAt,
+            paymentSource: connection.paymentSource
         };
         if (connection.maxAmountSats && connection.maxAmountSats > 0) {
             params.budgetAmount = connection.maxAmountSats;
@@ -488,6 +490,18 @@ export default class NWCConnectionDetails extends React.Component<
                                                 : localeString('general.active')
                                         }
                                     />
+
+                                    {(connection.paymentSource === 'cashu' ||
+                                        NostrWalletConnectStore.isCashuAvailable) && (
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.paymentSource'
+                                            )}
+                                            value={paymentSourceTitle(
+                                                connection.paymentSource
+                                            )}
+                                        />
+                                    )}
 
                                     {connection.expiresAt && (
                                         <KeyValue
