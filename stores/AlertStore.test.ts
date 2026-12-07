@@ -221,6 +221,22 @@ describe('AlertStore', () => {
         });
     });
 
+    it('drops the result when the wallet changes during the fallback probes', async () => {
+        const settingsStore = makeSettingsStore();
+        waitForPeersMock.mockResolvedValue([]);
+        probeMock.mockImplementation(async (peers: string[]) => {
+            settingsStore.connectionSeq++;
+            return peers.map((peer) => ({ peer, ms: pingTimes[peer] }));
+        });
+        const store = new AlertStore(settingsStore);
+
+        await store.monitorNeutrinoPeers();
+
+        expect(probeMock).toHaveBeenCalledTimes(1);
+        expect(store.problematicNeutrinoPeers).toEqual([]);
+        expect(store.neutrinoPeerError).toBe(false);
+    });
+
     it('reset clears every alert', async () => {
         const store = new AlertStore(makeSettingsStore());
         await store.checkNeutrinoPeers();

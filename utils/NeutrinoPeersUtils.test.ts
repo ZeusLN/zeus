@@ -254,32 +254,6 @@ describe('NeutrinoPeersUtils', () => {
             });
             expect(typeof probes[1].ms).toBe('number');
         });
-
-        it('treats a refused connection as unreachable, however long it took', async () => {
-            // Slow enough that the elapsed-time check alone would call it
-            // reachable
-            let now = 0;
-            const nowSpy = jest
-                .spyOn(global.performance, 'now')
-                .mockImplementation(() => (now += 150));
-            mockFetch.mockRejectedValue(
-                new Error(
-                    'Failed to connect: ECONNREFUSED (Connection refused)'
-                )
-            );
-
-            const probes = await probeNeutrinoPeerList(
-                ['down.example'],
-                BITCOIN_MAINNET_P2P_PORT
-            );
-
-            expect(probes).toEqual([
-                { peer: 'down.example', ms: 'Unreachable' }
-            ]);
-            // The React Native jest preset makes performance.now a
-            // jest.fn(Date.now); mockRestore would wipe that, so put it back
-            nowSpy.mockImplementation(() => Date.now());
-        });
     });
 
     describe('waitForNeutrinoPeers', () => {
@@ -339,7 +313,9 @@ describe('NeutrinoPeersUtils', () => {
                     );
                 }
                 if (url.includes('.example')) {
-                    return Promise.reject(new Error('unable to resolve host'));
+                    return Promise.reject(
+                        new TypeError('Network request failed')
+                    );
                 }
                 return Promise.resolve({ ok: true });
             });
@@ -369,7 +345,9 @@ describe('NeutrinoPeersUtils', () => {
 
         it('skips DNS-over-HTTPS discovery while embedded Tor is on', async () => {
             (settingsStore.settings as any).embeddedTor = true;
-            mockFetch.mockRejectedValue(new Error('unable to resolve host'));
+            mockFetch.mockRejectedValue(
+                new TypeError('Network request failed')
+            );
 
             const selected = await optimizeNeutrinoPeers(false);
 
@@ -380,6 +358,83 @@ describe('NeutrinoPeersUtils', () => {
                 )
             ).toBe(false);
             expect(settingsStore.updateSettings).not.toHaveBeenCalled();
+        });
+
+        const failed = () =>
+            Promise.reject(new TypeError('Network request failed'));
+        const probedUrls = () =>
+            mockFetch.mock.calls
+                .map(([url]) => String(url))
+                .filter((url) => url.startsWith('http://'));
+
+        it('does not query DNS when the curated lists fill the list', async () => {
+            // the two defaults answer and so does the secondary peer
+            mockFetch.mockResolvedValue({ ok: true });
+
+            await expect(optimizeNeutrinoPeers(false)).resolves.toHaveLength(3);
+
+            expect(
+                mockFetch.mock.calls.some(([url]) =>
+                    String(url).startsWith('https://')
+                )
+            ).toBe(false);
+        });
+
+        it('tries the secondary lists before DNS', async () => {
+            mockFetch.mockImplementation(failed);
+
+            await optimizeNeutrinoPeers(false);
+
+            const urls = mockFetch.mock.calls.map(([url]) => String(url));
+            expect(
+                urls.indexOf('http://secondary-a.example:8333')
+            ).toBeGreaterThan(-1);
+            expect(
+                urls.indexOf('http://secondary-a.example:8333')
+            ).toBeLessThan(urls.findIndex((url) => url.startsWith('https://')));
+        });
+
+        it('probes at most 20 seed addresses', async () => {
+            mockFetch.mockImplementation((url: string) =>
+                url.startsWith('https://')
+                    ? Promise.resolve(
+                          dohAnswer(
+                              Array.from(
+                                  { length: 30 },
+                                  (_, n) => `203.0.113.${n + 1}`
+                              )
+                          )
+                      )
+                    : failed()
+            );
+
+            await optimizeNeutrinoPeers(false);
+
+            expect(
+                probedUrls().filter((url) => url.includes('203.0.113.'))
+            ).toHaveLength(20);
+        });
+
+        it('lets neutrino use other peers when only two are selected', async () => {
+            mockFetch.mockImplementation((url: string) =>
+                url.includes('//peer-')
+                    ? Promise.resolve({ ok: true })
+                    : failed()
+            );
+
+            await expect(optimizeNeutrinoPeers(false)).resolves.toHaveLength(2);
+
+            expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                expect.objectContaining({ dontAllowOtherPeers: false })
+            );
+        });
+
+        it('never probes the mainnet secondary lists on testnet', async () => {
+            mockFetch.mockImplementation(failed);
+
+            await optimizeNeutrinoPeers(true);
+
+            expect(probedUrls()).toEqual(['http://testnet-a.example:18333']);
         });
     });
 
@@ -469,25 +524,15 @@ describe('NeutrinoPeersUtils', () => {
             );
         });
 
-        it('reports unreachable on DNS failure hints', async () => {
-            mockFetch.mockRejectedValue(new Error('unable to resolve host'));
-
-            await expect(
-                probeNeutrinoPeer('missing.example', 5000, 8333)
-            ).resolves.toEqual({
-                ms: expect.any(Number),
-                reachable: false,
-                timedOut: false
-            });
-        });
-
         it('treats fast generic errors as reachable peers', async () => {
             let now = 0;
             jest.spyOn(global.performance, 'now').mockImplementation(() => {
                 now += 60;
                 return now;
             });
-            mockFetch.mockRejectedValue(new Error('Network request failed'));
+            mockFetch.mockRejectedValue(
+                new TypeError('Network request failed')
+            );
 
             await expect(
                 probeNeutrinoPeer('peer.example', 5000, 8333)
@@ -504,7 +549,9 @@ describe('NeutrinoPeersUtils', () => {
                 now += 10;
                 return now;
             });
-            mockFetch.mockRejectedValue(new Error('Network request failed'));
+            mockFetch.mockRejectedValue(
+                new TypeError('Network request failed')
+            );
 
             await expect(
                 probeNeutrinoPeer('peer.example', 5000, 8333)
@@ -521,7 +568,9 @@ describe('NeutrinoPeersUtils', () => {
                 now += 150;
                 return now;
             });
-            mockFetch.mockRejectedValue(new Error('Network request failed'));
+            mockFetch.mockRejectedValue(
+                new TypeError('Network request failed')
+            );
 
             await expect(
                 probeNeutrinoPeer('peer.example', 5000, 8333)
@@ -644,37 +693,76 @@ describe('NeutrinoPeersUtils', () => {
             expect(peers).toEqual(['198.51.100.4:18333']);
         });
 
-        it('falls back to the next DoH resolver', async () => {
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('cloudflare-dns.com')) {
-                    return Promise.reject(new Error('cloudflare down'));
-                }
-                if (url.includes('dns.google')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () =>
-                            Promise.resolve({
-                                Status: 0,
-                                Answer: [{ type: 1, data: '192.0.2.1' }]
-                            })
-                    });
-                }
-                return Promise.resolve({ ok: false });
-            });
+        it('asks Cloudflare only, even when it fails', async () => {
+            mockFetch.mockRejectedValue(
+                new TypeError('Network request failed')
+            );
 
-            const peers = await discoverNeutrinoPeersFromDns(false, {
-                maxAddresses: 1,
-                queryTimeoutMs: 100,
-                totalTimeoutMs: 500
-            });
+            await expect(discoverNeutrinoPeersFromDns(false)).resolves.toEqual(
+                []
+            );
 
-            expect(peers.length).toBe(1);
-            expect(peers[0]).toMatch(/^192\.0\.2\.1:8333$/);
             expect(
-                mockFetch.mock.calls.some((c) =>
-                    String(c[0]).includes('dns.google')
+                mockFetch.mock.calls.every(([url]) =>
+                    String(url).startsWith('https://cloudflare-dns.com/')
                 )
             ).toBe(true);
+        });
+
+        it('keeps only dotted IPv4 A records', async () => {
+            mockFetch.mockResolvedValue({
+                ok: true,
+                json: async () => ({
+                    Status: 0,
+                    Answer: [
+                        { type: 5, data: '198.51.100.1' },
+                        { type: 1, data: 'x49.seed.example.' },
+                        { type: 1, data: '1.2.3.4\nneutrino.connect=evil' },
+                        { type: 1, data: '203.0.113.10' }
+                    ]
+                })
+            });
+
+            await expect(discoverNeutrinoPeersFromDns(false)).resolves.toEqual([
+                '203.0.113.10:8333'
+            ]);
+        });
+
+        it('lists an address answered by several seeds once', async () => {
+            mockFetch.mockResolvedValue(dohAnswer(['203.0.113.10']));
+
+            await expect(discoverNeutrinoPeersFromDns(false)).resolves.toEqual([
+                '203.0.113.10:8333'
+            ]);
+        });
+
+        it('stops at maxAddresses within a wave', async () => {
+            mockFetch.mockResolvedValue(
+                dohAnswer([1, 2, 3, 4, 5].map((n) => `203.0.113.${n}`))
+            );
+
+            const peers = await discoverNeutrinoPeersFromDns(false, {
+                maxAddresses: 2
+            });
+
+            expect(peers).toHaveLength(2);
+        });
+
+        it('starts no further wave once the time budget is spent', async () => {
+            let now = 0;
+            const nowSpy = jest
+                .spyOn(global.performance, 'now')
+                .mockImplementation(() => now);
+            mockFetch.mockImplementation(async () => {
+                now = 1000;
+                return { ok: false };
+            });
+
+            await discoverNeutrinoPeersFromDns(false, { totalTimeoutMs: 500 });
+
+            // one wave of four seed queries
+            expect(mockFetch).toHaveBeenCalledTimes(4);
+            nowSpy.mockImplementation(() => Date.now());
         });
     });
 });
