@@ -28,12 +28,12 @@ import Invoice from '../models/Invoice';
 import { DEFAULT_NOSTR_RELAYS } from '../stores/SettingsStore';
 import { SimplePool } from 'nostr-tools';
 import wifUtils from './WIFUtils';
-import { walletrpc } from '../proto/lightning';
+import { WalletAddressType } from './LnrpcEnums';
 
 const SUPPORTED_IMPORT_ADDRESS_TYPES: number[] = [
-    walletrpc.AddressType.WITNESS_PUBKEY_HASH,
-    walletrpc.AddressType.NESTED_WITNESS_PUBKEY_HASH,
-    walletrpc.AddressType.TAPROOT_PUBKEY
+    WalletAddressType.WITNESS_PUBKEY_HASH,
+    WalletAddressType.NESTED_WITNESS_PUBKEY_HASH,
+    WalletAddressType.TAPROOT_PUBKEY
 ];
 
 const isClipboardValue = (data: string) =>
