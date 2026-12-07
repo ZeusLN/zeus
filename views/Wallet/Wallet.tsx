@@ -751,6 +751,32 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             // partition; re-read now that getSettings has completed
             UnitsStore.getUnits();
             CashuStore.reset();
+
+            // Stop any running on-device daemon belonging to a different
+            // implementation so two embedded nodes never sync concurrently.
+            if (
+                implementation !== 'embedded-lnd' &&
+                SettingsStore.embeddedLndStarted
+            ) {
+                try {
+                    await stopLnd();
+                } catch (e) {
+                    console.log('stopLnd on wallet switch:', e);
+                } finally {
+                    SettingsStore.embeddedLndStarted = false;
+                }
+                if (!isCurrent()) return;
+            }
+            if (implementation !== 'ldk-node' && SettingsStore.ldkNodeStarted) {
+                try {
+                    await stopLdkNode();
+                } catch (e) {
+                    console.log('stopLdkNode on wallet switch:', e);
+                } finally {
+                    SettingsStore.ldkNodeStarted = false;
+                }
+                if (!isCurrent()) return;
+            }
         }
 
         LnurlPayStore.reset();
@@ -779,6 +805,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             if (!justCreated) {
                 console.log('[LDK startup] stopping previous instance');
                 await stopLdkNode();
+                SettingsStore.ldkNodeStarted = false;
                 console.log('[LDK startup] stopped');
                 if (!isCurrent()) return;
             } else {
@@ -818,6 +845,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 }
 
                 console.log('[LDK startup] calling startLdkNodeWallet');
+                SettingsStore.ldkNodeStarted = true;
                 let ldkResult;
                 try {
                     ldkResult = await startLdkNodeWallet({

@@ -845,6 +845,7 @@ export default class SeedRecovery extends React.PureComponent<
                     });
 
                     // Node is already built — tell Wallet.tsx to skip re-init
+                    SettingsStore.ldkNodeStarted = true;
                     SettingsStore.justCreatedNodeDir = nodeDir;
 
                     this.saveLdkNodeWalletConfiguration(

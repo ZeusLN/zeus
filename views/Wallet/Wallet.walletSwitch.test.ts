@@ -1433,3 +1433,104 @@ describe('embedded LND connect failure', () => {
         expect(settings.connecting).toBe(false);
     });
 });
+
+describe('cross-implementation embedded-node teardown (W3)', () => {
+    it('stops running embedded LND before starting LDK Node', async () => {
+        const { settings, runner, refresh, lnd, ldk } = setup(0);
+        settings.embeddedLndStarted = true;
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(settings.embeddedLndStarted).toBe(false);
+        expect(settings.ldkNodeStarted).toBe(true);
+        expect(lnd.stopLnd.mock.invocationCallOrder[0]).toBeLessThan(
+            ldk.startLdkNodeWallet.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('stops running embedded LND when switching to a remote wallet', async () => {
+        const { settings, view, runner, refresh, lnd, ldk } = setup(1);
+        settings.embeddedLndStarted = true;
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(ldk.stopLdkNode).not.toHaveBeenCalled();
+        expect(settings.embeddedLndStarted).toBe(false);
+        expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('stops running LDK Node before starting embedded LND', async () => {
+        const { settings, runner, refresh, lnd, ldk } = setup(2);
+        settings.ldkNodeStarted = true;
+
+        await runner.run(refresh);
+
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+        expect(settings.ldkNodeStarted).toBe(false);
+        expect(ldk.stopLdkNode.mock.invocationCallOrder[0]).toBeLessThan(
+            lnd.initializeLnd.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('stops running LDK Node when switching to a remote wallet', async () => {
+        const { settings, view, runner, refresh, lnd, ldk } = setup(1);
+        settings.ldkNodeStarted = true;
+
+        await runner.run(refresh);
+
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+        expect(lnd.stopLnd).not.toHaveBeenCalled();
+        expect(settings.ldkNodeStarted).toBe(false);
+        expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('stops running embedded LND while still reusing a just-created LDK Node', async () => {
+        const { settings, runner, refresh, lnd, ldk } = setup(0);
+        settings.embeddedLndStarted = true;
+        settings.justCreatedNodeDir = 'a';
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(ldk.stopLdkNode).not.toHaveBeenCalled();
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledWith(
+            expect.objectContaining({ nodeDir: 'a', skipInit: true })
+        );
+        expect(settings.embeddedLndStarted).toBe(false);
+        expect(settings.ldkNodeStarted).toBe(true);
+    });
+
+    it('does not call stopLnd or stopLdkNode on a remote connect when neither daemon is running', async () => {
+        const { settings, runner, refresh, lnd, ldk } = setup(1);
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).not.toHaveBeenCalled();
+        expect(ldk.stopLdkNode).not.toHaveBeenCalled();
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('aborts startup if another wallet is selected while stopping outgoing embedded LND', async () => {
+        const { settings, view, runner, refresh, lnd, ldk } = setup(0);
+        settings.embeddedLndStarted = true;
+        const stopping = deferred();
+        lnd.stopLnd.mockReturnValueOnce(stopping.promise);
+
+        const initial = runner.run(refresh);
+        await flush();
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+
+        select(settings, 1);
+        stopping.resolve();
+        await initial;
+
+        expect(ldk.startLdkNodeWallet).not.toHaveBeenCalled();
+        expect(settings.embeddedLndStarted).toBe(false);
+        expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(false);
+    });
+});
