@@ -22,8 +22,11 @@ jest.mock('./CoreLightningRequestHandler', () => ({
     listPeerChannels: jest.fn()
 }));
 
+import { createHash } from 'crypto';
+
 import CLNRest from './CLNRest';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
+import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
 import { paymentCreationTimeMs } from '../utils/PaymentLookupUtils';
 
@@ -332,6 +335,139 @@ describe('CLNRest.lnurlAuth', () => {
         expect(Buffer.from(signature).toString('hex')).toBe(
             '974844ab2f50a8fc85ca54a9fc686854e902ad46f1b72219d05e0f371f29bb8c'
         );
+    });
+});
+
+describe('CLNRest description hash', () => {
+    // Invoices made by cln1 (CLN 25.12, regtest). ZAP_BOLT11 with
+    // deschashonly for ZAP_REQUEST, as CLNRest.createInvoice makes one for a
+    // NWC make_invoice with a description_hash; PLAIN_BOLT11 with the
+    // description "Coffee".
+    const ZAP_REQUEST = JSON.stringify({
+        id: 'a'.repeat(64),
+        pubkey: 'b'.repeat(64),
+        created_at: 1764900000,
+        kind: 9734,
+        tags: [
+            ['p', 'c'.repeat(64)],
+            ['relays', 'wss://relay.example.com'],
+            ['amount', '22000']
+        ],
+        content: 'Great post',
+        sig: 'd'.repeat(128)
+    });
+    const ZAP_HASH = createHash('sha256').update(ZAP_REQUEST).digest('hex');
+    const ZAP_BOLT11 =
+        'lnbcrt220n1p43d8twsp5v0lff08mqpympxpfa653uxnks53dg46decfqygp2ts9nrypr7qlqpp5mg8uvzwdytlmsulv4cv6rw38x867h6dhjggtspwgqten7ewawcyqhp55txvujezr6uxm4xkwd96xr6p7rghap8yahawutc8f89v2gfnywfsxqyjw5qcqp29qxpqysgqutrmd976qtfl3af34upk5kcasfaejepdrhz25veh3hj6vsqear93xtzxlpke2pz9zqejpj55j4t9sm9a9wxkraejzyxjsmqsw5ps8zsqsvmhp5';
+    const PLAIN_BOLT11 =
+        'lnbcrt200n1p43d8v9sp5csltf5w5u0p47syxqfdhmzk096jfyayzqzh4f8tnzdr5ftq2mmespp56aawp3ataj65u7huqurd7eln6t933ehg86ehpal4v6xvd7mm0aqqdq2gdhkven9v5xqyjw5qcqp29qxpqysgquc42dmcq6s6f9pvgwam5e7g76yp3x34kl8fk8efn775jpwnnq8jh4ny9tev796ffpqtqszx95h5x3l5288qxz23fkg5tddp6fq8dwrgprn8m8p';
+
+    // The sql plugin returns description JSON-escaped (CLN 25.12)
+    const sqlEscaped = (text: string) => JSON.stringify(text).slice(1, -1);
+
+    // a row of the getInvoices SQL query, in its column order
+    const row = (bolt11: string | null, description: string | null) => [
+        'label',
+        bolt11,
+        null,
+        'cd'.repeat(32),
+        22000,
+        'paid',
+        22000,
+        1765090000,
+        'ef'.repeat(32),
+        description,
+        1765093600
+    ];
+
+    const clnWith = (response: any) => {
+        const cln = new CLNRest();
+        (cln as any).postRequest = jest.fn(async () => response);
+        return cln;
+    };
+
+    it('lists an invoice with the description hash of its bolt11', async () => {
+        const cln = clnWith({
+            rows: [
+                row(ZAP_BOLT11, sqlEscaped(ZAP_REQUEST)),
+                row(PLAIN_BOLT11, 'Coffee')
+            ]
+        });
+
+        const { invoices } = await cln.getInvoices();
+
+        expect(invoices[0].description_hash).toBe(ZAP_HASH);
+        expect(invoices[0].description).toBe(ZAP_REQUEST);
+        expect(invoices[1].description_hash).toBeUndefined();
+        expect(invoices[1].description).toBe('Coffee');
+    });
+
+    it('lists a description with quotes and line breaks as it was made', async () => {
+        const cln = clnWith({
+            rows: [row(PLAIN_BOLT11, sqlEscaped('He said "hi"\nC:\\to'))]
+        });
+
+        const { invoices } = await cln.getInvoices();
+
+        expect(invoices[0].description).toBe('He said "hi"\nC:\\to');
+    });
+
+    it('keeps a description that is not JSON-escaped as it is', async () => {
+        // \p is no JSON escape, so this is not the content of a JSON string
+        const cln = clnWith({ rows: [row(PLAIN_BOLT11, 'C:\\path')] });
+
+        const { invoices } = await cln.getInvoices();
+
+        expect(invoices[0].description).toBe('C:\\path');
+    });
+
+    it('keeps a missing description', async () => {
+        const cln = clnWith({ rows: [row(null, null)] });
+
+        const { invoices } = await cln.getInvoices();
+
+        expect(invoices[0].description).toBeNull();
+    });
+
+    it('lists an invoice the app shows as the readable part of a zap', async () => {
+        const cln = clnWith({
+            rows: [row(ZAP_BOLT11, sqlEscaped(ZAP_REQUEST))]
+        });
+
+        const { invoices } = await cln.getInvoices();
+        const invoice = new Invoice(invoices[0]);
+
+        expect(invoice.getMemo).toBe('Great post');
+        expect(invoice.isZap).toBe(true);
+    });
+
+    it('looks up an invoice with the description hash of its bolt11', async () => {
+        const cln = clnWith({
+            invoices: [
+                {
+                    bolt11: ZAP_BOLT11,
+                    description: ZAP_REQUEST,
+                    status: 'unpaid'
+                }
+            ]
+        });
+
+        const invoice = await cln.lookupInvoice({ r_hash: 'cd'.repeat(32) });
+
+        expect(invoice.description_hash).toBe(ZAP_HASH);
+        expect(invoice.description).toBe(ZAP_REQUEST);
+        expect(new Invoice(invoice).getMemo).toBe('Great post');
+    });
+
+    it('looks up a BOLT 12 invoice, which has no bolt11', async () => {
+        const cln = clnWith({
+            invoices: [{ bolt12: 'lni1example', description: 'Coffee' }]
+        });
+
+        const invoice = await cln.lookupInvoice({ r_hash: 'cd'.repeat(32) });
+
+        expect(invoice.description_hash).toBeUndefined();
+        expect(invoice.description).toBe('Coffee');
     });
 });
 

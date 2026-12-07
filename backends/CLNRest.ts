@@ -49,6 +49,18 @@ export const satPerVbyteToPerkb = (
         .integerValue(BigNumber.ROUND_HALF_UP)
         .toFixed()}perkb`;
 
+// The sql plugin returns a text column JSON-escaped (CLN 25.12): He said "hi"
+// comes back as He said \"hi\", a line break as \n. Read it as the content of
+// a JSON string, and keep it as it is when it is not one.
+export const sqlText = (value: any) => {
+    if (typeof value !== 'string') return value;
+    try {
+        return JSON.parse(`"${value}"`);
+    } catch (_e) {
+        return value;
+    }
+};
+
 export default class CLNRest {
     private defaultTimeout: number = 30000;
     getHeaders = (rune: string): any => {
@@ -345,7 +357,16 @@ export default class CLNRest {
                     )
                 );
             }
-            return invoice;
+            // listinvoices has no description hash either; see getInvoices
+            let description_hash: string | undefined;
+            try {
+                description_hash = Bolt11Utils.decode(
+                    invoice.bolt11
+                ).description_hash;
+            } catch (_e) {
+                // no bolt11 (a BOLT 12 invoice) or one that does not decode
+            }
+            return { ...invoice, description_hash };
         });
     // Poll lookupInvoice for the watched payment hash instead of scanning
     // the invoice list: getInvoices includes unpaid invoices, so on busy
@@ -391,11 +412,14 @@ export default class CLNRest {
             data.rows.forEach((invoice: any) => {
                 const bolt11 = invoice[1];
                 let creation_date: string | undefined;
+                // The invoices table has no description hash column: an
+                // invoice made with deschashonly carries it in the bolt11 only
+                let description_hash: string | undefined;
                 if (bolt11) {
                     try {
-                        creation_date = String(
-                            Bolt11Utils.decode(bolt11).timestamp
-                        );
+                        const decoded = Bolt11Utils.decode(bolt11);
+                        creation_date = String(decoded.timestamp);
+                        description_hash = decoded.description_hash;
                     } catch (_e) {
                         // ignore decode errors; paid_at still sorts paid invoices
                     }
@@ -409,7 +433,8 @@ export default class CLNRest {
                     amount_received_msat: invoice[6],
                     paid_at: invoice[7],
                     payment_preimage: invoice[8],
-                    description: invoice[9],
+                    description: sqlText(invoice[9]),
+                    description_hash,
                     expires_at: invoice[10],
                     bolt12: invoice[2],
                     creation_date
