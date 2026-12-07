@@ -5,7 +5,7 @@ import { observer } from 'mobx-react';
 
 import Amount from '../../components/Amount';
 
-import NostrichIcon from '../../assets/images/SVG/Nostrich.svg';
+import ZapIcon from '../../components/ZapIcon';
 
 import {
     getRightTitleTheme,
@@ -70,11 +70,7 @@ const ActivityListItem = observer(
                 <Text>
                     {item.isZap && (
                         <>
-                            <NostrichIcon
-                                fill={themeColor('secondaryText')}
-                                width={14}
-                                height={14}
-                            />{' '}
+                            <ZapIcon />{' '}
                         </>
                     )}
                     {item.isZap

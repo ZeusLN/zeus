@@ -22,6 +22,7 @@ import Screen from '../../../components/Screen';
 import Header from '../../../components/Header';
 import Amount from '../../../components/Amount';
 import LoadingIndicator from '../../../components/LoadingIndicator';
+import ZapIcon from '../../../components/ZapIcon';
 
 import { localeString } from '../../../utils/LocaleUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
@@ -30,7 +31,6 @@ import dateTimeUtils from '../../../utils/DateTimeUtils';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 
 import Filter from '../../../assets/images/SVG/Filter On.svg';
-import NostrichIcon from '../../../assets/images/SVG/Nostrich.svg';
 
 export interface NWCFilterState {
     sent: boolean;
@@ -342,11 +342,7 @@ export default class NWCConnectionActivity extends React.Component<
             <Text>
                 {isZap && (
                     <>
-                        <NostrichIcon
-                            fill={themeColor('secondaryText')}
-                            width={14}
-                            height={14}
-                        />{' '}
+                        <ZapIcon />{' '}
                     </>
                 )}
                 {baseLabel}
