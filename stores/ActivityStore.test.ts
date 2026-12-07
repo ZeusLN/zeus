@@ -332,6 +332,198 @@ describe('ActivityStore scoped LND fetches', () => {
             );
         }
     });
+    it('fetches scoped and canonical LND activity concurrently', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
+
+        try {
+            const scopedPayment = activityItem(3);
+            const scopedInvoice = activityItem(4);
+            const resolvers: Array<() => void> = [];
+            const deferredMock = (value?: any) =>
+                jest.fn(
+                    () =>
+                        new Promise<any>((resolve) => {
+                            resolvers.push(() => resolve(value));
+                        })
+                );
+
+            const paymentsStore = {
+                payments: [],
+                getPayments: deferredMock(),
+                fetchPayments: deferredMock([scopedPayment])
+            };
+            const invoicesStore = {
+                invoices: [],
+                getInvoices: deferredMock(),
+                fetchInvoices: deferredMock({
+                    invoices: [scopedInvoice],
+                    count: 1
+                })
+            };
+            const transactionsStore = {
+                transactions: [],
+                getTransactions: deferredMock()
+            };
+            const cashuStore = {
+                checkPendingItems: jest.fn(),
+                loadTransactions: deferredMock(),
+                cdkInvoices: [],
+                payments: [],
+                cdkPayments: [],
+                invoices: []
+            };
+            const swapStore = {
+                swaps: [],
+                fetchAndUpdateSwaps: deferredMock()
+            };
+            const store = new ActivityStore(
+                {
+                    implementation: 'lnd',
+                    settings: { ecash: { enableCashu: true } }
+                } as any,
+                paymentsStore as any,
+                invoicesStore as any,
+                transactionsStore as any,
+                cashuStore as any,
+                swapStore as any,
+                { nodeInfo: { version: '0.20.0-beta' } } as any
+            );
+
+            const pending = store.getActivityAndFilter(undefined, {
+                ...DEFAULT_FILTERS,
+                startDate: new Date(2024, 4, 10),
+                endDate: new Date(2024, 4, 12)
+            });
+
+            // every fetch is in flight before any of them settles
+            expect(paymentsStore.fetchPayments).toHaveBeenCalledTimes(1);
+            expect(paymentsStore.getPayments).toHaveBeenCalledTimes(1);
+            expect(invoicesStore.fetchInvoices).toHaveBeenCalledTimes(1);
+            expect(invoicesStore.getInvoices).toHaveBeenCalledTimes(1);
+            expect(transactionsStore.getTransactions).toHaveBeenCalledTimes(1);
+            expect(cashuStore.loadTransactions).toHaveBeenCalledTimes(1);
+            expect(swapStore.fetchAndUpdateSwaps).toHaveBeenCalledTimes(1);
+
+            resolvers.forEach((resolve) => resolve());
+            await pending;
+
+            expect(store.activity).toEqual([scopedInvoice, scopedPayment]);
+        } finally {
+            (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(
+                false
+            );
+            (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(
+                false
+            );
+        }
+    });
+
+    it('scopes payments but not invoices when only a start date is set', async () => {
+        const canonicalPayment = activityItem(1);
+        const canonicalInvoice = activityItem(2);
+        const scopedPayment = activityItem(3);
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [canonicalPayment],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([scopedPayment])
+            } as any,
+            {
+                invoices: [canonicalInvoice],
+                getInvoices: jest.fn(),
+                fetchInvoices: jest.fn()
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        await store.getActivityAndFilter(undefined, {
+            ...DEFAULT_FILTERS,
+            startDate: new Date(2024, 4, 10)
+        });
+
+        expect(store.activity).toEqual([scopedPayment, canonicalInvoice]);
+    });
+
+    it('shows no invoices when the scoped invoice fetch fails', async () => {
+        const scopedPayment = activityItem(3);
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([scopedPayment])
+            } as any,
+            {
+                // the canonical invoices fall outside the selected range
+                invoices: [activityItem(2)],
+                getInvoices: jest.fn(),
+                fetchInvoices: jest
+                    .fn()
+                    .mockRejectedValue(new Error('Request timeout'))
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        await store.getActivityAndFilter(undefined, {
+            ...DEFAULT_FILTERS,
+            endDate: new Date(2024, 4, 12)
+        });
+
+        expect(store.activity).toEqual([scopedPayment]);
+    });
+
+    it('waits for the canonical invoice refresh on a scoped load', async () => {
+        let resolveCanonical = () => {};
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([])
+            } as any,
+            {
+                invoices: [],
+                getInvoices: jest.fn(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            resolveCanonical = resolve;
+                        })
+                ),
+                fetchInvoices: jest
+                    .fn()
+                    .mockResolvedValue({ invoices: [], count: 0 })
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        let settled = false;
+        const pending = store
+            .getActivityAndFilter(undefined, {
+                ...DEFAULT_FILTERS,
+                endDate: new Date(2024, 4, 12)
+            })
+            .then(() => {
+                settled = true;
+            });
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(settled).toBe(false);
+
+        resolveCanonical();
+        await pending;
+        expect(settled).toBe(true);
+    });
 });
 
 describe('ActivityStore effective filters', () => {
