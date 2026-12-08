@@ -1253,6 +1253,7 @@
     "views.Settings.SignMessage.selectAddressSigning": "Chọn Địa chỉ để Ký",
     "views.Settings.SignMessage.selectAddressVerification": "Nhập Địa chỉ để Xác thực",
     "views.Settings.SignMessage.reservedMessage": "This message is reserved for LNURL-auth key derivation and cannot be signed. Signing it would expose your LNURL-auth identity for every site.",
+    "views.Settings.SignMessage.serviceAuthChallenge": "This message has the form of a ZEUS Pay or Olympus login challenge and cannot be signed here. Signing it would let whoever asked for it log in to that service as your node.",
     "views.Settings.SignMessage.fullAddress": "Địa chỉ đầy đủ",
     "views.Settings.SignMessage.tapToSelectAddress": "Nhấn vào đây để chọn địa chỉ",
     "views.Settings.SignMessage.signatureType": "Loại Chữ ký",
