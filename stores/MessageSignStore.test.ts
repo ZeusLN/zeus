@@ -21,6 +21,10 @@ jest.mock('../utils/AddressUtils', () => ({
 import MessageSignStore from './MessageSignStore';
 import BackendUtils from '../utils/BackendUtils';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
+import {
+    OLYMPUS_AUTH_TAG,
+    ZEUS_PAY_AUTH_TAG
+} from '../utils/AuthChallengeUtils';
 
 const backend = BackendUtils as unknown as Record<string, jest.Mock>;
 
@@ -664,6 +668,42 @@ describe('MessageSignStore', () => {
             );
             expect(store.loading).toBe(false);
             expect(store.signature).toBeNull();
+        });
+
+        // The app's own ZEUS Pay and Olympus auth signs through
+        // BackendUtils.signMessage directly, so this refusal only applies
+        // to text chosen by the user or an NWC app.
+        it('refuses ZEUS Pay and Olympus auth challenges', async () => {
+            const nonce = 'ab'.repeat(64);
+            const zeusPay = await store.signMessage(
+                `${ZEUS_PAY_AUTH_TAG}${nonce}`
+            );
+            const olympus = await store.signMessage(
+                ` ${OLYMPUS_AUTH_TAG.toUpperCase()}${nonce}`,
+                'onchain'
+            );
+
+            expect(zeusPay).toBeNull();
+            expect(olympus).toBeNull();
+            expect(backend.signMessage).not.toHaveBeenCalled();
+            expect(backend.signMessageWithAddr).not.toHaveBeenCalled();
+            expect(store.error).toBe(true);
+            expect(store.errorMessage).toBe(
+                'views.Settings.SignMessage.serviceAuthChallenge'
+            );
+            expect(store.loading).toBe(false);
+            expect(store.signature).toBeNull();
+        });
+
+        it('refuses a bare legacy auth nonce', async () => {
+            const result = await store.signMessage('ab'.repeat(64));
+
+            expect(result).toBeNull();
+            expect(backend.signMessage).not.toHaveBeenCalled();
+            expect(store.error).toBe(true);
+            expect(store.errorMessage).toBe(
+                'views.Settings.SignMessage.serviceAuthChallenge'
+            );
         });
     });
 });

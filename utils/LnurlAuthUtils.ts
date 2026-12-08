@@ -10,13 +10,14 @@ export const LNURLAUTH_CANONICAL_PHRASE =
 // text; any variant that could yield the same hashing key must be refused.
 // The compare is on the string, so it relies on every backend signing the
 // message's UTF-8 bytes (see EmbeddedLND.signMessage).
-const normalize = (message: string): string =>
+export const normalizeSigningMessage = (message: string): string =>
     message.trim().replace(/\s+/g, ' ').toLowerCase();
 
-const RESERVED_NORMALIZED = normalize(LNURLAUTH_CANONICAL_PHRASE);
+const RESERVED_NORMALIZED = normalizeSigningMessage(LNURLAUTH_CANONICAL_PHRASE);
 
 export const isReservedSigningMessage = (message: string): boolean =>
-    typeof message === 'string' && normalize(message) === RESERVED_NORMALIZED;
+    typeof message === 'string' &&
+    normalizeSigningMessage(message) === RESERVED_NORMALIZED;
 
 // LUD-05 linking key, following
 // https://github.com/hsjoberg/blixt-wallet/blob/931c625666633915412bf7d8947ef6c2c5ce92b3/src/state/LNURL.ts:

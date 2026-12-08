@@ -48,6 +48,7 @@ import IOSAudioKeepAliveUtils from '../utils/IOSAudioKeepAliveUtils';
 import { satsToMillisats, millisatsToSats } from '../utils/AmountUtils';
 import { retry } from '../utils/SleepUtils';
 import { isReservedSigningMessage } from '../utils/LnurlAuthUtils';
+import { isServiceAuthChallengeMessage } from '../utils/AuthChallengeUtils';
 import NWCConnection, {
     BudgetRenewalType,
     ConnectionActivity,
@@ -3850,6 +3851,17 @@ export default class NostrWalletConnectStore {
             if (isReservedSigningMessage(request.message)) {
                 return NostrConnectUtils.createNip47Error(
                     localeString('views.Settings.SignMessage.reservedMessage'),
+                    Nip47ErrorCode.RESTRICTED
+                );
+            }
+            // Checked here as well as in MessageSignStore so the app gets
+            // RESTRICTED and the Sign Message screen's error state is not
+            // touched.
+            if (isServiceAuthChallengeMessage(request.message)) {
+                return NostrConnectUtils.createNip47Error(
+                    localeString(
+                        'views.Settings.SignMessage.serviceAuthChallenge'
+                    ),
                     Nip47ErrorCode.RESTRICTED
                 );
             }

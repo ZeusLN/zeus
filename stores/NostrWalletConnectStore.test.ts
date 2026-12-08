@@ -91,6 +91,10 @@ jest.mock('../storage', () => ({
 
 import { createHash } from 'crypto';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
+import {
+    OLYMPUS_AUTH_TAG,
+    ZEUS_PAY_AUTH_TAG
+} from '../utils/AuthChallengeUtils';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { autorun, runInAction } from 'mobx';
 import {
@@ -10807,6 +10811,31 @@ describe('NostrWalletConnectStore sign_message', () => {
             }
         });
     });
+
+    it.each([
+        ['ZEUS Pay', `${ZEUS_PAY_AUTH_TAG}${'cd'.repeat(64)}`],
+        ['Olympus', `${OLYMPUS_AUTH_TAG}${'cd'.repeat(64)}`],
+        ['bare legacy', 'cd'.repeat(64)]
+    ])(
+        'refuses a %s auth challenge without signing',
+        async (_kind: string, message: string) => {
+            const signMessage = jest.fn();
+            const store = buildStore(signMessage);
+
+            const response = await (store as any).handleSignMessage({
+                message
+            });
+
+            expect(signMessage).not.toHaveBeenCalled();
+            expect(response).toEqual({
+                result: undefined,
+                error: {
+                    code: 'RESTRICTED',
+                    message: 'views.Settings.SignMessage.serviceAuthChallenge'
+                }
+            });
+        }
+    );
 
     it('omits sign_message from get_info when the backend cannot sign', async () => {
         (BackendUtils.supportsMessageSigning as jest.Mock).mockReturnValue(
