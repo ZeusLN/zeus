@@ -131,6 +131,13 @@ const MELT_TIMEOUT_MS = 60000;
 const MELT_TIMEOUT = 'MeltTimeout';
 const isMeltTimeout = (error: any) => error?.name === MELT_TIMEOUT;
 
+// How long an offline-token sweep waits for the sweep reset() stopped on the
+// same wallet. CDK sets no request timeout, and a swap only gets one when the
+// mint lists it under NUT-19, so a claim the mint never answers would hold the
+// wallet's sweeps until restart. Past this the sweep claims the stored queue,
+// the stopped sweep's token included, as before #5579.
+const OFFLINE_SWEEP_WAIT_MS = 30000;
+
 // Saga recovery runs per mint once each time the wallet loads; a mint where
 // it throws or leaves failed or skipped sagas is tried this many times in all,
 // at least this far apart (Activity checks pending items more than once on
@@ -423,6 +430,18 @@ export default class CashuStore {
     // Bumped by reset() so background work started for one wallet session
     // can tell that the wallet changed while it ran
     private walletSession = 0;
+    // The offline-token sweep in flight for each wallet (node dir), or the
+    // last one reset() stopped. reset() also runs when the same wallet
+    // reconnects, and a sweep started then waits for this one and reads the
+    // stored queue it leaves instead of submitting its tokens again (#5579)
+    private offlineSweeps = new Map<
+        string,
+        { run: Promise<void>; session: number }
+    >();
+    // Sessions of stopped sweeps a later sweep stopped waiting for. That
+    // sweep submits their tokens again, so when the stopped claim ends
+    // with "already spent" the token may be in this wallet already
+    private takenOverSweeps = new Set<number>();
     // The node dir initializeWallets() loaded the offline queues from. A
     // wallet switch points getNodeDir() at the next wallet before reset()
     // runs, and the store holds this wallet's queues until then
@@ -6883,9 +6902,101 @@ export default class CashuStore {
         // at the next wallet, so remember which wallet this sweep is for
         const session = this.walletSession;
         const nodeDir = this.getNodeDir();
+
+        // One sweep at a time for a wallet. A sweep that reset() stopped
+        // still has a claim at the mint, and its token is in the stored
+        // queue this wallet has just loaded again. Wait for that sweep and
+        // go on from the queue it leaves
+        const previous = this.offlineSweeps.get(nodeDir);
+        const run = (async () => {
+            if (previous && !(await this.waitForStoppedSweep(previous.run))) {
+                this.takenOverSweeps.add(previous.session);
+            }
+            // Ends at once, with nothing written, if reset() came meanwhile
+            await this.runOfflineSweep(session, nodeDir, !!previous);
+        })();
+        this.offlineSweeps.set(nodeDir, { run, session });
+        try {
+            await run;
+        } finally {
+            // A sweep reset() stopped stays listed after it ends. The
+            // wallet's next connect loads the stored queue before its
+            // initializeCDK waits for the stopped claim, so that queue can
+            // predate what this sweep stored, and the next sweep reads it
+            // again
+            if (
+                this.offlineSweeps.get(nodeDir)?.run === run &&
+                session === this.walletSession
+            ) {
+                this.offlineSweeps.delete(nodeDir);
+            }
+        }
+    };
+
+    /**
+     * Wait for a sweep reset() stopped, at most OFFLINE_SWEEP_WAIT_MS.
+     * Returns false if the sweep had not ended by then
+     */
+    private waitForStoppedSweep = async (
+        sweep: Promise<void>
+    ): Promise<boolean> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            return await Promise.race([
+                sweep.then(
+                    () => true,
+                    () => true
+                ),
+                new Promise<boolean>((resolve) => {
+                    timer = setTimeout(
+                        () => resolve(false),
+                        OFFLINE_SWEEP_WAIT_MS
+                    );
+                })
+            ]);
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    /**
+     * Read a wallet's stored offline queues into the store, as left by a
+     * sweep that reset() stopped. Leaves the store alone if another
+     * reset() came meanwhile
+     */
+    private loadOfflineQueues = async (session: number, nodeDir: string) => {
+        const storedPending = await Storage.getItem(
+            `${nodeDir}-cashu-offline-pending-tokens`
+        );
+        const storedSpent = await Storage.getItem(
+            `${nodeDir}-cashu-offline-spent-tokens`
+        );
+        if (session !== this.walletSession) return;
+        const toTokens = (stored: any): CashuToken[] =>
+            stored
+                ? JSON.parse(stored).map((token: any) => new CashuToken(token))
+                : [];
+        runInAction(() => {
+            this.offlinePendingTokens = toTokens(storedPending);
+            this.offlinePendingBalance = this.offlinePendingTokens.reduce(
+                (sum, t) => sum + t.getAmount,
+                0
+            );
+            this.offlineSpentTokens = toTokens(storedSpent);
+        });
+    };
+
+    private runOfflineSweep = async (
+        session: number,
+        nodeDir: string,
+        reloadQueues: boolean
+    ) => {
         let stoppedAt = -1;
 
         try {
+            // Inside the try, so a failed read still clears isSweeping
+            if (reloadQueues) await this.loadOfflineQueues(session, nodeDir);
+
             const results = { claimed: 0, alreadySpent: 0, failed: 0 };
             const remaining: CashuToken[] = [];
             const spent: CashuToken[] = [];
@@ -6958,10 +7069,22 @@ export default class CashuStore {
                     stoppedAt === -1
                         ? tokensToProcess
                         : tokensToProcess.slice(0, stoppedAt);
+                // A later sweep that stopped waiting submits these tokens
+                // again, so "already spent" may be its own claim. Leave
+                // such tokens queued: the wallet's next claim of one
+                // either finds it gone from the stored queue or files it
+                const takenOver = this.takenOverSweeps.has(session);
+                const spentTokens = new Set(
+                    spent.map((token) => token.encodedToken)
+                );
                 await this.saveStoppedSweep(
                     nodeDir,
-                    processed.filter((token) => !remaining.includes(token)),
-                    spent
+                    processed.filter(
+                        (token) =>
+                            !remaining.includes(token) &&
+                            !(takenOver && spentTokens.has(token.encodedToken))
+                    ),
+                    takenOver ? [] : spent
                 );
                 return;
             }
@@ -7024,6 +7147,7 @@ export default class CashuStore {
                 );
             }
         } finally {
+            this.takenOverSweeps.delete(session);
             // After a reset the flag belongs to the sweep started since
             if (session === this.walletSession) {
                 this.isSweeping = false;
