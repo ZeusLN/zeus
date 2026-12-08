@@ -426,7 +426,7 @@ export async function waitForNeutrinoPeers(
 
 /**
  * Probe curated defaults, then the mainnet secondary lists, then DNS-derived IPs
- * if the curated peers cannot fill the list.
+ * if the curated peers cannot fill the list. Seed IPs only fill the empty slots.
  * Persists latency-tiered peers; keeps existing settings when nothing is under threshold.
  */
 export async function optimizeNeutrinoPeers(
@@ -485,7 +485,18 @@ export async function optimizeNeutrinoPeers(
                 DNS_PROBE_PEER_CAP
             );
             dnsBatch.forEach((peer) => dnsPeers.add(peer));
-            await probeAndSelect(dnsBatch);
+            // Ranked on their own: a faster seed IP must not push out a
+            // curated peer that already qualified
+            const seedProbes: NeutrinoProbeRecord[] = [];
+            await benchmarkPeers(seedProbes, dnsBatch, defaultPort);
+            selected = [
+                ...selected,
+                ...selectNeutrinoPeersByLatency(
+                    seedProbes,
+                    peerTargetCount - selected.length,
+                    defaultPort
+                )
+            ];
         }
     }
 
