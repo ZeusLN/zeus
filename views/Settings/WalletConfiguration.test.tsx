@@ -272,6 +272,51 @@ describe('WalletConfiguration', () => {
         });
     });
 
+    describe('header scan button', () => {
+        // The Header mock does not render its props, so the right side of
+        // the header is rendered on its own
+        const scanButton = async () => {
+            const header = screen.container.queryAll(
+                (n) => n.type === 'Header'
+            )[0];
+            await render(header.props.rightComponent);
+            return screen.container.queryAll((n) => n.type === 'Scan')[0];
+        };
+
+        it.each([
+            [
+                'an LDK Node',
+                { implementation: 'ldk-node', ldkMnemonic: 'abandon' }
+            ],
+            [
+                'an embedded LND',
+                { implementation: 'embedded-lnd', adminMacaroon: 'beef' }
+            ]
+        ])('is not shown on %s wallet that is set up', async (_, node) => {
+            await renderView(node, { saved: true });
+
+            expect(await scanButton()).toBeUndefined();
+        });
+
+        it('opens the scanner on a remote wallet', async () => {
+            const { navigation } = await renderView(LND_NODE, { saved: true });
+
+            const button = await scanButton();
+            expect(button).toBeDefined();
+            await fireEvent.press(button);
+
+            expect(navigation.navigate).toHaveBeenCalledWith(
+                'HandleAnythingQRScanner'
+            );
+        });
+
+        it('is shown on a new wallet', async () => {
+            await renderView(undefined, { params: { newEntry: true } });
+
+            expect(await scanButton()).toBeDefined();
+        });
+    });
+
     describe('LNC keys', () => {
         const PAIRING_PHRASE =
             'cherry truth mask employ box silver mass bunker fiscal vote';
