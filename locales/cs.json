@@ -1116,7 +1116,7 @@
     "views.Tools.nodeConfigExportImport.recovery.parseError": "Nepodařilo se analyzovat data konfigurace",
     "views.Tools.nodeConfigExportImport.recovery.selectConfigsToRestore": "Vyberte konfigurace k obnovení",
     "views.Tools.nodeConfigExportImport.recovery.restoreSelected": "Obnovit vybrané",
-    "views.Tools.nodeConfigExportImport.recovery.alreadyOnDevice": "Already on this device",
+    "views.Tools.nodeConfigExportImport.recovery.alreadyOnDevice": "Již je na tomto zařízení",
     "views.Tools.nodeConfigExportImport.recovery.restore": "Obnovit tuto konfiguraci",
     "views.Tools.nodeConfigExportImport.recovery.rescan": "Hledat znovu",
     "views.Tools.nodeConfigExportImport.recovery.restoreSuccess": "Úspěšně obnoveno {count} konfigurací peněženky.",
