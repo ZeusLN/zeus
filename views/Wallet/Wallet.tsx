@@ -752,6 +752,16 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             UnitsStore.getUnits();
             CashuStore.reset();
 
+            // Only the wallet a node was just created for may skip its init.
+            // Drop the marker on any other connect before the teardown below
+            // stops that node, so the new wallet's next connect starts it.
+            if (
+                !isOnDeviceWallet ||
+                SettingsStore.justCreatedNodeDir !== walletDir
+            ) {
+                SettingsStore.justCreatedNodeDir = undefined;
+            }
+
             // Stop any running on-device daemon belonging to a different
             // implementation so two embedded nodes never sync concurrently.
             if (
@@ -762,17 +772,18 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     await stopLnd();
                     SettingsStore.embeddedLndStarted = false;
                 } catch (e) {
+                    // stopLnd clears the flag before its shutdown poll, so
+                    // set it again: lnd may still be running and the next
+                    // connect has to retry the stop
+                    SettingsStore.embeddedLndStarted = true;
                     console.log('stopLnd on wallet switch:', e);
                 }
                 if (!isCurrent()) return;
             }
             if (implementation !== 'ldk-node' && SettingsStore.ldkNodeStarted) {
-                try {
-                    await stopLdkNode();
-                    SettingsStore.ldkNodeStarted = false;
-                } catch (e) {
-                    console.log('stopLdkNode on wallet switch:', e);
-                }
+                // stopLdkNode catches and logs its own errors
+                await stopLdkNode();
+                SettingsStore.ldkNodeStarted = false;
                 if (!isCurrent()) return;
             }
         }

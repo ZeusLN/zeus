@@ -32,7 +32,13 @@ jest.mock('../../utils/ThemeUtils', () => ({
 jest.mock('../../utils/RestartUtils', () => ({ restartNeeded: jest.fn() }));
 jest.mock('../../utils/ChannelMigrationUtils', () => ({}));
 jest.mock('../../utils/LndMobileUtils', () => ({}));
-jest.mock('../../utils/LdkNodeUtils', () => ({}));
+jest.mock('../../utils/LdkNodeUtils', () => ({
+    createLdkNodeWallet: jest.fn(() => Promise.resolve({})),
+    stopLdkNode: jest.fn(() => Promise.resolve()),
+    getDefaultEsploraServer: () => '',
+    getDefaultRgsServer: () => ''
+}));
+jest.mock('uuid', () => ({ v4: () => 'restored-ldk-dir' }));
 jest.mock('../../utils/SwapUtils', () => ({}));
 jest.mock('../../utils/AezeedUtils', () => ({}));
 jest.mock('../../components/Button', () => {
@@ -77,6 +83,7 @@ import * as React from 'react';
 import Clipboard from '@react-native-clipboard/clipboard';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 import SeedRecovery from './SeedRecovery';
+import { createLdkNodeWallet } from '../../utils/LdkNodeUtils';
 
 const SEED_24 =
     'abandon ability able about above absent absorb abstract absurd abuse access accident ' +
@@ -183,5 +190,52 @@ describe('SeedRecovery typed words', () => {
 
         expect(screen.queryAllByText(MASK)).toHaveLength(0);
         expect(screen.getByText('abandon')).toBeOnTheScreen();
+    });
+});
+
+describe('SeedRecovery LDK Node restore', () => {
+    it('tells Wallet the restored node is running and can be reused', async () => {
+        const seed = `${'abandon '.repeat(11)}about`;
+        (Clipboard.getString as jest.Mock).mockResolvedValue(seed);
+        const SettingsStore: any = {
+            settings: { privacy: { clipboard: true }, swaps: {}, nodes: [] },
+            updateSettings: jest.fn(() => Promise.resolve()),
+            setConnectingStatus: jest.fn()
+        };
+        await render(
+            <SeedRecovery
+                {...({
+                    navigation: {
+                        navigate: jest.fn(),
+                        goBack: jest.fn(),
+                        popTo: jest.fn()
+                    },
+                    route: {
+                        params: {
+                            network: 'mainnet',
+                            implementation: 'ldk-node'
+                        }
+                    },
+                    SettingsStore,
+                    NodeInfoStore: { nodeInfo: {} },
+                    SwapStore: {},
+                    ModalStore: {}
+                } as any)}
+            />
+        );
+
+        await fireEvent.press(screen.getByText('general.yes'));
+        await fireEvent.press(
+            screen.getByText('views.Settings.NodeConfiguration.restoreWallet')
+        );
+
+        expect(createLdkNodeWallet).toHaveBeenCalledWith(
+            expect.objectContaining({
+                nodeDir: 'restored-ldk-dir',
+                seedMnemonic: seed
+            })
+        );
+        expect(SettingsStore.ldkNodeStarted).toBe(true);
+        expect(SettingsStore.justCreatedNodeDir).toBe('restored-ldk-dir');
     });
 });

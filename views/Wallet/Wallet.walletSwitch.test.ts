@@ -1528,6 +1528,7 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
         stopping.resolve();
         await initial;
 
+        expect(ldk.stopLdkNode).not.toHaveBeenCalled();
         expect(ldk.startLdkNodeWallet).not.toHaveBeenCalled();
         expect(settings.embeddedLndStarted).toBe(false);
         expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
@@ -1543,6 +1544,140 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
         expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
         expect(settings.embeddedLndStarted).toBe(true);
+    });
+
+    it('keeps embeddedLndStarted set when stopLnd clears it and then times out', async () => {
+        const { settings, runner, refresh, lnd } = setup(1);
+        settings.embeddedLndStarted = true;
+        // stopLnd clears the flag after killLnd, before its shutdown poll
+        lnd.stopLnd.mockImplementationOnce(async () => {
+            settings.embeddedLndStarted = false;
+            throw new Error('LND failed to stop after 10 attempts');
+        });
+
+        await runner.run(refresh);
+
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(settings.embeddedLndStarted).toBe(true);
+    });
+
+    it('rebuilds a just-created LDK Node that a remote switch stopped', async () => {
+        const { settings, runner, refresh, ldk } = setup(1);
+        settings.ldkNodeStarted = true;
+        settings.justCreatedNodeDir = 'a';
+
+        await runner.run(refresh);
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+
+        select(settings, 0);
+        await runner.run(refresh);
+
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(2);
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledWith(
+            expect.objectContaining({ nodeDir: 'a', skipInit: false })
+        );
+    });
+
+    it('restarts a just-created embedded LND that a remote switch stopped', async () => {
+        const { settings, runner, refresh, lnd } = setup(1);
+        Object.assign(settings, {
+            lndDir: 'c',
+            embeddedLndStarted: true,
+            justCreatedNodeDir: 'c'
+        });
+
+        await runner.run(refresh);
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+
+        select(settings, 2);
+        await runner.run(refresh);
+
+        expect(lnd.initializeLnd).toHaveBeenCalledTimes(1);
+        expect(lnd.startLnd).toHaveBeenCalledWith(
+            expect.objectContaining({ lndDir: 'c' })
+        );
+    });
+
+    it('restarts a just-created embedded LND whose remote switch was superseded mid-stop', async () => {
+        const { settings, runner, refresh, lnd } = setup(1);
+        Object.assign(settings, {
+            lndDir: 'c',
+            embeddedLndStarted: true,
+            justCreatedNodeDir: 'c'
+        });
+        const stopping = deferred();
+        lnd.stopLnd.mockReturnValueOnce(stopping.promise);
+
+        const initial = runner.run(refresh);
+        await flush();
+        select(settings, 2);
+        stopping.resolve();
+        await initial;
+
+        expect(lnd.initializeLnd).toHaveBeenCalledTimes(1);
+        expect(lnd.startLnd).toHaveBeenCalledWith(
+            expect.objectContaining({ lndDir: 'c' })
+        );
+    });
+
+    it('rebuilds a just-created LDK Node whose embedded LND switch was superseded mid-stop', async () => {
+        const { settings, runner, refresh, lnd, ldk } = setup(2);
+        Object.assign(settings, {
+            lndDir: 'c',
+            ldkNodeStarted: true,
+            justCreatedNodeDir: 'a'
+        });
+        const stopping = deferred();
+        ldk.stopLdkNode.mockReturnValueOnce(stopping.promise);
+
+        const initial = runner.run(refresh);
+        await flush();
+        select(settings, 0);
+        stopping.resolve();
+        await initial;
+
+        expect(lnd.initializeLnd).not.toHaveBeenCalled();
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledTimes(1);
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledWith(
+            expect.objectContaining({ nodeDir: 'a', skipInit: false })
+        );
+    });
+
+    it('aborts a remote connect if another wallet is selected while stopping outgoing LDK Node', async () => {
+        const { settings, view, runner, refresh, ldk } = setup(1);
+        settings.ldkNodeStarted = true;
+        const stopping = deferred();
+        ldk.stopLdkNode.mockReturnValueOnce(stopping.promise);
+
+        const initial = runner.run(refresh);
+        await flush();
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+
+        select(settings, 3);
+        stopping.resolve();
+        await initial;
+
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+        expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
+        expect(settings.ldkNodeStarted).toBe(false);
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('does not stop LDK Node twice when its restart is superseded by a remote wallet', async () => {
+        const { settings, runner, refresh, ldk } = setup(0);
+        settings.ldkNodeStarted = true;
+        const stopping = deferred();
+        ldk.stopLdkNode.mockReturnValueOnce(stopping.promise);
+
+        const initial = runner.run(refresh);
+        await flush();
+        select(settings, 1);
+        stopping.resolve();
+        await initial;
+
+        expect(ldk.stopLdkNode).toHaveBeenCalledTimes(1);
+        expect(ldk.startLdkNodeWallet).not.toHaveBeenCalled();
+        expect(settings.ldkNodeStarted).toBe(false);
     });
 
     it('clears ldkNodeStarted when startLdkNodeWallet fails', async () => {
