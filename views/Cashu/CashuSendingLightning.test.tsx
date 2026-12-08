@@ -48,8 +48,10 @@ jest.mock('../../storage', () => ({
     getItem: jest.fn().mockResolvedValue('')
 }));
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
+jest.mock('../../assets/images/SVG/Clock.svg', () => 'Clock');
 
 import * as React from 'react';
+import { BackHandler } from 'react-native';
 import { render, screen, waitFor } from '@testing-library/react-native';
 import { loadDonationLnurl } from '../../utils/DonationUtils';
 import CashuSendingLightning from './CashuSendingLightning';
@@ -523,4 +525,141 @@ describe('CashuSendingLightning payment details after a donation', () => {
             expect(successAction()).toHaveLength(1);
         }
     );
+});
+
+describe('CashuSendingLightning in-flight melt', () => {
+    beforeEach(() => jest.clearAllMocks());
+    afterEach(() => jest.restoreAllMocks());
+
+    const inFlightMsg =
+        'The mint has not settled this payment yet. It is in flight';
+
+    // what payLnInvoiceFromEcash leaves in the store when it throws for a
+    // melt the mint took but has not settled
+    const inFlightPayment = (bolt11?: string) => ({
+        bolt11,
+        isInTransit: true
+    });
+
+    const inFlightMelt = {
+        paymentError: true,
+        paymentErrorMsg: inFlightMsg,
+        inFlightPayment: inFlightPayment(REVIEWED)
+    };
+
+    const reviewedParams = {
+        paymentAmount: '100',
+        paymentPlan: makePlan(REVIEWED)
+    };
+
+    const renderSettled = async (
+        store: any,
+        params: any = reviewedParams,
+        lnurlPayStore: any = {}
+    ) => {
+        const cashuStore: any = { ...buildCashuStore(), ...store };
+        await render(view(cashuStore, params, lnurlPayStore));
+    };
+
+    const ofType = (type: string) =>
+        screen.container.queryAll((n) => n.type === type);
+
+    it('shows an in-flight melt as pending, not as an error', async () => {
+        await renderSettled(inFlightMelt);
+
+        expect(ofType('Clock')).toHaveLength(1);
+        expect(ofType('Wordmark')).toHaveLength(1);
+        expect(ofType('PaymentErrorView')).toHaveLength(0);
+        expect(ofType('PaymentSuccessView')).toHaveLength(0);
+        expect(ofType('SendingLoadingView')).toHaveLength(0);
+    });
+
+    it('still shows a failed melt as an error', async () => {
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: 'Error paying invoice'
+        });
+
+        expect(ofType('PaymentErrorView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
+    });
+
+    it('shows an error when the in-flight payment is for another invoice', async () => {
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: 'Error paying invoice',
+            inFlightPayment: inFlightPayment('lnbc1nwc')
+        });
+
+        expect(ofType('PaymentErrorView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
+    });
+
+    it('shows a paid melt as a success even with a matching in-flight payment', async () => {
+        await renderSettled({
+            paymentSuccess: true,
+            paymentError: false,
+            inFlightPayment: inFlightPayment(REVIEWED)
+        });
+
+        expect(ofType('PaymentSuccessView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
+        expect(ofType('PaymentErrorView')).toHaveLength(0);
+    });
+
+    it('shows an error when neither the screen nor the in-flight payment has an invoice', async () => {
+        await renderSettled(
+            {
+                paymentError: true,
+                paymentErrorMsg: 'Error paying invoice',
+                inFlightPayment: inFlightPayment()
+            },
+            { paymentAmount: '100' }
+        );
+
+        expect(ofType('PaymentErrorView')).toHaveLength(1);
+        expect(ofType('Clock')).toHaveLength(0);
+    });
+
+    it('does not show the LNURL success action for an in-flight melt', async () => {
+        // the hash matches the plan, so only the pending state hides it
+        await renderSettled(inFlightMelt, reviewedParams, {
+            paymentHash: 'ab'.repeat(32),
+            successAction: { tag: 'message', message: 'thanks' }
+        });
+
+        expect(ofType('Clock')).toHaveLength(1);
+        expect(ofType('LnurlPaySuccess')).toHaveLength(0);
+    });
+
+    // captures the screen's hardwareBackPress listener
+    const captureBackPress = () => {
+        let onBack: (() => boolean) | undefined;
+        jest.spyOn(BackHandler, 'addEventListener').mockImplementation(
+            (_event: any, listener: any) => {
+                onBack = listener;
+                return { remove: jest.fn() } as any;
+            }
+        );
+        return () => onBack?.();
+    };
+
+    it('goes to the wallet on hardware back for an in-flight melt', async () => {
+        const pressBack = captureBackPress();
+        await renderSettled(inFlightMelt);
+
+        expect(pressBack()).toBe(true);
+        expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
+    });
+
+    it('lets a failed melt go back to the review on hardware back', async () => {
+        const pressBack = captureBackPress();
+        await renderSettled({
+            paymentError: true,
+            paymentErrorMsg: 'Error paying invoice'
+        });
+
+        expect(pressBack()).toBe(false);
+        expect(navigation.popTo).not.toHaveBeenCalled();
+    });
 });
