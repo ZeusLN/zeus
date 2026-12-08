@@ -1253,6 +1253,7 @@
     "views.Settings.SignMessage.selectAddressSigning": "Vyberte adresu pro podepisování",
     "views.Settings.SignMessage.selectAddressVerification": "Zadejte adresu pro ověření",
     "views.Settings.SignMessage.reservedMessage": "Tato zpráva je vyhrazena pro LNURL-auth key derivation a nemůže být podepsána. Její podepsání by odhalilo váš LNURL-auth identity každé stránce.",
+    "views.Settings.SignMessage.serviceAuthChallenge": "This message has the form of a ZEUS Pay or Olympus login challenge and cannot be signed here. Signing it would let whoever asked for it log in to that service as your node.",
     "views.Settings.SignMessage.fullAddress": "Celá adresa",
     "views.Settings.SignMessage.tapToSelectAddress": "Klepněte zde pro vybrání adresy",
     "views.Settings.SignMessage.signatureType": "Typ podpisu",
