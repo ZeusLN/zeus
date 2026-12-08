@@ -48,14 +48,15 @@ const find = (node: any): any => {
     return find(Object.values(node.props));
 };
 
-const setup = (after: any) => {
+const setup = (after: any, network: string = 'Mainnet') => {
     let settings: any = {
         neutrinoPeersMainnet: ['a', 'b'],
+        neutrinoPeersTestnet: ['t'],
         dontAllowOtherPeers: true
     };
     const SettingsStore = {
         settings,
-        embeddedLndNetwork: 'Mainnet',
+        embeddedLndNetwork: network,
         getSettings: jest.fn(async () => settings),
         updateSettings: jest.fn()
     };
@@ -83,9 +84,40 @@ describe('NeutrinoPeers Optimize', () => {
         ['other peers', { neutrinoPeersMainnet: ['a', 'c'] }, 1],
         ['only the flag changed', { dontAllowOtherPeers: false }, 1]
     ])('with %s asks for a restart %#', async (_, after, restarts) => {
-        await setup(after).press();
+        const { view, press } = setup(after);
+
+        await press();
 
         expect(restartNeeded).toHaveBeenCalledTimes(restarts);
+        expect(view.state.dontAllowOtherPeers).toBe(
+            (after as any).dontAllowOtherPeers ?? true
+        );
+    });
+
+    it.each([
+        ['testnet peers changed', { neutrinoPeersTestnet: ['u'] }, 1],
+        ['mainnet peers changed', { neutrinoPeersMainnet: ['c'] }, 0]
+    ])(
+        'on testnet with %s asks for a restart %#',
+        async (_, after, restarts) => {
+            await setup(after, 'Testnet').press();
+
+            expect(optimizeMock).toHaveBeenCalledWith(true);
+            expect(restartNeeded).toHaveBeenCalledTimes(restarts);
+        }
+    );
+
+    it.each([
+        ['succeeds', () => optimizeMock.mockResolvedValue(undefined)],
+        ['fails', () => optimizeMock.mockRejectedValue(new Error('offline'))]
+    ])('can run again after a run that %s', async (_, outcome) => {
+        const { press } = setup({});
+        outcome();
+
+        await press();
+        await press();
+
+        expect(optimizeMock).toHaveBeenCalledTimes(2);
     });
 
     it('re-enables the button and asks for no restart when it fails', async () => {
