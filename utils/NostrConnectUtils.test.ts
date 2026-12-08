@@ -2738,26 +2738,6 @@ describe('NostrConnectUtils', () => {
             expect(NostrConnectUtils.hasPaymentPermissions([])).toBe(false);
         });
     });
-
-    describe('getBudgetRenewalIndex', () => {
-        it('returns the index of a known renewal key', () => {
-            const options = NostrConnectUtils.getBudgetRenewalOptions();
-            const last = options.length - 1;
-            expect(
-                NostrConnectUtils.getBudgetRenewalIndex(options[last].key)
-            ).toBe(last);
-        });
-
-        it('returns 0 for an unknown key', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex('fortnightly')).toBe(
-                0
-            );
-        });
-
-        it('returns 0 when no renewal is set', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex(undefined)).toBe(0);
-        });
-    });
 });
 
 describe('NostrConnectUtils pay_invoice amount resolution', () => {

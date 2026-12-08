@@ -701,13 +701,6 @@ export default class NostrConnectUtils {
         return permissions.includes('pay_invoice');
     }
 
-    static getBudgetRenewalIndex(budgetRenewal?: string): number {
-        const options = NostrConnectUtils.getBudgetRenewalOptions();
-        const index = options.findIndex(
-            (option) => option.key === budgetRenewal
-        );
-        return index >= 0 ? index : 0;
-    }
     /**
      * Recomputes connection expiry from now when regenerating a connection
      * (new secret, same settings): the option the connection was saved with
