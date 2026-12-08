@@ -1253,6 +1253,7 @@
     "views.Settings.SignMessage.selectAddressSigning": "署名するアドレスを選ぶ",
     "views.Settings.SignMessage.selectAddressVerification": "認証するアドレスを入力する",
     "views.Settings.SignMessage.reservedMessage": "このメッセージはLNURL-authの鍵生成専用であり、署名してはいけません。署名してしまうと、あらゆるサイトにおいて、あなたのLNURL-auth上の識別情報が漏洩します。",
+    "views.Settings.SignMessage.serviceAuthChallenge": "This message has the form of a ZEUS Pay or Olympus login challenge and cannot be signed here. Signing it would let whoever asked for it log in to that service as your node.",
     "views.Settings.SignMessage.fullAddress": "アドレス全文",
     "views.Settings.SignMessage.tapToSelectAddress": "ここをタップしてアドレスを選ぶ",
     "views.Settings.SignMessage.signatureType": "署名タイプ",

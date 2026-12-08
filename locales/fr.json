@@ -1253,6 +1253,7 @@
     "views.Settings.SignMessage.selectAddressSigning": "Sélectionnez l'adresse de signature",
     "views.Settings.SignMessage.selectAddressVerification": "Entrez l'adresse pour vérification",
     "views.Settings.SignMessage.reservedMessage": "Ce message est réservé à la dérivation de clés LNURL-auth et ne peut pas être signé. Le signer exposerait votre identité LNURL-auth sur tous les sites.",
+    "views.Settings.SignMessage.serviceAuthChallenge": "This message has the form of a ZEUS Pay or Olympus login challenge and cannot be signed here. Signing it would let whoever asked for it log in to that service as your node.",
     "views.Settings.SignMessage.fullAddress": "Adresse complète",
     "views.Settings.SignMessage.tapToSelectAddress": "Appuyez ici pour sélectionner une adresse",
     "views.Settings.SignMessage.signatureType": "Type de signature",
