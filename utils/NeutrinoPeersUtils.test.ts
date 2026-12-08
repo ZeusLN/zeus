@@ -28,7 +28,10 @@ jest.mock('./SleepUtils', () => ({
 jest.mock('../stores/SettingsStore', () => ({
     DEFAULT_NEUTRINO_PEERS_MAINNET: ['peer-a.example', 'peer-b.example'],
     DEFAULT_NEUTRINO_PEERS_TESTNET: ['testnet-a.example'],
-    SECONDARY_NEUTRINO_PEERS_MAINNET: [['secondary-a.example']]
+    SECONDARY_NEUTRINO_PEERS_MAINNET: [
+        ['secondary-a.example'],
+        ['secondary-b.example']
+    ]
 }));
 
 import {
@@ -328,6 +331,37 @@ describe('NeutrinoPeersUtils', () => {
             );
         });
 
+        it('fills only the empty slots with seed peers, even faster ones', async () => {
+            // the preset's performance.now is itself a mock, so swap it back
+            // by hand rather than with mockRestore
+            const realNow = global.performance.now;
+            let now = 0;
+            global.performance.now = () => now;
+            // keeps the list order, so peer-a is probed before peer-b
+            const random = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+            mockFetch.mockImplementation(async (url: string) => {
+                if (url.startsWith('https://')) {
+                    return dohAnswer(['1.1.1.10', '1.1.1.11', '1.1.1.12']);
+                }
+                if (url.includes('peer-a.example')) {
+                    // probed with peer-b only, so the clock is its own
+                    now += 300;
+                    return { ok: true };
+                }
+                if (url.includes('.example')) {
+                    throw new TypeError('Network request failed');
+                }
+                return { ok: true };
+            });
+
+            const selected = await optimizeNeutrinoPeers(false);
+            global.performance.now = realNow;
+            random.mockRestore();
+
+            expect(selected).toHaveLength(3);
+            expect(selected[0]).toBe('peer-a.example');
+        });
+
         it('keeps curated peers exclusive when they fill the list', async () => {
             mockFetch.mockImplementation((url: string) =>
                 url.startsWith('https://')
@@ -392,6 +426,24 @@ describe('NeutrinoPeersUtils', () => {
             expect(
                 urls.indexOf('http://secondary-a.example:8333')
             ).toBeLessThan(urls.findIndex((url) => url.startsWith('https://')));
+        });
+
+        it('probes no further secondary list once the list is full', async () => {
+            mockFetch.mockImplementation((url: string) =>
+                url.includes('peer-b.example')
+                    ? Promise.reject(new TypeError('Network request failed'))
+                    : Promise.resolve({ ok: true })
+            );
+
+            await optimizeNeutrinoPeers(false, 2);
+
+            const probed = mockFetch.mock.calls.map(([url]) => String(url));
+            expect(probed.some((url) => url.includes('secondary-a'))).toBe(
+                true
+            );
+            expect(probed.some((url) => url.includes('secondary-b'))).toBe(
+                false
+            );
         });
 
         it('probes at most 20 seed addresses', async () => {
