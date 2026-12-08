@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -11,7 +11,12 @@ jest.mock('../../../components/Screen', () => {
     return ({ children }: any) => <View>{children}</View>;
 });
 jest.mock('../../../components/Header', () => () => null);
-jest.mock('../../../components/Button', () => () => null);
+jest.mock('../../../components/Button', () => {
+    const { Pressable } = require('react-native');
+    return ({ title, onPress }: any) => (
+        <Pressable accessibilityLabel={title} onPress={onPress} />
+    );
+});
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: () => null
@@ -90,6 +95,9 @@ const findOnRefresh = (node: any): (() => void) => {
     return found;
 };
 
+// the navigation of the last list rendered
+let navigation: { navigate: jest.Mock };
+
 const renderList = async (
     connection: any,
     refresh: () => Promise<void>,
@@ -101,18 +109,19 @@ const renderList = async (
         loadConnections: jest.fn(() => Promise.resolve()),
         refreshPendingMakeInvoices: jest.fn(refresh)
     };
+    navigation = { navigate: jest.fn() };
     await render(
         <NWCConnectionsList
             navigation={
                 {
+                    ...navigation,
                     // the initial focus event loads the list
                     addListener: jest.fn(
                         (event: string, callback: () => void) => {
                             if (event === 'focus') callback();
                         }
                     ),
-                    removeListener: jest.fn(),
-                    navigate: jest.fn()
+                    removeListener: jest.fn()
                 } as any
             }
             SettingsStore={{ connecting } as any}
@@ -123,6 +132,20 @@ const renderList = async (
 };
 
 describe('NWCConnectionsList', () => {
+    it('adds a connection from the button at the bottom', async () => {
+        await renderList(buildConnection(), () => Promise.resolve());
+        await act(async () => {
+            fireEvent.press(
+                screen.getByLabelText(
+                    'views.Settings.NostrWalletConnect.addConnection'
+                )
+            );
+        });
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'AddOrEditNWCConnection'
+        );
+    });
+
     it('re-renders a row when a refresh promotes an invoice in place', async () => {
         const connection = buildConnection();
         let finishRefresh: () => void = () => undefined;

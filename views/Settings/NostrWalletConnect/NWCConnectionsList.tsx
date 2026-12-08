@@ -32,7 +32,6 @@ import NWCConnection, {
 } from '../../../models/NWCConnection';
 import { Status, ExpirationStatus } from '../../../models/Status';
 
-import Add from '../../../assets/images/SVG/Add.svg';
 import Gear from '../../../assets/images/SVG/Gear.svg';
 import NWCLogo from '../../../assets/images/SVG/nwc-logo.svg';
 
@@ -533,46 +532,21 @@ export default class NWCConnectionsList extends React.Component<
                                 <LoadingIndicator size={30} />
                             </View>
                         ) : (
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center'
-                                }}
+                            <TouchableOpacity
+                                onPress={() =>
+                                    navigation.navigate('NWCSettings')
+                                }
+                                accessibilityLabel={localeString(
+                                    'views.Settings.NostrWalletConnect.nwcSettings'
+                                )}
                             >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate('NWCSettings')
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.nwcSettings'
-                                    )}
-                                    style={{ marginRight: 8 }}
-                                >
-                                    <Gear
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate(
-                                            'AddOrEditNWCConnection'
-                                        )
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.addConnection'
-                                    )}
-                                >
-                                    <Add
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                                <Gear
+                                    fill={themeColor('text')}
+                                    width={30}
+                                    height={30}
+                                    style={{ alignSelf: 'center' }}
+                                />
+                            </TouchableOpacity>
                         )
                     }
                     navigation={navigation}
@@ -580,13 +554,13 @@ export default class NWCConnectionsList extends React.Component<
 
                 {error && <ErrorMessage message={error} dismissable />}
 
-                <View style={{ marginTop: 16, paddingHorizontal: 5 }}>
+                <View style={styles.content}>
                     {connectionsLoading ? (
                         <View style={styles.connectionsLoadingContainer}>
                             <LoadingIndicator />
                         </View>
                     ) : (
-                        <View>
+                        <View style={styles.list}>
                             {connections.length > 0 && (
                                 <>
                                     <SearchBar
@@ -742,12 +716,38 @@ export default class NWCConnectionsList extends React.Component<
                         </View>
                     )}
                 </View>
+
+                <View style={styles.footer}>
+                    <Button
+                        title={localeString(
+                            'views.Settings.NostrWalletConnect.addConnection'
+                        )}
+                        icon={{ name: 'add', size: 25 }}
+                        onPress={() =>
+                            navigation.navigate('AddOrEditNWCConnection')
+                        }
+                        disabled={connectionsLoading}
+                        noUppercase
+                    />
+                </View>
             </Screen>
         );
     }
 }
 
 const styles = StyleSheet.create({
+    content: {
+        flex: 1,
+        marginTop: 16,
+        paddingHorizontal: 5
+    },
+    list: {
+        flex: 1
+    },
+    footer: {
+        paddingHorizontal: 20,
+        paddingVertical: 15
+    },
     connectionsLoadingContainer: {
         paddingVertical: 40,
         justifyContent: 'center',
