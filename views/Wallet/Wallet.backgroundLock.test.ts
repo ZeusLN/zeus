@@ -10,6 +10,7 @@ import {
     skippedBackgroundLockIsOverdue,
     suppressBackgroundLockDuring
 } from '../../utils/BackgroundLockUtils';
+import WalletRefreshRunner from '../../utils/WalletRefreshRunner';
 import { sourceMethods } from '../../backends/lncTestUtils';
 
 jest.mock('react-native', () => {
@@ -64,7 +65,11 @@ const setup = () => {
         NostrWalletConnectStore: { reset: jest.fn() },
         navigation
     };
-    wallet.refreshRunner = { running: false, run: jest.fn() };
+    wallet.refreshRunner = new WalletRefreshRunner(
+        { triggerSettingsRefresh: false },
+        navigation.isFocused,
+        jest.fn(async () => {})
+    );
     const unsubscribe = (AppState as any).addEventListener(
         'change',
         wallet.handleAppStateChange

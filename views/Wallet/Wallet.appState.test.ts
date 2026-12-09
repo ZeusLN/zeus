@@ -38,6 +38,7 @@ function setup({
             AppState,
             BackendUtils: { supportsNostrWalletConnectService: () => true },
             shouldSkipBackgroundLock: () => skipBackgroundLock,
+            skippedBackgroundLockIsOverdue: () => false,
             getSupportedBiometryType: async () => undefined
         }
     );
