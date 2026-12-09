@@ -13,6 +13,7 @@
     "general.cancel": "Cancel",
     "general.change": "Change",
     "general.delete": "Delete",
+    "general.regenerate": "Regenerate",
     "general.warning": "Warning",
     "general.error": "Error",
     "general.danger": "Danger!",

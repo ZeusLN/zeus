@@ -768,27 +768,35 @@ export default class NWCConnectionDetails extends React.Component<
                                 secondary
                                 noUppercase
                             />
-                            <Button
-                                title={localeString(
-                                    'views.Settings.NostrWalletConnect.regenerateConnection'
-                                )}
-                                onPress={this.confirmRegenerateConnection}
-                                disabled={regenerating || deleting}
-                                secondary={regenerating}
-                                noUppercase
-                            />
-                            <Button
-                                title={localeString(
-                                    'views.Settings.NostrWalletConnect.deleteConnection'
-                                )}
-                                onPress={() =>
-                                    this.deleteConnection(connection)
-                                }
-                                warning
-                                disabled={loading || deleting || regenerating}
-                                secondary={deleting}
-                                noUppercase
-                            />
+                            <View style={styles.actionRow}>
+                                <Button
+                                    title={localeString('general.regenerate')}
+                                    icon={{ name: 'autorenew', size: 22 }}
+                                    onPress={this.confirmRegenerateConnection}
+                                    disabled={regenerating || deleting}
+                                    adaptiveWidth
+                                    containerStyle={styles.actionButton}
+                                    noUppercase
+                                />
+                                <Button
+                                    title={localeString('general.delete')}
+                                    icon={{
+                                        name: 'delete-outline',
+                                        size: 22,
+                                        color: themeColor('text')
+                                    }}
+                                    onPress={() =>
+                                        this.deleteConnection(connection)
+                                    }
+                                    warning
+                                    disabled={
+                                        loading || deleting || regenerating
+                                    }
+                                    adaptiveWidth
+                                    containerStyle={styles.actionButton}
+                                    noUppercase
+                                />
+                            </View>
                         </View>
                     </View>
                 ) : null}
@@ -843,6 +851,16 @@ const styles = StyleSheet.create({
         paddingHorizontal: 20,
         paddingVertical: 15,
         gap: 10
+    },
+    // Regenerate and Delete side by side, as wide as the button above
+    actionRow: {
+        flexDirection: 'row',
+        width: '90%',
+        alignSelf: 'center',
+        gap: 10
+    },
+    actionButton: {
+        flex: 1
     },
     inFlightWaitContainer: {
         flexDirection: 'row',

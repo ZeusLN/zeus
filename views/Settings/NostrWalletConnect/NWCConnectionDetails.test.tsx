@@ -195,11 +195,7 @@ describe('NWCConnectionDetails', () => {
             }
         );
 
-        await fireEvent.press(
-            screen.getByText(
-                'views.Settings.NostrWalletConnect.regenerateConnection'
-            )
-        );
+        await fireEvent.press(screen.getByText('general.regenerate'));
         const [, , regenerate] = (confirmAction as jest.Mock).mock.calls[0];
         await act(async () => regenerate.onPress());
 
