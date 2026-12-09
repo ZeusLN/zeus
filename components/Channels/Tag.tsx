@@ -41,6 +41,10 @@ export function Tag({
             colors.background = themeColor('highlight');
             colors.text = themeColor('background');
             break;
+        case Status.Lightning:
+        case Status.Cashu:
+            colors.background = themeColor('secondary');
+            break;
         case ExpirationStatus.Expiring:
             colors.background = themeColor('warning');
             break;
