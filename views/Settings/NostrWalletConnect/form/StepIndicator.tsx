@@ -18,23 +18,21 @@ const STEP_TITLE_KEYS: Record<FormStep, string> = {
 export const stepTitle = (step: FormStep): string =>
     localeString(STEP_TITLE_KEYS[step]);
 
-function StepBar({ filled }: { filled: boolean }) {
-    const fill = useRef(new Animated.Value(filled ? 1 : 0)).current;
-    const reduceMotion = useReduceMotion();
-    useEffect(() => {
-        if (reduceMotion) {
-            fill.setValue(filled ? 1 : 0);
-            return;
-        }
-        Animated.timing(fill, {
-            toValue: filled ? 1 : 0,
-            duration: 220,
-            easing: Easing.out(Easing.cubic),
-            // width can't be animated on the native thread
-            useNativeDriver: false
-        }).start();
-    }, [filled, fill, reduceMotion]);
+// time for the fill to cross one bar; a jump of several steps takes longer,
+// so the line moves at the same speed however far it goes
+const MS_PER_STEP = 140;
 
+/**
+ * One bar, filled by its part of the shared progress: bar i fills as the
+ * progress goes from i to i + 1.
+ */
+function StepBar({
+    index,
+    progress
+}: {
+    index: number;
+    progress: Animated.Value;
+}) {
     return (
         <View
             style={[styles.bar, { backgroundColor: themeColor('secondary') }]}
@@ -44,9 +42,10 @@ function StepBar({ filled }: { filled: boolean }) {
                     styles.fill,
                     {
                         backgroundColor: themeColor('highlight'),
-                        width: fill.interpolate({
-                            inputRange: [0, 1],
-                            outputRange: ['0%', '100%']
+                        width: progress.interpolate({
+                            inputRange: [index, index + 1],
+                            outputRange: ['0%', '100%'],
+                            extrapolate: 'clamp'
                         })
                     }
                 ]}
@@ -55,7 +54,11 @@ function StepBar({ filled }: { filled: boolean }) {
     );
 }
 
-/** "Step 2 of 3 · Budget", over one bar per step. */
+/**
+ * "Step 2 of 3 · Budget", over one bar per step. The bars fill as one line,
+ * so going back from Review to Connection empties the last bar, then the
+ * one before it.
+ */
 export default function StepIndicator({
     steps,
     current
@@ -63,6 +66,31 @@ export default function StepIndicator({
     steps: FormStep[];
     current: number;
 }) {
+    // how many bars are filled: up to and including the current step
+    const filledBars = current + 1;
+    const progress = useRef(new Animated.Value(filledBars)).current;
+    const shownBars = useRef(filledBars);
+    const reduceMotion = useReduceMotion();
+
+    useEffect(() => {
+        const distance = Math.abs(filledBars - shownBars.current);
+        shownBars.current = filledBars;
+        if (reduceMotion || distance === 0) {
+            progress.setValue(filledBars);
+            return;
+        }
+        const animation = Animated.timing(progress, {
+            toValue: filledBars,
+            duration: MS_PER_STEP * distance,
+            // even speed, so the line doesn't pause between bars
+            easing: distance > 1 ? Easing.linear : Easing.out(Easing.cubic),
+            // width can't be animated on the native thread
+            useNativeDriver: false
+        });
+        animation.start();
+        return () => animation.stop();
+    }, [filledBars, progress, reduceMotion]);
+
     return (
         <View
             style={styles.container}
@@ -71,7 +99,7 @@ export default function StepIndicator({
         >
             <View style={styles.bars}>
                 {steps.map((step, index) => (
-                    <StepBar key={step} filled={index <= current} />
+                    <StepBar key={step} index={index} progress={progress} />
                 ))}
             </View>
             <Body small color="secondaryText">
