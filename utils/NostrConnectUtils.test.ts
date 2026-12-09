@@ -53,7 +53,10 @@ import {
     isInvoiceNotFoundError
 } from './PaymentLookupUtils';
 import dateTimeUtils from './DateTimeUtils';
-import { PermissionType } from '../models/NWCConnection';
+import {
+    ConnectionActivityStatus,
+    PermissionType
+} from '../models/NWCConnection';
 import type { ConnectionActivity } from '../models/NWCConnection';
 import CashuPayment from '../models/CashuPayment';
 
@@ -1745,8 +1748,18 @@ describe('NostrConnectUtils', () => {
         describe('connection activity conversion', () => {
             // NIP-47 keeps "failed" for payments and "expired" for invoices
             it.each([
-                ['pay_invoice', 'failed', 'outgoing', 'failed'],
-                ['make_invoice', 'expired', 'incoming', 'expired']
+                [
+                    'pay_invoice',
+                    ConnectionActivityStatus.Failed,
+                    'outgoing',
+                    'failed'
+                ],
+                [
+                    'make_invoice',
+                    ConnectionActivityStatus.Expired,
+                    'incoming',
+                    'expired'
+                ]
             ] as const)(
                 'lists a %s with status %s as %s %s',
                 (type, status, direction, state) => {
@@ -1788,7 +1801,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: new Invoice(
                         lndInvoice({
                             memo,
@@ -1845,7 +1858,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: new Invoice(
                         lndInvoice({ memo: 'Alice:  Coffee%20please' })
                     )
@@ -1865,7 +1878,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: new Invoice(lndInvoice())
                 };
 
@@ -1882,7 +1895,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: new Invoice(lndInvoice())
                 };
 
@@ -1900,7 +1913,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'pending',
+                    status: ConnectionActivityStatus.Pending,
                     invoice: new Invoice(lndInvoice()),
                     expiresAt: new Date(expiresAtSeconds * 1000)
                 };
@@ -1942,7 +1955,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: new Invoice(
                         lndInvoice({
                             settled: true,
@@ -1969,7 +1982,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     invoice: lndInvoice({
                         settled: true,
                         settle_date: String(SETTLE_DATE),
@@ -1992,7 +2005,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'make_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     preimage: STORED_PREIMAGE,
                     invoice: lndInvoice({ settled: true }) as any
                 };
@@ -2010,7 +2023,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'pay_invoice',
                     payment_source: 'lightning',
-                    status: 'pending',
+                    status: ConnectionActivityStatus.Pending,
                     payment: paymentFixtures.inFlightStatus()
                 };
 
@@ -2030,7 +2043,7 @@ describe('NostrConnectUtils', () => {
                     id: INVOICE_A,
                     type: 'pay_invoice',
                     payment_source: 'lightning',
-                    status: 'success',
+                    status: ConnectionActivityStatus.Success,
                     satAmount: 1000,
                     ...overrides
                 });
@@ -2107,7 +2120,7 @@ describe('NostrConnectUtils', () => {
             id: INVOICE_A,
             type: 'make_invoice',
             payment_source: 'lightning',
-            status: 'success',
+            status: ConnectionActivityStatus.Success,
             paymentHash: HASH_A,
             satAmount: 1000,
             ...overrides
@@ -2538,7 +2551,7 @@ describe('NostrConnectUtils', () => {
             id: 'lnbc1hold',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 1000,
             createdAt: new Date(now - 60_000)
         });
@@ -2612,7 +2625,7 @@ describe('NostrConnectUtils', () => {
             id: 'lnbc1stuck',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 1000,
             createdAt: new Date(now - minAge)
         });
@@ -2656,8 +2669,8 @@ describe('NostrConnectUtils', () => {
 
         it('only allows releasing a pending Lightning pay_invoice hold', () => {
             const cases: Array<Partial<ConnectionActivity>> = [
-                { status: 'success' },
-                { status: 'failed' },
+                { status: ConnectionActivityStatus.Success },
+                { status: ConnectionActivityStatus.Failed },
                 { type: 'make_invoice' },
                 { payment_source: 'cashu' },
                 { isBudgetDebited: true },

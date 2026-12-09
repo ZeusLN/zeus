@@ -19,7 +19,7 @@ jest.mock('../utils/NostrConnectUtils', () => ({
 
 import { autorun } from 'mobx';
 
-import NWCConnection from './NWCConnection';
+import NWCConnection, { ConnectionActivityStatus } from './NWCConnection';
 
 const baseConnection = () =>
     new NWCConnection({
@@ -43,14 +43,14 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'lnbc1',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 40000
             },
             {
                 id: 'lnbc2',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 25000
             }
         );
@@ -65,28 +65,28 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'a',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'success',
+                status: ConnectionActivityStatus.Success,
                 satAmount: 10000
             },
             {
                 id: 'b',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'failed',
+                status: ConnectionActivityStatus.Failed,
                 satAmount: 10000
             },
             {
                 id: 'c',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'expired',
+                status: ConnectionActivityStatus.Expired,
                 satAmount: 10000
             },
             {
                 id: 'd',
                 type: 'make_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 10000
             }
         );
@@ -101,7 +101,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'lnbc-stuck',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 90000,
                 feeLimitSats: 500,
                 isHoldReleased: true
@@ -110,7 +110,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'lnbc-held',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 5000
             }
         );
@@ -126,7 +126,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-released',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 60000,
             isHoldReleased: true
         });
@@ -135,7 +135,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
         expect(connection.remainingBudget).toBe(20000);
 
         // mirror reconcile: the released payment settles after all
-        connection.activity[0].status = 'success';
+        connection.activity[0].status = ConnectionActivityStatus.Success;
         connection.trackSpending(60000);
 
         expect(connection.totalSpendSats).toBe(140000);
@@ -153,7 +153,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-hodl',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 90000
         });
 
@@ -167,7 +167,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-settling',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 60000
         });
 
@@ -176,7 +176,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
 
         // Mirror reconcilePendingPayInvoiceActivities: flip to success
         // and debit in one step.
-        connection.activity[0].status = 'success';
+        connection.activity[0].status = ConnectionActivityStatus.Success;
         connection.trackSpending(60000);
 
         expect(connection.pendingSpendSats).toBe(0);
@@ -196,7 +196,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-first',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100000
         });
 
@@ -221,7 +221,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-pending',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 500000
         });
 
@@ -239,7 +239,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-hodl',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 90000
         });
 
@@ -257,7 +257,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-partial',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 25000
         });
 
@@ -271,14 +271,14 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-doomed',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100000
         });
 
         expect(connection.budgetLimitReached).toBe(true);
         expect(connection.canSpend(1)).toBe(false);
 
-        connection.activity[0].status = 'failed';
+        connection.activity[0].status = ConnectionActivityStatus.Failed;
 
         expect(connection.budgetLimitReached).toBe(false);
         expect(connection.remainingBudget).toBe(100000);
@@ -291,7 +291,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             id: 'lnbc-transient',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100000
         });
 
@@ -300,7 +300,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
             connection.warnings.some((w) => w.type === 'budget_limit_reached')
         ).toBe(true);
 
-        connection.activity[0].status = 'failed';
+        connection.activity[0].status = ConnectionActivityStatus.Failed;
         connection.checkAndResetBudgetIfNeeded(1000000);
         expect(
             connection.warnings.some((w) => w.type === 'budget_limit_reached')
@@ -314,7 +314,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'lnbc-held',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 satAmount: 1,
                 feeLimitSats: 1000
             },
@@ -322,7 +322,7 @@ describe('NWCConnection budget accounting with pending payments', () => {
                 id: 'lnbc-settled',
                 type: 'pay_invoice',
                 payment_source: 'lightning',
-                status: 'success',
+                status: ConnectionActivityStatus.Success,
                 satAmount: 1,
                 feeLimitSats: 1000
             }
@@ -353,7 +353,7 @@ describe('NWCConnection feeLimitSatsForPayment', () => {
             id: 'lnbc-held',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 1,
             feeLimitSats: 1000
         });
@@ -394,7 +394,7 @@ describe('NWCConnection pay_invoice activity lookup', () => {
             id: 'lnbc1normalized',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100
         });
 
@@ -411,7 +411,7 @@ describe('NWCConnection pay_invoice activity lookup', () => {
             id: 'lnbc1normalized',
             type: 'pay_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100,
             paymentHash
         });
@@ -431,7 +431,7 @@ describe('NWCConnection pay_invoice activity lookup', () => {
             id: 'lnbc1normalized',
             type: 'make_invoice',
             payment_source: 'lightning',
-            status: 'pending',
+            status: ConnectionActivityStatus.Pending,
             satAmount: 100,
             paymentHash
         });
@@ -453,14 +453,14 @@ describe('NWCConnection pay_invoice activity lookup', () => {
             id: 'lnbc1pending',
             type: 'pay_invoice' as const,
             payment_source: 'lightning' as const,
-            status: 'pending' as const,
+            status: ConnectionActivityStatus.Pending as const,
             satAmount: 100
         };
         const timeoutFailed = {
             id: 'lnbc1timeout',
             type: 'pay_invoice' as const,
             payment_source: 'lightning' as const,
-            status: 'failed' as const,
+            status: ConnectionActivityStatus.Failed as const,
             satAmount: 100,
             error: 'views.SendingLightning.paymentTimedOut'
         };
@@ -489,7 +489,7 @@ describe('NWCConnection pay_invoice activity lookup', () => {
             id: 'lnbc1cashu',
             type: 'pay_invoice' as const,
             payment_source: 'cashu' as const,
-            status: 'pending' as const,
+            status: ConnectionActivityStatus.Pending as const,
             satAmount: 100
         };
 
@@ -497,7 +497,7 @@ describe('NWCConnection pay_invoice activity lookup', () => {
         expect(
             connection.isUnresolvedPayInvoiceActivity({
                 ...pending,
-                status: 'failed',
+                status: ConnectionActivityStatus.Failed,
                 error: 'views.SendingLightning.paymentTimedOut'
             })
         ).toBe(false);

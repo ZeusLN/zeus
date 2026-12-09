@@ -17,6 +17,7 @@ import {
     PermissionType,
     TimeUnit,
     ConnectionActivity,
+    ConnectionActivityStatus,
     ExpiryPreset
 } from '../models/NWCConnection';
 import Invoice from '../models/Invoice';
@@ -1366,7 +1367,7 @@ export default class NostrConnectUtils {
         if (
             activity.type !== 'pay_invoice' ||
             activity.payment_source === 'cashu' ||
-            activity.status !== 'pending' ||
+            activity.status !== ConnectionActivityStatus.Pending ||
             activity.isBudgetDebited ||
             activity.isHoldReleased
         ) {
@@ -1847,11 +1848,11 @@ export default class NostrConnectUtils {
         // NIP-47 reserves "failed" for payments and lists "expired" for
         // invoices
         const state: 'settled' | 'pending' | 'failed' | 'expired' =
-            activity.status === 'success'
+            activity.status === ConnectionActivityStatus.Success
                 ? 'settled'
-                : activity.status === 'expired'
+                : activity.status === ConnectionActivityStatus.Expired
                 ? 'expired'
-                : activity.status === 'failed'
+                : activity.status === ConnectionActivityStatus.Failed
                 ? 'failed'
                 : 'pending';
 

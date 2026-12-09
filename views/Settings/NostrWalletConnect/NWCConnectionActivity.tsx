@@ -14,7 +14,10 @@ import NostrWalletConnectStore from '../../../stores/NostrWalletConnectStore';
 import SettingsStore from '../../../stores/SettingsStore';
 import ModalStore from '../../../stores/ModalStore';
 
-import { ConnectionActivity } from '../../../models/NWCConnection';
+import {
+    ConnectionActivity,
+    ConnectionActivityStatus
+} from '../../../models/NWCConnection';
 import Invoice from '../../../models/Invoice';
 import CashuInvoice from '../../../models/CashuInvoice';
 
@@ -159,27 +162,27 @@ export default class NWCConnectionActivity extends React.Component<
             const isSent = item.type === 'pay_invoice';
             const isReceived = item.type === 'make_invoice';
 
-            if (item.status === 'success') {
+            if (item.status === ConnectionActivityStatus.Success) {
                 return (
                     (isSent && filters.sent) || (isReceived && filters.received)
                 );
             }
 
-            if (item.status === 'failed') {
+            if (item.status === ConnectionActivityStatus.Failed) {
                 return (
                     (isSent && filters.sent && filters.failed) ||
                     (isReceived && filters.received && filters.failed)
                 );
             }
 
-            if (item.status === 'expired') {
+            if (item.status === ConnectionActivityStatus.Expired) {
                 return (
                     (isSent && filters.sent && filters.expired) ||
                     (isReceived && filters.expired)
                 );
             }
 
-            if (item.status === 'pending') {
+            if (item.status === ConnectionActivityStatus.Pending) {
                 return (
                     (isSent && filters.sent && filters.pending) ||
                     (isReceived && filters.pending)
@@ -235,7 +238,9 @@ export default class NWCConnectionActivity extends React.Component<
         if (!failedActivityId) return;
 
         const item = this.state.activity.find(
-            (a) => a.id === failedActivityId && a.status === 'failed'
+            (a) =>
+                a.id === failedActivityId &&
+                a.status === ConnectionActivityStatus.Failed
         );
         if (item) {
             this.openFailedPaymentModal(item);
@@ -247,12 +252,14 @@ export default class NWCConnectionActivity extends React.Component<
     };
 
     getAmountColor = (item: ConnectionActivity) => {
-        if (item.status === 'success') {
+        if (item.status === ConnectionActivityStatus.Success) {
             return item.type === 'make_invoice' ? 'success' : 'warning';
         }
-        if (item.status === 'failed') return 'warning';
-        if (item.status === 'expired') return 'secondaryText';
-        if (item.status === 'pending') return 'highlight';
+        if (item.status === ConnectionActivityStatus.Failed) return 'warning';
+        if (item.status === ConnectionActivityStatus.Expired)
+            return 'secondaryText';
+        if (item.status === ConnectionActivityStatus.Pending)
+            return 'highlight';
         return 'secondaryText';
     };
 
@@ -260,18 +267,18 @@ export default class NWCConnectionActivity extends React.Component<
         const isSent = item.type === 'pay_invoice';
 
         if (isSent) {
-            if (item.status === 'failed')
+            if (item.status === ConnectionActivityStatus.Failed)
                 return localeString('views.Payment.failedPayment');
-            if (item.status === 'expired')
+            if (item.status === ConnectionActivityStatus.Expired)
                 return localeString('views.Activity.expiredRequested');
-            if (item.status === 'pending')
+            if (item.status === ConnectionActivityStatus.Pending)
                 return localeString('views.Payment.inTransitPayment');
             return localeString('views.Activity.youSent');
         }
 
-        if (item.status === 'expired' || item.isExpired)
+        if (item.status === ConnectionActivityStatus.Expired || item.isExpired)
             return localeString('views.Activity.expiredRequested');
-        if (item.status === 'success')
+        if (item.status === ConnectionActivityStatus.Success)
             return localeString('views.Activity.youReceived');
         return localeString('views.Activity.requestedPayment');
     };
@@ -320,7 +327,7 @@ export default class NWCConnectionActivity extends React.Component<
         if (item.type === 'make_invoice') {
             if (item.payment_source === 'cashu') {
                 baseLabel =
-                    item.status === 'success'
+                    item.status === ConnectionActivityStatus.Success
                         ? localeString('general.cashu')
                         : localeString('views.Cashu.CashuInvoice.title');
             } else {
@@ -328,7 +335,7 @@ export default class NWCConnectionActivity extends React.Component<
                 isZap = !!invoice?.isZap;
                 baseLabel = isZap
                     ? localeString('general.zap')
-                    : item.status === 'success'
+                    : item.status === ConnectionActivityStatus.Success
                     ? localeString('general.lightning')
                     : localeString('views.PaymentRequest.title');
             }
@@ -452,7 +459,7 @@ export default class NWCConnectionActivity extends React.Component<
     };
 
     handleActivityPress = (item: ConnectionActivity) => {
-        if (item.status === 'failed') {
+        if (item.status === ConnectionActivityStatus.Failed) {
             this.openFailedPaymentModal(item);
             return;
         }
@@ -505,7 +512,7 @@ export default class NWCConnectionActivity extends React.Component<
         const showTimeRow = Boolean(displayTime || item.createdAt);
         const showExpiry =
             item.type === 'make_invoice' &&
-            item.status === 'pending' &&
+            item.status === ConnectionActivityStatus.Pending &&
             !item.isExpired;
 
         return (
@@ -617,23 +624,24 @@ export default class NWCConnectionActivity extends React.Component<
                         </View>
                     )}
 
-                    {item.isHoldReleased && item.status === 'pending' && (
-                        <View style={styles.row}>
-                            <ListItem.Subtitle
-                                style={[
-                                    styles.leftCellSecondary,
-                                    {
-                                        color: themeColor('secondaryText'),
-                                        fontFamily: 'Lato-Regular'
-                                    }
-                                ]}
-                            >
-                                {localeString(
-                                    'views.Settings.NostrWalletConnect.releaseHold.released'
-                                )}
-                            </ListItem.Subtitle>
-                        </View>
-                    )}
+                    {item.isHoldReleased &&
+                        item.status === ConnectionActivityStatus.Pending && (
+                            <View style={styles.row}>
+                                <ListItem.Subtitle
+                                    style={[
+                                        styles.leftCellSecondary,
+                                        {
+                                            color: themeColor('secondaryText'),
+                                            fontFamily: 'Lato-Regular'
+                                        }
+                                    ]}
+                                >
+                                    {localeString(
+                                        'views.Settings.NostrWalletConnect.releaseHold.released'
+                                    )}
+                                </ListItem.Subtitle>
+                            </View>
+                        )}
 
                     {note && (
                         <View style={styles.row}>
