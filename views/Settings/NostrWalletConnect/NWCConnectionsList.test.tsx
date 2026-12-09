@@ -74,7 +74,9 @@ jest.mock('../../../models/Status', () => ({
         ReadOnly: 'ReadOnly',
         InvoiceOnly: 'InvoiceOnly',
         LimitExceed: 'LimitExceed',
-        LowBudget: 'LowBudget'
+        LowBudget: 'LowBudget',
+        Lightning: 'Lightning',
+        Cashu: 'Cashu'
     },
     ExpirationStatus: { Expired: 'Expired', LSPDiscretion: 'Warning' }
 }));
@@ -123,9 +125,11 @@ let navigation: { navigate: jest.Mock };
 const renderList = async (
     connection: any,
     refresh: () => Promise<void>,
-    connecting = false
+    connecting = false,
+    isCashuAvailable = false
 ) => {
     const NostrWalletConnectStore = {
+        isCashuAvailable,
         connections: Array.isArray(connection) ? connection : [connection],
         loadMaxBudget: jest.fn(() => Promise.resolve()),
         loadConnections: jest.fn(() => Promise.resolve()),
@@ -526,5 +530,34 @@ describe('NWCConnectionsList', () => {
         expect(goToUrl).toHaveBeenCalledWith(
             'https://docs.zeusln.com/nostr-wallet-connect'
         );
+    });
+
+    it('shows no payment source badge when ecash is not available', async () => {
+        await renderList(buildConnection(), async () => undefined);
+
+        expect(screen.queryByText('tag:Lightning')).not.toBeOnTheScreen();
+        expect(screen.queryByText('tag:Cashu')).not.toBeOnTheScreen();
+    });
+
+    it('badges Lightning and Cashu connections once ecash is available', async () => {
+        await renderList(
+            [
+                buildConnection({ paymentSource: 'lightning' }),
+                buildConnection({ id: 'conn-2', paymentSource: 'cashu' })
+            ],
+            async () => undefined,
+            false,
+            true
+        );
+        expect(screen.getAllByText('tag:Lightning')).toHaveLength(1);
+        expect(screen.getAllByText('tag:Cashu')).toHaveLength(1);
+    });
+
+    it('keeps the Cashu badge on an ecash connection when ecash is unavailable', async () => {
+        await renderList(
+            buildConnection({ paymentSource: 'cashu' }),
+            async () => undefined
+        );
+        expect(screen.getByText('tag:Cashu')).toBeOnTheScreen();
     });
 });

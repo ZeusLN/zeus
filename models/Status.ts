@@ -13,7 +13,9 @@ export enum Status {
     ReadOnly = localeString('views.Settings.NostrWalletConnect.readOnly'),
     InvoiceOnly = localeString('views.Settings.NostrWalletConnect.invoiceOnly'),
     LimitExceed = localeString('general.limitexceed'),
-    LowBudget = localeString('views.Settings.NostrWalletConnect.lowBudget')
+    LowBudget = localeString('views.Settings.NostrWalletConnect.lowBudget'),
+    Lightning = localeString('general.lightning'),
+    Cashu = localeString('general.cashu')
 }
 
 export enum ExpirationStatus {
