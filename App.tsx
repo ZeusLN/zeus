@@ -1685,6 +1685,10 @@ export default class App extends React.PureComponent {
                                                                 component={
                                                                     CashuSendingLightning
                                                                 }
+                                                                options={{
+                                                                    gestureEnabled:
+                                                                        false // disables swipe back
+                                                                }}
                                                             />
                                                             <Stack.Screen
                                                                 name="MultimintPayment" // @ts-ignore:next-line
