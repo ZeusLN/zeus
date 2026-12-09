@@ -33,6 +33,7 @@ import {
     markWipePending
 } from '../utils/DataClearUtils';
 import { localeString } from '../utils/LocaleUtils';
+import { TEST_IDS } from '../utils/TestIds';
 import { restartApp } from '../utils/RestartUtils';
 import {
     verifySecret,
@@ -895,6 +896,7 @@ export default class Lockscreen extends React.Component<
                                     placeholder={'****************'}
                                     placeholderTextColor="darkgray"
                                     value={passphraseAttempt}
+                                    testID={TEST_IDS.lockscreen.passwordInput}
                                     onChangeText={(text: string) =>
                                         this.setState({
                                             passphraseAttempt: text,
