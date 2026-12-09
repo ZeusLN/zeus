@@ -173,6 +173,47 @@ describe('Receive auto-generating invoices from route params', () => {
         expect(autoGenerate).not.toHaveBeenCalled();
     });
 
+    it('auto-generates an amountless invoice when the route amount is zero', async () => {
+        const { view, autoGenerate } = makeAutoGenerateView({
+            amount: '0',
+            autoGenerate: true
+        });
+
+        await view.componentDidMount();
+
+        expect(autoGenerate).toHaveBeenCalledWith(
+            '0',
+            expect.any(String),
+            expect.any(String),
+            expect.anything(),
+            expect.anything(),
+            expect.anything(),
+            expect.any(String),
+            expect.anything()
+        );
+    });
+
+    it('auto-generates an invoice using the converted sat amount', async () => {
+        (getSatAmount as jest.Mock).mockReturnValue(82810);
+        const { view, autoGenerate } = makeAutoGenerateView({
+            amount: '50',
+            autoGenerate: true
+        });
+
+        await view.componentDidMount();
+
+        expect(autoGenerate).toHaveBeenCalledWith(
+            '82810',
+            expect.any(String),
+            expect.any(String),
+            expect.anything(),
+            expect.anything(),
+            expect.anything(),
+            expect.any(String),
+            expect.anything()
+        );
+    });
+
     it('preserves amountless invoice auto-generation when no amount is provided', async () => {
         const { view, autoGenerate } = makeAutoGenerateView({
             autoGenerate: true
@@ -191,6 +232,68 @@ describe('Receive auto-generating invoices from route params', () => {
             expect.anything()
         );
     });
+});
+
+describe('Receive Create invoice button amount validation', () => {
+    const getCreateInvoiceButton = (value: string, satAmount: number) => {
+        const view = new Receive({
+            navigation: { navigate: jest.fn(), addListener: jest.fn() },
+            route: { params: {} },
+            SettingsStore: { settings: {}, implementation: 'embedded-lnd' },
+            NodeInfoStore: { nodeInfo: {}, testnet: false },
+            InvoicesStore: {
+                onChainAddress: null,
+                creatingInvoice: false,
+                creatingInvoiceError: false
+            },
+            LSPStore: { flow_error_msg: '' },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            ChannelsStore: {},
+            ModalStore: {}
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            selectedIndex: 1,
+            initialLoad: false,
+            value,
+            satAmount
+        };
+
+        const collect = (node: any, out: any[] = []): any[] => {
+            if (Array.isArray(node)) {
+                node.forEach((element) => collect(element, out));
+            } else if (node && typeof node === 'object' && node.props) {
+                out.push(node);
+                collect(node.props.children, out);
+            }
+            return out;
+        };
+
+        return collect(view.render()).find(
+            (element) =>
+                element.type === 'Button' &&
+                element.props.title === 'views.Receive.createInvoice'
+        );
+    };
+
+    it('disables Create invoice when a positive input converts to zero sats with LSP off', () => {
+        expect(getCreateInvoiceButton('50', 0).props.disabled).toBe(true);
+    });
+
+    it('enables Create invoice for a positive input with a non-zero sat conversion', () => {
+        expect(getCreateInvoiceButton('50', 82810).props.disabled).toBe(false);
+    });
+
+    it.each([
+        ['empty input', ''],
+        ['zero input', '0']
+    ])(
+        'keeps Create invoice enabled for %s with zero sats',
+        (_label, value) => {
+            expect(getCreateInvoiceButton(value, 0).props.disabled).toBe(false);
+        }
+    );
 });
 
 describe('Receive.subscribeInvoice', () => {
