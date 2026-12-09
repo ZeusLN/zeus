@@ -58,6 +58,29 @@ jest.mock('../../../components/SuccessErrorMessage', () => ({
         return <Text>{`error:${message}`}</Text>;
     }
 }));
+// The real accordion animates with reanimated. This one opens and closes
+// the same way, and keeps its last props for the scroll check.
+const mockAccordion: { props?: any } = {};
+jest.mock('../../../components/Accordion', () => {
+    const { Pressable, View } = require('react-native');
+    return (props: any) => {
+        mockAccordion.props = props;
+        const { title, open, onToggle, renderHeader, children } = props;
+        return (
+            <View>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={title}
+                    accessibilityState={{ expanded: open }}
+                    onPress={() => onToggle(!open)}
+                >
+                    {renderHeader(open)}
+                </Pressable>
+                {open && children}
+            </View>
+        );
+    };
+});
 jest.mock('../../../components/text/Body', () => ({
     Body: ({ children }: any) => {
         const { Text } = require('react-native');
@@ -332,6 +355,8 @@ describe('AddOrEditNWCConnection permission switches', () => {
         expect(screen.queryByRole('switch', { name: payInvoice })).toBeNull();
 
         await press(`${NWC}.custom`);
+        // the accordion brings the opened list into view on the screen
+        expect(mockAccordion.props.scrollRef.current).toBeTruthy();
         const pay = () => screen.getByRole('switch', { name: payInvoice });
         expect(pay().props.accessibilityState.checked).toBe(true);
 

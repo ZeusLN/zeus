@@ -32,24 +32,23 @@ export default function AnimatedEntry({
     animationKey,
     fromX = 0,
     fromY = 0,
-    animateOnMount = false,
     children
 }: {
     animationKey: string;
     fromX?: number;
     fromY?: number;
-    animateOnMount?: boolean;
     children: React.ReactNode;
 }) {
-    const progress = useRef(new Animated.Value(animateOnMount ? 0 : 1)).current;
+    const progress = useRef(new Animated.Value(1)).current;
     const isFirstRender = useRef(true);
     const reduceMotion = useReduceMotion();
 
     // Before paint, so the new content never shows a frame in place
     useLayoutEffect(() => {
-        const skip = isFirstRender.current && !animateOnMount;
-        isFirstRender.current = false;
-        if (skip) return;
+        if (isFirstRender.current) {
+            isFirstRender.current = false;
+            return;
+        }
         if (reduceMotion) {
             progress.setValue(1);
             return;

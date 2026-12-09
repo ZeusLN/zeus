@@ -1,8 +1,15 @@
-import React, { useState } from 'react';
-import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import React, { useEffect, useState } from 'react';
+import {
+    ScrollView,
+    StyleSheet,
+    Text,
+    TouchableOpacity,
+    View
+} from 'react-native';
 import { Icon } from '@rneui/themed';
 import { Nip47Method } from '@getalby/sdk';
 
+import Accordion from '../../../../components/Accordion';
 import Switch from '../../../../components/Switch';
 
 import { themeColor } from '../../../../utils/ThemeUtils';
@@ -11,76 +18,48 @@ import NostrConnectUtils from '../../../../utils/NostrConnectUtils';
 
 import { PermissionType } from '../../../../models/NWCConnection';
 
-import AnimatedEntry from './AnimatedEntry';
-
-// One icon per access level, so the options can be told apart at a glance
-const ICONS: Record<PermissionType, string> = {
-    [PermissionType.FullAccess]: 'account-balance-wallet',
-    [PermissionType.ReadOnly]: 'visibility',
-    [PermissionType.InvoiceOnly]: 'call-received',
-    [PermissionType.Custom]: 'tune'
-};
-const SIGN_MESSAGE_ICON = 'vpn-key';
+// Every row is the text and, on the right, a slot as wide as a switch for
+// the switch or the chevron, so the controls line up down the list.
+const CONTROL_SLOT = 56;
+// how far the single permissions under Custom are set in
+const NESTED_INSET = 16;
 
 /**
- * One permission row: an optional icon, title and description, and on the right
- * a switch, or for Custom a chevron that opens its list. The whole row can
- * be tapped.
+ * What a permission row shows: the title and description, a line above it
+ * when it follows another row, and on the right the control (a switch, or
+ * Custom's chevron) in a slot as wide as a switch.
  */
-function PermissionRow({
-    icon,
+function RowContent({
     title,
     description,
-    value,
-    expanded,
-    disabled,
-    onPress
+    nested,
+    divider,
+    control
 }: {
-    icon?: string;
     title: string;
     description: string;
-    // the switch's state; leave out for a row that opens a list
-    value?: boolean;
-    // for a row that opens a list: whether it is open
-    expanded?: boolean;
-    disabled?: boolean;
-    onPress: () => void;
+    // a single permission under Custom: set in and smaller
+    nested?: boolean;
+    divider?: boolean;
+    control: React.ReactNode;
 }) {
-    const isSwitch = value !== undefined;
-    const active = isSwitch ? value : expanded;
     return (
-        <TouchableOpacity
-            onPress={onPress}
-            disabled={disabled}
-            activeOpacity={0.7}
-            accessibilityRole={isSwitch ? 'switch' : 'button'}
-            accessibilityLabel={title}
-            accessibilityHint={description}
-            accessibilityState={
-                isSwitch ? { checked: value, disabled } : { expanded, disabled }
-            }
-            style={styles.row}
-        >
-            {!!icon && (
+        <View style={[styles.row, nested && styles.nestedRow]}>
+            {divider && (
                 <View
                     style={[
-                        styles.iconBadge,
-                        { backgroundColor: themeColor('secondary') }
+                        styles.divider,
+                        { backgroundColor: themeColor('separator') }
                     ]}
-                >
-                    <Icon
-                        name={icon}
-                        size={20}
-                        color={
-                            active
-                                ? themeColor('highlight')
-                                : themeColor('secondaryText')
-                        }
-                    />
-                </View>
+                />
             )}
             <View style={styles.rowText}>
-                <Text style={[styles.title, { color: themeColor('text') }]}>
+                <Text
+                    style={[
+                        nested ? styles.nestedTitle : styles.title,
+                        { color: themeColor('text') }
+                    ]}
+                >
                     {title}
                 </Text>
                 <Text
@@ -92,26 +71,59 @@ function PermissionRow({
                     {description}
                 </Text>
             </View>
-            {isSwitch ? (
-                <Switch
-                    value={value}
-                    onValueChange={onPress}
-                    disabled={disabled}
-                />
-            ) : (
-                <Icon
-                    name={expanded ? 'expand-less' : 'chevron-right'}
-                    color={themeColor('text')}
-                    size={28}
-                />
-            )}
+            <View style={styles.controlSlot}>{control}</View>
+        </View>
+    );
+}
+
+/** A permission row with a switch; the whole row can be tapped. */
+function PermissionRow({
+    title,
+    description,
+    value,
+    nested,
+    divider,
+    disabled,
+    onPress
+}: {
+    title: string;
+    description: string;
+    value: boolean;
+    nested?: boolean;
+    divider?: boolean;
+    disabled?: boolean;
+    onPress: () => void;
+}) {
+    return (
+        <TouchableOpacity
+            onPress={onPress}
+            disabled={disabled}
+            activeOpacity={0.7}
+            accessibilityRole="switch"
+            accessibilityLabel={title}
+            accessibilityHint={description}
+            accessibilityState={{ checked: value, disabled }}
+        >
+            <RowContent
+                title={title}
+                description={description}
+                nested={nested}
+                divider={divider}
+                control={
+                    <Switch
+                        value={value}
+                        onValueChange={onPress}
+                        disabled={disabled}
+                    />
+                }
+            />
         </TouchableOpacity>
     );
 }
 
 /**
- * The wallet permissions: the presets (one on at a time), Custom, which
- * opens the single permissions, and under Additional permissions, Sign
+ * The wallet permissions: the presets (one on at a time) and Custom, which
+ * opens the single permissions; then under Additional permissions, Sign
  * Message, which goes with any of them.
  */
 export default function PermissionPicker({
@@ -119,6 +131,7 @@ export default function PermissionPicker({
     permissionType,
     showSignMessage,
     disabled,
+    scrollRef,
     onSelectPermissionType,
     onTogglePermission
 }: {
@@ -126,12 +139,18 @@ export default function PermissionPicker({
     permissionType: PermissionType | null;
     showSignMessage: boolean;
     disabled?: boolean;
+    // the screen's scroll view, so the opened Custom list scrolls into view
+    scrollRef?: React.RefObject<ScrollView | null>;
     onSelectPermissionType: (permissionType: PermissionType) => void;
     onTogglePermission: (permission: Nip47Method) => void;
 }) {
-    const [customOpen, setCustomOpen] = useState(
-        permissionType === PermissionType.Custom
-    );
+    const isCustom = permissionType === PermissionType.Custom;
+    const [customOpen, setCustomOpen] = useState(isCustom);
+    // The edit screen renders the default form before the connection has
+    // loaded, so a custom connection only shows up as Custom after mount
+    useEffect(() => {
+        if (isCustom) setCustomOpen(true);
+    }, [isCustom]);
     const presets = NostrConnectUtils.getPermissionTypes().filter(
         (option) => option.key !== PermissionType.Custom
     );
@@ -142,56 +161,66 @@ export default function PermissionPicker({
 
     return (
         <View style={styles.container}>
-            {presets.map((option) => (
-                <PermissionRow
-                    key={option.key}
-                    icon={ICONS[option.key]}
-                    title={option.title}
-                    description={option.description}
-                    value={permissionType === option.key}
+            <View>
+                {presets.map((option, index) => (
+                    <PermissionRow
+                        key={option.key}
+                        title={option.title}
+                        description={option.description}
+                        value={permissionType === option.key}
+                        divider={index > 0}
+                        disabled={disabled}
+                        onPress={() => onSelectPermissionType(option.key)}
+                    />
+                ))}
+                <Accordion
+                    id="nwc-custom-permissions"
+                    title={custom.title}
+                    embedded
+                    open={customOpen}
+                    onToggle={setCustomOpen}
                     disabled={disabled}
-                    onPress={() => onSelectPermissionType(option.key)}
-                />
-            ))}
-
-            <PermissionRow
-                icon={ICONS[PermissionType.Custom]}
-                title={custom.title}
-                description={custom.description}
-                expanded={customOpen}
-                disabled={disabled}
-                onPress={() => setCustomOpen(!customOpen)}
-            />
-            {customOpen && (
-                <AnimatedEntry animationKey="custom" fromY={-8} animateOnMount>
-                    <View style={styles.customList}>
-                        <Text
-                            style={[
-                                styles.description,
-                                { color: themeColor('secondaryText') }
-                            ]}
-                        >
-                            {localeString(
-                                'views.Settings.NostrWalletConnect.authorizeAppTo'
-                            )}
-                        </Text>
-                        {NostrConnectUtils.getWalletPermissionOptions().map(
-                            (option) => (
-                                <PermissionRow
-                                    key={option.key}
-                                    title={option.title}
-                                    description={option.description}
-                                    value={permissions.includes(option.key)}
-                                    disabled={disabled}
-                                    onPress={() =>
-                                        onTogglePermission(option.key)
-                                    }
+                    scrollRef={scrollRef}
+                    renderHeader={(open) => (
+                        <RowContent
+                            title={custom.title}
+                            description={custom.description}
+                            divider
+                            control={
+                                <Icon
+                                    name={open ? 'expand-less' : 'expand-more'}
+                                    color={themeColor('secondaryText')}
+                                    size={28}
                                 />
-                            )
+                            }
+                        />
+                    )}
+                >
+                    <Text
+                        style={[
+                            styles.caption,
+                            { color: themeColor('secondaryText') }
+                        ]}
+                    >
+                        {localeString(
+                            'views.Settings.NostrWalletConnect.authorizeAppTo'
                         )}
-                    </View>
-                </AnimatedEntry>
-            )}
+                    </Text>
+                    {NostrConnectUtils.getWalletPermissionOptions().map(
+                        (option) => (
+                            <PermissionRow
+                                key={option.key}
+                                title={option.title}
+                                description={option.description}
+                                value={permissions.includes(option.key)}
+                                nested
+                                disabled={disabled}
+                                onPress={() => onTogglePermission(option.key)}
+                            />
+                        )
+                    )}
+                </Accordion>
+            </View>
 
             {showSignMessage && (
                 <>
@@ -205,14 +234,15 @@ export default function PermissionPicker({
                             'views.Settings.NostrWalletConnect.additionalPermissions'
                         )}
                     </Text>
-                    <PermissionRow
-                        icon={SIGN_MESSAGE_ICON}
-                        title={signMessage.title}
-                        description={signMessage.description}
-                        value={permissions.includes(signMessage.key)}
-                        disabled={disabled}
-                        onPress={() => onTogglePermission(signMessage.key)}
-                    />
+                    <View>
+                        <PermissionRow
+                            title={signMessage.title}
+                            description={signMessage.description}
+                            value={permissions.includes(signMessage.key)}
+                            disabled={disabled}
+                            onPress={() => onTogglePermission(signMessage.key)}
+                        />
+                    </View>
                 </>
             )}
         </View>
@@ -221,40 +251,57 @@ export default function PermissionPicker({
 
 const styles = StyleSheet.create({
     container: {
-        marginHorizontal: 15
+        marginHorizontal: 15,
+        marginTop: 5
     },
     row: {
         flexDirection: 'row',
         alignItems: 'center',
-        gap: 12,
+        gap: 14,
+        paddingVertical: 14
+    },
+    nestedRow: {
+        marginLeft: NESTED_INSET,
         paddingVertical: 10
+    },
+    divider: {
+        position: 'absolute',
+        top: 0,
+        left: 0,
+        right: 0,
+        height: StyleSheet.hairlineWidth
     },
     rowText: {
         flex: 1,
-        gap: 4
+        gap: 3
     },
     title: {
-        fontSize: 17,
+        fontSize: 16,
+        fontFamily: 'Roboto-Medium'
+    },
+    nestedTitle: {
+        fontSize: 15,
         fontFamily: 'Roboto-Regular'
     },
     description: {
-        fontSize: 14,
+        fontSize: 13,
+        lineHeight: 18,
         fontFamily: 'Roboto-Regular'
     },
-    iconBadge: {
-        width: 36,
-        height: 36,
-        borderRadius: 18,
-        alignItems: 'center',
+    controlSlot: {
+        width: CONTROL_SLOT,
+        alignItems: 'flex-end',
         justifyContent: 'center'
     },
-    // under the Custom row, lined up with its text
-    customList: {
-        marginLeft: 48,
-        paddingBottom: 5
+    caption: {
+        marginLeft: NESTED_INSET,
+        marginTop: 2,
+        marginBottom: 2,
+        fontSize: 13,
+        fontFamily: 'Roboto-Regular'
     },
     heading: {
-        marginTop: 20,
+        marginTop: 24,
         marginBottom: 2,
         fontSize: 13,
         fontFamily: 'Roboto-Medium',

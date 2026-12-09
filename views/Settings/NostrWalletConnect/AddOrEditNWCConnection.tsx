@@ -503,6 +503,7 @@ export default class AddOrEditNWCConnection extends React.Component<
                     BackendUtils.supportsMessageSigning() ||
                     form.permissions.includes('sign_message')
                 }
+                scrollRef={this.scrollViewRef}
                 onChangeName={(name) => this.setField('name', name)}
                 onChangeRelay={(relay) => this.setField('relay', relay)}
                 onChangeCustomRelayUrl={(url) =>

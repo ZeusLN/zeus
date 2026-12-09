@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { Nip47Method } from '@getalby/sdk';
 
 import DropdownSetting from '../../../../components/DropdownSetting';
@@ -27,6 +27,7 @@ interface ConnectionSectionProps {
     // shown when an edit moves the connection to another relay
     relayChanged?: boolean;
     showSignMessage: boolean;
+    scrollRef?: React.RefObject<ScrollView | null>;
     onChangeName: (name: string) => void;
     onChangeRelay: (relay: string) => void;
     onChangeCustomRelayUrl: (url: string) => void;
@@ -42,6 +43,7 @@ export default function ConnectionSection(props: ConnectionSectionProps) {
         disabled,
         relayChanged,
         showSignMessage,
+        scrollRef,
         onChangeName,
         onChangeRelay,
         onChangeCustomRelayUrl,
@@ -133,6 +135,7 @@ export default function ConnectionSection(props: ConnectionSectionProps) {
                     permissionType={form.permissionType}
                     showSignMessage={showSignMessage}
                     disabled={disabled}
+                    scrollRef={scrollRef}
                     onSelectPermissionType={onSelectPermissionType}
                     onTogglePermission={onTogglePermission}
                 />
