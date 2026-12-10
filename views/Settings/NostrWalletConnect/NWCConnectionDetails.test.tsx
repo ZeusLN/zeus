@@ -95,6 +95,7 @@ jest.mock('../../../assets/images/SVG/Edit.svg', () => {
     return () => <RNText>edit-icon</RNText>;
 });
 jest.mock('../../../assets/images/SVG/Checkmark.svg', () => () => null);
+jest.mock('@rneui/themed', () => ({ Icon: () => null }));
 jest.mock('../../../assets/images/SVG/Clock.svg', () => {
     const { Text: RNText } = require('react-native');
     return () => <RNText>activity-icon</RNText>;
