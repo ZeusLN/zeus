@@ -1221,4 +1221,7 @@ export default class LND {
     supportsAddressMessageSigning = () => true;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

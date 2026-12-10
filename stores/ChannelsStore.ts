@@ -1586,8 +1586,8 @@ export default class ChannelsStore {
         if (this.settingsStore.implementation !== 'ldk-node') {
             delete request.host;
         }
-        // LDK Node doesn't support announced channels - always force private
-        if (this.settingsStore.implementation === 'ldk-node') {
+        // Backends that don't support announced channels always force private
+        if (!BackendUtils.supportsAnnouncedChannels()) {
             request.privateChannel = true;
         }
         if (!multipleChans) delete request.additionalChannels;

@@ -2480,4 +2480,7 @@ export default class LdkNode {
     supportsWatchtowerClient = () => false;
     supportsPeers = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsAnnouncedChannels = () => false;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

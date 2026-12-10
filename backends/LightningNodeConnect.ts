@@ -1468,4 +1468,7 @@ export default class LightningNodeConnect {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

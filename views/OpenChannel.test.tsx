@@ -24,6 +24,7 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsChannelCoinControl: () => false,
     supportsPendingChannels: () => false,
     supportsSimpleTaprootChannels: () => false,
+    supportsAnnouncedChannels: jest.fn(() => true),
     isLNDBased: jest.fn(() => true)
 }));
 jest.mock('../utils/handleAnything', () => jest.fn());
