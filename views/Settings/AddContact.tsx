@@ -19,6 +19,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Button from '../../components/Button';
 import Modal from '../../components/Modal';
+import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import Screen from '../../components/Screen';
 import Header from '../../components/Header';
@@ -297,46 +298,39 @@ export default class AddContact extends React.Component<
         await ContactStore?.deleteContact(navigation);
     };
 
-    selectPhoto = () => {
-        launchImageLibrary(
-            {
+    selectPhoto = async () => {
+        const response: any = await duringSystemDialog(() =>
+            launchImageLibrary({
                 mediaType: 'photo',
                 quality: 1.0,
                 maxWidth: 500,
                 maxHeight: 500,
                 includeBase64: true
-            },
-            async (response: any) => {
-                if (!response.didCancel) {
-                    const asset = response?.assets[0];
-                    if (asset.base64) {
-                        // Generate a unique name for the image
-                        const timestamp = new Date().getTime(); // Timestamp
-                        const fileName = `photo_${timestamp}.png`;
+            })
+        );
+        if (!response.didCancel) {
+            const asset = response?.assets[0];
+            if (asset.base64) {
+                // Generate a unique name for the image
+                const timestamp = new Date().getTime(); // Timestamp
+                const fileName = `photo_${timestamp}.png`;
 
-                        const filePath =
-                            RNFS.DocumentDirectoryPath + '/' + fileName;
+                const filePath = RNFS.DocumentDirectoryPath + '/' + fileName;
 
-                        try {
-                            // Write the base64 data to the file
-                            await RNFS.writeFile(
-                                filePath,
-                                asset.base64,
-                                'base64'
-                            );
-                            console.log('File saved to ', filePath);
+                try {
+                    // Write the base64 data to the file
+                    await RNFS.writeFile(filePath, asset.base64, 'base64');
+                    console.log('File saved to ', filePath);
 
-                            // Set the local file path in the state
-                            this.setState({
-                                photo: 'rnfs://' + fileName
-                            });
-                        } catch (error) {
-                            console.error('Error saving file: ', error);
-                        }
-                    }
+                    // Set the local file path in the state
+                    this.setState({
+                        photo: 'rnfs://' + fileName
+                    });
+                } catch (error) {
+                    console.error('Error saving file: ', error);
                 }
             }
-        );
+        }
     };
 
     onChangeLightningAddress = (text: string, index: number) => {

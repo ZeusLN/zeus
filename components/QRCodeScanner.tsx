@@ -23,6 +23,7 @@ import QRKit from 'react-native-qr-kit';
 import Header from './Header';
 import Button from '../components/Button';
 
+import { duringSystemDialog } from '../utils/BackgroundLockUtils';
 import { sha256StringToHex } from '../utils/HashingUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -89,30 +90,26 @@ export default function QRCodeScanner({
         handleQRScanned(data);
     };
 
-    const handleOpenGallery = () => {
-        launchImageLibrary(
-            { mediaType: 'photo', includeBase64: true },
-            async (response) => {
-                if (!response.didCancel) {
-                    const asset = response.assets?.[0];
-                    if (asset?.base64) {
-                        const result = await QRKit.decodeBase64(asset.base64);
-                        if (result?.success && result.data) {
-                            handleRead(result.data);
-                        } else {
-                            Alert.alert(
-                                localeString('general.error'),
-                                localeString(
-                                    'components.QRCodeScanner.notRecognized'
-                                ),
-                                undefined,
-                                { cancelable: true }
-                            );
-                        }
-                    }
+    const handleOpenGallery = async () => {
+        const response = await duringSystemDialog(() =>
+            launchImageLibrary({ mediaType: 'photo', includeBase64: true })
+        );
+        if (!response.didCancel) {
+            const asset = response.assets?.[0];
+            if (asset?.base64) {
+                const result = await QRKit.decodeBase64(asset.base64);
+                if (result?.success && result.data) {
+                    handleRead(result.data);
+                } else {
+                    Alert.alert(
+                        localeString('general.error'),
+                        localeString('components.QRCodeScanner.notRecognized'),
+                        undefined,
+                        { cancelable: true }
+                    );
                 }
             }
-        );
+        }
     };
 
     const codeScanner = useCodeScanner({
@@ -156,7 +153,9 @@ export default function QRCodeScanner({
             if (hasPermission === 'granted') {
                 setCameraStatus(CameraAuthStatus.AUTHORIZED);
             } else {
-                const result = await Camera.requestCameraPermission();
+                const result = await duringSystemDialog(() =>
+                    Camera.requestCameraPermission()
+                );
                 if (result === 'granted') {
                     setCameraStatus(CameraAuthStatus.AUTHORIZED);
                 } else {

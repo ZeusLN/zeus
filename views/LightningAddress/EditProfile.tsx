@@ -28,6 +28,7 @@ import LightningAddressStore from '../../stores/LightningAddressStore';
 
 const MAX_BIO_LENGTH = 500;
 
+import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
@@ -56,23 +57,21 @@ export default class EditProfile extends React.Component<
         currentBio: this.props.LightningAddressStore.bio || ''
     };
 
-    selectPhoto = () => {
-        launchImageLibrary(
-            {
+    selectPhoto = async () => {
+        const response: any = await duringSystemDialog(() =>
+            launchImageLibrary({
                 mediaType: 'photo',
                 quality: 1.0,
                 maxWidth: 1024,
                 maxHeight: 1024,
                 includeBase64: true
-            },
-            (response: any) => {
-                if (!response.didCancel && response.assets?.[0]?.base64) {
-                    this.setState({
-                        imageBase64: response.assets[0].base64
-                    });
-                }
-            }
+            })
         );
+        if (!response.didCancel && response.assets?.[0]?.base64) {
+            this.setState({
+                imageBase64: response.assets[0].base64
+            });
+        }
     };
 
     clearImage = () => {

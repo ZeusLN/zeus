@@ -40,6 +40,7 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import DropdownSetting from '../../components/DropdownSetting';
 import PreventRemove from '../../components/PreventRemove';
 
+import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
 import { IN_APP_RESTART } from '../../utils/InAppRestartUtils';
 import { restartNeeded } from '../../utils/RestartUtils';
 import { themeColor } from '../../utils/ThemeUtils';
@@ -370,10 +371,12 @@ export default class SeedRecovery extends React.PureComponent<
 
     handleImportFile = async (onProceed: () => void) => {
         try {
-            const [result] = await pick({
-                type: [types.allFiles],
-                mode: 'import'
-            });
+            const [result] = await duringSystemDialog(() =>
+                pick({
+                    type: [types.allFiles],
+                    mode: 'import'
+                })
+            );
             if (result.uri) {
                 const fileName = result.name ?? 'graph-backup';
                 const validation = await validateChannelBackupFile(
@@ -1443,9 +1446,15 @@ export default class SeedRecovery extends React.PureComponent<
                                                 selectedWordIndex: null
                                             });
                                             try {
-                                                const [res] = await pick({
-                                                    type: [types.allFiles]
-                                                });
+                                                const [res] =
+                                                    await duringSystemDialog(
+                                                        () =>
+                                                            pick({
+                                                                type: [
+                                                                    types.allFiles
+                                                                ]
+                                                            })
+                                                    );
 
                                                 const content =
                                                     await RNFS.readFile(

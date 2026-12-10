@@ -3,6 +3,9 @@ import { AppState, Platform } from 'react-native';
 import {
     BACKGROUND_LOCK_REARM_GRACE_MS,
     BACKGROUND_LOCK_SUPPRESSION_MAX_MS,
+    SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS,
+    duringShareSheet,
+    duringSystemDialog,
     shouldSkipBackgroundLock,
     skippedBackgroundLockIsOverdue,
     suppressBackgroundLockDuring
@@ -32,6 +35,21 @@ jest.mock('react-native', () => {
     };
     return { AppState, Platform: { OS: 'android' } };
 });
+
+// Stands in for stores/Stores, which duringSystemDialog reads only when it
+// has to re-arm a skipped lock
+const mockStoresRead = jest.fn();
+const mockAppSettingsStore = {
+    settings: { loginBackground: true },
+    loginMethodConfigured: () => true,
+    setLoginStatus: jest.fn()
+};
+jest.mock('../stores/Stores', () => ({
+    get settingsStore() {
+        mockStoresRead();
+        return mockAppSettingsStore;
+    }
+}));
 
 const createStore = (loginBackground = true) =>
     ({
@@ -282,6 +300,22 @@ describe('BackgroundLockUtils', () => {
         expect(store.setLoginStatus).not.toHaveBeenCalled();
     });
 
+    it('does not re-arm when no PIN or passphrase is set', async () => {
+        jest.useFakeTimers();
+        const store = createStore();
+        (store.loginMethodConfigured as jest.Mock).mockReturnValue(false);
+        (AppState as any).currentState = 'background';
+
+        const flow = suppressBackgroundLockDuring(store, async () => {
+            shouldSkipBackgroundLock();
+        });
+        await flushMicrotasks();
+        jest.advanceTimersByTime(BACKGROUND_LOCK_REARM_GRACE_MS + 1);
+        await flow;
+
+        expect(store.setLoginStatus).not.toHaveBeenCalled();
+    });
+
     it('propagates task rejections while still restoring lock semantics', async () => {
         jest.useFakeTimers();
         const store = createStore();
@@ -297,5 +331,143 @@ describe('BackgroundLockUtils', () => {
         expect((await flow).message).toBe('write failed');
         expect(store.setLoginStatus).toHaveBeenCalledWith(false);
         expect(shouldSkipBackgroundLock()).toBe(false);
+    });
+});
+
+describe('duringSystemDialog', () => {
+    beforeEach(() => {
+        mockStoresRead.mockClear();
+        mockAppSettingsStore.setLoginStatus.mockClear();
+    });
+
+    afterEach(() => {
+        (AppState as any).currentState = 'active';
+        jest.useRealTimers();
+    });
+
+    it('skips the lock fired while the dialog is up', async () => {
+        await duringSystemDialog(async () => {
+            expect(shouldSkipBackgroundLock()).toBe(true);
+        });
+
+        expect(shouldSkipBackgroundLock()).toBe(false);
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('returns what the dialog returns', async () => {
+        await expect(duringSystemDialog(async () => 'picked')).resolves.toBe(
+            'picked'
+        );
+    });
+
+    it("re-arms the lock through the app's settings store when the user left the app", async () => {
+        jest.useFakeTimers();
+        (AppState as any).currentState = 'background';
+
+        const flow = duringSystemDialog(async () => {
+            shouldSkipBackgroundLock();
+        });
+        await flushMicrotasks();
+        jest.advanceTimersByTime(BACKGROUND_LOCK_REARM_GRACE_MS + 1);
+        await flow;
+
+        expect(mockStoresRead).toHaveBeenCalled();
+        expect(mockAppSettingsStore.setLoginStatus).toHaveBeenCalledWith(false);
+    });
+
+    it('does not read the stores when no lock was skipped', async () => {
+        await duringSystemDialog(async () => 'done');
+
+        expect(mockStoresRead).not.toHaveBeenCalled();
+    });
+});
+
+// On Android a dialog's result arrives just before the app resumes, and RN
+// timers are paused while it is in the background, so the time away is
+// measured on 'active'
+describe('time away from a system dialog', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        mockAppSettingsStore.setLoginStatus.mockClear();
+        (AppState as any).currentState = 'background';
+    });
+
+    afterEach(() => {
+        (AppState as any).currentState = 'active';
+        jest.useRealTimers();
+    });
+
+    const awayFor = (ms: number) => jest.setSystemTime(Date.now() + ms);
+
+    // What the AppState handlers see on 'active'
+    const overdueOnReturn = () => {
+        let seen: boolean | undefined;
+        const subscription = AppState.addEventListener('change', (status) => {
+            if (status === 'active') seen = skippedBackgroundLockIsOverdue();
+        });
+        (AppState as any).emit('active');
+        subscription.remove();
+        return seen;
+    };
+
+    it('locks a share sheet whose user came back from another app after the share limit', async () => {
+        await duringShareSheet(async () => {
+            shouldSkipBackgroundLock();
+            awayFor(SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS + 2000);
+        });
+
+        expect(mockAppSettingsStore.setLoginStatus).toHaveBeenCalledWith(false);
+    });
+
+    it('does not lock a share sheet canceled within the share limit', async () => {
+        const flow = duringShareSheet(async () => {
+            shouldSkipBackgroundLock();
+            awayFor(3000);
+        });
+        await flushMicrotasks();
+
+        expect(overdueOnReturn()).toBe(false);
+        await flow;
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('counts the time away after a share sheet settled in the background', async () => {
+        const flow = duringShareSheet(async () => {
+            shouldSkipBackgroundLock();
+            awayFor(1000);
+        });
+        await flushMicrotasks();
+        // in the app the user shared to
+        awayFor(SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS + 2000);
+
+        expect(overdueOnReturn()).toBe(true);
+        await flow;
+        // the record ends with the return
+        expect(skippedBackgroundLockIsOverdue()).toBe(false);
+        expect(shouldSkipBackgroundLock()).toBe(false);
+    });
+
+    it('keeps the longer limit for pickers', async () => {
+        const flow = duringSystemDialog(async () => {
+            shouldSkipBackgroundLock();
+            awayFor(30 * 1000);
+        });
+        await flushMicrotasks();
+
+        expect(overdueOnReturn()).toBe(false);
+        await flow;
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('locks a picker after the longer limit', async () => {
+        const flow = duringSystemDialog(async () => {
+            shouldSkipBackgroundLock();
+            awayFor(1000);
+        });
+        await flushMicrotasks();
+        awayFor(BACKGROUND_LOCK_SUPPRESSION_MAX_MS);
+
+        expect(overdueOnReturn()).toBe(true);
+        await flow;
     });
 });
