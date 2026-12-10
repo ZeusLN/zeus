@@ -7,12 +7,81 @@
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import LdkNode from '../ldknode/LdkNodeInjection';
+import type { NodeBuildControl } from '../ldknode/LdkNodeInjection';
 import type { Network } from '../ldknode/LdkNode.d';
 
 import { localeString } from './LocaleUtils';
 import { assertValidNodeDir } from './NodeDirUtils';
+import { NodeLifecycleController } from './NodeLifecycleController';
 import { retry } from './SleepUtils';
 import { deriveVssSigningKeyFromSeed } from './VssAuthUtils';
+
+export const ldkNodeLifecycle = new NodeLifecycleController('ldk-node');
+
+// The code the native modules reject a superseded build with
+export const LDK_NODE_BUILD_CANCELLED = 'build_cancelled';
+
+const buildCancelledError = (): Error =>
+    Object.assign(new Error('The node was stopped before its build finished'), {
+        code: LDK_NODE_BUILD_CANCELLED
+    });
+
+// Native builds that may still be running, by wallet dir. This includes
+// builds a superseded start or create stopped waiting for: those keep
+// writing the wallet's storage dir until VSS answers or the build times out.
+const nodeBuilds = new Map<string, Promise<void>>();
+
+const trackNodeBuild = (nodeDir: string, build: Promise<unknown>) => {
+    const settled = build.then(
+        () => undefined,
+        () => undefined
+    );
+    nodeBuilds.set(nodeDir, settled);
+    // A later build of the same dir only starts once this one has settled
+    // (see waitForNodeBuild), so the entry is still this build's
+    settled.then(() => nodeBuilds.delete(nodeDir));
+};
+
+/**
+ * Waits for a build of `nodeDir` left running by a superseded transition.
+ * With `cancelled`, stops waiting once the caller is superseded too.
+ */
+const waitForNodeBuild = async (
+    nodeDir: string,
+    cancelled?: Promise<never>
+): Promise<void> => {
+    const pending = nodeBuilds.get(nodeDir);
+    if (!pending) return;
+    console.log('LDK Node: waiting for an earlier build of this wallet');
+    await (cancelled ? Promise.race([pending, cancelled]) : pending);
+};
+
+/**
+ * Ties a build to the lifecycle generation of the transition running it:
+ * once a newer transition is requested, the build is abandoned with a
+ * `build_cancelled` error instead of holding the queue until VSS answers.
+ */
+const buildControlFor = (
+    nodeDir: string,
+    generation: number
+): NodeBuildControl => {
+    const cancelled: Promise<never> = ldkNodeLifecycle
+        .whenSuperseded(generation)
+        .then(() => {
+            throw buildCancelledError();
+        });
+    // Rejects for every superseded transition, raced or not
+    cancelled.catch(() => undefined);
+    return {
+        throwIfCancelled: () => {
+            if (!ldkNodeLifecycle.isCurrentGeneration(generation)) {
+                throw buildCancelledError();
+            }
+        },
+        cancelled,
+        onBuildStarted: (build) => trackNodeBuild(nodeDir, build)
+    };
+};
 
 export type SupportedNetwork =
     | 'mainnet'
@@ -261,7 +330,8 @@ async function initNode({
     lsps1Config,
     trustedPeers0conf,
     vssServerUrl,
-    failOnVssError
+    failOnVssError,
+    buildControl
 }: {
     storagePath: string;
     mnemonic: string;
@@ -279,6 +349,7 @@ async function initNode({
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
     failOnVssError?: boolean;
+    buildControl: NodeBuildControl;
 }): Promise<{ vssError?: string }> {
     const networkType = getNetworkType(network);
     const esploraUrl = esploraServerUrl || getDefaultEsploraServer(network);
@@ -291,24 +362,42 @@ async function initNode({
     const vssKey = deriveVssSigningKeyFromSeed(Buffer.from(seedHex, 'hex'));
     const vssStoreId = Buffer.from(vssKey.publicKey).toString('hex');
 
-    return await LdkNode.utils.initializeNode({
-        network: networkType,
-        storagePath,
-        esploraServerUrl: esploraUrl,
-        mnemonic,
-        passphrase: passphrase || null,
-        rgsServerUrl: rgsUrl,
-        scorerUrl,
-        listeningAddresses,
-        lsps1Config,
-        trustedPeers0conf,
-        vssConfig: {
-            url: vssUrl,
-            storeId: vssStoreId
-        },
-        vssKey,
-        failOnVssError
-    });
+    try {
+        return await LdkNode.utils.initializeNode({
+            network: networkType,
+            storagePath,
+            esploraServerUrl: esploraUrl,
+            mnemonic,
+            passphrase: passphrase || null,
+            rgsServerUrl: rgsUrl,
+            scorerUrl,
+            listeningAddresses,
+            lsps1Config,
+            trustedPeers0conf,
+            vssConfig: {
+                url: vssUrl,
+                storeId: vssStoreId
+            },
+            vssKey,
+            failOnVssError,
+            buildControl
+        });
+    } catch (e: any) {
+        if (e?.code === LDK_NODE_BUILD_CANCELLED) {
+            // An abandoned build is still waiting on VSS. Advance the native
+            // build generation before the next transition configures its
+            // wallet, so that build can never publish its node. Idempotent
+            try {
+                await LdkNode.node.stop();
+            } catch (stopError) {
+                console.log(
+                    'LDK Node: stop after a cancelled build:',
+                    stopError
+                );
+            }
+        }
+        throw e;
+    }
 }
 
 /**
@@ -351,59 +440,78 @@ export async function createLdkNodeWallet({
     storagePath: string;
     vssError?: string;
 }> {
-    // Create storage directory
-    const storagePath = await createLdkNodeDirectory(nodeDir);
+    return ldkNodeLifecycle.create(nodeDir, async (gen) => {
+        const buildControl = buildControlFor(nodeDir, gen);
+        // A newer transition was requested before this one ran
+        buildControl.throwIfCancelled();
 
-    // Generate mnemonic if not provided (new wallet)
-    let mnemonic = seedMnemonic;
-    if (!mnemonic) {
-        mnemonic = await generateMnemonic(wordCount);
-    }
+        // Create storage directory
+        const storagePath = await createLdkNodeDirectory(nodeDir);
 
-    let vssError: string | undefined;
-    try {
-        const result = await initNode({
-            storagePath,
-            mnemonic,
-            passphrase,
-            network,
-            esploraServerUrl,
-            rgsServerUrl,
-            scorerUrl,
-            listeningAddresses,
-            lsps1Config,
-            trustedPeers0conf,
-            vssServerUrl,
-            failOnVssError
-        });
-        vssError = result.vssError;
-    } catch (e: any) {
-        // A failed build can leave a partially-written local DB behind.
-        // If it survived, later dual-store builds would read the partial
-        // local state instead of VSS — remove the directory so a retry
-        // starts clean. On vss_error/build_in_progress the native side
-        // owns the cleanup: a timed-out build may still be running in
-        // there, and unlinking under it could leave partial state behind.
-        const nativeOwnsCleanup =
-            e?.code === 'vss_error' || e?.code === 'build_in_progress';
-        if (!nativeOwnsCleanup) {
-            try {
-                await deleteLdkNodeWallet(nodeDir);
-            } catch (cleanupError) {
-                console.warn(
-                    'LDK Node: failed to clean up wallet dir after failed init:',
-                    cleanupError
-                );
-            }
+        // Generate mnemonic if not provided (new wallet)
+        let mnemonic = seedMnemonic;
+        if (!mnemonic) {
+            mnemonic = await generateMnemonic(wordCount);
         }
-        throw e;
-    }
 
-    return {
-        mnemonic,
-        storagePath,
-        vssError
-    };
+        let vssError: string | undefined;
+        try {
+            const result = await initNode({
+                storagePath,
+                mnemonic,
+                passphrase,
+                network,
+                esploraServerUrl,
+                rgsServerUrl,
+                scorerUrl,
+                listeningAddresses,
+                lsps1Config,
+                trustedPeers0conf,
+                vssServerUrl,
+                failOnVssError,
+                buildControl
+            });
+            vssError = result.vssError;
+        } catch (e: any) {
+            // A failed build can leave a partially-written local DB behind.
+            // If it survived, later dual-store builds would read the partial
+            // local state instead of VSS — remove the directory so a retry
+            // starts clean. On vss_error/build_in_progress the native side
+            // owns the cleanup: a timed-out build may still be running in
+            // there, and unlinking under it could leave partial state behind.
+            const nativeOwnsCleanup =
+                e?.code === 'vss_error' || e?.code === 'build_in_progress';
+            if (e?.code === LDK_NODE_BUILD_CANCELLED) {
+                // An abandoned build may still be writing the directory:
+                // remove it once that build is done. The wallet was never
+                // saved, so no later transition targets this directory
+                waitForNodeBuild(nodeDir)
+                    .then(() => deleteLdkNodeWalletFiles(nodeDir))
+                    .catch((cleanupError) =>
+                        console.warn(
+                            'LDK Node: failed to clean up wallet dir after cancelled init:',
+                            cleanupError
+                        )
+                    );
+            } else if (!nativeOwnsCleanup) {
+                try {
+                    await deleteLdkNodeWalletFiles(nodeDir);
+                } catch (cleanupError) {
+                    console.warn(
+                        'LDK Node: failed to clean up wallet dir after failed init:',
+                        cleanupError
+                    );
+                }
+            }
+            throw e;
+        }
+
+        return {
+            mnemonic,
+            storagePath,
+            vssError
+        };
+    });
 }
 
 /**
@@ -442,102 +550,133 @@ export async function startLdkNodeWallet({
     skipInit?: boolean;
     onSyncStart?: () => void;
 }): Promise<{ vssError?: string; esploraError?: string; rgsError?: string }> {
-    // Idempotent repair for wallets created before the backup exclusion
-    // existed; never throws, so it cannot block node start
-    await ensureLdkNodeBackupExclusion();
+    const {
+        result: { vssError, esploraError: startEsploraError, nodeStarted },
+        generation
+    } = await ldkNodeLifecycle.start(nodeDir, async (gen) => {
+        const buildControl = buildControlFor(nodeDir, gen);
+        // A newer transition was requested before this one ran
+        buildControl.throwIfCancelled();
 
-    let vssError: string | undefined;
+        // Idempotent repair for wallets created before the backup exclusion
+        // existed; never throws, so it cannot block node start
+        await ensureLdkNodeBackupExclusion();
 
-    if (!skipInit) {
-        const storagePath = getLdkNodeStoragePath(nodeDir);
-        // If the wallet's local DB is missing (e.g. config arrived on a new
-        // device via cloud keychain sync), this start is effectively a
-        // restore-from-seed: building a fresh local node on VSS failure
-        // would look like an empty wallet and shadow the VSS backup.
-        let hasLocalDb = await RNFS.exists(
-            `${storagePath}/ldk_node_data.sqlite`
-        );
-        // A restore fills the local DB key by key. If the process died
-        // mid-restore (app closed while waiting on VSS) the file exists
-        // but holds only part of the wallet, and ldk-node would read it
-        // instead of VSS and come up with no channels. The marker written
-        // below outlives the process, so start the restore over.
-        const restoreMarker = getLdkNodeRestoreMarkerPath(nodeDir);
-        if (hasLocalDb && (await RNFS.exists(restoreMarker))) {
-            if (!restoresBegun.has(nodeDir)) {
-                await RNFS.unlink(storagePath);
+        let initVssError: string | undefined;
+
+        if (!skipInit) {
+            // A superseded start of this wallet may have left its build
+            // running in the storage dir; let it finish before the marker
+            // checks below read or remove the dir
+            await waitForNodeBuild(nodeDir, buildControl.cancelled);
+
+            const storagePath = getLdkNodeStoragePath(nodeDir);
+            // If the wallet's local DB is missing (e.g. config arrived on a new
+            // device via cloud keychain sync), this start is effectively a
+            // restore-from-seed: building a fresh local node on VSS failure
+            // would look like an empty wallet and shadow the VSS backup.
+            let hasLocalDb = await RNFS.exists(
+                `${storagePath}/ldk_node_data.sqlite`
+            );
+            // A restore fills the local DB key by key. If the process died
+            // mid-restore (app closed while waiting on VSS) the file exists
+            // but holds only part of the wallet, and ldk-node would read it
+            // instead of VSS and come up with no channels. The marker written
+            // below outlives the process, so start the restore over.
+            const restoreMarker = getLdkNodeRestoreMarkerPath(nodeDir);
+            if (hasLocalDb && (await RNFS.exists(restoreMarker))) {
+                if (!restoresBegun.has(nodeDir)) {
+                    await RNFS.unlink(storagePath);
+                }
+                hasLocalDb = false;
             }
-            hasLocalDb = false;
+            if (!hasLocalDb) {
+                restoresBegun.add(nodeDir);
+                await RNFS.mkdir(getLdkNodeBaseDirectory());
+                await RNFS.writeFile(restoreMarker, '', 'utf8');
+            }
+            const result = await initNode({
+                storagePath,
+                mnemonic: seedMnemonic,
+                passphrase,
+                network,
+                esploraServerUrl,
+                rgsServerUrl,
+                scorerUrl,
+                listeningAddresses,
+                lsps1Config,
+                trustedPeers0conf,
+                vssServerUrl,
+                failOnVssError: !hasLocalDb,
+                buildControl
+            });
+            initVssError = result.vssError;
+            // A hard-fail build only resolves once the local DB holds the
+            // whole VSS backup, so the wallet can be trusted from here on. If
+            // the marker cannot be removed this throws before the node starts,
+            // so a DB with a marker never holds state newer than VSS and the
+            // next start can safely discard it
+            if (!hasLocalDb) {
+                await removeLdkNodeRestoreMarker(nodeDir);
+            }
         }
-        if (!hasLocalDb) {
-            restoresBegun.add(nodeDir);
-            await RNFS.mkdir(getLdkNodeBaseDirectory());
-            await RNFS.writeFile(restoreMarker, '', 'utf8');
-        }
-        const result = await initNode({
-            storagePath,
-            mnemonic: seedMnemonic,
-            passphrase,
-            network,
-            esploraServerUrl,
-            rgsServerUrl,
-            scorerUrl,
-            listeningAddresses,
-            lsps1Config,
-            trustedPeers0conf,
-            vssServerUrl,
-            failOnVssError: !hasLocalDb
-        });
-        vssError = result.vssError;
-        // A hard-fail build only resolves once the local DB holds the
-        // whole VSS backup, so the wallet can be trusted from here on. If
-        // the marker cannot be removed this throws before the node starts,
-        // so a DB with a marker never holds state newer than VSS and the
-        // next start can safely discard it
-        if (!hasLocalDb) {
-            await removeLdkNodeRestoreMarker(nodeDir);
-        }
-    }
 
-    // Start the node — start() kicks off background tasks (including fee estimation)
-    // that can reject asynchronously, so we catch those too
-    let esploraError: string | undefined;
+        // Start the node — start() kicks off background tasks (including fee estimation)
+        // that can reject asynchronously, so we catch those too
+        let initEsploraError: string | undefined;
+        let started = false;
+
+        try {
+            await retry({
+                fn: async () => {
+                    // Do not start a node a newer transition will stop or
+                    // replace
+                    buildControl.throwIfCancelled();
+                    return LdkNode.node.start();
+                },
+                maxRetries: 5,
+                delayMs: 500,
+                shouldRetry: (e: any) => {
+                    const errMsg = e?.message || e?.toString?.() || String(e);
+                    return errMsg.includes(LDK_NODE_NOT_INITIALIZED);
+                }
+            });
+            started = true;
+            console.log('LDK Node: Started successfully');
+        } catch (e: any) {
+            const errorMsg = e?.message || e?.toString?.() || String(e);
+            console.warn('LDK Node: Start error:', errorMsg);
+            if (
+                errorMsg.includes('FeerateEstimation') ||
+                errorMsg.includes('fee rate')
+            ) {
+                initEsploraError = errorMsg;
+                // Node may still be running despite fee estimation failure —
+                // attempt sync to detect RGS errors too
+                started = true;
+            } else {
+                // Surface non-fee-rate failures to the caller instead of
+                // returning silently — a phantom-success makes the downstream
+                // waitForLdkNodeReady timeout in 60s with a misleading error.
+                throw e;
+            }
+        }
+
+        return {
+            vssError: initVssError,
+            esploraError: initEsploraError,
+            nodeStarted: started
+        };
+    });
+
+    let esploraError: string | undefined = startEsploraError;
     let rgsError: string | undefined;
-    let nodeStarted = false;
 
-    try {
-        await retry({
-            fn: () => LdkNode.node.start(),
-            maxRetries: 5,
-            delayMs: 500,
-            shouldRetry: (e: any) => {
-                const errMsg = e?.message || e?.toString?.() || String(e);
-                return errMsg.includes(LDK_NODE_NOT_INITIALIZED);
-            }
-        });
-        nodeStarted = true;
-        console.log('LDK Node: Started successfully');
-    } catch (e: any) {
-        const errorMsg = e?.message || e?.toString?.() || String(e);
-        console.warn('LDK Node: Start error:', errorMsg);
-        if (
-            errorMsg.includes('FeerateEstimation') ||
-            errorMsg.includes('fee rate')
-        ) {
-            esploraError = errorMsg;
-            // Node may still be running despite fee estimation failure —
-            // attempt sync to detect RGS errors too
-            nodeStarted = true;
-        } else {
-            // Surface non-fee-rate failures to the caller instead of
-            // returning silently — a phantom-success makes the downstream
-            // waitForLdkNodeReady timeout in 60s with a misleading error.
-            throw e;
-        }
-    }
-
-    // Only sync if the node actually started
-    if (nodeStarted) {
+    // Run network sync outside the lifecycle queue so a slow Esplora/RGS
+    // response cannot block a subsequent stop/switch/delete. Gate each step
+    // on the generation token so a superseded start exits without touching
+    // a newer wallet's native instance.
+    if (nodeStarted && ldkNodeLifecycle.isCurrentGeneration(generation)) {
         onSyncStart?.();
         try {
             await LdkNode.node.syncWallets();
@@ -565,13 +704,17 @@ export async function startLdkNodeWallet({
 
         // Check if RGS actually populated — use the node status timestamp
         // rather than graph counts, which can race with background RGS sync
-        try {
-            const status = await LdkNode.node.status();
-            if (!status.latestRgsSnapshotTimestamp && !rgsError) {
-                rgsError = localeString('components.AlertModal.rgsEmptyGraph');
+        if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
+            try {
+                const status = await LdkNode.node.status();
+                if (!status.latestRgsSnapshotTimestamp && !rgsError) {
+                    rgsError = localeString(
+                        'components.AlertModal.rgsEmptyGraph'
+                    );
+                }
+            } catch (e) {
+                console.log('LDK Node: Could not fetch node status:', e);
             }
-        } catch (e) {
-            console.log('LDK Node: Could not fetch node status:', e);
         }
     }
 
@@ -608,20 +751,23 @@ export async function waitForLdkNodeReady(
 }
 
 /**
- * Stop a running LDK Node
+ * Stop a running LDK Node.
+ *
+ * Queued behind the transition in progress. A start or create waiting on a
+ * VSS build stops waiting as soon as this is called, so this does not wait
+ * out the build timeout.
  */
 export async function stopLdkNode(): Promise<void> {
     try {
-        await LdkNode.node.stop();
+        await ldkNodeLifecycle.stop(async () => {
+            await LdkNode.node.stop();
+        });
     } catch (e) {
         console.log('Error stopping LDK Node:', e);
     }
 }
 
-/**
- * Delete LDK Node wallet data
- */
-export async function deleteLdkNodeWallet(nodeDir: string): Promise<void> {
+async function deleteLdkNodeWalletFiles(nodeDir: string): Promise<void> {
     const storagePath = getLdkNodeStoragePath(nodeDir);
     const exists = await RNFS.exists(storagePath);
     if (exists) {
@@ -630,7 +776,22 @@ export async function deleteLdkNodeWallet(nodeDir: string): Promise<void> {
     await removeLdkNodeRestoreMarker(nodeDir);
 }
 
+/**
+ * Delete LDK Node wallet data. Does not stop the node: stop it first when
+ * deleting the running wallet.
+ */
+export async function deleteLdkNodeWallet(nodeDir: string): Promise<void> {
+    await ldkNodeLifecycle.delete(nodeDir, async () => {
+        // A superseded start or create may have left its build running in
+        // the directory. Unlinking under it can leave a partial DB behind,
+        // so this waits for it, up to the VSS build timeout
+        await waitForNodeBuild(nodeDir);
+        await deleteLdkNodeWalletFiles(nodeDir);
+    });
+}
+
 export default {
+    ldkNodeLifecycle,
     getLdkNodeBaseDirectory,
     getLdkNodeStoragePath,
     ensureLdkNodeBackupExclusion,
