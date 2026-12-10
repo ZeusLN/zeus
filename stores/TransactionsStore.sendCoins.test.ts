@@ -1,5 +1,5 @@
 jest.mock('../stores/Stores', () => ({}));
-jest.mock('react-native-blob-util', () => ({}));
+jest.mock('react-native-blob-util', () => ({ fetch: jest.fn() }));
 jest.mock('bitcoinjs-lib', () => ({
     Transaction: { fromHex: () => ({ getId: () => 'batchtxid' }) }
 }));
@@ -24,7 +24,9 @@ jest.mock('../utils/BackendUtils', () => ({
         getClass: jest.fn(() => ({ publishTransaction: true })),
         fundPsbt: jest.fn(),
         finalizePsbt: jest.fn(),
-        publishTransaction: jest.fn()
+        publishTransaction: jest.fn(),
+        lookupPayment: jest.fn(),
+        fundingStateStep: jest.fn()
     }
 }));
 jest.mock('../utils/GraphSyncUtils', () => ({
@@ -34,18 +36,21 @@ jest.mock('../utils/LocaleUtils', () => ({
     localeString: (s: string) => s
 }));
 jest.mock('../utils/ErrorUtils', () => ({
+    ...jest.requireActual('../utils/ErrorUtils'),
     errorToUserFriendly: (error: any) =>
         typeof error === 'string' ? error : error?.message
 }));
 jest.mock('../utils/UrlUtils', () => ({
     __esModule: true,
-    default: {}
+    default: { getMempoolApiUrl: () => 'https://mempool.space/api' }
 }));
 
 import TransactionsStore, {
-    ONCHAIN_SEND_BACKSTOP_MS
+    ONCHAIN_SEND_BACKSTOP_MS,
+    PAYMENT_TRACK_POLL_MS
 } from './TransactionsStore';
 import BackendUtils from '../utils/BackendUtils';
+import { checkGraphSyncBeforePayment } from '../utils/GraphSyncUtils';
 import { SEND_LABEL_PREFIX } from '../utils/OnchainSendUtils';
 import {
     markHttpStatus,
@@ -61,6 +66,11 @@ const fundPsbt = BackendUtils.fundPsbt as jest.Mock;
 const finalizePsbt = BackendUtils.finalizePsbt as jest.Mock;
 const publishTransaction = BackendUtils.publishTransaction as jest.Mock;
 const payLightningInvoice = BackendUtils.payLightningInvoice as jest.Mock;
+const lookupPayment = BackendUtils.lookupPayment as jest.Mock;
+const fundingStateStep = BackendUtils.fundingStateStep as jest.Mock;
+const supportsPaymentLookup = BackendUtils.supportsPaymentLookup as jest.Mock;
+const getClass = BackendUtils.getClass as jest.Mock;
+const blobFetch = jest.requireMock('react-native-blob-util').fetch as jest.Mock;
 
 const newStore = (currentBlockHeight = 800000, implementation = 'lnd') =>
     new TransactionsStore(
@@ -1297,6 +1307,562 @@ describe('TransactionsStore.sendCoins double-submission guard', () => {
                 expect(store.txid).toBe(null);
                 expect(store.publishSuccess).toBe(false);
             });
+        });
+    });
+});
+
+// SendingOnChain and SendingLightning read the same error, error_msg and
+// loading. The user can leave either screen while its send is still out
+// (Android's back button on SendingOnChain, the pending exit on
+// SendingLightning) and start the other kind of send. The earlier send's
+// late result must then leave the later send's screen alone (#5940).
+describe('TransactionsStore send screens shared by on-chain and Lightning sends', () => {
+    const batchedRequest = (account = 'default') => ({
+        ...request(),
+        account,
+        additional_outputs: [
+            { address: 'bc1qsecond', amount: '5000', satAmount: '5000' }
+        ]
+    });
+    // on LND a keysend's hash is known before dispatch, so it is tracked
+    const keysend = () => ({ pubkey: '02' + 'ab'.repeat(32), amount: '1000' });
+    const nodeRefusal = 'insufficient funds available to construct transaction';
+
+    const deferred = () => {
+        let resolve!: (value: any) => void;
+        let reject!: (err: any) => void;
+        const promise = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return { promise, resolve, reject };
+    };
+
+    beforeEach(() => {
+        jest.useFakeTimers();
+        isLNDBased.mockReset().mockReturnValue(true);
+        sendCoins.mockReset();
+        getTransactions.mockReset();
+        fundPsbt.mockReset().mockResolvedValue({ funded_psbt: 'cHNidP8B' });
+        finalizePsbt.mockReset().mockResolvedValue({ raw_final_tx: '0200' });
+        publishTransaction.mockReset();
+        payLightningInvoice.mockReset();
+        lookupPayment.mockReset();
+        fundingStateStep.mockReset();
+        supportsPaymentLookup.mockReset().mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    describe('a Lightning payment started while an on-chain send is out', () => {
+        type OnchainCase = {
+            request: () => any;
+            // which call holds the on-chain send until the payment is sent
+            held: jest.Mock;
+            setup?: () => void;
+            end: (held: ReturnType<typeof deferred>) => void;
+            published?: boolean;
+        };
+
+        const cases: Array<[string, OnchainCase]> = [
+            [
+                'sent',
+                {
+                    request,
+                    held: sendCoins,
+                    end: (held) => held.resolve({ txid: 'abc' })
+                }
+            ],
+            [
+                'refused by the node',
+                {
+                    request,
+                    held: sendCoins,
+                    end: (held) => held.reject(lndError(nodeRefusal))
+                }
+            ],
+            [
+                'timed out and not found',
+                {
+                    request,
+                    held: sendCoins,
+                    setup: () =>
+                        getTransactions.mockResolvedValue({
+                            transactions: []
+                        }),
+                    end: (held) => held.reject(new Error('Request timeout'))
+                }
+            ],
+            [
+                'batched and published',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () => publishTransaction.mockResolvedValue({}),
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' }),
+                    published: true
+                }
+            ],
+            [
+                'batched and refused by the publish',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () =>
+                        publishTransaction.mockResolvedValue({
+                            publish_error: 'txn-mempool-conflict'
+                        }),
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' }),
+                    published: true
+                }
+            ],
+            [
+                'batched and its publish refused by the node',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () =>
+                        publishTransaction.mockRejectedValue(
+                            lndError('bad-txns-inputs-missingorspent')
+                        ),
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' }),
+                    published: true
+                }
+            ],
+            [
+                'batched and its publish timed out and not found',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () => {
+                        publishTransaction.mockRejectedValue(
+                            new Error('Request timeout')
+                        );
+                        getTransactions.mockResolvedValue({
+                            transactions: []
+                        });
+                    },
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' }),
+                    published: true
+                }
+            ],
+            [
+                'batched and its publish timed out but found',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () => {
+                        publishTransaction.mockRejectedValue(
+                            new Error('Request timeout')
+                        );
+                        getTransactions.mockResolvedValue({
+                            transactions: [{ tx_hash: 'batchtxid' }]
+                        });
+                    },
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' }),
+                    published: true
+                }
+            ],
+            [
+                'batched and its finalize failed',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    setup: () =>
+                        finalizePsbt.mockRejectedValue(
+                            new Error('finalize failed')
+                        ),
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' })
+                }
+            ],
+            [
+                'batched and its funding failed',
+                {
+                    request: () => batchedRequest(),
+                    held: fundPsbt,
+                    end: (held) => held.reject(new Error('insufficient funds'))
+                }
+            ],
+            [
+                'funded for an external account',
+                {
+                    request: () => batchedRequest('imported'),
+                    held: fundPsbt,
+                    end: (held) => held.resolve({ funded_psbt: 'cHNidP8B' })
+                }
+            ]
+        ];
+
+        it.each(cases)(
+            "keeps the payment's success on screen when the on-chain send ends: %s",
+            async (_name, c) => {
+                const held = deferred();
+                c.held.mockReturnValueOnce(held.promise);
+                c.setup?.();
+                const store = newStore();
+                store.sendCoins(c.request());
+
+                payLightningInvoice.mockResolvedValueOnce({
+                    status: 'SUCCEEDED'
+                });
+                store.sendPayment({ payment_request: 'lnbc1' });
+                await jest.advanceTimersByTimeAsync(0);
+                expect(store.status).toBe('SUCCEEDED');
+                expect(store.loading).toBe(false);
+
+                c.end(held);
+                await settle();
+
+                // the on-chain send went its own way to the end
+                expect(store.onchainSendInFlight).toBe(false);
+                if (c.published) {
+                    expect(publishTransaction).toHaveBeenCalledTimes(1);
+                }
+                // and left the payment's screen alone
+                expect(store.status).toBe('SUCCEEDED');
+                expect(store.loading).toBe(false);
+                expect(store.error).toBe(false);
+                expect(store.error_msg).toBe(null);
+                expect(store.publishSuccess).toBe(false);
+                expect(store.sendOutcomeUnknown).toBe(false);
+                expect(store.txid).toBe(null);
+                expect(store.funded_psbt).toBe('');
+            }
+        );
+
+        it('leaves a payment that is still out loading when the on-chain send is sent', async () => {
+            const held = deferred();
+            sendCoins.mockReturnValueOnce(held.promise);
+            const store = newStore();
+            store.sendCoins(request());
+            payLightningInvoice.mockReturnValueOnce(
+                new Promise(() => undefined)
+            );
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            held.resolve({ txid: 'abc' });
+            await settle();
+
+            expect(store.loading).toBe(true);
+            expect(store.publishSuccess).toBe(false);
+            expect(store.txid).toBe(null);
+            // the balance still takes the send in
+            expect(
+                (store.balanceStore.getCombinedBalance as jest.Mock).mock.calls
+            ).toHaveLength(1);
+        });
+
+        it('takes the screens over when held back by the graph sync prompt', async () => {
+            const held = deferred();
+            sendCoins.mockReturnValueOnce(held.promise);
+            const store = newStore();
+            store.sendCoins(request());
+
+            (checkGraphSyncBeforePayment as jest.Mock).mockImplementationOnce(
+                (_settings: any, _impl: any, paymentData: any, s: any) => {
+                    s.pendingPaymentData = paymentData;
+                    s.showGraphSyncPrompt = true;
+                    return false;
+                }
+            );
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            held.reject(lndError(nodeRefusal));
+            await settle();
+
+            expect(store.onchainSendInFlight).toBe(false);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(true);
+        });
+    });
+
+    describe('an on-chain send started while a Lightning payment is out', () => {
+        const cases: Array<
+            [string, (held: ReturnType<typeof deferred>) => void]
+        > = [
+            [
+                'failed',
+                (held) =>
+                    held.resolve({
+                        status: 'FAILED',
+                        failure_reason:
+                            'FAILURE_REASON_INCORRECT_PAYMENT_DETAILS'
+                    })
+            ],
+            ['succeeded', (held) => held.resolve({ status: 'SUCCEEDED' })],
+            ['rejected', (held) => held.reject(new Error('no route'))],
+            [
+                'timed out with nothing to track',
+                (held) => held.resolve({ payment_timed_out: true })
+            ]
+        ];
+
+        it.each(cases)(
+            "keeps the on-chain send's screen when the payment ends: %s",
+            async (_name, end) => {
+                const payment = deferred();
+                payLightningInvoice.mockReturnValueOnce(payment.promise);
+                const store = newStore();
+                store.sendPayment({ payment_request: 'lnbc1' });
+
+                const send = deferred();
+                sendCoins.mockReturnValueOnce(send.promise);
+                store.sendCoins(request());
+
+                end(payment);
+                await jest.advanceTimersByTimeAsync(0);
+
+                // its guard is released, its result goes nowhere
+                expect(store.paymentInFlight).toBe(false);
+                expect(store.loading).toBe(true);
+                expect(store.error).toBe(false);
+                expect(store.error_msg).toBe(null);
+                expect(store.status).toBe(null);
+                expect(store.payment_error).toBe(null);
+                expect(store.paymentRejectedByRecipient).toBe(false);
+                expect(store.paymentOutcomeUnverified).toBe(false);
+
+                send.resolve({ txid: 'abc' });
+                await settle();
+
+                expect(store.publishSuccess).toBe(true);
+                expect(store.txid).toBe('abc');
+                expect(store.loading).toBe(false);
+                expect(store.error).toBe(false);
+            }
+        );
+
+        it('keeps the on-chain screen when the payment is reported in flight', async () => {
+            supportsPaymentLookup.mockReturnValue(true);
+            lookupPayment.mockReturnValue(new Promise(() => undefined));
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newStore();
+            store.sendPayment(keysend());
+
+            sendCoins.mockReturnValueOnce(new Promise(() => undefined));
+            store.sendCoins(request());
+
+            payment.resolve({ status: 'IN_FLIGHT' });
+            await jest.advanceTimersByTimeAsync(0);
+
+            // tracked, with the guard held
+            expect(lookupPayment).toHaveBeenCalledTimes(1);
+            expect(store.paymentInFlight).toBe(true);
+            expect(store.paymentInFlightConfirmed).toBe(true);
+            // but not on the on-chain send's screen
+            expect(store.status).toBe(null);
+            expect(store.loading).toBe(true);
+        });
+
+        it('keeps an on-chain error on screen while tracking finds the payment failed', async () => {
+            supportsPaymentLookup.mockReturnValue(true);
+            payLightningInvoice.mockResolvedValueOnce({ status: 'IN_FLIGHT' });
+            lookupPayment
+                .mockResolvedValueOnce({ status: 'IN_FLIGHT' })
+                .mockResolvedValueOnce({ status: 'IN_FLIGHT' })
+                .mockResolvedValueOnce({ status: 'FAILED' });
+            const store = newStore();
+            store.sendPayment(keysend());
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('IN_FLIGHT');
+            expect(store.paymentInFlight).toBe(true);
+
+            sendCoins.mockRejectedValueOnce(lndError(nodeRefusal));
+            store.sendCoins(request());
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.error_msg).toBe(nodeRefusal);
+
+            // still in flight
+            await jest.advanceTimersByTimeAsync(PAYMENT_TRACK_POLL_MS);
+            expect(lookupPayment).toHaveBeenCalledTimes(2);
+            expect(store.error).toBe(true);
+            expect(store.error_msg).toBe(nodeRefusal);
+
+            // failed, with no reason on record
+            await jest.advanceTimersByTimeAsync(PAYMENT_TRACK_POLL_MS);
+            expect(lookupPayment).toHaveBeenCalledTimes(3);
+            expect(store.paymentInFlight).toBe(false);
+            expect(store.error).toBe(true);
+            expect(store.error_msg).toBe(nodeRefusal);
+            expect(store.payment_error).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('does not report a payment tracking found never sent on the on-chain screen', async () => {
+            supportsPaymentLookup.mockReturnValue(true);
+            // the node answers and has no record of it
+            lookupPayment.mockResolvedValue(null);
+            payLightningInvoice.mockRejectedValueOnce(
+                new Error('socket hang up')
+            );
+            const store = newStore();
+            store.sendPayment(keysend());
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.error).toBe(true);
+            expect(store.paymentInFlight).toBe(true);
+
+            sendCoins.mockResolvedValueOnce({ txid: 'abc' });
+            store.sendCoins(request());
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.error).toBe(false);
+
+            await jest.advanceTimersByTimeAsync(2 * PAYMENT_TRACK_POLL_MS);
+            expect(lookupPayment).toHaveBeenCalledTimes(3);
+            expect(store.paymentInFlight).toBe(false);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.publishSuccess).toBe(true);
+        });
+
+        it('takes the screens over for a broadcast started from TxHex', async () => {
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newStore();
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            publishTransaction.mockResolvedValueOnce({});
+            await store.broadcast('0200');
+            expect(store.publishSuccess).toBe(true);
+
+            payment.reject(new Error('no route'));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.paymentInFlight).toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+        });
+
+        const mempoolAnswers: Array<
+            [string, (fetched: ReturnType<typeof deferred>) => void]
+        > = [
+            [
+                'accepted',
+                (fetched) =>
+                    fetched.resolve({
+                        info: () => ({ status: 200 }),
+                        data: 'mempooltxid'
+                    })
+            ],
+            [
+                'refused',
+                (fetched) =>
+                    fetched.resolve({
+                        info: () => ({ status: 400 }),
+                        data: 'bad-txns-inputs-missingorspent'
+                    })
+            ],
+            [
+                'unreachable',
+                (fetched) => fetched.reject(new Error('Network request failed'))
+            ]
+        ];
+
+        it.each(mempoolAnswers)(
+            'leaves a later payment alone when a TxHex broadcast through mempool.space is %s',
+            async (_name, answer) => {
+                // a backend without publishTransaction
+                getClass.mockReturnValueOnce({});
+                const fetched = deferred();
+                blobFetch.mockReturnValueOnce(fetched.promise);
+                const store = newStore();
+                const broadcasting = store.broadcast('0200');
+                expect(store.loading).toBe(true);
+
+                payLightningInvoice.mockReturnValueOnce(
+                    new Promise(() => undefined)
+                );
+                store.sendPayment({ payment_request: 'lnbc1' });
+
+                answer(fetched);
+                await broadcasting;
+                expect(store.loading).toBe(true);
+                expect(store.publishSuccess).toBe(false);
+                expect(store.txid).toBeFalsy();
+                expect(store.error).toBe(false);
+                expect(store.error_msg).toBe(null);
+            }
+        );
+
+        it('takes the screens over for a PSBT finalized from the PSBT screen', async () => {
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newStore();
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            publishTransaction.mockResolvedValueOnce({});
+            await store.finalizePsbtAndBroadcast('cHNidP8B', true);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.publishSuccess).toBe(true);
+
+            payment.reject(new Error('no route'));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+        });
+    });
+
+    describe('channel funding finalize', () => {
+        const newChannelStore = () =>
+            new TransactionsStore(
+                { implementation: 'lnd', settings: {} } as any,
+                { nodeInfo: { currentBlockHeight: 800000 } } as any,
+                {
+                    resetOpenChannel: jest.fn(),
+                    resetFinalizedChannels: jest.fn(),
+                    pending_chan_ids: ['chan']
+                } as any,
+                { getCombinedBalance: jest.fn() } as any,
+                { checkAndTriggerRatingModal: jest.fn() } as any
+            );
+
+        it('takes the screens over from a Lightning payment that is out', async () => {
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newChannelStore();
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            fundingStateStep.mockResolvedValueOnce({});
+            await expect(
+                store.finalizeTxHexAndBroadcastChannel('0200', ['chan'])
+            ).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+
+            payment.reject(new Error('no route'));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops its result once a Lightning payment has the screens', async () => {
+            const step = deferred();
+            fundingStateStep.mockReturnValueOnce(step.promise);
+            const store = newChannelStore();
+            const finalized = store.finalizeTxHexAndBroadcastChannel('0200', [
+                'chan'
+            ]);
+
+            payLightningInvoice.mockReturnValueOnce(
+                new Promise(() => undefined)
+            );
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            step.resolve({});
+            await expect(finalized).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(false);
+            expect(store.txid).toBe(null);
+            expect(store.loading).toBe(true);
+            // the funded channels are still done with
+            expect(
+                (store.channelsStore.resetFinalizedChannels as jest.Mock).mock
+                    .calls
+            ).toHaveLength(1);
         });
     });
 });
