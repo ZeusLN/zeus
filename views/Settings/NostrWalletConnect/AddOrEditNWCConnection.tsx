@@ -20,13 +20,17 @@ import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 import { themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import BackendUtils from '../../../utils/BackendUtils';
-import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 import * as Form from '../../../utils/NWCConnectionFormUtils';
 import {
     FormContext,
     FormStep,
     NWCConnectionForm
 } from '../../../utils/NWCConnectionFormUtils';
+import {
+    blockNavigationWhileSaving,
+    checkConnectionDetails,
+    saveConnection
+} from '../../../utils/NWCConnectionSaveUtils';
 
 import NostrWalletConnectStore, {
     DEFAULT_NOSTR_RELAYS
@@ -112,6 +116,9 @@ export default class AddOrEditNWCConnection extends React.Component<
     private unsubscribeFocus?: () => void;
     private backSubscription?: NativeEventSubscription;
     private releaseNavGuard?: () => void;
+    // set synchronously, unlike state.checking: a second tap on Next before
+    // the next render must not move on a step again
+    private advancing = false;
 
     get isEdit(): boolean {
         return !!this.props.route.params?.isEdit;
@@ -189,7 +196,8 @@ export default class AddOrEditNWCConnection extends React.Component<
             defaultRelays: DEFAULT_NOSTR_RELAYS,
             originalRelayUrl: original ? Form.getRelayUrl(original) : undefined,
             maxBudgetSats,
-            originalBudgetSats: original?.budgetSats
+            originalBudgetSats: original?.budgetSats,
+            originalHasNoBudget: !!original && Form.hasNoBudget(original)
         };
     }
 
@@ -255,8 +263,9 @@ export default class AddOrEditNWCConnection extends React.Component<
         // must not overwrite a budget set in sats (quick pick, or loaded)
         if (input.amount === this.state.budgetInput.amount) return;
         const budgetSats = Form.toBudgetSats(satAmount);
-        // fiat digits with no rate convert to 0 sats: say why
-        const noRate = Number(input.amount) > 0 && budgetSats === 0;
+        // fiat digits with no rate convert to 0 sats: say why. An amount
+        // under 1 sat (e.g. in BTC) is not that, it just rounds down to 0.
+        const noRate = Number(input.amount) > 0 && !(Number(satAmount) > 0);
         this.updateForm((form) => Form.setBudget(form, budgetSats), {
             budgetInput: {
                 ...input,
@@ -327,44 +336,22 @@ export default class AddOrEditNWCConnection extends React.Component<
         return true;
     };
 
-    /**
-     * Step 1's checks that need the store or the network: a name in use,
-     * and a new custom relay that does not answer.
-     */
-    checkConnectionStep = async (): Promise<string | undefined> => {
-        const { NostrWalletConnectStore, route } = this.props;
-        const { form, original } = this.state;
-        const { connection } = NostrWalletConnectStore.getConnection({
-            connectionName: form.name.trim()
-        });
-        if (connection && connection.id !== route.params?.connectionId) {
-            return localeString(
-                'stores.NostrWalletConnectStore.error.connectionNameExists'
-            );
-        }
-        const relayIsNew = !original || Form.isRelayChanged(form, original);
-        if (Form.isCustomRelay(form) && relayIsNew) {
-            const { status, error } = await NostrConnectUtils.pingRelay(
-                Form.getRelayUrl(form)
-            );
-            if (!status) {
-                return (
-                    error ||
-                    localeString(
-                        'views.Settings.NostrWalletConnect.validation.invalidRelay'
-                    )
-                );
-            }
-        }
-        return undefined;
-    };
-
     next = async () => {
         const step = this.currentStep;
         if (step === 'review') {
             await this.save();
             return;
         }
+        if (this.advancing) return;
+        this.advancing = true;
+        try {
+            await this.advance(step);
+        } finally {
+            this.advancing = false;
+        }
+    };
+
+    advance = async (step: FormStep) => {
         const error = Form.getStepError(
             step,
             this.state.form,
@@ -376,7 +363,10 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
         if (step === 'connection') {
             this.setState({ checking: true, error: '' });
-            const checkError = await this.checkConnectionStep();
+            const checkError = await checkConnectionDetails(this.state.form, {
+                connectionId: this.props.route.params?.connectionId,
+                original: this.state.original
+            });
             this.setState({ checking: false });
             if (checkError) {
                 this.setState({ error: checkError });
@@ -387,32 +377,6 @@ export default class AddOrEditNWCConnection extends React.Component<
     };
 
     // Saving
-
-    // Hiding the header Back button doesn't stop the hardware back button
-    // or the iOS swipe-back gesture from leaving mid-save, which is the
-    // entry path for the overlapping-mutation races in
-    // NostrWalletConnectStore (two saves in flight on one connection id).
-    // Mirrors utils/DataClearUtils.ts's blockNavigationDuringWipe, but
-    // releases once the save settles instead of holding until app restart.
-    blockNavigation = (): (() => void) => {
-        const { navigation } = this.props;
-        navigation.setOptions?.({ gestureEnabled: false });
-        const backSubscription = BackHandler.addEventListener(
-            'hardwareBackPress',
-            () => true
-        );
-        const removeBeforeRemove = navigation.addListener(
-            'beforeRemove',
-            (e: any) => e.preventDefault()
-        );
-        return () => {
-            navigation.setOptions?.({
-                gestureEnabled: this.isEdit || this.stepIndex === 0
-            });
-            backSubscription.remove();
-            removeBeforeRemove();
-        };
-    };
 
     releaseGuard = () => {
         this.releaseNavGuard?.();
@@ -425,9 +389,8 @@ export default class AddOrEditNWCConnection extends React.Component<
         // guard's cleanup. This field is set synchronously, so it can't.
         if (this.releaseNavGuard) return;
 
-        const { NostrWalletConnectStore, navigation, route } = this.props;
-        const { form } = this.state;
-        const connectionId = route.params?.connectionId;
+        const { navigation, route } = this.props;
+        const { form, original } = this.state;
 
         const error = Form.getFormError(form, this.formContext);
         if (error) {
@@ -436,51 +399,25 @@ export default class AddOrEditNWCConnection extends React.Component<
         }
 
         this.setState({ saving: true, error: '' });
-        this.releaseNavGuard = this.blockNavigation();
+        this.releaseNavGuard = blockNavigationWhileSaving(
+            navigation,
+            () => this.isEdit || this.stepIndex === 0
+        );
         try {
-            if (this.isEdit && connectionId) {
-                // creating checks this on step 1; editing has one page
-                const checkError = await this.checkConnectionStep();
-                if (checkError) throw new Error(checkError);
-
-                const updated = await NostrWalletConnectStore.updateConnection(
-                    connectionId,
-                    Form.buildConnectionParams(form, { isEdit: true })
-                );
-                if (!updated.success) {
-                    throw new Error(
-                        NostrWalletConnectStore.errorMessage ||
-                            localeString(
-                                'stores.NostrWalletConnectStore.error.failedToUpdateConnection'
-                            )
-                    );
-                }
-                this.releaseGuard();
-                // A relay change rotates the client secret; show the new
-                // pairing URL so the app can re-connect.
-                if (updated.nostrUrl) {
-                    navigation.navigate('NWCConnectionQR', {
-                        connectionId,
-                        nostrUrl: updated.nostrUrl
-                    });
-                } else {
-                    navigation.goBack();
-                }
-                return;
-            }
-
-            const nostrUrl = await NostrWalletConnectStore.createConnection(
-                Form.buildConnectionParams(form, { isEdit: false })
-            );
-            if (!nostrUrl) {
-                // the store sets errorMessage when it fails
-                throw new Error(NostrWalletConnectStore.errorMessage || '');
-            }
-            this.releaseGuard();
-            navigation.navigate('NWCConnectionQR', {
-                connectionId: NostrWalletConnectStore.connections[0].id,
-                nostrUrl
+            const saved = await saveConnection(form, {
+                connectionId: this.isEdit
+                    ? route.params?.connectionId
+                    : undefined,
+                original
             });
+            this.releaseGuard();
+            // a new connection, or a relay change, has a new pairing URL
+            // for the app to connect with
+            if (saved.nostrUrl) {
+                navigation.navigate('NWCConnectionQR', saved);
+            } else {
+                navigation.goBack();
+            }
         } catch (e) {
             this.setState({ error: (e as Error).message });
         } finally {
@@ -522,6 +459,7 @@ export default class AddOrEditNWCConnection extends React.Component<
             budgetInput,
             maxBudgetSats,
             maxBudgetSource,
+            original,
             originalConnection,
             saving
         } = this.state;
@@ -532,6 +470,7 @@ export default class AddOrEditNWCConnection extends React.Component<
                 maxBudgetSats={maxBudgetSats}
                 maxBudgetSource={maxBudgetSource}
                 spentSats={originalConnection?.effectiveSpendSats}
+                originalBudgetSats={original?.budgetSats}
                 canOfferCashuSwitch={
                     NostrWalletConnectStore.canOfferCashuSwitch
                 }
@@ -573,6 +512,7 @@ export default class AddOrEditNWCConnection extends React.Component<
                     <>
                         <ReviewSummary
                             form={this.state.form}
+                            disabled={this.state.saving}
                             onEditStep={this.goToStep}
                         />
                         {this.renderExpiry()}

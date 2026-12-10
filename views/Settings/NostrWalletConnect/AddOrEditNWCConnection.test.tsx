@@ -40,7 +40,10 @@ jest.mock('../../../components/TextInput', () => {
 jest.mock('../../../components/Switch', () => () => null);
 jest.mock('../../../components/AmountInput', () => {
     const { Text } = require('react-native');
-    return ({ amount }: any) => <Text>{`amount:${amount}`}</Text>;
+    return (props: any) => {
+        (global as any).lastAmountInput = props;
+        return <Text>{`amount:${props.amount}`}</Text>;
+    };
 });
 jest.mock('../../../components/Pill', () => {
     const { Pressable, Text } = require('react-native');
@@ -131,6 +134,7 @@ jest.mock('react-native-notifications', () => ({
 
 import AddOrEditNWCConnection from './AddOrEditNWCConnection';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
+import * as SaveUtils from '../../../utils/NWCConnectionSaveUtils';
 
 const NWC = 'views.Settings.NostrWalletConnect';
 const INFO_LABEL = `${NWC}.budgetInfo.accessibilityLabel`;
@@ -199,6 +203,9 @@ const setup = async ({
             })
         )
     };
+    // the save helpers use the app's store
+    jest.requireMock('../../../stores/Stores').nostrWalletConnectStore =
+        NostrWalletConnectStore;
     await render(
         <AddOrEditNWCConnection
             navigation={navigation as any}
@@ -278,6 +285,62 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         expect(navigation.goBack).not.toHaveBeenCalled();
         await press('header-back');
         expect(navigation.goBack).toHaveBeenCalled();
+    });
+
+    it('moves one step for a double tap on Next', async () => {
+        await setup();
+        await typeName('My app');
+        // the first tap's check finishes and renders before the second's
+        const checks: Array<(error?: string) => void> = [];
+        const spy = jest
+            .spyOn(SaveUtils, 'checkConnectionDetails')
+            .mockImplementation(
+                () => new Promise((resolve) => checks.push(resolve))
+            );
+        try {
+            // both taps land before the first one renders
+            await act(async () => {
+                fireEvent.press(screen.getByLabelText(NEXT));
+                fireEvent.press(screen.getByLabelText(NEXT));
+            });
+            await act(async () => checks[0]?.());
+            await act(async () => checks[1]?.());
+        } finally {
+            spy.mockRestore();
+        }
+        expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
+    });
+
+    it('does not blame the fiat rate for an amount under 1 sat', async () => {
+        await setup();
+        await typeName('My app');
+        await press(NEXT);
+        const change = async (amount: string, sats: number) =>
+            act(async () => {
+                (global as any).lastAmountInput.onAmountChange(amount, sats);
+            });
+        await change('0.000000005', 0.5);
+        expect((global as any).lastAmountInput.fiatError).toBeUndefined();
+        await change('5', 0);
+        expect((global as any).lastAmountInput.fiatError).toBe(
+            'general.fiatRateNotAvailable'
+        );
+    });
+
+    it('locks the Review rows while saving', async () => {
+        const { NostrWalletConnectStore } = await setup();
+        NostrWalletConnectStore.createConnection.mockReturnValue(
+            new Promise(() => {}) as any
+        );
+        await typeName('My app');
+        await press(NEXT);
+        await press('pick:10,000');
+        await press(NEXT);
+        const nameRow = () =>
+            screen.getByLabelText(`${NWC}.connectionName: My app`);
+        expect(nameRow().props.accessibilityState?.disabled).toBeFalsy();
+        await press(CREATE);
+        expect(nameRow().props.accessibilityState.disabled).toBe(true);
     });
 
     it('opens the budget info modal', async () => {
@@ -448,6 +511,39 @@ describe('AddOrEditNWCConnection editing', () => {
             expect.objectContaining({ name: 'Renamed' })
         );
         expect(navigation.goBack).toHaveBeenCalled();
+    });
+
+    it('opens the single permissions of a custom connection', async () => {
+        await setup({ edit: { permissions: ['get_balance', 'make_invoice'] } });
+        const first = NostrConnectUtils.getWalletPermissionOptions()[0];
+        expect(screen.getByRole('switch', { name: first.title })).toBeTruthy();
+    });
+
+    it('offers a quick pick up to the saved budget above the balance', async () => {
+        await setup({
+            edit: {
+                permissions: NostrConnectUtils.getFullAccessPermissions(),
+                maxAmountSats: 1_000_000
+            }
+        });
+        await press('pick:10,000');
+        await press('pick:1,000,000');
+        expect(screen.getByText('amount:1000000')).toBeTruthy();
+    });
+
+    it('renames a paying connection saved with no budget', async () => {
+        const { NostrWalletConnectStore } = await setup({
+            edit: { permissions: NostrConnectUtils.getFullAccessPermissions() }
+        });
+        await typeName('Renamed');
+        await press(UPDATE);
+        expect(NostrWalletConnectStore.updateConnection).toHaveBeenCalledWith(
+            'id',
+            expect.objectContaining({
+                name: 'Renamed',
+                maxAmountSats: undefined
+            })
+        );
     });
 
     it('labels an expiry in the past as expired', async () => {
