@@ -43,6 +43,15 @@ jest.mock('../../../utils/DateTimeUtils', () => ({
     listFormattedDateShort: jest.fn(() => 'date')
 }));
 jest.mock('../../../utils/UrlUtils', () => ({ goToUrl: jest.fn() }));
+jest.mock('../../../utils/NostrConnectUtils', () => ({
+    __esModule: true,
+    default: {
+        getBudgetRenewalOptions: () => [
+            { key: 'never', title: 'never' },
+            { key: 'monthly', title: 'renewal:monthly' }
+        ]
+    }
+}));
 jest.mock('../../../models/NWCConnection', () => ({
     __esModule: true,
     default: class {},
@@ -231,5 +240,32 @@ describe('NWCConnectionsList', () => {
         );
 
         expect(screen.getByText('tag:ReadOnly')).toBeOnTheScreen();
+    });
+
+    it('tags only an expired connection, not an active one', async () => {
+        await renderList(buildConnection(), async () => undefined);
+        expect(screen.queryByText('tag:Active')).not.toBeOnTheScreen();
+        expect(screen.queryByText('tag:Expired')).not.toBeOnTheScreen();
+
+        await renderList(
+            buildConnection({ isExpired: true, isActive: false }),
+            async () => undefined
+        );
+        expect(screen.getByText('tag:Expired')).toBeOnTheScreen();
+    });
+
+    it('shows the budget renewal period translated', async () => {
+        await renderList(
+            buildConnection({
+                maxAmountSats: 10000,
+                remainingBudget: 4000,
+                totalSpendSats: 6000,
+                budgetUsagePercentage: 60,
+                budgetRenewal: 'monthly',
+                hasPaymentPermissions: () => true
+            }),
+            async () => undefined
+        );
+        expect(screen.getByText('(renewal:monthly)')).toBeOnTheScreen();
     });
 });

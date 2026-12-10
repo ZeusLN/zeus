@@ -26,6 +26,7 @@ import { placeholderColor, themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import DateTimeUtils from '../../../utils/DateTimeUtils';
 import UrlUtils from '../../../utils/UrlUtils';
+import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 
 import NWCConnection, {
     ConnectionWarningType
@@ -263,13 +264,9 @@ export default class NWCConnectionsList extends React.Component<
                                         }
                                     />
                                 )}
-                                <Tag
-                                    status={
-                                        connection.isExpired
-                                            ? ExpirationStatus.Expired
-                                            : Status.Active
-                                    }
-                                />
+                                {connection.isExpired && (
+                                    <Tag status={ExpirationStatus.Expired} />
+                                )}
                             </View>
                         </View>
                     </View>
@@ -399,7 +396,14 @@ export default class NWCConnectionsList extends React.Component<
                                                 }
                                             ]}
                                         >
-                                            {`(${connection.budgetRenewal})`}
+                                            {`(${
+                                                NostrConnectUtils.getBudgetRenewalOptions().find(
+                                                    (option) =>
+                                                        option.key ===
+                                                        connection.budgetRenewal
+                                                )?.title ??
+                                                connection.budgetRenewal
+                                            })`}
                                         </Text>
                                     )}
                                 </View>
