@@ -26,14 +26,8 @@ import {
     markHttpStatus,
     markJsonRpcCode
 } from '../utils/PaymentLookupUtils';
-import ReactNativeBlobUtil from 'react-native-blob-util';
-import {
-    doTorRequest,
-    isOnionHttpsUrl,
-    RequestMethod
-} from '../utils/TorUtils';
 import Bolt11Utils from '../utils/Bolt11Utils';
-import { inFlightRequestKey } from '../utils/InFlightRequestUtils';
+import { executeRestRequest } from '../utils/RestClientUtils';
 
 const calls = new Map<string, Promise<any>>();
 
@@ -84,132 +78,54 @@ export default class CLNRest {
         certVerification: boolean = false,
         useTor?: boolean,
         timeout?: number
-    ) => {
-        const id = inFlightRequestKey(headers, url, data);
-        if (calls.has(id)) {
-            return calls.get(id);
-        }
-        // API is a bit of a mess but
-        // If tor enabled in setting, start up the daemon here
-        if (useTor === true) {
-            calls.set(
-                id,
-                doTorRequest(
-                    url,
-                    method as RequestMethod,
-                    JSON.stringify(data),
-                    headers,
-                    // .onion-over-Tor: bypass TLS validation (the .onion
-                    // address authenticates at the Tor layer, upstream
-                    // self-signed certs can't match anyway).
-                    // Clearnet-over-Tor: keep strict TLS because exit
-                    // nodes can MITM.
-                    isOnionHttpsUrl(url),
-                    // undefined keeps doTorRequest's own default; only
-                    // request-scoped deadlines (payments) override it
-                    timeout
-                )
-                    .then((response: any) => {
-                        calls.delete(id);
-                        return response;
-                    })
-                    .catch((error: any) => {
-                        // evict rejected requests too, otherwise every
-                        // subsequent identical call gets the same cached
-                        // rejection until the next reconnect clears the map
-                        calls.delete(id);
-                        throw error;
-                    })
-            );
-        } else {
-            const timeoutPromise = new Promise((_, reject) => {
-                setTimeout(
-                    () => reject(new Error('Request timeout')),
-                    timeout || this.defaultTimeout
+    ) =>
+        executeRestRequest({
+            calls,
+            headers,
+            url,
+            method,
+            data,
+            certVerification,
+            useTor,
+            timeout,
+            defaultTimeout: this.defaultTimeout,
+            parseErrorResponse: (response: any) => {
+                // a response from clnrest, or a proxy in front of
+                // it; the status tells which kind of failure it is
+                const status = response.info().status;
+                let errorInfo: any;
+                try {
+                    errorInfo = response.json();
+                } catch (e) {
+                    // not JSON: fall back to the raw body below
+                }
+                const errorMessage = [
+                    errorInfo?.error?.message,
+                    errorInfo?.message,
+                    errorInfo?.error
+                ].find(
+                    (message: any) => typeof message === 'string' && message
                 );
-            });
-
-            const fetchPromise = ReactNativeBlobUtil.config({
-                trusty: !certVerification,
-                // never replay the macaroon / rune headers to a redirect target
-                followRedirect: false,
-                // RNBlobUtil's native default is 60s; without this a
-                // payment request holding the connection open longer than
-                // that dies natively no matter what the race below allows
-                timeout: timeout || this.defaultTimeout
-            })
-                .fetch(method, url, headers, data ? JSON.stringify(data) : data)
-                .then((response: any) => {
-                    calls.delete(id);
-                    if (response.info().status < 300) {
-                        // handle ws responses
-                        if (response.data.includes('\n')) {
-                            const split = response.data.split('\n');
-                            const length = split.length;
-                            // last instance is empty
-                            return JSON.parse(split[length - 2]);
-                        }
-                        return response.json();
-                    } else {
-                        // a response from clnrest, or a proxy in front of
-                        // it; the status tells which kind of failure it is
-                        const status = response.info().status;
-                        let errorInfo: any;
-                        try {
-                            errorInfo = response.json();
-                        } catch (e) {
-                            // not JSON: fall back to the raw body below
-                        }
-                        const errorMessage = [
-                            errorInfo?.error?.message,
-                            errorInfo?.message,
-                            errorInfo?.error
-                        ].find(
-                            (message: any) =>
-                                typeof message === 'string' && message
-                        );
-                        if (errorMessage) {
-                            throw markJsonRpcCode(
-                                markHttpStatus(new Error(errorMessage), status),
-                                errorInfo
-                            );
-                        } else if (
-                            response.data &&
-                            typeof response.data === 'string'
-                        ) {
-                            throw markJsonRpcCode(
-                                markHttpStatus(
-                                    new Error(response.data),
-                                    status
-                                ),
-                                errorInfo
-                            );
-                        } else {
-                            throw markHttpStatus(
-                                new Error(
-                                    localeString(
-                                        'backends.LND.restReq.connectionError'
-                                    )
-                                ),
-                                status
-                            );
-                        }
-                    }
-                });
-
-            const racePromise = Promise.race([
-                fetchPromise,
-                timeoutPromise
-            ]).catch((error) => {
-                calls.delete(id);
-                throw error;
-            });
-
-            calls.set(id, racePromise);
-        }
-
-        return await calls.get(id);
-    };
+                if (errorMessage) {
+                    return markJsonRpcCode(
+                        markHttpStatus(new Error(errorMessage), status),
+                        errorInfo
+                    );
+                }
+                if (response.data && typeof response.data === 'string') {
+                    return markJsonRpcCode(
+                        markHttpStatus(new Error(response.data), status),
+                        errorInfo
+                    );
+                }
+                return markHttpStatus(
+                    new Error(
+                        localeString('backends.LND.restReq.connectionError')
+                    ),
+                    status
+                );
+            }
+        });
 
     request = (
         route: string,
