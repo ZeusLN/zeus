@@ -1460,3 +1460,55 @@ describe('embedded LND connect failure', () => {
         expect(settings.connecting).toBe(false);
     });
 });
+
+// The loading screen shows the embedded LND phase; it must not outlive the
+// connect that reported it
+describe('embedded LND connect phase', () => {
+    const run = async (startLnd: (args: any) => Promise<void>) => {
+        const ctx = setup(2);
+        ctx.settings.lndDir = 'c';
+        ctx.view.props.SyncStore.startSyncing = jest.fn();
+        const { ChannelBackupStore } = ctx.view.props;
+        ChannelBackupStore.recoverStaticChannelBackup = jest.fn(async () => {});
+        ChannelBackupStore.initSubscribeChannelEvents = jest.fn();
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const phases: any[] = [];
+        const setState = ctx.view.setState;
+        ctx.view.setState = (patch: any) => {
+            if ('embeddedLndPhase' in patch) {
+                phases.push(patch.embeddedLndPhase);
+            }
+            setState(patch);
+        };
+        ctx.lnd.startLnd.mockImplementation(startLnd);
+        try {
+            await ctx.runner.run(ctx.refresh);
+        } catch {
+            // the failed-start case rejects; only the phase matters here
+        }
+        await flush();
+        return { ...ctx, phases };
+    };
+
+    it('clears the phase once LND is up', async () => {
+        const { view, phases } = await run(async ({ onProgress }) => {
+            onProgress('unlocking');
+            onProgress('waitingForRpc');
+        });
+
+        expect(phases).toEqual(
+            expect.arrayContaining(['unlocking', 'waitingForRpc'])
+        );
+        expect(view.state.embeddedLndPhase).toBeUndefined();
+    });
+
+    it('clears the phase when starting LND fails', async () => {
+        const { view, phases } = await run(async ({ onProgress }) => {
+            onProgress('unlocking');
+            throw new Error('unable to start');
+        });
+
+        expect(phases).toContain('unlocking');
+        expect(view.state.embeddedLndPhase).toBeUndefined();
+    });
+});
