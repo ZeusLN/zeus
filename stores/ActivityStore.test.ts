@@ -479,5 +479,20 @@ describe('ActivityStore effective filters', () => {
         });
 
         expect(store.getEffectiveFilters()).toEqual(DEFAULT_FILTERS);
+        expect(store.filtersAreDefault).toBe(true);
+    });
+
+    it('reports filtersAreDefault as false when a supported toggle differs', async () => {
+        setBackend({ supportsKeysend: true });
+        const store = storeFor();
+
+        expect(store.filtersAreDefault).toBe(true);
+
+        await store.setFilters({
+            ...DEFAULT_FILTERS,
+            keysend: false
+        });
+
+        expect(store.filtersAreDefault).toBe(false);
     });
 });

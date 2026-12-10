@@ -422,6 +422,12 @@ export default class CashuStore {
     @observable public offlinePendingTokens: Array<CashuToken> = [];
     @observable public offlinePendingBalance: number = 0;
     @observable public offlineSpentTokens: Array<CashuToken> = [];
+    @computed public get offlineSpentBalanceSats(): number {
+        return this.offlineSpentTokens.reduce(
+            (sum, token) => sum + token.getAmount,
+            0
+        );
+    }
     @observable public showOfflineSpentAlert: boolean = false;
     private isSweeping: boolean = false;
     // The reconnect callback outlives reset(), so it is registered once

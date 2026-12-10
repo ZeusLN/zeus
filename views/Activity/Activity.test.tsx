@@ -48,6 +48,7 @@ jest.mock('../../stores/LSPStore', () => ({ LSPS_ORDERS_KEY: 'lsps' }));
 jest.mock('../../stores/Stores', () => ({}));
 jest.mock('../../storage', () => ({}));
 
+import isEqual from 'lodash/isEqual';
 import { DEFAULT_FILTERS } from '../../stores/ActivityStore';
 import Activity from './Activity';
 
@@ -63,6 +64,7 @@ const renderActivity = async ({
         filteredActivity: [],
         getFilters: jest.fn().mockResolvedValue(filters),
         getEffectiveFilters: jest.fn(() => effectiveFilters),
+        filtersAreDefault: isEqual(effectiveFilters, DEFAULT_FILTERS),
         getActivityAndFilter: jest.fn().mockResolvedValue(undefined)
     };
     await render(

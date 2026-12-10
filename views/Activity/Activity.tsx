@@ -5,7 +5,6 @@ import { inject, observer } from 'mobx-react';
 import BigNumber from 'bignumber.js';
 import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import isEqual from 'lodash/isEqual';
 
 import Header from '../../components/Header';
 import LoadingIndicator from '../../components/LoadingIndicator';
@@ -20,7 +19,7 @@ import { themeColor } from '../../utils/ThemeUtils';
 import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
 import { numberWithCommas, numberWithDecimals } from '../../utils/UnitsUtils';
 
-import ActivityStore, { DEFAULT_FILTERS } from '../../stores/ActivityStore';
+import ActivityStore from '../../stores/ActivityStore';
 import FiatStore from '../../stores/FiatStore';
 import PosStore from '../../stores/PosStore';
 import SettingsStore from '../../stores/SettingsStore';
@@ -286,10 +285,7 @@ export default class Activity extends React.PureComponent<
 
         // Read here, not inside FilterButton: render() is what the observer
         // tracks, so a change to the filters re-renders the icon
-        const filtersAreDefault = isEqual(
-            ActivityStore.getEffectiveFilters(),
-            DEFAULT_FILTERS
-        );
+        const { filtersAreDefault } = ActivityStore;
 
         const FilterButton = () => (
             <TouchableOpacity
