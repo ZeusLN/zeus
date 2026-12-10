@@ -1807,6 +1807,55 @@ describe('TransactionsStore send screens shared by on-chain and Lightning sends'
         });
     });
 
+    describe('a coin control send started after a Lightning payment', () => {
+        // dispatchSendCoins takes the screens over before it branches to the
+        // coin control path, so a payment that had them does not hide its
+        // result
+        const payFirst = async (store: ReturnType<typeof newStore>) => {
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('SUCCEEDED');
+        };
+
+        it('shows a batched send it published', async () => {
+            publishTransaction.mockResolvedValue({});
+            const store = newStore();
+            await payFirst(store);
+
+            store.sendCoins(batchedRequest());
+            await settle();
+
+            expect(publishTransaction).toHaveBeenCalledTimes(1);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.loading).toBe(false);
+            expect(store.error).toBe(false);
+        });
+
+        it('shows the funded PSBT of an external account send', async () => {
+            const store = newStore();
+            await payFirst(store);
+
+            store.sendCoins(batchedRequest('external'));
+            await settle();
+
+            expect(store.funded_psbt).toBe('cHNidP8B');
+            expect(store.loading).toBe(false);
+        });
+
+        it('shows a batched send whose funding failed', async () => {
+            fundPsbt.mockRejectedValue(new Error('insufficient funds'));
+            const store = newStore();
+            await payFirst(store);
+
+            store.sendCoins(batchedRequest());
+            await settle();
+
+            expect(store.error).toBe(true);
+            expect(store.loading).toBe(false);
+        });
+    });
+
     describe('channel funding finalize', () => {
         const newChannelStore = () =>
             new TransactionsStore(
