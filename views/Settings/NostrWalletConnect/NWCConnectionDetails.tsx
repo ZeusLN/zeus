@@ -691,23 +691,31 @@ export default class NWCConnectionDetails extends React.Component<
                                     </Text>
                                 </View>
                             )}
+                            {/* one main action; Regenerate and Delete share a
+                                quieter style, Delete marked by its red */}
                             <Button
                                 title={localeString(
                                     'views.Settings.NostrWalletConnect.viewConnectionSecret'
                                 )}
+                                icon={{ name: 'qr-code', size: 22 }}
                                 onPress={() =>
                                     this.viewConnectionSecret(connection.id)
                                 }
                                 disabled={regenerating || deleting}
-                                secondary
                                 noUppercase
                             />
                             <View style={styles.actionRow}>
                                 <Button
                                     title={localeString('general.regenerate')}
-                                    icon={{ name: 'autorenew', size: 22 }}
+                                    icon={{
+                                        name: 'autorenew',
+                                        size: 22,
+                                        color: themeColor('text')
+                                    }}
+                                    titleStyle={{ color: themeColor('text') }}
                                     onPress={this.confirmRegenerateConnection}
                                     disabled={regenerating || deleting}
+                                    secondary
                                     adaptiveWidth
                                     containerStyle={styles.actionButton}
                                     noUppercase
@@ -722,10 +730,10 @@ export default class NWCConnectionDetails extends React.Component<
                                     onPress={() =>
                                         this.deleteConnection(connection)
                                     }
-                                    warning
                                     disabled={
                                         loading || deleting || regenerating
                                     }
+                                    warning
                                     adaptiveWidth
                                     containerStyle={styles.actionButton}
                                     noUppercase
