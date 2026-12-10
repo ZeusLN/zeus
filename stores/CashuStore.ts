@@ -7002,6 +7002,8 @@ export default class CashuStore {
             const spent: CashuToken[] = [];
 
             const tokensToProcess = [...this.offlinePendingTokens];
+            // Mints (mintUrlKey) that failed with a Network error this sweep
+            const unreachableMints = new Set<string>();
 
             for (let i = 0; i < tokensToProcess.length; i++) {
                 if (session !== this.walletSession) {
@@ -7010,6 +7012,13 @@ export default class CashuStore {
                 }
                 const token = tokensToProcess[i];
                 if (!token.encodedToken) {
+                    remaining.push(token);
+                    continue;
+                }
+                if (
+                    token.mint &&
+                    unreachableMints.has(this.mintUrlKey(token.mint))
+                ) {
                     remaining.push(token);
                     continue;
                 }
@@ -7036,9 +7045,19 @@ export default class CashuStore {
                     );
 
                     if (e.type === 'Network') {
-                        // Abort sweep on network error to avoid failing all tokens
-                        remaining.push(...tokensToProcess.slice(i));
-                        break;
+                        // Keep the token, and skip the rest of its mint's
+                        // tokens for this sweep. CDK reports a mint that
+                        // refuses the connection or fails DNS as "Http
+                        // transport error", which mapCDKError maps to
+                        // Network since #4842, so one dead mint must not
+                        // stop tokens from other mints being claimed. When
+                        // the device is offline every mint fails this way
+                        // and the queue stays as it was
+                        if (token.mint) {
+                            unreachableMints.add(this.mintUrlKey(token.mint));
+                        }
+                        remaining.push(token);
+                        continue;
                     }
 
                     if (

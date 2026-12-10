@@ -793,6 +793,161 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
         ]);
         expect(store.offlinePendingTokens).toEqual([]);
     });
+
+    describe('with a mint that cannot be reached', () => {
+        const { mapCDKError } = jest.requireActual('../cashu-cdk/CashuDevKit');
+        const deadMint = 'https://dead.example';
+        const liveMint = 'https://live.example';
+
+        // What CDK's HTTP client reports for a refused connection or a
+        // failed DNS lookup, as the native modules reject it
+        const transportError = (mintUrl: string) =>
+            mapCDKError({
+                code: 'NETWORK_ERROR',
+                message: `Http transport error None: error sending request for url (${mintUrl}/v1/swap)`
+            });
+
+        const token = (mintUrl: string, encodedToken: string, value = 100) =>
+            new CashuToken({
+                mint: mintUrl,
+                unit: 'sat',
+                value,
+                encodedToken,
+                proofs: []
+            });
+
+        // Tokens named cashuBdead* are at the dead mint, whatever URL
+        // spelling they carry
+        const storeWithQueue = (queue: CashuToken[]) => {
+            const store = storeWithQueuedToken([]);
+            store.offlinePendingTokens = queue;
+            (CashuDevKit.receive as jest.Mock).mockImplementation(
+                async (encodedToken: string) => {
+                    if (encodedToken.startsWith('cashuBdead')) {
+                        throw transportError(deadMint);
+                    }
+                    if (encodedToken.startsWith('cashuBbroken')) {
+                        throw mapCDKError({ message: 'Token already claimed' });
+                    }
+                    return 100;
+                }
+            );
+            return store;
+        };
+
+        const receivedTokens = () =>
+            (CashuDevKit.receive as jest.Mock).mock.calls.map(
+                ([encodedToken]) => encodedToken
+            );
+
+        it('maps the transport error to Network', () => {
+            expect(transportError(deadMint).type).toBe('Network');
+        });
+
+        it('claims a later token from another mint', async () => {
+            const dead = token(deadMint, 'cashuBdead1');
+            const live = token(liveMint, 'cashuBlive1');
+            const store = storeWithQueue([dead, live]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(receivedTokens()).toEqual(['cashuBdead1', 'cashuBlive1']);
+            expect(store.offlinePendingTokens).toEqual([dead]);
+            expect(store.offlinePendingBalance).toBe(100);
+            expect(Storage.setItem).toHaveBeenCalledWith(
+                expect.stringMatching(/-cashu-offline-pending-tokens$/),
+                [dead]
+            );
+        });
+
+        it('does not ask the unreachable mint again in the same sweep', async () => {
+            const dead1 = token(deadMint, 'cashuBdead1');
+            const live = token(liveMint, 'cashuBlive1');
+            // Same mint, spelled with a trailing slash and an upper-case host
+            const dead2 = token('https://DEAD.example/', 'cashuBdead2');
+            const store = storeWithQueue([dead1, live, dead2]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(receivedTokens()).toEqual(['cashuBdead1', 'cashuBlive1']);
+            expect((store as any).ensureMintAdded).not.toHaveBeenCalledWith(
+                'https://DEAD.example/'
+            );
+            expect(store.offlinePendingTokens).toEqual([dead1, dead2]);
+        });
+
+        it('still tries a token whose mint differs only in the path', async () => {
+            const dead = token(deadMint, 'cashuBdead1');
+            const otherPath = token(`${deadMint}/Bitcoin`, 'cashuBlive1');
+            const store = storeWithQueue([dead, otherPath]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(receivedTokens()).toEqual(['cashuBdead1', 'cashuBlive1']);
+            expect(store.offlinePendingTokens).toEqual([dead]);
+        });
+
+        it('keeps a token without a mint queued and goes on', async () => {
+            const noMint = new CashuToken({
+                unit: 'sat',
+                value: 100,
+                encodedToken: 'cashuBdeadNoMint',
+                proofs: []
+            });
+            const dead = token(deadMint, 'cashuBdead1');
+            const live = token(liveMint, 'cashuBlive1');
+            const store = storeWithQueue([noMint, dead, live]);
+
+            await store.sweepOfflinePendingTokens();
+
+            // A token without a mint cannot mark a mint unreachable, so the
+            // dead mint's own token is still tried once
+            expect(receivedTokens()).toEqual([
+                'cashuBdeadNoMint',
+                'cashuBdead1',
+                'cashuBlive1'
+            ]);
+            expect(store.offlinePendingTokens).toEqual([noMint, dead]);
+        });
+
+        it('leaves the queue as it was when no mint can be reached', async () => {
+            const dead1 = token(deadMint, 'cashuBdead1');
+            const dead2 = token(deadMint, 'cashuBdead2');
+            const store = storeWithQueue([dead1, dead2]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(receivedTokens()).toEqual(['cashuBdead1']);
+            expect(store.offlinePendingTokens).toEqual([dead1, dead2]);
+            expect(Alert.alert).not.toHaveBeenCalled();
+        });
+
+        it('leaves the unreachable token out of the failed count', async () => {
+            const dead = token(deadMint, 'cashuBdead1');
+            const live = token(liveMint, 'cashuBlive1');
+            const store = storeWithQueue([dead, live]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(Alert.alert).toHaveBeenCalledTimes(1);
+            const [, message] = (Alert.alert as jest.Mock).mock.calls[0];
+            expect(message).toContain('cashu.offlinePending.claimedMessage');
+            expect(message).not.toContain('cashu.offlinePending.failedMessage');
+        });
+
+        it('counts another failure as failed and goes on', async () => {
+            const broken = token(liveMint, 'cashuBbroken1');
+            const live = token(liveMint, 'cashuBlive1');
+            const store = storeWithQueue([broken, live]);
+
+            await store.sweepOfflinePendingTokens();
+
+            expect(receivedTokens()).toEqual(['cashuBbroken1', 'cashuBlive1']);
+            expect(store.offlinePendingTokens).toEqual([broken]);
+            const [, message] = (Alert.alert as jest.Mock).mock.calls[0];
+            expect(message).toContain('cashu.offlinePending.failedMessage');
+        });
+    });
 });
 
 describe('CashuStore receiveTokenCDK', () => {
