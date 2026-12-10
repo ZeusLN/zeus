@@ -29,7 +29,7 @@ import { themeColor } from '../../../utils/ThemeUtils';
 
 import Scan from '../../../assets/images/SVG/Scan.svg';
 
-import { walletrpc } from '../../../proto/lightning';
+import { WalletAddressType } from '../../../utils/LnrpcEnums';
 
 const AddressTypes = [
     { key: 'Unknown', value: 'UNKNOWN' },
@@ -82,7 +82,7 @@ export default class ImportAccount extends React.Component<
             name: '',
             extended_public_key: '',
             master_key_fingerprint: '',
-            address_type: walletrpc.AddressType.WITNESS_PUBKEY_HASH,
+            address_type: WalletAddressType.WITNESS_PUBKEY_HASH,
             existing_account: false,
             block_height: 800000,
             addresses_to_generate: 50,
@@ -352,12 +352,12 @@ export default class ImportAccount extends React.Component<
                             title={localeString(
                                 'views.ImportAccount.addressType'
                             )}
-                            selectedValue={walletrpc.AddressType[address_type]}
+                            selectedValue={WalletAddressType[address_type]}
                             onValueChange={async (
-                                value: keyof typeof walletrpc.AddressType
+                                value: keyof typeof WalletAddressType
                             ) => {
                                 this.setState({
-                                    address_type: walletrpc.AddressType[value]
+                                    address_type: WalletAddressType[value]
                                 });
                             }}
                             values={AddressTypes}

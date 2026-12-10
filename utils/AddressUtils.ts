@@ -10,7 +10,7 @@ import Base64Utils from '../utils/Base64Utils';
 import NostrUtils from '../utils/NostrUtils';
 import { MAX_SATS, SATS_PER_BTC } from '../utils/BitcoinConstants';
 
-import { walletrpc } from '../proto/lightning';
+import { WalletAddressType } from './LnrpcEnums';
 
 const btcNonBech = /^[13][a-km-zA-HJ-NP-Z1-9]{25,34}$/;
 const btcBech = /^(bc1|BC1|[13])[a-zA-HJ-NP-Z0-9]{25,87}$/;
@@ -412,7 +412,7 @@ class AddressUtils {
         try {
             const MasterFingerprint = input.split('wpkh([')[1].split('/')[0];
             const ExtPubKey = input.split(']')[1].split('/')[0];
-            const AddressType = walletrpc.AddressType.WITNESS_PUBKEY_HASH;
+            const AddressType = WalletAddressType.WITNESS_PUBKEY_HASH;
 
             return {
                 MasterFingerprint,
@@ -431,8 +431,7 @@ class AddressUtils {
         try {
             const MasterFingerprint = input.split('sh(wpkh([')[1].split('/')[0];
             const ExtPubKey = input.split(']')[1].split('/')[0];
-            const AddressType =
-                walletrpc.AddressType.NESTED_WITNESS_PUBKEY_HASH;
+            const AddressType = WalletAddressType.NESTED_WITNESS_PUBKEY_HASH;
 
             return {
                 MasterFingerprint,

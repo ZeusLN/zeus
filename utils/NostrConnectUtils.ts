@@ -23,7 +23,7 @@ import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
 import CashuPayment from '../models/CashuPayment';
 import CashuInvoice from '../models/CashuInvoice';
-import { lnrpc } from '../proto/lightning';
+import { PaymentFailureReason } from './LnrpcEnums';
 
 import Base64Utils from './Base64Utils';
 import { sha256StringToHex } from './HashingUtils';
@@ -1431,13 +1431,13 @@ export default class NostrConnectUtils {
             reason == null ||
             reason === '' ||
             reason === 'FAILURE_REASON_NONE' ||
-            reason === lnrpc.PaymentFailureReason.FAILURE_REASON_NONE
+            reason === PaymentFailureReason.FAILURE_REASON_NONE
         ) {
             return 'error.paymentFailed';
         }
         const name =
             typeof reason === 'number'
-                ? lnrpc.PaymentFailureReason[reason]
+                ? PaymentFailureReason[reason]
                 : String(reason);
         return FAILURE_REASON_LOCALE_KEYS[name] || 'error.paymentFailed';
     }

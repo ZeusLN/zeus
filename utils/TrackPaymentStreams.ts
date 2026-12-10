@@ -1,4 +1,4 @@
-import { lnrpc } from '../proto/lightning';
+import { PaymentStatus } from './LnrpcEnums';
 import { newStreamRequestId } from './StreamRequestUtils';
 
 // how long a TrackPaymentV2 stream's latest update is served before a
@@ -10,8 +10,8 @@ export const TRACK_PAYMENT_STREAM_MAX_AGE_MS = 60000;
 
 // SUCCEEDED or FAILED, as lnrpc's enum number (embedded LND) or name (LNC)
 export const isTerminalPaymentStatus = (status: unknown): boolean =>
-    status === lnrpc.Payment.PaymentStatus.SUCCEEDED ||
-    status === lnrpc.Payment.PaymentStatus.FAILED ||
+    status === PaymentStatus.SUCCEEDED ||
+    status === PaymentStatus.FAILED ||
     status === 'SUCCEEDED' ||
     status === 'FAILED';
 
