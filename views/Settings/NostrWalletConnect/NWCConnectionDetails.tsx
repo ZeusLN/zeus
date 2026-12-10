@@ -662,7 +662,22 @@ export default class NWCConnectionDetails extends React.Component<
                                             this.props.ModalStore.toggleInfoModal(
                                                 {
                                                     title: permission.title,
-                                                    text: permission.description
+                                                    text: [
+                                                        localeString(
+                                                            connection.permissions.includes(
+                                                                permission.key
+                                                            )
+                                                                ? 'views.Settings.NostrWalletConnect.permissions.allowed'
+                                                                : 'views.Settings.NostrWalletConnect.permissions.notAllowed'
+                                                        ),
+                                                        NostrConnectUtils.getPermissionDetail(
+                                                            permission.key,
+                                                            {
+                                                                hasBudget:
+                                                                    connection.hasBudgetLimit
+                                                            }
+                                                        )
+                                                    ]
                                                 }
                                             )
                                         }
