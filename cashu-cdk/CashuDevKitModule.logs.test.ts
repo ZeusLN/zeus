@@ -3,7 +3,8 @@
 //
 // A mint quote without a NUT-20 pubkey lock can be minted by anyone who
 // knows its id, so quote ids, quote URLs (which embed the id) and raw mint
-// response bodies (which echo it) must not reach logcat or the device log.
+// response bodies (which echo it) must not reach logcat, the device log or
+// cashu.log, which the Diagnostics tool attaches to support emails.
 // Release builds keep these calls: ProGuard does not strip android.util.Log.
 
 import fs from 'fs';
@@ -15,8 +16,9 @@ const IOS_PATH = '../ios/CashuDevKit/CashuDevKitModule.swift';
 
 const read = (p: string) => fs.readFileSync(path.join(__dirname, p), 'utf8');
 
-const KOTLIN_LOG = /\b(?:Log\.(?:v|d|i|w|e|wtf)|println|print)\(/g;
-const SWIFT_LOG = /\b(?:print|debugPrint|NSLog|os_log)\(/g;
+// logToFile writes cashu.log in both modules
+const KOTLIN_LOG = /\b(?:Log\.(?:v|d|i|w|e|wtf)|println|print|logToFile)\(/g;
+const SWIFT_LOG = /\b(?:print|debugPrint|NSLog|os_log|logToFile)\(/g;
 
 interface LogCall {
     line: number;
