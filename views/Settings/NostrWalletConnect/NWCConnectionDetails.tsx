@@ -16,6 +16,7 @@ import { Body } from '../../../components/text/Body';
 import Button from '../../../components/Button';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import KeyValue from '../../../components/KeyValue';
+import Accordion from '../../../components/Accordion';
 import Amount from '../../../components/Amount';
 import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 
@@ -58,6 +59,8 @@ export default class NWCConnectionDetails extends React.Component<
 > {
     private unsubscribeFocus?: () => void;
     private isUnmounted = false;
+    private scrollViewRef = React.createRef<ScrollView>();
+
     constructor(props: NWCConnectionDetailsProps) {
         super(props);
         this.state = {
@@ -427,6 +430,7 @@ export default class NWCConnectionDetails extends React.Component<
                 ) : connection ? (
                     <View style={{ flex: 1 }}>
                         <ScrollView
+                            ref={this.scrollViewRef}
                             style={styles.container}
                             showsVerticalScrollIndicator={false}
                         >
@@ -462,31 +466,16 @@ export default class NWCConnectionDetails extends React.Component<
                                         }
                                     />
 
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.created'
-                                        )}
-                                        value={DateTimeUtils.listFormattedDateShort(
-                                            connection.createdAt.getTime() /
-                                                1000
-                                        )}
-                                    />
-
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.lastUsed'
-                                        )}
-                                        value={
-                                            connection.lastUsed
-                                                ? DateTimeUtils.listFormattedDateShort(
-                                                      connection.lastUsed.getTime() /
-                                                          1000
-                                                  )
-                                                : localeString(
-                                                      'models.Invoice.never'
-                                                  )
-                                        }
-                                    />
+                                    {connection.expiresAt && (
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'general.expiresAt'
+                                            )}
+                                            value={DateTimeUtils.formatDate(
+                                                connection.expiresAt
+                                            )}
+                                        />
+                                    )}
 
                                     {connection.maxAmountSats ? (
                                         <KeyValue
@@ -519,7 +508,14 @@ export default class NWCConnectionDetails extends React.Component<
                                                                 )
                                                             }}
                                                         >
-                                                            {`(${connection.budgetRenewal})`}
+                                                            {`(${
+                                                                NostrConnectUtils.getBudgetRenewalOptions().find(
+                                                                    (option) =>
+                                                                        option.key ===
+                                                                        connection.budgetRenewal
+                                                                )?.title ??
+                                                                connection.budgetRenewal
+                                                            })`}
                                                         </Text>
                                                     )}
                                                 </View>
@@ -529,6 +525,20 @@ export default class NWCConnectionDetails extends React.Component<
 
                                     {connection.maxAmountSats && (
                                         <>
+                                            <KeyValue
+                                                keyValue={localeString(
+                                                    'views.Settings.NostrWalletConnect.remainingBudget'
+                                                )}
+                                                value={
+                                                    <Amount
+                                                        sats={
+                                                            connection.remainingBudget
+                                                        }
+                                                        toggleable
+                                                    />
+                                                }
+                                            />
+
                                             <KeyValue
                                                 keyValue={localeString(
                                                     'views.Settings.NostrWalletConnect.totalSpent'
@@ -558,20 +568,6 @@ export default class NWCConnectionDetails extends React.Component<
                                                     />
                                                 }
                                             />
-
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.remainingBudget'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        sats={
-                                                            connection.remainingBudget
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
                                         </>
                                     )}
 
@@ -595,38 +591,30 @@ export default class NWCConnectionDetails extends React.Component<
                                             />
                                         )}
 
-                                    {connection.expiresAt && (
-                                        <KeyValue
-                                            keyValue={localeString(
-                                                'general.expiresAt'
-                                            )}
-                                            value={DateTimeUtils.formatDate(
-                                                connection.expiresAt
-                                            )}
-                                        />
-                                    )}
-
                                     <KeyValue
                                         keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.connectionId'
+                                            'views.Settings.NostrWalletConnect.lastUsed'
                                         )}
-                                        value={connection.id}
-                                        showCopyIcon
+                                        value={
+                                            connection.lastUsed
+                                                ? DateTimeUtils.listFormattedDateShort(
+                                                      connection.lastUsed.getTime() /
+                                                          1000
+                                                  )
+                                                : localeString(
+                                                      'models.Invoice.never'
+                                                  )
+                                        }
                                     />
 
                                     <KeyValue
                                         keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.publicKey'
+                                            'views.Settings.NostrWalletConnect.created'
                                         )}
-                                        value={connection.pubkey}
-                                        showCopyIcon
-                                    />
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'nostr.relayUrl'
+                                        value={DateTimeUtils.listFormattedDateShort(
+                                            connection.createdAt.getTime() /
+                                                1000
                                         )}
-                                        value={connection.relayUrl}
-                                        showCopyIcon
                                     />
 
                                     {connection.description && (
@@ -637,6 +625,35 @@ export default class NWCConnectionDetails extends React.Component<
                                             value={connection.description}
                                         />
                                     )}
+                                    <Accordion
+                                        headerLayout="form"
+                                        id="nwc-connection-advanced"
+                                        scrollRef={this.scrollViewRef}
+                                        title={localeString('general.advanced')}
+                                    >
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.connectionId'
+                                            )}
+                                            value={connection.id}
+                                            showCopyIcon
+                                        />
+
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.publicKey'
+                                            )}
+                                            value={connection.pubkey}
+                                            showCopyIcon
+                                        />
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'nostr.relayUrl'
+                                            )}
+                                            value={connection.relayUrl}
+                                            showCopyIcon
+                                        />
+                                    </Accordion>
                                 </View>
                                 <View style={styles.section}>
                                     <View style={styles.sectionTitle}>
@@ -646,12 +663,15 @@ export default class NWCConnectionDetails extends React.Component<
                                             )}
                                         </Body>
                                         <Body>
-                                            ({connection.permissions.length} of{' '}
-                                            {
-                                                NostrConnectUtils.getAvailablePermissions()
-                                                    .length
-                                            }
-                                            )
+                                            {localeString(
+                                                'views.Settings.NostrWalletConnect.permissionsCount',
+                                                {
+                                                    count: connection
+                                                        .permissions.length,
+                                                    total: NostrConnectUtils.getAvailablePermissions()
+                                                        .length
+                                                }
+                                            )}
                                         </Body>
                                     </View>
 

@@ -2109,6 +2109,7 @@
     "views.Settings.NostrWalletConnect.noConnections": "No connections created yet. Create a connection to allow external apps to connect to your wallet.",
     "views.Settings.NostrWalletConnect.connectionName": "Connection Name",
     "views.Settings.NostrWalletConnect.permissions": "Permissions",
+    "views.Settings.NostrWalletConnect.permissionsCount": "({{count}} of {{total}})",
     "views.Settings.NostrWalletConnect.created": "Created",
     "views.Settings.NostrWalletConnect.lastUsed": "Last Used",
     "views.Settings.NostrWalletConnect.budget": "Budget",

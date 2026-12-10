@@ -36,6 +36,27 @@ jest.mock('../../../components/KeyValue', () => {
         </View>
     );
 });
+// the accordion animates with reanimated; here it is a labelled group whose
+// rows show only while open
+jest.mock('../../../components/Accordion', () => {
+    const React = require('react');
+    const { Pressable, Text: RNText, View } = require('react-native');
+    return ({ title, children }: any) => {
+        const [open, setOpen] = React.useState(false);
+        return (
+            <View>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={title}
+                    onPress={() => setOpen(!open)}
+                >
+                    <RNText>{title}</RNText>
+                </Pressable>
+                {open && children}
+            </View>
+        );
+    };
+});
 jest.mock('../../../components/Amount', () => {
     const { Text: RNText } = require('react-native');
     return ({ sats }: any) => <RNText>{`amount:${sats}`}</RNText>;
@@ -58,7 +79,11 @@ jest.mock('../../../utils/NostrConnectUtils', () => ({
     __esModule: true,
     default: {
         getAvailablePermissions: jest.fn(() => []),
-        getPermissionShortDescription: jest.fn(() => '')
+        getPermissionShortDescription: jest.fn(() => ''),
+        getBudgetRenewalOptions: jest.fn(() => [
+            { key: 'never', title: 'never' },
+            { key: 'monthly', title: 'renewal:monthly' }
+        ])
     }
 }));
 jest.mock('../../../models/NWCConnection', () => ({
@@ -202,5 +227,27 @@ describe('NWCConnectionDetails', () => {
         expect(createConnection).toHaveBeenCalledWith(
             expect.objectContaining({ expiryPreset: 'week' })
         );
+    });
+
+    it('keeps the technical details under Advanced, closed at first', async () => {
+        await renderDetails(buildConnection(['get_info']));
+        const ID = 'views.Settings.NostrWalletConnect.connectionId';
+        expect(screen.queryByText(ID)).toBeNull();
+        expect(screen.queryByText('wss://relay.example')).toBeNull();
+
+        await fireEvent.press(screen.getByLabelText('general.advanced'));
+        expect(screen.getByText(ID)).toBeTruthy();
+        expect(screen.getByText('pubkey')).toBeTruthy();
+        expect(screen.getByText('wss://relay.example')).toBeTruthy();
+    });
+
+    it('shows the budget renewal period translated', async () => {
+        await renderDetails(
+            buildConnection(['pay_invoice'], {
+                maxAmountSats: 10000,
+                budgetRenewal: 'monthly'
+            })
+        );
+        expect(screen.getByText('(renewal:monthly)')).toBeTruthy();
     });
 });
