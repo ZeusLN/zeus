@@ -4239,10 +4239,23 @@ export default class CashuStore {
         const now = Date.now();
         // addMint takes a mint out of this list before it joins mintUrls
         const onDemand = this.onDemandMintUrls;
+        // Mints where an offline sweep's claim of a queued token was cut
+        // off. That claim left a receive saga, and recovery would replay its
+        // swap and credit the token; the sweep's next claim of the token
+        // would then find it spent and report it as spent by the sender.
+        // The sweep claims these tokens itself (CDK then finds the old saga
+        // empty and only cleans it up), and the mint is recovered once they
+        // have left the queue
+        const sweptMints = new Set(
+            this.offlinePendingTokens
+                .filter((token) => token.claimInterrupted && token.mint)
+                .map((token) => this.mintUrlKey(token.mint))
+        );
         const mints = [...this.mintUrls, ...onDemand].filter((url) => {
             const key = this.normalizeMintUrl(url);
             const lastAttempt = this.sagaRecoveryLastAttempt.get(key);
             return (
+                !sweptMints.has(this.mintUrlKey(url)) &&
                 !this.sagaRecoveryDone.has(key) &&
                 (this.sagaRecoveryAttempts.get(key) ?? 0) <
                     SAGA_RECOVERY_MAX_ATTEMPTS &&
@@ -7056,6 +7069,10 @@ export default class CashuStore {
                         if (token.mint) {
                             unreachableMints.add(this.mintUrlKey(token.mint));
                         }
+                        // The cut-off claim left a receive saga, which
+                        // recoverIncompleteSagas must not finish while the
+                        // token is queued
+                        token.claimInterrupted = true;
                         remaining.push(token);
                         continue;
                     }

@@ -32,6 +32,9 @@ export default class CashuToken extends BaseModel {
     public sent?: boolean;
     public spent?: boolean; // only for sent tokens
     public pendingClaim?: boolean; // queued for offline claiming, not yet confirmed
+    // an offline sweep's claim of this token was cut off at an unreachable
+    // mint, leaving a receive saga there (see CashuStore.runOfflineSweep)
+    public claimInterrupted?: boolean;
     public encodedToken?: string;
     public proofs: Proof[];
     public value?: number; // cached value from CDK
