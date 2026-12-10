@@ -154,6 +154,7 @@ describe('createOnboardingWallet', () => {
             }
         ]);
         expect(settingsStore.justCreatedNodeDir).toBe('new-dir');
+        expect(settingsStore.ldkNodeStarted).toBe(true);
         expect(settingsStore.setConnectingStatus).toHaveBeenCalledWith(true);
         expect(params.onSuccess).toHaveBeenCalledTimes(1);
     });

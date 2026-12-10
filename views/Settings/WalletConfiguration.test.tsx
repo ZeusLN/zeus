@@ -97,7 +97,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import WalletConfiguration from './WalletConfiguration';
 import { confirmAction } from '../../utils/ActionUtils';
-import { createLdkNodeWallet } from '../../utils/LdkNodeUtils';
+import { createLdkNodeWallet, stopLdkNode } from '../../utils/LdkNodeUtils';
 import Storage from '../../storage';
 import { CUSTODIAL_LNDHUBS } from '../../utils/AddressUtils';
 import {
@@ -1456,7 +1456,8 @@ describe('WalletConfiguration', () => {
                         : update)
                 })),
                 setConnectingStatus: jest.fn(),
-                invalidateConnection: jest.fn()
+                invalidateConnection: jest.fn(),
+                ldkNodeStarted: active && node.implementation === 'ldk-node'
             };
             await render(
                 <WalletConfiguration
@@ -1595,10 +1596,13 @@ describe('WalletConfiguration', () => {
         });
 
         it('deletes an empty active LDK Node wallet without a warning', async () => {
+            (stopLdkNode as jest.Mock).mockClear();
             const SettingsStore = await confirmDelete(LDK_NODE);
 
             expect(alertSpy).not.toHaveBeenCalled();
             expect(SettingsStore.updateSettings).toHaveBeenCalled();
+            expect(stopLdkNode).toHaveBeenCalledTimes(1);
+            expect(SettingsStore.ldkNodeStarted).toBe(false);
         });
 
         it('keeps the embedded LND inactive and channels messages', async () => {
@@ -1800,6 +1804,7 @@ describe('WalletConfiguration', () => {
                     scorerUrl: 'https://scorer.default'
                 })
             );
+            expect(view.props.SettingsStore.ldkNodeStarted).toBe(true);
         });
 
         it("trusts the 0-conf peers of the wallet's network", async () => {

@@ -1009,6 +1009,7 @@ export default class WalletConfiguration extends React.Component<
             // If deleting active LDK Node wallet, stop it first
             if (active && implementation === 'ldk-node') {
                 await stopLdkNode();
+                SettingsStore.ldkNodeStarted = false;
             }
 
             // Delete this wallet's per-wallet CDK ecash database first: its
@@ -1558,6 +1559,7 @@ export default class WalletConfiguration extends React.Component<
             });
 
             // Node is already built — tell Wallet.tsx to skip re-init
+            SettingsStore.ldkNodeStarted = true;
             SettingsStore.justCreatedNodeDir = ldkNodeDir;
 
             if (response?.vssError) {

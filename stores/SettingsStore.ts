@@ -1923,6 +1923,7 @@ export default class SettingsStore {
     @observable public ldkRgsServer?: string;
     @observable public ldkScorerUrl?: string;
     @observable public ldkVssServer?: string;
+    @observable public ldkNodeStarted: boolean = false;
     @observable public ldkNodeSyncing: boolean = false;
     @observable public isChannelMigrating: boolean = false;
     // NWC
