@@ -58,6 +58,28 @@ const OPEN_TAB_ROUTE = 'open';
 const PENDING_TAB_ROUTE = 'pending';
 const CLOSED_TAB_ROUTE = 'closed';
 
+export const getChannelItemKey = (item: any, index: number): string => {
+    const chanId =
+        item?.chan_id && String(item.chan_id) !== '0'
+            ? String(item.chan_id)
+            : undefined;
+    const uniqueId =
+        item?.channel_point ||
+        item?.channel_id ||
+        chanId ||
+        item?.short_channel_id ||
+        item?.closing_tx_hash ||
+        item?.closing_txid;
+    return uniqueId
+        ? String(uniqueId)
+        : `${
+              item?.remote_pubkey || item?.remote_node_pub || 'channel'
+          }-${index}`;
+};
+
+export const getPeerItemKey = (item: any, index: number): string =>
+    item?.pubkey ? `peer-${item.pubkey}` : `peer-${index}`;
+
 interface ChannelsProps {
     navigation: NativeStackNavigationProp<any, any>;
     ChannelsStore?: ChannelsStore;
@@ -286,12 +308,50 @@ export default class ChannelsPane extends React.PureComponent<
         this.props.ChannelsStore!.setSearch(value);
     };
 
+    handleRefreshChannels = () => {
+        this.props.NodeInfoStore?.getNodeInfo();
+        this.props.ChannelsStore?.getChannels();
+    };
+
+    handleRefreshPeers = () => {
+        this.props.ChannelsStore?.getPeers();
+    };
+
+    renderPeerSeparator = () => <View style={styles.separator} />;
+
+    renderPeerItem = ({ item }: { item: any }) => {
+        const { aliasesByPubkey, nodes } = this.props.ChannelsStore!;
+        const peer = new Peer(item);
+        const peerDisplayName =
+            aliasesByPubkey[peer.pubkey] ||
+            nodes[peer.pubkey]?.alias ||
+            peer.alias ||
+            peer.pubkey;
+        const showDisconnect = BackendUtils.isLNDBased() || peer.connected;
+
+        return (
+            <PeerItem
+                peer={peer}
+                displayName={peerDisplayName}
+                onPress={() => {
+                    if (!BackendUtils.isLNDBased() && peer.connected === false)
+                        return;
+                    this.openDisconnectModal(peer);
+                    this.scrollViewRef.current?.scrollTo({
+                        y: 0,
+                        animated: true
+                    });
+                }}
+                showDisconnect={showDisconnect}
+            />
+        );
+    };
+
     render() {
         const { ChannelsStore, LSPStore, NodeInfoStore, navigation } =
             this.props;
         const {
             loading,
-            getChannels,
             totalInbound,
             totalOutbound,
             totalOffline,
@@ -336,14 +396,9 @@ export default class ChannelsPane extends React.PureComponent<
                         extraData={leaseExtraData}
                         renderItem={this.renderItem}
                         ListFooterComponent={<Spacer height={100} />}
-                        onRefresh={() => {
-                            this.props.NodeInfoStore?.getNodeInfo();
-                            getChannels();
-                        }}
+                        onRefresh={this.handleRefreshChannels}
                         refreshing={loading}
-                        keyExtractor={(item, index) =>
-                            `${item.remote_pubkey}-${index}`
-                        }
+                        keyExtractor={getChannelItemKey}
                         ListEmptyComponent={
                             <Text
                                 style={[
@@ -596,14 +651,9 @@ export default class ChannelsPane extends React.PureComponent<
                                 extraData={leaseExtraData}
                                 renderItem={this.renderItem}
                                 ListFooterComponent={<Spacer height={100} />}
-                                onRefresh={() => {
-                                    this.props.NodeInfoStore?.getNodeInfo();
-                                    getChannels();
-                                }}
+                                onRefresh={this.handleRefreshChannels}
                                 refreshing={loading}
-                                keyExtractor={(item, index) =>
-                                    `${item.remote_pubkey}-${index}`
-                                }
+                                keyExtractor={getChannelItemKey}
                                 ListEmptyComponent={
                                     <Text
                                         style={[
@@ -660,50 +710,15 @@ export default class ChannelsPane extends React.PureComponent<
                                             ? 0
                                             : 16
                                     }}
-                                    onRefresh={() => ChannelsStore?.getPeers()}
+                                    onRefresh={this.handleRefreshPeers}
                                     refreshing={ChannelsStore?.loading}
                                     data={ChannelsStore?.filteredPeers}
+                                    extraData={[aliasesByPubkey, nodes]}
                                     ListFooterComponent={
                                         <View style={{ height: 20 }} />
                                     }
-                                    renderItem={({ item }) => {
-                                        const peer = new Peer(item);
-                                        const peerDisplayName =
-                                            aliasesByPubkey[peer.pubkey] ||
-                                            nodes[peer.pubkey]?.alias ||
-                                            peer.alias ||
-                                            peer.pubkey;
-                                        const showDisconnect =
-                                            BackendUtils.isLNDBased() ||
-                                            peer.connected;
-
-                                        return (
-                                            <PeerItem
-                                                peer={peer}
-                                                displayName={peerDisplayName}
-                                                onPress={() => {
-                                                    if (
-                                                        !BackendUtils.isLNDBased() &&
-                                                        peer.connected === false
-                                                    )
-                                                        return;
-                                                    this.openDisconnectModal(
-                                                        peer
-                                                    );
-                                                    this.scrollViewRef.current?.scrollTo(
-                                                        {
-                                                            y: 0,
-                                                            animated: true
-                                                        }
-                                                    );
-                                                }}
-                                                showDisconnect={showDisconnect}
-                                            />
-                                        );
-                                    }}
-                                    keyExtractor={(item, index) =>
-                                        `peer-${item.pubkey}-${index}`
-                                    }
+                                    renderItem={this.renderPeerItem}
+                                    keyExtractor={getPeerItemKey}
                                     ListEmptyComponent={
                                         <Text
                                             style={[
@@ -723,9 +738,9 @@ export default class ChannelsPane extends React.PureComponent<
                                             )}
                                         </Text>
                                     }
-                                    ItemSeparatorComponent={() => (
-                                        <View style={styles.separator} />
-                                    )}
+                                    ItemSeparatorComponent={
+                                        this.renderPeerSeparator
+                                    }
                                 />
                             )}
                         </SafeAreaView>

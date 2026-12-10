@@ -5,7 +5,11 @@ jest.mock('./LocaleUtils', () => ({
 
 import { LSPOrderState } from '../models/LSP';
 import Transaction from '../models/Transaction';
-import { getRightTitleTheme, getTransactionSubtitle } from './ActivityUtils';
+import {
+    getActivityItemKey,
+    getRightTitleTheme,
+    getTransactionSubtitle
+} from './ActivityUtils';
 
 describe('ActivityUtils', () => {
     describe('getRightTitleTheme', () => {
@@ -171,6 +175,161 @@ describe('ActivityUtils', () => {
                     new Transaction({ amount: '100000', status: 'confirmed' })
                 )
             ).toBe('general.onchain');
+        });
+    });
+
+    describe('getActivityItemKey', () => {
+        it('extracts stable domain keys across activity item types', () => {
+            expect(
+                getActivityItemKey(
+                    {
+                        model: 'Invoice',
+                        r_hash: 'abc123',
+                        payment_request: 'lnbc1'
+                    },
+                    0
+                )
+            ).toBe('Invoice:abc123');
+
+            expect(
+                getActivityItemKey(
+                    { model: 'Payment', paymentHash: 'abc123' },
+                    1
+                )
+            ).toBe('Payment:abc123');
+
+            expect(
+                getActivityItemKey(
+                    { model: 'Transaction', tx_hash: 'deadbeef' },
+                    2
+                )
+            ).toBe('Transaction:deadbeef');
+
+            expect(
+                getActivityItemKey(
+                    { model: 'CashuInvoice', quote: 'quote-1' },
+                    3
+                )
+            ).toBe('CashuInvoice:quote-1');
+
+            expect(
+                getActivityItemKey(
+                    {
+                        model: 'CashuPayment',
+                        cdkTransactionId: 'cdk-tx-9',
+                        paymentHash: 'abc123'
+                    },
+                    4
+                )
+            ).toBe('CashuPayment:cdk-tx-9');
+
+            expect(
+                getActivityItemKey({ model: 'LSPS1Order', id: 'order-42' }, 5)
+            ).toBe('LSPS1Order:order-42');
+        });
+
+        it('normalizes Uint8Array and serialized Buffer hashes', () => {
+            expect(
+                getActivityItemKey(
+                    { model: 'Invoice', r_hash: new Uint8Array([0x0a, 0xff]) },
+                    0
+                )
+            ).toBe('Invoice:0aff');
+
+            expect(
+                getActivityItemKey(
+                    {
+                        model: 'Invoice',
+                        r_hash: { type: 'Buffer', data: [0xde, 0xad] }
+                    },
+                    1
+                )
+            ).toBe('Invoice:dead');
+        });
+
+        it('avoids collisions between self-payments and self-sent Cashu tokens', () => {
+            const invKey = getActivityItemKey(
+                { model: 'Invoice', payment_hash: 'samehash' },
+                0
+            );
+            const payKey = getActivityItemKey(
+                { model: 'Payment', paymentHash: 'samehash' },
+                1
+            );
+            expect(invKey).not.toBe(payKey);
+
+            const sentTokenKey = getActivityItemKey(
+                {
+                    model: 'Cashu Token',
+                    encodedToken: 'cashuA...',
+                    sent: true,
+                    received: false
+                },
+                0
+            );
+            const recvTokenKey = getActivityItemKey(
+                {
+                    model: 'Cashu Token',
+                    encodedToken: 'cashuA...',
+                    sent: false,
+                    received: true
+                },
+                1
+            );
+            expect(sentTokenKey).not.toBe(recvTokenKey);
+        });
+
+        it('does not change keys when list indices shift', () => {
+            const item = { model: 'Transaction', tx_hash: 'tx123' };
+            expect(getActivityItemKey(item, 0)).toBe(
+                getActivityItemKey(item, 7)
+            );
+        });
+
+        it('falls back to model + index when no unique identifier is present', () => {
+            expect(getActivityItemKey({ model: 'Unknown' }, 3)).toBe(
+                'Unknown-3'
+            );
+            expect(getActivityItemKey(null, 2)).toBe('activity-2');
+            expect(
+                getActivityItemKey({ model: 'Invoice', label: 'shared' }, 0)
+            ).toBe('Invoice-0');
+            expect(
+                getActivityItemKey({ model: 'Invoice', label: 'shared' }, 1)
+            ).toBe('Invoice-1');
+        });
+
+        it('ignores placeholder id: 0 in favor of paymentHash and disambiguates retried payments', () => {
+            const first = getActivityItemKey(
+                { model: 'Payment', id: 0, paymentHash: 'hash-a' },
+                0
+            );
+            const second = getActivityItemKey(
+                { model: 'Payment', id: 0, paymentHash: 'hash-b' },
+                1
+            );
+            expect(first).toBe('Payment:hash-a');
+            expect(second).toBe('Payment:hash-b');
+
+            const failedAttempt = getActivityItemKey(
+                {
+                    model: 'Payment',
+                    paymentHash: 'retry-hash',
+                    groupid: 1,
+                    created_at: 1700000001
+                },
+                0
+            );
+            const succeededAttempt = getActivityItemKey(
+                {
+                    model: 'Payment',
+                    paymentHash: 'retry-hash',
+                    groupid: 2,
+                    created_at: 1700000005
+                },
+                1
+            );
+            expect(failedAttempt).not.toBe(succeededAttempt);
         });
     });
 });
