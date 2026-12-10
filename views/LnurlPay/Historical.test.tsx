@@ -15,6 +15,17 @@ const countOfType = (type: string) =>
     screen.container.queryAll((node) => node.type === type).length;
 
 const metadataText = () => screen.getByText('Polar Cafe');
+// The TouchableOpacity around the metadata, i.e. the details toggle. Since
+// RNTL 14.1.1, toBeDisabled and toBeEnabled do not inherit the state from
+// ancestors, so the text inside the toggle always reads as enabled.
+const metadataToggle = () => {
+    let node = metadataText().parent;
+    while (node && node.props.accessibilityState === undefined) {
+        node = node.parent;
+    }
+    if (!node) throw new Error('No details toggle around the metadata');
+    return node;
+};
 // The arrow sits outside any link inside the details panel, so a press on it
 // always reaches the toggle
 const arrow = () =>
@@ -51,7 +62,7 @@ describe('LNURL historical metadata toggle', () => {
             props.lnurlpaytx.successAction = successAction as any;
             await render(<Historical {...props} />);
 
-            expect(metadataText()).toBeDisabled();
+            expect(metadataToggle()).toBeDisabled();
             expect(countOfType('Icon')).toBe(0);
             expect(countOfType('Image')).toBe(1);
 
@@ -91,7 +102,7 @@ describe('LNURL historical metadata toggle', () => {
             await render(<Historical {...props} />);
 
             expect(countOfType('Icon')).toBe(1);
-            expect(metadataText()).toBeEnabled();
+            expect(metadataToggle()).toBeEnabled();
 
             await fireEvent.press(metadataText());
             expect(queryMetadataText()).not.toBeOnTheScreen();
@@ -119,6 +130,6 @@ describe('LNURL historical metadata toggle', () => {
             />
         );
         expect(countOfType('Image')).toBe(1);
-        expect(metadataText()).toBeDisabled();
+        expect(metadataToggle()).toBeDisabled();
     });
 });

@@ -24,7 +24,14 @@ updates:
         patterns:
           - "react-native-reanimated"
           - "react-native-worklets"
+      # Group order alone does not keep Reanimated out of this group: when
+      # a minor-and-patch PR is already open, Dependabot refreshes it
+      # before the other groups and claims every dependency it matches
+      # (#6030). Exclude the two by name.
       minor-and-patch:
+        exclude-patterns:
+          - "react-native-reanimated"
+          - "react-native-worklets"
         update-types:
           - "minor"
           - "patch"
