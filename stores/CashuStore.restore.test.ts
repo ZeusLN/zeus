@@ -47,6 +47,7 @@ jest.mock('../cashu-cdk', () => ({
     send: jest.fn(),
     melt: jest.fn(),
     getMintBalance: jest.fn().mockResolvedValue(100),
+    recoverIncompleteSagas: jest.fn().mockResolvedValue(null),
     getBalances: jest.fn().mockResolvedValue({}),
     getTotalBalance: jest.fn().mockResolvedValue(0),
     fetchMintInfo: jest.fn().mockResolvedValue(null),
@@ -139,6 +140,9 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         mockStorage.clear();
         mockCdkMints.length = 0;
         (CashuDevKit.restore as jest.Mock).mockReset().mockResolvedValue(0);
+        (CashuDevKit.restoreFromSeed as jest.Mock)
+            .mockReset()
+            .mockResolvedValue(0);
         (CashuDevKit.getBalances as jest.Mock)
             .mockReset()
             .mockResolvedValue({});
@@ -240,6 +244,34 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(mockStorage.has(pendingKey)).toBe(false);
     });
 
+    it('keeps a mint pending when its v1 restore fails', async () => {
+        // An embedded LND wallet, whose ecash may predate the v2 seed
+        mockStorage.set('lnd-cashu-original-seed-version', 'v1');
+        (CashuDevKit.restoreFromSeed as jest.Mock).mockRejectedValueOnce(
+            unreachable
+        );
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restoreFromSeed).toHaveBeenCalledTimes(2);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('removes the pending restore list with the rest of the cashu data', async () => {
+        (CashuDevKit.restore as jest.Mock).mockRejectedValueOnce(unreachable);
+
+        const store = await startApp();
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(null);
+        await store.deleteCashuData();
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
     it('does not wait for a pending restore retry to finish', async () => {
         seedPendingMints(mintUrl);
         (CashuDevKit.restore as jest.Mock).mockImplementation(
@@ -324,6 +356,21 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(mockStorage.has(pendingKey)).toBe(false);
     });
 
+    it('retries again on a later start in the same session', async () => {
+        seedPendingMints(mintUrl);
+        (CashuDevKit.restore as jest.Mock).mockRejectedValueOnce(unreachable);
+
+        const store = createStore();
+        await store.initializeWallets();
+        await retryOf(store);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await store.initializeWallets();
+        await retryOf(store);
+        expect(restoredMints()).toEqual([mintUrl, mintUrl]);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
     it('waits for a retry from before reset before retrying again', async () => {
         seedPendingMints(mintUrl);
         const restore = deferred<number>();
@@ -342,6 +389,56 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         await retryOf(store);
         expect(restoredMints()).toEqual([mintUrl, mintUrl]);
         expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('keeps the next retry in place when a retry from before reset ends', async () => {
+        seedPendingMints(mintUrl);
+        const staleRestore = deferred<number>();
+        const restore = deferred<number>();
+        (CashuDevKit.restore as jest.Mock)
+            .mockReturnValueOnce(staleRestore.promise)
+            .mockReturnValueOnce(restore.promise);
+        (CashuDevKit.send as jest.Mock).mockResolvedValue({ encoded: 'token' });
+
+        const store = createStore();
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+        store.reset();
+        cacheMintInfos(store);
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+
+        staleRestore.resolve(0);
+        await flush();
+        expect(restoredMints()).toEqual([mintUrl, mintUrl]);
+
+        // The new retry is still restoring the mint, so a send waits for it
+        const send = store.sendTokenCDK(mintUrl, 10);
+        expect(await settlesWithin(send)).toBe(false);
+
+        restore.resolve(0);
+        await send;
+        expect(CashuDevKit.send).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not mark a mint added for the next wallet when reset stops the retry', async () => {
+        seedPendingMints(mintUrl);
+        const addMint = deferred<void>();
+        (CashuDevKit.addMint as jest.Mock).mockReturnValueOnce(addMint.promise);
+
+        const store = createStore();
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        const retry = retryOf(store);
+
+        // The addMint reached the previous wallet's CDK database, so the
+        // next wallet must still add the mint itself
+        store.reset();
+        addMint.resolve();
+        await retry;
+        expect((store as any).addedMintsCache.has(mintUrl)).toBe(false);
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
     });
 
     it('skips a mint that is removed before the retry reaches it', async () => {

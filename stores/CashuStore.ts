@@ -977,6 +977,11 @@ export default class CashuStore {
             );
         }
         if (!isCurrent()) return;
+        // A failed v1 restore keeps the mint pending even when the CDK
+        // restore below succeeds. The one-time v1 pass in initializeWallets
+        // skips mints without a local counter, which a recovered wallet
+        // does not have, so this is the only v1 attempt for them.
+        let v1Failed = false;
         if (this.originalSeedVersion === 'v1') {
             if (showProgress) {
                 runInAction(() => {
@@ -985,19 +990,21 @@ export default class CashuStore {
                     );
                 });
             }
+            let v1Restored = 0;
             try {
-                const v1Restored = await this.restoreV1Proofs(mintUrl);
-                if (!isCurrent()) return;
-                if (v1Restored > 0) {
-                    await this.syncCDKBalances(false, isCurrent);
-                    if (__DEV__) {
-                        console.log(
-                            `CDK: v1 restore recovered ${v1Restored} sats from ${mintUrl}`
-                        );
-                    }
-                }
+                v1Restored = await this.restoreV1Proofs(mintUrl);
             } catch (v1Err) {
+                v1Failed = true;
                 console.warn(`CDK: v1 restore failed for ${mintUrl}:`, v1Err);
+            }
+            if (!isCurrent()) return;
+            if (v1Restored > 0) {
+                await this.syncCDKBalances(false, isCurrent);
+                if (__DEV__) {
+                    console.log(
+                        `CDK: v1 restore recovered ${v1Restored} sats from ${mintUrl}`
+                    );
+                }
             }
         }
         if (!isCurrent()) return;
@@ -1010,7 +1017,9 @@ export default class CashuStore {
             if (restored > 0 && __DEV__) {
                 console.log(`CDK: Restored ${restored} sats from ${mintUrl}`);
             }
-            await this.setRestorePending(mintUrl, false, nodeDir);
+            if (!v1Failed) {
+                await this.setRestorePending(mintUrl, false, nodeDir);
+            }
         } catch (e) {
             console.warn(`CDK: Restore failed for ${mintUrl}:`, e);
         }
@@ -1102,7 +1111,9 @@ export default class CashuStore {
     /**
      * Restore v1 legacy proofs from a mint using CDK's restoreFromSeed.
      * This passes the raw v1 seed bytes (lndSeed[32:64]) to CDK's native
-     * Rust implementation, which handles all EC crypto natively.
+     * Rust implementation, which handles all EC crypto natively. Throws when
+     * the mint could not be scanned, so that addMintAndRestore keeps the
+     * mint's restore pending.
      */
     private restoreV1Proofs = async (mintUrl: string): Promise<number> => {
         const lndSeedPhrase = this.settingsStore.seedPhrase;
@@ -1114,24 +1125,14 @@ export default class CashuStore {
         );
         const seedHex = bytesToHex(legacySeed);
 
-        try {
-            await this.ensureMintAdded(mintUrl);
-            const amount = await CashuDevKit.restoreFromSeed(mintUrl, seedHex);
-            if (__DEV__ && amount > 0) {
-                console.log(
-                    `CDK: v1 restore recovered ${amount} sats from ${mintUrl}`
-                );
-            }
-            return amount;
-        } catch (err) {
-            if (__DEV__) {
-                console.log(
-                    `CDK: v1 restoreFromSeed error for ${mintUrl}:`,
-                    err
-                );
-            }
-            return 0;
+        await this.ensureMintAdded(mintUrl);
+        const amount = await CashuDevKit.restoreFromSeed(mintUrl, seedHex);
+        if (__DEV__ && amount > 0) {
+            console.log(
+                `CDK: v1 restore recovered ${amount} sats from ${mintUrl}`
+            );
         }
+        return amount;
     };
 
     /**
