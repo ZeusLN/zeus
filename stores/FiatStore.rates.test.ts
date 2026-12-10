@@ -147,3 +147,50 @@ describe('FiatStore.getFiatRates from Yadio', () => {
         expect(store.getRate()).toBe('$N/A');
     });
 });
+
+describe('FiatStore.getFiatRates when a refresh fails', () => {
+    beforeEach(() => jest.clearAllMocks());
+    afterEach(() => jest.restoreAllMocks());
+
+    it.each([
+        ['a non-200 response', () => respondWith(500, { error: 'down' })],
+        ['a 200 body that is not an array', () => respondWith(200, {})],
+        [
+            'a network error',
+            () => mockFetch.mockRejectedValue(new Error('Network'))
+        ]
+    ])('keeps the ZEUS rates already loaded on %s', async (_, fail) => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        respondWith(200, [USD]);
+        const store = await fetchRates();
+        expect(store.fiatRates).toEqual([USD]);
+
+        fail();
+        await store.getFiatRates();
+
+        expect(store.fiatRates).toEqual([USD]);
+        expect(store.getRate()).toBe('$100,000 BTC/USD');
+    });
+
+    it('keeps the Yadio rate already loaded', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const yadioSettings = { ...settings, fiatRatesSource: 'Yadio' };
+        const store = new FiatStore({
+            settings: yadioSettings,
+            getSettings: jest.fn(async () => yadioSettings)
+        } as any);
+        while (store.loading) await new Promise((r) => setImmediate(r));
+
+        respondWith(200, { rate: 100000 });
+        await store.getFiatRates();
+        expect(store.getRate()).toBe('$100,000 BTC/USD');
+
+        respondWith(500, { error: 'down' });
+        await store.getFiatRates();
+        expect(store.getRate()).toBe('$100,000 BTC/USD');
+
+        mockFetch.mockRejectedValue(new Error('Network'));
+        await store.getFiatRates();
+        expect(store.getRate()).toBe('$100,000 BTC/USD');
+    });
+});
