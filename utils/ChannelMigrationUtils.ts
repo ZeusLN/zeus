@@ -18,7 +18,7 @@ import Base64Utils from './Base64Utils';
 import { isReservedSigningMessage } from './LnurlAuthUtils';
 import { IN_APP_RESTART } from './InAppRestartUtils';
 import { sleep } from './SleepUtils';
-import { duringSystemDialog } from './BackgroundLockUtils';
+import { duringShareSheet } from './BackgroundLockUtils';
 import { zipFolder, unzipFile, encryptFile, decryptFile } from './ZipUtils';
 import {
     channelExportStagingPath,
@@ -1031,7 +1031,7 @@ export const exportChannelDb = async (
         handedOff = true;
 
         try {
-            const shareResult = await duringSystemDialog(() =>
+            const shareResult = await duringShareSheet(() =>
                 Share.open({
                     title: localeString('views.Tools.migration.export.title'),
                     url: `file://${stagingPath}`,

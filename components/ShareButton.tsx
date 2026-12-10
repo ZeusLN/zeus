@@ -8,7 +8,7 @@ import { Icon } from '@rneui/themed';
 
 import Button from '../components/Button';
 
-import { duringSystemDialog } from '../utils/BackgroundLockUtils';
+import { duringShareSheet } from '../utils/BackgroundLockUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { sleep } from '../utils/SleepUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -52,7 +52,7 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
                 quality: 1
             });
 
-            await duringSystemDialog(() =>
+            await duringShareSheet(() =>
                 Share.open({
                     message: value,
                     url: base64Data
@@ -69,7 +69,7 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
     shareText = async () => {
         const { value, onShareComplete } = this.props;
         try {
-            await duringSystemDialog(() =>
+            await duringShareSheet(() =>
                 Share.open({
                     message: value
                 })

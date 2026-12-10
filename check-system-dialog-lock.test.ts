@@ -5,8 +5,9 @@ import * as ts from 'typescript';
 // With Lock on background on, presenting a share sheet, photo or document
 // picker, save dialog or permission prompt on Android backgrounds the app
 // and locks it, though the user never left ZEUS. Each such call must run
-// inside duringSystemDialog or suppressBackgroundLockDuring
-// (utils/BackgroundLockUtils.ts), which skip that one lock.
+// inside one of the wrappers in utils/BackgroundLockUtils.ts, which skip
+// that one lock. Share sheets need duringShareSheet: picking a target
+// leaves ZEUS for another app, and only its shorter limit locks on return.
 const SOURCE_DIRS = [
     'App.tsx',
     'backends',
@@ -17,10 +18,8 @@ const SOURCE_DIRS = [
     'views'
 ];
 
-const WRAPPERS = new Set([
-    'duringSystemDialog',
-    'suppressBackgroundLockDuring'
-]);
+const DIALOG_WRAPPERS = ['duringSystemDialog', 'suppressBackgroundLockDuring'];
+const SHARE_WRAPPERS = ['duringShareSheet'];
 
 // module -> how its dialog calls look. `default` and `named` list the
 // imported bindings; `methods` the calls on them that present a dialog
@@ -29,11 +28,13 @@ const DIALOG_APIS: Array<{
     module: string;
     binding: { default: true } | { named: string };
     methods: string[];
+    wrappers?: string[];
 }> = [
     {
         module: 'react-native-share',
         binding: { default: true },
-        methods: ['open', 'shareSingle']
+        methods: ['open', 'shareSingle'],
+        wrappers: SHARE_WRAPPERS
     },
     {
         module: 'react-native-image-picker',
@@ -147,28 +148,32 @@ const importedApis = (source: ts.SourceFile, apis: Api[]) => {
     return local;
 };
 
-const calleeMatches = (call: ts.CallExpression, local: Map<string, Api>) => {
+// The API a call presents, if it is one of `local`'s dialog calls
+const matchedApi = (
+    call: ts.CallExpression,
+    local: Map<string, Api>
+): Api | undefined => {
     const callee = call.expression;
     if (ts.isIdentifier(callee)) {
         const api = local.get(callee.text);
-        return !!api && api.methods.length === 0;
+        return api && api.methods.length === 0 ? api : undefined;
     }
     if (
         ts.isPropertyAccessExpression(callee) &&
         ts.isIdentifier(callee.expression)
     ) {
         const api = local.get(callee.expression.text);
-        return !!api && api.methods.includes(callee.name.text);
+        return api?.methods.includes(callee.name.text) ? api : undefined;
     }
-    return false;
+    return undefined;
 };
 
-const insideWrapper = (node: ts.Node): boolean => {
+const insideWrapper = (node: ts.Node, wrappers: string[]): boolean => {
     for (let current = node.parent; current; current = current.parent) {
         if (
             ts.isCallExpression(current) &&
             ts.isIdentifier(current.expression) &&
-            WRAPPERS.has(current.expression.text) &&
+            wrappers.includes(current.expression.text) &&
             current.arguments.some(
                 (argument) =>
                     node.pos >= argument.pos && node.end <= argument.end
@@ -221,8 +226,9 @@ const findDialogCalls = (file: string, text: string): Finding[] => {
     const findings: Finding[] = [];
     const visit = (node: ts.Node) => {
         if (ts.isCallExpression(node)) {
-            const isUnwrappable = calleeMatches(node, unwrappable);
-            if (isUnwrappable || calleeMatches(node, dialogs)) {
+            const isUnwrappable = !!matchedApi(node, unwrappable);
+            const api = matchedApi(node, dialogs);
+            if (isUnwrappable || api) {
                 const { line } = source.getLineAndCharacterOfPosition(
                     node.getStart()
                 );
@@ -230,7 +236,10 @@ const findDialogCalls = (file: string, text: string): Finding[] => {
                     location: `${file}:${
                         line + 1
                     }: ${node.expression.getText()}`,
-                    wrapped: insideWrapper(node),
+                    wrapped: insideWrapper(
+                        node,
+                        api?.wrappers ?? DIALOG_WRAPPERS
+                    ),
                     unwrappable: isUnwrappable,
                     functionName: enclosingFunctionName(node)
                 });
@@ -260,7 +269,7 @@ const callsOf = (file: string, text: string, name: string) => {
                 );
                 calls.push({
                     location: `${file}:${line + 1}`,
-                    wrapped: insideWrapper(node)
+                    wrapped: insideWrapper(node, DIALOG_WRAPPERS)
                 });
             }
         }
@@ -326,9 +335,9 @@ describe('system dialogs and the background lock', () => {
                 import Share from 'react-native-share';
                 import { launchImageLibrary as pickPhoto } from 'react-native-image-picker';
                 import { Camera } from 'react-native-vision-camera';
-                import { duringSystemDialog } from './BackgroundLockUtils';
+                import { duringShareSheet, duringSystemDialog } from './BackgroundLockUtils';
                 const a = () => Share.open({});
-                const b = () => duringSystemDialog(() => Share.open({}));
+                const b = () => duringShareSheet(() => Share.open({}));
                 const c = () => pickPhoto({});
                 const d = () => duringSystemDialog(() => Camera.requestCameraPermission());
                 const e = () => Camera.getCameraPermissionStatus();
@@ -354,6 +363,18 @@ describe('system dialogs and the background lock', () => {
             expect(
                 findDialogCalls('sample.ts', text).map((f) => f.wrapped)
             ).toEqual([false]);
+        });
+
+        it('accepts a share sheet only inside duringShareSheet', () => {
+            const text = `
+                import Share from 'react-native-share';
+                import { duringShareSheet, duringSystemDialog } from './BackgroundLockUtils';
+                const a = () => duringSystemDialog(() => Share.open({}));
+                const b = () => duringShareSheet(() => Share.open({}));
+            `;
+            expect(
+                findDialogCalls('sample.ts', text).map((f) => f.wrapped)
+            ).toEqual([false, true]);
         });
 
         it("flags React Native's Share.share", () => {

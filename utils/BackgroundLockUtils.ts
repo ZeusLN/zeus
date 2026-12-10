@@ -13,34 +13,45 @@ import type SettingsStore from '../stores/SettingsStore';
 // This module lets such flows suppress that one lock without weakening the
 // lock's intent:
 // - Only the lock fired while the dialog is up is skipped.
-// - If the app does not foreground shortly after the flow settles (the user
-//   left to another app), or the dialog was up longer than
-//   BACKGROUND_LOCK_SUPPRESSION_MAX_MS, the lock is re-armed so returning
-//   still requires login, matching the previous behavior.
+// - If the user was away longer than the dialog's limit, the lock applies
+//   after all. Pickers and permission prompts get
+//   BACKGROUND_LOCK_SUPPRESSION_MAX_MS. A share sheet gets
+//   SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS: once the user picks a target they
+//   are in another app, and react-native-share only settles when they come
+//   back, so the time away is the only sign that they left.
 //
-// The "left the app" check must be deferred, not read off AppState at settle
-// time: on Android a canceled or completed picker delivers its result via
-// onActivityResult, which runs BEFORE onResume, so the flow's promise settles
-// while AppState still reads 'background' even though the user is returning
-// to the app. Only the absence of the imminent 'active' transition within
-// BACKGROUND_LOCK_REARM_GRACE_MS means the user actually left.
+// The decision has to wait for the 'active' event. On Android a dialog's
+// result arrives via onActivityResult just BEFORE onResume, so the flow
+// settles while AppState still reads 'background', whether the user only
+// closed the dialog or comes back from another app. JS timers are paused
+// while the activity is paused, so nothing can be measured in the
+// background either. A flow that settles in the background therefore keeps
+// its skipped lock on record until the app is back in front, and the
+// AppState handlers (views/Wallet/Wallet.tsx, App.tsx) ask
+// skippedBackgroundLockIsOverdue on 'active'.
 //
-// A lock re-armed here only shows the Lockscreen on the next 'active' event
-// (views/Wallet/Wallet.tsx), so it must not be re-armed after that event.
-// Only a canceled picker is sure to settle before it: a flow that does more
-// after its dialog (copying the saved file, removing staged files) settles
-// once the app is back in front. For those the Wallet handler applies the
-// ceiling itself, through skippedBackgroundLockIsOverdue.
+// A lock re-armed here only shows the Lockscreen on the next 'active'
+// event, so it must not be re-armed after that event, or the session would
+// stay locked with no Lockscreen in front of it. If the app is still
+// backgrounded BACKGROUND_LOCK_REARM_GRACE_MS after the flow settled (a
+// platform whose timers run in the background), the lock is re-armed.
 //
 // On iOS these dialogs never fire 'background', so one that arrives while a
 // dialog is up means the user left the app or locked the phone, and the lock
 // is never skipped there.
 
 export const BACKGROUND_LOCK_SUPPRESSION_MAX_MS = 60 * 1000;
+// Cancelling a share sheet takes a few seconds; sharing to another app and
+// coming back takes longer
+export const SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS = 10 * 1000;
 export const BACKGROUND_LOCK_REARM_GRACE_MS = 2 * 1000;
 
 let suppressionActive = false;
 let lockWasSkipped = false;
+// the flow settled in the background after its lock was skipped; the
+// record is kept until the app is back in front
+let awaitingReturn = false;
+let suppressionMaxMs = BACKGROUND_LOCK_SUPPRESSION_MAX_MS;
 let startedAt = 0;
 let startedAtMonotonic = 0;
 
@@ -51,8 +62,8 @@ const suppressionOverdue = (): boolean => {
     const elapsed = Date.now() - startedAt;
     const elapsedMonotonic = global.performance.now() - startedAtMonotonic;
     return (
-        elapsed > BACKGROUND_LOCK_SUPPRESSION_MAX_MS ||
-        elapsedMonotonic > BACKGROUND_LOCK_SUPPRESSION_MAX_MS ||
+        elapsed > suppressionMaxMs ||
+        elapsedMonotonic > suppressionMaxMs ||
         elapsed < elapsedMonotonic - 1000
     );
 };
@@ -65,12 +76,14 @@ export const shouldSkipBackgroundLock = (): boolean => {
     return true;
 };
 
-// Called by the Wallet AppState handler on 'active', before it decides
-// whether to show the Lockscreen. Returns true if the lock was skipped for a
-// dialog that has been up longer than the ceiling and whose flow has not
-// settled yet.
+// Called by the AppState handlers on 'active', before they decide whether
+// to show the Lockscreen. Returns true if the lock was skipped for a dialog
+// that is still up, or that settled while the app was in the background,
+// and the user has been away longer than that dialog's limit.
 export const skippedBackgroundLockIsOverdue = (): boolean =>
-    suppressionActive && lockWasSkipped && suppressionOverdue();
+    (suppressionActive || awaitingReturn) &&
+    lockWasSkipped &&
+    suppressionOverdue();
 
 // Resolves true if the app foregrounds within the re-arm grace window,
 // false if it is still backgrounded when the window closes.
@@ -95,39 +108,35 @@ const returnsToForeground = (): Promise<boolean> =>
 
 const runWithLockSuppressed = async <T>(
     getSettingsStore: () => SettingsStore | undefined,
-    task: () => Promise<T>
+    task: () => Promise<T>,
+    maxMs: number
 ): Promise<T> => {
     startedAt = Date.now();
     startedAtMonotonic = global.performance.now();
+    suppressionMaxMs = maxMs;
     suppressionActive = true;
     lockWasSkipped = false;
+    awaitingReturn = false;
     try {
         return await task();
     } finally {
         const skipped = lockWasSkipped;
-        const overdue = suppressionOverdue();
         suppressionActive = false;
-        lockWasSkipped = false;
 
         const settingsStore = skipped ? getSettingsStore() : undefined;
+        // Once the app is back in front the 'active' handlers have decided
         if (
             settingsStore?.settings?.loginBackground &&
-            settingsStore.loginMethodConfigured()
+            settingsStore.loginMethodConfigured() &&
+            AppState.currentState !== 'active'
         ) {
-            // Re-arm the lock if the dialog was up long enough that skipping
-            // the lock is no longer defensible, or the user actually left
-            // the app (it never foregrounded after the flow settled, e.g. a
-            // share target was opened or the dialog was dismissed from the
-            // app switcher).
-            //
-            // Not once the app is back in front: the Wallet handler has
-            // applied the ceiling by then, and a lock set now would leave
-            // the session locked with no Lockscreen in front of it.
-            if (
-                AppState.currentState !== 'active' &&
-                (overdue || !(await returnsToForeground()))
-            ) {
+            if (suppressionOverdue()) {
                 settingsStore.setLoginStatus(false);
+            } else {
+                awaitingReturn = true;
+                const returned = await returnsToForeground();
+                awaitingReturn = false;
+                if (!returned) settingsStore.setLoginStatus(false);
             }
         }
     }
@@ -139,15 +148,33 @@ const runWithLockSuppressed = async <T>(
 export const suppressBackgroundLockDuring = <T>(
     settingsStore: SettingsStore,
     task: () => Promise<T>
-): Promise<T> => runWithLockSuppressed(() => settingsStore, task);
+): Promise<T> =>
+    runWithLockSuppressed(
+        () => settingsStore,
+        task,
+        BACKGROUND_LOCK_SUPPRESSION_MAX_MS
+    );
 
 // The same, for call sites with no SettingsStore at hand. Stores is
 // required only when a skipped lock has to be re-armed, rather than
 // imported, because stores load utils that present these dialogs
 // (SwapStore loads SwapUtils). Every share sheet, picker and permission
-// prompt goes through one of these two (check-system-dialog-lock.test.ts).
+// prompt goes through one of these (check-system-dialog-lock.test.ts).
+const appSettingsStore = (): SettingsStore | undefined =>
+    require('../stores/Stores').settingsStore;
+
+// Pickers, save dialogs and permission prompts
 export const duringSystemDialog = <T>(task: () => Promise<T>): Promise<T> =>
     runWithLockSuppressed(
-        () => require('../stores/Stores').settingsStore,
-        task
+        appSettingsStore,
+        task,
+        BACKGROUND_LOCK_SUPPRESSION_MAX_MS
+    );
+
+// Share sheets, with the shorter limit
+export const duringShareSheet = <T>(task: () => Promise<T>): Promise<T> =>
+    runWithLockSuppressed(
+        appSettingsStore,
+        task,
+        SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS
     );

@@ -416,8 +416,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             NostrWalletConnectStore.reset();
         } else if (nextAppState === 'active') {
             // A lock skipped for a system dialog is due after all if the
-            // dialog was up too long. The dialog's flow may only settle
-            // after this event, so it cannot re-arm the lock in time itself.
+            // user was away longer than the dialog's limit. The dialog's
+            // flow settles just before or after this event, so it cannot
+            // re-arm the lock in time itself.
             if (skippedBackgroundLockIsOverdue()) {
                 SettingsStore.setLoginStatus(false);
             }

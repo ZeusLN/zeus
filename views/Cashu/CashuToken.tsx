@@ -27,7 +27,7 @@ import Text from '../../components/Text';
 
 import CashuToken from '../../models/CashuToken';
 
-import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
+import { duringShareSheet } from '../../utils/BackgroundLockUtils';
 import { confirmAction } from '../../utils/ActionUtils';
 import { ZEUS_ECASH_GIFT_URL } from '../../utils/AddressUtils';
 import BackendUtils from '../../utils/BackendUtils';
@@ -195,7 +195,7 @@ export default class CashuTokenView extends React.Component<
             // react-native-share, not React Native's Share: on Android that
             // resolves as soon as the chooser opens, before the app
             // backgrounds, so the lock could not be skipped around it
-            await duringSystemDialog(() =>
+            await duringShareSheet(() =>
                 Share.open({ message: giftUrl, failOnCancel: false })
             );
         } catch (error) {

@@ -12,7 +12,7 @@ jest.mock('../../stores/Stores', () => ({
     activityStore: {},
     settingsStore: { settings: { ecash: { enableCashu: true } } }
 }));
-// Records whether each share call ran inside duringSystemDialog
+// Records whether each share call ran inside duringShareSheet
 const mockShareCalls: Array<{ options: any; insideDialog: boolean }> = [];
 let mockInsideDialog = false;
 jest.mock('react-native-share', () => ({
@@ -25,7 +25,7 @@ jest.mock('react-native-share', () => ({
     }
 }));
 jest.mock('../../utils/BackgroundLockUtils', () => ({
-    duringSystemDialog: async (task: () => Promise<any>) => {
+    duringShareSheet: async (task: () => Promise<any>) => {
         mockInsideDialog = true;
         try {
             return await task();

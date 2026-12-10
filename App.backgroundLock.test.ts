@@ -7,7 +7,8 @@ function setup({
     stack = ['Wallets'],
     loginMethodConfigured = true,
     loginBackground = true,
-    systemDialogUp = false
+    systemDialogUp = false,
+    skippedLockOverdue = false
 } = {}) {
     const settingsStore: any = {
         settings: { loginBackground },
@@ -20,6 +21,7 @@ function setup({
         getSettings: async () => settingsStore.settings
     };
     const shouldSkipBackgroundLock = jest.fn(() => systemDialogUp);
+    const skippedBackgroundLockIsOverdue = jest.fn(() => skippedLockOverdue);
     const App = sourceMethods(
         'App.tsx',
         'App',
@@ -27,6 +29,7 @@ function setup({
         {
             settingsStore,
             shouldSkipBackgroundLock,
+            skippedBackgroundLockIsOverdue,
             LinkingUtils: { resetShareIntentFlag: jest.fn() },
             Platform: { OS: 'ios' },
             StealthModeUtils: { isStealthModeActive: async () => false }
@@ -81,6 +84,20 @@ describe('App background lock', () => {
 
             await app.handleAppStateChange('active');
             expect(app.navigation.navigate).not.toHaveBeenCalled();
+        });
+
+        it('locks on return when the user was away longer than the dialog allows', async () => {
+            const { app, settingsStore } = setup({
+                systemDialogUp: true,
+                skippedLockOverdue: true
+            });
+
+            await app.handleAppStateChange('background');
+            expect(settingsStore.loggedIn).toBe(true);
+
+            await app.handleAppStateChange('active');
+            expect(settingsStore.loggedIn).toBe(false);
+            expect(app.navigation.navigate).toHaveBeenCalledWith('Lockscreen');
         });
     });
 
