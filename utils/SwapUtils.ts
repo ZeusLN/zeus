@@ -13,6 +13,7 @@ import {
     script as bitcoinScript
 } from 'bitcoinjs-lib';
 
+import { duringSystemDialog } from './BackgroundLockUtils';
 import { BIP39_WORD_LIST } from './Bip39Utils';
 
 import Bolt11Utils from './Bolt11Utils';
@@ -791,12 +792,14 @@ export const saveRescueKeyFile = async (mnemonic: string): Promise<void> => {
             'utf8'
         );
 
-        const [result] = await saveDocuments({
-            sourceUris: [`file://${rescueKeyStagingPath}`],
-            fileName: RESCUE_KEY_FILENAME,
-            mimeType: 'application/json',
-            copy: true
-        });
+        const [result] = await duringSystemDialog(() =>
+            saveDocuments({
+                sourceUris: [`file://${rescueKeyStagingPath}`],
+                fileName: RESCUE_KEY_FILENAME,
+                mimeType: 'application/json',
+                copy: true
+            })
+        );
         if (result?.error) {
             throw new Error(result.error);
         }

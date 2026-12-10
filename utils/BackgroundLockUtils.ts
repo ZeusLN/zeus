@@ -3,8 +3,9 @@ import { AppState, AppStateStatus, Platform } from 'react-native';
 import type SettingsStore from '../stores/SettingsStore';
 
 // With loginBackground enabled, Zeus locks whenever the app backgrounds
-// (views/Wallet/Wallet.tsx). On Android, system dialogs like the share sheet
-// and the SAF save/open pickers run as separate activities, so presenting one
+// (views/Wallet/Wallet.tsx). On Android, system dialogs like the share sheet,
+// the SAF save/open pickers, the photo picker and the runtime permission
+// prompt run as separate activities, so presenting one
 // fires a 'background' AppState event and the user lands on the lockscreen
 // the moment the dialog closes, even though they never left the app. On iOS
 // these dialogs are in-process ('inactive' only), so no lock fires.
@@ -92,11 +93,8 @@ const returnsToForeground = (): Promise<boolean> =>
         );
     });
 
-// Runs a flow that presents a system dialog (share sheet, document picker,
-// save dialog) with background-lock suppression, restoring normal lock
-// semantics once it settles.
-export const suppressBackgroundLockDuring = async <T>(
-    settingsStore: SettingsStore,
+const runWithLockSuppressed = async <T>(
+    getSettingsStore: () => SettingsStore | undefined,
     task: () => Promise<T>
 ): Promise<T> => {
     startedAt = Date.now();
@@ -111,9 +109,9 @@ export const suppressBackgroundLockDuring = async <T>(
         suppressionActive = false;
         lockWasSkipped = false;
 
+        const settingsStore = skipped ? getSettingsStore() : undefined;
         if (
-            skipped &&
-            settingsStore.settings?.loginBackground &&
+            settingsStore?.settings?.loginBackground &&
             settingsStore.loginMethodConfigured()
         ) {
             // Re-arm the lock if the dialog was up long enough that skipping
@@ -134,3 +132,22 @@ export const suppressBackgroundLockDuring = async <T>(
         }
     }
 };
+
+// Runs a flow that presents a system dialog (share sheet, document picker,
+// save dialog) with background-lock suppression, restoring normal lock
+// semantics once it settles.
+export const suppressBackgroundLockDuring = <T>(
+    settingsStore: SettingsStore,
+    task: () => Promise<T>
+): Promise<T> => runWithLockSuppressed(() => settingsStore, task);
+
+// The same, for call sites with no SettingsStore at hand. Stores is
+// required only when a skipped lock has to be re-armed, rather than
+// imported, because stores load utils that present these dialogs
+// (SwapStore loads SwapUtils). Every share sheet, picker and permission
+// prompt goes through one of these two (check-system-dialog-lock.test.ts).
+export const duringSystemDialog = <T>(task: () => Promise<T>): Promise<T> =>
+    runWithLockSuppressed(
+        () => require('../stores/Stores').settingsStore,
+        task
+    );

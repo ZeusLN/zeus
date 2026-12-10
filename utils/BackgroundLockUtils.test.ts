@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 import {
     BACKGROUND_LOCK_REARM_GRACE_MS,
     BACKGROUND_LOCK_SUPPRESSION_MAX_MS,
+    duringSystemDialog,
     shouldSkipBackgroundLock,
     skippedBackgroundLockIsOverdue,
     suppressBackgroundLockDuring
@@ -32,6 +33,21 @@ jest.mock('react-native', () => {
     };
     return { AppState, Platform: { OS: 'android' } };
 });
+
+// Stands in for stores/Stores, which duringSystemDialog reads only when it
+// has to re-arm a skipped lock
+const mockStoresRead = jest.fn();
+const mockAppSettingsStore = {
+    settings: { loginBackground: true },
+    loginMethodConfigured: () => true,
+    setLoginStatus: jest.fn()
+};
+jest.mock('../stores/Stores', () => ({
+    get settingsStore() {
+        mockStoresRead();
+        return mockAppSettingsStore;
+    }
+}));
 
 const createStore = (loginBackground = true) =>
     ({
@@ -282,6 +298,22 @@ describe('BackgroundLockUtils', () => {
         expect(store.setLoginStatus).not.toHaveBeenCalled();
     });
 
+    it('does not re-arm when no PIN or passphrase is set', async () => {
+        jest.useFakeTimers();
+        const store = createStore();
+        (store.loginMethodConfigured as jest.Mock).mockReturnValue(false);
+        (AppState as any).currentState = 'background';
+
+        const flow = suppressBackgroundLockDuring(store, async () => {
+            shouldSkipBackgroundLock();
+        });
+        await flushMicrotasks();
+        jest.advanceTimersByTime(BACKGROUND_LOCK_REARM_GRACE_MS + 1);
+        await flow;
+
+        expect(store.setLoginStatus).not.toHaveBeenCalled();
+    });
+
     it('propagates task rejections while still restoring lock semantics', async () => {
         jest.useFakeTimers();
         const store = createStore();
@@ -297,5 +329,53 @@ describe('BackgroundLockUtils', () => {
         expect((await flow).message).toBe('write failed');
         expect(store.setLoginStatus).toHaveBeenCalledWith(false);
         expect(shouldSkipBackgroundLock()).toBe(false);
+    });
+});
+
+describe('duringSystemDialog', () => {
+    beforeEach(() => {
+        mockStoresRead.mockClear();
+        mockAppSettingsStore.setLoginStatus.mockClear();
+    });
+
+    afterEach(() => {
+        (AppState as any).currentState = 'active';
+        jest.useRealTimers();
+    });
+
+    it('skips the lock fired while the dialog is up', async () => {
+        await duringSystemDialog(async () => {
+            expect(shouldSkipBackgroundLock()).toBe(true);
+        });
+
+        expect(shouldSkipBackgroundLock()).toBe(false);
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('returns what the dialog returns', async () => {
+        await expect(duringSystemDialog(async () => 'picked')).resolves.toBe(
+            'picked'
+        );
+    });
+
+    it("re-arms the lock through the app's settings store when the user left the app", async () => {
+        jest.useFakeTimers();
+        (AppState as any).currentState = 'background';
+
+        const flow = duringSystemDialog(async () => {
+            shouldSkipBackgroundLock();
+        });
+        await flushMicrotasks();
+        jest.advanceTimersByTime(BACKGROUND_LOCK_REARM_GRACE_MS + 1);
+        await flow;
+
+        expect(mockStoresRead).toHaveBeenCalled();
+        expect(mockAppSettingsStore.setLoginStatus).toHaveBeenCalledWith(false);
+    });
+
+    it('does not read the stores when no lock was skipped', async () => {
+        await duringSystemDialog(async () => 'done');
+
+        expect(mockStoresRead).not.toHaveBeenCalled();
     });
 });

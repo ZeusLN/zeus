@@ -18,6 +18,7 @@ import Base64Utils from './Base64Utils';
 import { isReservedSigningMessage } from './LnurlAuthUtils';
 import { IN_APP_RESTART } from './InAppRestartUtils';
 import { sleep } from './SleepUtils';
+import { duringSystemDialog } from './BackgroundLockUtils';
 import { zipFolder, unzipFile, encryptFile, decryptFile } from './ZipUtils';
 import {
     channelExportStagingPath,
@@ -1030,13 +1031,15 @@ export const exportChannelDb = async (
         handedOff = true;
 
         try {
-            const shareResult = await Share.open({
-                title: localeString('views.Tools.migration.export.title'),
-                url: `file://${stagingPath}`,
-                type: 'application/octet-stream',
-                filename: backupFileName,
-                failOnCancel: false
-            });
+            const shareResult = await duringSystemDialog(() =>
+                Share.open({
+                    title: localeString('views.Tools.migration.export.title'),
+                    url: `file://${stagingPath}`,
+                    type: 'application/octet-stream',
+                    filename: backupFileName,
+                    failOnCancel: false
+                })
+            );
 
             const isDismissed =
                 shareResult.dismissedAction || shareResult.success === false;
