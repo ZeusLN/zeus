@@ -453,3 +453,56 @@ describe('LndHub.lookupInvoice', () => {
         expect(isInvoiceNotFoundError(error)).toBe(false);
     });
 });
+
+describe('LndHub isolation from LND RPC methods', () => {
+    it('does not inherit LND RPC methods via extends LND', () => {
+        const LND = require('./LND').default;
+        const lndHub = new LndHub();
+
+        expect(lndHub).not.toBeInstanceOf(LND);
+        for (const lndOnlyMethod of [
+            'sendCoins',
+            'openChannelSync',
+            'openChannelStream',
+            'closeChannel',
+            'getChannels',
+            'getPendingChannels',
+            'getClosedChannels',
+            'getFees',
+            'setFees',
+            'getForwardingHistory',
+            'signPsbt',
+            'fundPsbt',
+            'finalizePsbt',
+            'listPeers',
+            'connectPeer',
+            'addWatchtower',
+            'lookupPayment',
+            'subscribeInvoice',
+            'subscribeTransactions',
+            'initChanAcceptor'
+        ]) {
+            expect((lndHub as any)[lndOnlyMethod]).toBeUndefined();
+        }
+    });
+
+    it('explicitly defines every capability flag present on LND', () => {
+        const LND = require('./LND').default;
+        const lnd = new LND();
+        const lndHub = new LndHub();
+
+        const capabilityFlags = Object.keys(lnd).filter(
+            (key) =>
+                typeof (lnd as any)[key] === 'function' &&
+                /^(supports|support|requires|isLNDBased|singleFeesEarnedTotal)/.test(
+                    key
+                ) &&
+                key !== 'supports'
+        );
+
+        const missing = capabilityFlags.filter(
+            (flag) => typeof (lndHub as any)[flag] !== 'function'
+        );
+        expect(missing).toEqual([]);
+    });
+});
