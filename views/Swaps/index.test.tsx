@@ -585,3 +585,79 @@ describe('Swaps: reverse fee lookup', () => {
         consoleErrorSpy.mockRestore();
     });
 });
+
+describe('Swaps: the Flow fee under LSPS2', () => {
+    const makeView = (lsps2Active: boolean) => {
+        mockIsLsps2Active.mockReturnValue(lsps2Active);
+        const LSPStore = {
+            getZeroConfFee: jest.fn(() => Promise.resolve()),
+            resetFee: jest.fn()
+        };
+        const view: any = new Swap({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            NodeInfoStore: {},
+            SwapStore: {
+                clearError: jest.fn(),
+                subInfo: {},
+                reverseInfo: {},
+                getReverseClaimMinerFee: () => undefined
+            },
+            UnitsStore: { units: 'sats', getNextUnit: () => 'BTC' },
+            FiatStore: { fiatRates: [] },
+            SettingsStore: { settings: { enableLSP: true } },
+            InvoicesStore: {},
+            LSPStore,
+            ChannelsStore: { inboundForReceive: 1_000_000 }
+        } as any);
+        view.checkIsValid = jest.fn();
+        view.setState = jest.fn();
+        view.state = {
+            ...view.state,
+            ...SUBMARINE_AMOUNTS,
+            enableLSP: true,
+            flowLspNotConfigured: false,
+            reverse: false
+        };
+        return { view, LSPStore };
+    };
+    const changeAmount = (view: any) =>
+        view.componentDidUpdate(
+            { navigation: view.props.navigation, route: view.props.route },
+            { ...view.state, outputSats: 1 }
+        );
+    const renderedText = (node: any): string[] =>
+        node && typeof node === 'object'
+            ? [
+                  ...(typeof node.props?.children === 'string'
+                      ? [node.props.children]
+                      : []),
+                  ...React.Children.toArray(node.props?.children).flatMap(
+                      renderedText
+                  )
+              ]
+            : typeof node === 'string'
+            ? [node]
+            : [];
+
+    afterEach(() => mockIsLsps2Active.mockReturnValue(false));
+
+    it('asks Flow for its fee when the amount changes, unless the node uses LSPS2', async () => {
+        const flow = makeView(false);
+        await changeAmount(flow.view);
+        expect(flow.LSPStore.getZeroConfFee).toHaveBeenCalledWith(100_000_000);
+
+        const lsps2 = makeView(true);
+        await changeAmount(lsps2.view);
+        expect(lsps2.LSPStore.getZeroConfFee).not.toHaveBeenCalled();
+    });
+
+    it("shows Flow's LSP switch and fee only when the node doesn't use LSPS2", () => {
+        expect(renderedText(makeView(false).view.render())).toContain(
+            'views.Settings.LSP.enableLSP'
+        );
+        expect(renderedText(makeView(true).view.render())).not.toContain(
+            'views.Settings.LSP.enableLSP'
+        );
+    });
+});

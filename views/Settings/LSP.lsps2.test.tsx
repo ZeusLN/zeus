@@ -388,6 +388,17 @@ describe('LSP (just-in-time channels)', () => {
             expect(mockRestartNeeded).toHaveBeenCalledTimes(1);
         });
 
+        it('asks once when a changed field loses focus twice', async () => {
+            nodeRunsLsps2();
+            await renderView(withLsps2);
+
+            await fireEvent.changeText(hostInput(), '127.0.0.1:9736');
+            await fireEvent(hostInput(), 'blur');
+            await fireEvent(hostInput(), 'blur');
+
+            expect(mockRestartNeeded).toHaveBeenCalledTimes(1);
+        });
+
         it('asks after Reset when the defaults differ from the node', async () => {
             mockLsps2Default.pubkey = pubkey;
             mockLsps2Default.host = '127.0.0.1:9735';

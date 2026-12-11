@@ -1986,6 +1986,24 @@ describe('getLspConfigForNetwork', () => {
         }
     );
 
+    // each network reads its own LSPS2 settings
+    it.each([
+        ['mainnet', 'Mainnet'],
+        ['testnet', 'Testnet'],
+        ['mutinynet', 'Mutinynet']
+    ])("reads %s's own LSPS2 pubkey and host", (network, suffix) => {
+        const settings: any = {};
+        for (const net of ['Mainnet', 'Testnet', 'Mutinynet']) {
+            settings[`lsps2Pubkey${net}`] = `pubkey-${net}`;
+            settings[`lsps2Host${net}`] = `host-${net}:9735`;
+        }
+
+        const config = getLspConfigForNetwork(settings, network);
+
+        expect(config.lsps2Pubkey).toEqual(`pubkey-${suffix}`);
+        expect(config.lsps2Host).toEqual(`host-${suffix}:9735`);
+    });
+
     // ZEUS runs no LSP on regtest or on a signet other than Mutinynet (#5681)
     describe('networks without an LSP', () => {
         const defaults: any = {

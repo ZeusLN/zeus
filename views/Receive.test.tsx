@@ -2004,3 +2004,103 @@ describe('Receive LNURL-withdraw', () => {
         expect(text).not.toContain('faucet.example');
     });
 });
+
+describe('Receive under LSPS2', () => {
+    // the mocked BackendUtils answers from this object first
+    const backend = BackendUtils as any;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (getSatAmount as jest.Mock).mockImplementation((amount) =>
+            Number(amount || 0)
+        );
+    });
+
+    afterEach(() => {
+        delete backend.isLsps2Active;
+        delete backend.supportsFlowLSP;
+    });
+
+    const autoGenerate = async (lsps2Active: boolean) => {
+        backend.isLsps2Active = () => lsps2Active;
+        const createUnifiedInvoice = jest.fn(
+            (_request: any) => new Promise(() => {})
+        );
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: { createUnifiedInvoice },
+            PosStore: {},
+            SettingsStore: { settings: {} },
+            NodeInfoStore: { nodeInfo: {} }
+        } as unknown as React.ComponentProps<typeof Receive>);
+
+        view.autoGenerateInvoice(
+            '50000',
+            'coffee',
+            '86400',
+            false,
+            true,
+            false,
+            undefined,
+            true
+        );
+        await new Promise(process.nextTick);
+        return createUnifiedInvoice.mock.calls[0][0];
+    };
+
+    it('keeps the memo and options on an invoice it generates itself', async () => {
+        expect(await autoGenerate(true)).toMatchObject({
+            memo: 'coffee',
+            expirySeconds: '86400',
+            ampInvoice: true,
+            useLsp: true
+        });
+    });
+
+    it("drops them on Flow's wrapped invoice", async () => {
+        expect(await autoGenerate(false)).toMatchObject({
+            memo: '',
+            ampInvoice: false,
+            useLsp: true
+        });
+    });
+
+    it('compares an LNURL withdrawal with the inbound a JIT channel is bought against', async () => {
+        backend.isLsps2Active = () => true;
+        backend.supportsFlowLSP = () => true;
+        const view = new Receive({
+            navigation: { navigate: jest.fn(), addListener: jest.fn() },
+            route: {
+                params: {
+                    lnurlParams: {
+                        ...withdrawParams,
+                        maxWithdrawable: 45_000_000
+                    }
+                }
+            },
+            InvoicesStore: { reset: jest.fn() },
+            SettingsStore: {
+                settings: {},
+                getSettings: jest.fn(async () => ({ enableLSP: true }))
+            },
+            LightningAddressStore: { status: jest.fn() },
+            LSPStore: { info: { pubkey: 'lsp' } },
+            NodeInfoStore: {
+                nodeInfo: {},
+                flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
+            },
+            // 47,650 of inbound, 43,650 after the per-channel margin
+            ChannelsStore: { totalInbound: 47650, inboundForReceive: 43650 },
+            UnitsStore: { resetUnits: jest.fn() }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        jest.spyOn(view, 'setState').mockImplementation((update: any) => {
+            view.state = { ...view.state, ...update };
+        });
+
+        await view.componentDidMount();
+
+        expect(view.state.satAmount).toEqual(45000);
+        expect(view.state.needInbound).toBe(true);
+    });
+});
