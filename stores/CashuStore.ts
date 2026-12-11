@@ -627,10 +627,12 @@ export default class CashuStore {
      * those are folded for the comparison; the path stays case-sensitive.
      */
     private approvedCdkMintUrls = async (
-        approvedMintUrls: string[]
+        approvedMintUrls: string[],
+        existingCdkMintUrls?: string[]
     ): Promise<string[]> => {
         const approved = new Set(approvedMintUrls.map(this.mintUrlKey));
-        const cdkMintUrls: string[] = (await CashuDevKit.getMintUrls()) || [];
+        const cdkMintUrls: string[] =
+            existingCdkMintUrls ?? (await CashuDevKit.getMintUrls()) ?? [];
         return cdkMintUrls.filter((url) => approved.has(this.mintUrlKey(url)));
     };
 
@@ -3665,6 +3667,46 @@ export default class CashuStore {
     };
 
     /**
+     * Startup half of the Nostr mint restore: fetches the backed-up mint
+     * list and persists it so later starts skip the fetch. Skipped while
+     * offline, where every relay would time out; nothing is persisted, so
+     * the next start tries again. The restore stays owed (backups held
+     * back) while offline or when no relay answered.
+     */
+    public restoreMintUrlsAtStartup = async (
+        lndDir: string
+    ): Promise<{ mintUrls: string[] | null; restoreOwed: boolean }> => {
+        if (this.isOffline) {
+            console.log('Offline, skipping Nostr mint restore');
+            return { mintUrls: null, restoreOwed: true };
+        }
+        let nostrMints: string[] | null;
+        try {
+            nostrMints = await this.nostrRestoreMints();
+        } catch (e) {
+            console.warn('Failed to restore mints from Nostr:', e);
+            return {
+                mintUrls: null,
+                restoreOwed: e instanceof MintBackupRelaysUnreachableError
+            };
+        }
+        if (!nostrMints || nostrMints.length === 0) {
+            return { mintUrls: null, restoreOwed: false };
+        }
+        console.log(`Restored ${nostrMints.length} mint(s) from Nostr backup`);
+        try {
+            // Persist so we don't re-fetch next time
+            await Storage.setItem(
+                `${lndDir}-cashu-mintUrls`,
+                JSON.stringify(nostrMints)
+            );
+        } catch (e) {
+            console.warn('Failed to persist mints restored from Nostr:', e);
+        }
+        return { mintUrls: nostrMints, restoreOwed: false };
+    };
+
+    /**
      * Restores mint list from Nostr relays using the seed-derived keypair.
      * Returns the list of mint URLs found, or null if none. Throws
      * MintBackupRelaysUnreachableError if no relay answered.
@@ -4603,6 +4645,7 @@ export default class CashuStore {
         const session = this.walletSession;
 
         // Load app-specific data from local storage (activity, preferences, seed)
+        // in a single parallel batch instead of serial keychain round-trips
         const [
             storedMintUrls, // Only needed for migration to CDK
             storedselectedMintUrl,
@@ -4615,7 +4658,12 @@ export default class CashuStore {
             storedSeedPhrase,
             storedSeed,
             storedRandomizeMintSelection,
-            storedMultiMintSelectedUrls
+            storedMultiMintSelectedUrls,
+            storedPendingReceived,
+            storedPendingMelts,
+            storedSpentPending,
+            storedNostrBackupTimestamp,
+            storedTotalBalanceSats
         ] = await Promise.all([
             Storage.getItem(`${lndDir}-cashu-mintUrls`),
             Storage.getItem(`${lndDir}-cashu-selectedMintUrl`),
@@ -4628,7 +4676,12 @@ export default class CashuStore {
             Storage.getItem(`${lndDir}-cashu-seed-phrase`),
             Storage.getItem(`${lndDir}-cashu-seed`),
             Storage.getItem(`${lndDir}-cashu-randomizeMintSelection`),
-            Storage.getItem(`${lndDir}-cashu-multiMintSelectedUrls`)
+            Storage.getItem(`${lndDir}-cashu-multiMintSelectedUrls`),
+            Storage.getItem(`${lndDir}-cashu-offline-pending-tokens`),
+            Storage.getItem(`${lndDir}-cashu-pending-melts`),
+            Storage.getItem(`${lndDir}-cashu-offline-spent-tokens`),
+            Storage.getItem(`${lndDir}-cashu-nostrMintBackupTimestamp`),
+            Storage.getItem(`${lndDir}-cashu-totalBalanceSats`)
         ]);
 
         // A stored mint list means no restore is owed. Without one, backups
@@ -4670,10 +4723,7 @@ export default class CashuStore {
               )
             : [];
 
-        // Load pending received tokens (offline receive queue)
-        const storedPendingReceived = await Storage.getItem(
-            `${lndDir}-cashu-offline-pending-tokens`
-        );
+        // Pending received tokens (offline receive queue)
         if (storedPendingReceived) {
             this.offlinePendingTokens = JSON.parse(storedPendingReceived).map(
                 (token: any) => new CashuToken(token)
@@ -4684,18 +4734,12 @@ export default class CashuStore {
             );
         }
 
-        // Load melts the mint had not settled when the app last ran
-        const storedPendingMelts = await Storage.getItem(
-            `${lndDir}-cashu-pending-melts`
-        );
+        // Melts the mint had not settled when the app last ran
         this.pendingMelts = storedPendingMelts
             ? JSON.parse(storedPendingMelts)
             : [];
 
-        // Load spent pending tokens (rugged tokens awaiting user review)
-        const storedSpentPending = await Storage.getItem(
-            `${lndDir}-cashu-offline-spent-tokens`
-        );
+        // Spent pending tokens (rugged tokens awaiting user review)
         if (storedSpentPending) {
             this.offlineSpentTokens = JSON.parse(storedSpentPending).map(
                 (token: any) => new CashuToken(token)
@@ -4711,9 +4755,6 @@ export default class CashuStore {
             : undefined;
 
         // Restore persisted Nostr backup timestamp
-        const storedNostrBackupTimestamp = await Storage.getItem(
-            `${lndDir}-cashu-nostrMintBackupTimestamp`
-        );
         this.nostrMintBackupTimestamp = storedNostrBackupTimestamp
             ? Number(storedNostrBackupTimestamp)
             : undefined;
@@ -4773,25 +4814,11 @@ export default class CashuStore {
                 if (!storedMintUrls) {
                     // Backups stay held back after the relays answer, until
                     // the restored mints are in this.mintUrls below
-                    try {
-                        const nostrMints = await this.nostrRestoreMints();
-                        restoreOwed = false;
-                        if (nostrMints && nostrMints.length > 0) {
-                            localMintUrls = nostrMints;
-                            console.log(
-                                `Restored ${nostrMints.length} mint(s) from Nostr backup`
-                            );
-                            // Persist so we don't re-fetch next time
-                            await Storage.setItem(
-                                `${lndDir}-cashu-mintUrls`,
-                                JSON.stringify(localMintUrls)
-                            );
-                        }
-                    } catch (e) {
-                        console.warn('Failed to restore mints from Nostr:', e);
-                        restoreOwed =
-                            e instanceof MintBackupRelaysUnreachableError;
-                    }
+                    const restored = await this.restoreMintUrlsAtStartup(
+                        lndDir
+                    );
+                    restoreOwed = restored.restoreOwed;
+                    if (restored.mintUrls) localMintUrls = restored.mintUrls;
                 }
 
                 const localNorm = new Set(
@@ -4806,6 +4833,7 @@ export default class CashuStore {
                     (cdkKey) => !localNorm.has(this.normalizeMintUrl(cdkKey))
                 );
 
+                let addedAnyMint = false;
                 for (const mintUrl of localMintUrls) {
                     const inCdk = cdkMintUrls.some(
                         (k) =>
@@ -4815,6 +4843,7 @@ export default class CashuStore {
                     if (!inCdk) {
                         try {
                             await CashuDevKit.addMint(mintUrl);
+                            addedAnyMint = true;
                             this.addedMintsCache.add(
                                 this.normalizeMintUrl(mintUrl)
                             );
@@ -4831,57 +4860,65 @@ export default class CashuStore {
                             continue;
                         }
 
-                        // Restore any existing funds for this mint.
-                        // Failures here are non-fatal — the mint is already
-                        // added to CDK and will be available on next restart.
-                        if (this.originalSeedVersion === 'v1') {
-                            runInAction(() => {
-                                this.loadingMsg = localeString(
-                                    'stores.CashuStore.restoringV1Funds'
-                                );
-                            });
+                        // Restore any existing funds for this mint (network-bound,
+                        // so skip while offline). Failures here are non-fatal —
+                        // the mint is already added to CDK and will be available
+                        // on next restart.
+                        if (!this.isOffline) {
+                            if (this.originalSeedVersion === 'v1') {
+                                runInAction(() => {
+                                    this.loadingMsg = localeString(
+                                        'stores.CashuStore.restoringV1Funds'
+                                    );
+                                });
+                                try {
+                                    const v1Restored =
+                                        await this.restoreV1Proofs(mintUrl);
+                                    if (v1Restored > 0) {
+                                        await this.syncCDKBalances();
+                                        if (__DEV__) {
+                                            console.log(
+                                                `CDK: v1 restore recovered ${v1Restored} sats from ${mintUrl}`
+                                            );
+                                        }
+                                    }
+                                } catch (v1Err) {
+                                    console.warn(
+                                        `CDK: v1 restore failed for ${mintUrl}:`,
+                                        v1Err
+                                    );
+                                }
+                            }
+
                             try {
-                                const v1Restored = await this.restoreV1Proofs(
+                                // Also run CDK restore (picks up any v2-bip39
+                                // proofs, e.g. from a partially migrated state)
+                                const restored = await CashuDevKit.restore(
                                     mintUrl
                                 );
-                                if (v1Restored > 0) {
-                                    await this.syncCDKBalances();
-                                    if (__DEV__) {
-                                        console.log(
-                                            `CDK: v1 restore recovered ${v1Restored} sats from ${mintUrl}`
-                                        );
-                                    }
+                                if (restored > 0 && __DEV__) {
+                                    console.log(
+                                        `CDK: Restored ${restored} sats from ${mintUrl}`
+                                    );
                                 }
-                            } catch (v1Err) {
+                            } catch (e) {
                                 console.warn(
-                                    `CDK: v1 restore failed for ${mintUrl}:`,
-                                    v1Err
+                                    `CDK: Restore failed for ${mintUrl}:`,
+                                    e
                                 );
                             }
-                        }
-
-                        try {
-                            // Also run CDK restore (picks up any v2-bip39
-                            // proofs, e.g. from a partially migrated state)
-                            const restored = await CashuDevKit.restore(mintUrl);
-                            if (restored > 0 && __DEV__) {
-                                console.log(
-                                    `CDK: Restored ${restored} sats from ${mintUrl}`
-                                );
-                            }
-                        } catch (e) {
-                            console.warn(
-                                `CDK: Restore failed for ${mintUrl}:`,
-                                e
-                            );
                         }
                     }
                 }
 
                 // Get mint URLs from CDK (source of truth) and populate
-                // cache. The on-demand mints still in CDK stay out of the
-                // list
-                const cdkMints = await this.approvedCdkMintUrls(localMintUrls);
+                // cache. Reuse cdkMintUrls when no mint was added to avoid a
+                // second FFI round-trip. The on-demand mints still in CDK
+                // stay out of the list
+                const cdkMints = await this.approvedCdkMintUrls(
+                    localMintUrls,
+                    addedAnyMint ? undefined : cdkMintUrls
+                );
                 runInAction(() => {
                     this.mintUrls = cdkMints;
                 });
@@ -4940,38 +4977,29 @@ export default class CashuStore {
                     }
                 }
 
-                // Initialize wallet UI state for each mint
-                await Promise.all(
-                    this.mintUrls.map((mintUrl) =>
-                        this.initializeWallet(mintUrl)
-                    )
-                );
-
-                // Sync balances from CDK
-                await this.syncCDKBalances(true); // Include transactions on init
-
-                // Enrich tokens with proofs if missing (migration for old tokens)
-                await this.enrichTokensWithProofs();
-
-                // Any stored list, even an empty one, ends the restore, so
-                // keep it unset while the restore is still owed
-                if (!this.nostrMintRestorePending) {
-                    await Storage.setItem(
-                        `${lndDir}-cashu-mintUrls`,
-                        JSON.stringify(this.mintUrls)
-                    );
-                }
-                await Storage.removeItem(`${lndDir}-cashu-totalBalanceSats`);
-
-                // Clean up legacy per-wallet storage keys (now handled by CDK)
-                let proofsMigrated = false;
-                for (const mintUrl of this.mintUrls) {
+                // Initialize wallet UI state, sync balances from CDK, and check
+                // legacy per-mint storage keys in parallel so startup avoids
+                // serial keychain/FFI waits and redundant Keychain deletes.
+                const cleanupLegacyMint = async (
+                    mintUrl: string
+                ): Promise<boolean> => {
                     const walletId = `${lndDir}==${mintUrl}`;
+                    const [storedProofsJson, storedMintInfo, storedBalance] =
+                        await Promise.all([
+                            Storage.getItem(`${walletId}-proofs`),
+                            Storage.getItem(`${walletId}-mintInfo`),
+                            Storage.getItem(`${walletId}-balance`)
+                        ]);
+                    if (
+                        !storedProofsJson &&
+                        !storedMintInfo &&
+                        !storedBalance
+                    ) {
+                        return false;
+                    }
 
-                    // Migrate locally stored proofs into CDK before deleting
-                    const storedProofsJson = await Storage.getItem(
-                        `${walletId}-proofs`
-                    );
+                    let migrated = false;
+                    let keepProofs = false;
                     if (storedProofsJson) {
                         try {
                             const proofs = JSON.parse(storedProofsJson);
@@ -4983,7 +5011,7 @@ export default class CashuStore {
                                     'cashuA' +
                                     Buffer.from(tokenJson).toString('base64');
                                 await CashuDevKit.receive(encoded);
-                                proofsMigrated = true;
+                                migrated = true;
                                 if (__DEV__) {
                                     console.log(
                                         `CDK: Migrated ${proofs.length} stored proofs for ${mintUrl}`
@@ -4995,19 +5023,81 @@ export default class CashuStore {
                                 `CDK: Failed to migrate proofs for ${mintUrl}, keeping in storage:`,
                                 migrateErr
                             );
-                            // Don't delete proofs if migration failed
-                            await Storage.removeItem(`${walletId}-mintInfo`);
-                            await Storage.removeItem(`${walletId}-balance`);
-                            continue;
+                            keepProofs = true;
                         }
                     }
 
-                    // Remove keys that CDK now manages internally
-                    await Storage.removeItem(`${walletId}-mintInfo`);
-                    await Storage.removeItem(`${walletId}-proofs`);
-                    await Storage.removeItem(`${walletId}-balance`);
-                    // Keep -counter for legacy restore tool
-                    // Keep -pubkey for display purposes
+                    // Remove only legacy keys that actually existed
+                    const removals: Array<Promise<unknown>> = [];
+                    if (storedMintInfo) {
+                        removals.push(
+                            Storage.removeItem(`${walletId}-mintInfo`)
+                        );
+                    }
+                    if (storedProofsJson && !keepProofs) {
+                        removals.push(Storage.removeItem(`${walletId}-proofs`));
+                    }
+                    if (storedBalance) {
+                        removals.push(
+                            Storage.removeItem(`${walletId}-balance`)
+                        );
+                    }
+                    if (removals.length > 0) {
+                        await Promise.all(removals);
+                    }
+                    return migrated;
+                };
+
+                const [, , legacyResults] = await Promise.all([
+                    Promise.all(
+                        this.mintUrls.map((mintUrl) =>
+                            this.initializeWallet(mintUrl)
+                        )
+                    ),
+                    this.syncCDKBalances(true), // Include transactions on init
+                    Promise.all(
+                        this.mintUrls.map((mintUrl) =>
+                            cleanupLegacyMint(mintUrl)
+                        )
+                    )
+                ]);
+                const proofsMigrated = legacyResults.some(Boolean);
+
+                // Enrich tokens with proofs if missing (migration for old tokens)
+                await this.enrichTokensWithProofs();
+
+                // Persist mintUrls only when changed and clean up legacy keys
+                // only when they were actually present in storage
+                const persistenceOps: Array<Promise<unknown>> = [];
+                if (!this.nostrMintRestorePending) {
+                    const serializedMintUrls = JSON.stringify(this.mintUrls);
+                    if (serializedMintUrls !== storedMintUrls) {
+                        persistenceOps.push(
+                            Storage.setItem(
+                                `${lndDir}-cashu-mintUrls`,
+                                serializedMintUrls
+                            )
+                        );
+                    }
+                }
+                if (storedTotalBalanceSats) {
+                    persistenceOps.push(
+                        Storage.removeItem(`${lndDir}-cashu-totalBalanceSats`)
+                    );
+                }
+                // Clean up legacy seed bytes if present and we have a valid
+                // seed phrase (CDK uses mnemonic directly)
+                if (
+                    storedSeed &&
+                    this.seedPhrase &&
+                    this.seedPhrase.length > 0
+                ) {
+                    persistenceOps.push(
+                        Storage.removeItem(`${lndDir}-cashu-seed`)
+                    );
+                }
+                if (persistenceOps.length > 0) {
+                    await Promise.all(persistenceOps);
                 }
 
                 // Only re-sync balances if proofs were actually
@@ -5015,12 +5105,6 @@ export default class CashuStore {
                 if (proofsMigrated) {
                     await this.syncCDKBalances(true);
                     await this.enrichTokensWithProofs();
-                }
-
-                // Clean up legacy seed bytes if we have a valid seed phrase
-                // (seed bytes were used by old cashu-ts, CDK uses mnemonic directly)
-                if (this.seedPhrase && this.seedPhrase.length > 0) {
-                    await Storage.removeItem(`${lndDir}-cashu-seed`);
                 }
             } catch (e) {
                 console.warn('CDK initialization failed:', e);
@@ -5088,9 +5172,8 @@ export default class CashuStore {
                 ? [this.mintUrls[0]]
                 : [];
 
-        await Storage.setItem(
-            `${lndDir}-cashu-selectedMintUrls`,
-            JSON.stringify(this.selectedMintUrls)
+        const serializedSelectedMintUrls = JSON.stringify(
+            this.selectedMintUrls
         );
 
         // Clean up multi-mint selection to only include valid mints
@@ -5098,10 +5181,28 @@ export default class CashuStore {
             (mint) => this.mintUrls.includes(mint)
         );
         this.multiMintSelectedUrls = validMultiMint;
-        await Storage.setItem(
-            `${lndDir}-cashu-multiMintSelectedUrls`,
-            JSON.stringify(this.multiMintSelectedUrls)
-        );
+        const serializedMultiMint = JSON.stringify(this.multiMintSelectedUrls);
+
+        const selectionWrites: Array<Promise<unknown>> = [];
+        if (serializedSelectedMintUrls !== storedselectedMintUrls) {
+            selectionWrites.push(
+                Storage.setItem(
+                    `${lndDir}-cashu-selectedMintUrls`,
+                    serializedSelectedMintUrls
+                )
+            );
+        }
+        if (serializedMultiMint !== storedMultiMintSelectedUrls) {
+            selectionWrites.push(
+                Storage.setItem(
+                    `${lndDir}-cashu-multiMintSelectedUrls`,
+                    serializedMultiMint
+                )
+            );
+        }
+        if (selectionWrites.length > 0) {
+            await Promise.all(selectionWrites);
+        }
 
         runInAction(() => {
             this.loadingMsg = undefined;

@@ -9,6 +9,10 @@ import SettingsStore from './SettingsStore';
 
 const POLL_INTERVAL = 15000; // 15s
 const VERIFY_TIMEOUT_MS = 5000;
+// Budget for the probe that runs before wallet init. A slow answer is
+// treated as offline: that costs one session of skipped VSS and sync, while
+// waiting costs every startup.
+const STARTUP_PROBE_TIMEOUT_MS = 1500;
 const DEFAULT_REACHABILITY_HOST = 'mempool.space';
 const PLATFORM_REACHABILITY_URL =
     Platform.OS === 'ios'
@@ -25,6 +29,7 @@ export default class ConnectivityStore {
     private netInfoUnsubscribe: NetInfoSubscription | null = null;
     private pollInterval: ReturnType<typeof setInterval> | null = null;
     private verifyInFlight: boolean = false;
+    private activeControllers = new Set<AbortController>();
     // Incremented by every stop(). A check remembers the value it started
     // with and drops its result if the value has changed since.
     private generation: number = 0;
@@ -55,9 +60,12 @@ export default class ConnectivityStore {
         this.reconnectCallbacks.push(callback);
     };
 
-    private probeUrl = async (url: string): Promise<boolean> => {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), VERIFY_TIMEOUT_MS);
+    private probeUrl = async (
+        url: string,
+        timeoutMs: number,
+        controller: AbortController
+    ): Promise<boolean> => {
+        const timeout = setTimeout(() => controller.abort(), timeoutMs);
         try {
             await fetch(url, {
                 method: 'HEAD',
@@ -71,12 +79,37 @@ export default class ConnectivityStore {
         }
     };
 
-    private verifyConnectivity = async (): Promise<boolean> => {
+    private verifyConnectivity = (
+        timeoutMs: number = VERIFY_TIMEOUT_MS
+    ): Promise<boolean> => {
         const urls = [this.getReachabilityUrl(), ...FALLBACK_REACHABILITY_URLS];
-        const results = await Promise.all(
-            urls.map((url) => this.probeUrl(url))
-        );
-        return results.some((ok) => ok);
+        const controllers = urls.map(() => new AbortController());
+        controllers.forEach((c) => this.activeControllers.add(c));
+        return new Promise((resolve) => {
+            let pending = urls.length;
+            let settled = false;
+            const finish = (online: boolean) => {
+                if (settled) return;
+                settled = true;
+                // Abort the remaining probes as soon as one confirms we're
+                // online so slow/blocked endpoints don't stall startup or
+                // hold sockets open.
+                controllers.forEach((c) => {
+                    this.activeControllers.delete(c);
+                    if (online) c.abort();
+                });
+                resolve(online);
+            };
+            urls.forEach((url, i) => {
+                this.probeUrl(url, timeoutMs, controllers[i]).then((ok) => {
+                    if (ok) {
+                        finish(true);
+                    } else if (--pending === 0) {
+                        finish(false);
+                    }
+                });
+            });
+        });
     };
 
     // Fires the reconnect callbacks on an offline -> online transition. Each
@@ -97,6 +130,43 @@ export default class ConnectivityStore {
                 );
             }
         });
+    };
+
+    /**
+     * Probes right away with a short budget and records the result, so
+     * wallet init can read isOffline before it starts network-bound work.
+     * Resolves to whether we are online; always true when the offline check
+     * is disabled. Checks native NetInfo state first so radios-off / airplane
+     * mode returns immediately without firing HTTP probes. Holds
+     * verifyInFlight so a NetInfo-triggered check during the probe does not
+     * start a second one.
+     */
+    public checkNow = async (): Promise<boolean> => {
+        if (this.settingsStore.settings?.networking?.disableOfflineCheck)
+            return true;
+        const generation = this.generation;
+        this.verifyInFlight = true;
+        try {
+            const state = await NetInfo.fetch();
+            if (generation !== this.generation) return false;
+            if (state?.isConnected === false) {
+                this.verifyInFlight = false;
+                this.setOnlineState(false);
+                return false;
+            }
+            if (state?.isInternetReachable === true) {
+                this.verifyInFlight = false;
+                this.setOnlineState(true);
+                return true;
+            }
+        } catch {
+            if (generation !== this.generation) return false;
+        }
+        const online = await this.verifyConnectivity(STARTUP_PROBE_TIMEOUT_MS);
+        if (generation !== this.generation) return online;
+        this.verifyInFlight = false;
+        this.setOnlineState(online);
+        return online;
     };
 
     /**
@@ -168,6 +238,9 @@ export default class ConnectivityStore {
             this.pollInterval = null;
         }
         this.generation++;
+        // Cancel any probes still in flight so sockets and timers don't linger
+        this.activeControllers.forEach((c) => c.abort());
+        this.activeControllers.clear();
         // A probe still in flight must not hold back the next session's
         // first check
         this.verifyInFlight = false;

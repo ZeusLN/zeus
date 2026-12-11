@@ -918,7 +918,8 @@ export default class ChannelsStore {
     @action
     public getChannelsWithPolling = async (
         pollingIntervalMs: number = 3000,
-        maxAttempts: number = 20
+        maxAttempts: number = 20,
+        shouldContinuePolling?: () => boolean
     ): Promise<void> => {
         let attempts = 0;
 
@@ -937,6 +938,11 @@ export default class ChannelsStore {
             );
 
             if (hasActiveChannel) {
+                return;
+            }
+
+            // Stop polling when offline or superseded by a wallet switch
+            if (shouldContinuePolling && !shouldContinuePolling()) {
                 return;
             }
 

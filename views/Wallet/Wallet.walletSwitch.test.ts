@@ -71,7 +71,8 @@ function setup(
         stopLnd: jest.fn(async () => {}),
         initializeLnd: jest.fn(async () => {}),
         startLnd: jest.fn(),
-        waitForRpcReady: jest.fn(async () => {})
+        waitForRpcReady: jest.fn(async () => {}),
+        expressGraphSync: jest.fn(async () => ({ resetFailed: false }))
     };
     const Settings = sourceMethods(
         'stores/SettingsStore.ts',
@@ -160,7 +161,6 @@ function setup(
             DEFAULT_VSS_SERVER: 'vss',
             localeString: (s: string) => s,
             isBatterySaverEnabled: async () => false,
-            expressGraphSync: async () => ({ resetFailed: false }),
             LndErrorCode,
             getErrorMessage,
             isLndError,
@@ -232,6 +232,11 @@ function setup(
     view.props.SwapStore.fetchAndUpdateSwaps = jest.fn();
     view.props.LSPStore.initFlowLSP = jest.fn();
     view.props.PosStore.getOrders = jest.fn();
+    view.props.ConnectivityStore = {
+        start: jest.fn(),
+        checkNow: jest.fn(async () => {}),
+        isOffline: false
+    };
     view.state = { initialLoad: false, unlocked: true };
     view.setState = (patch: any) => Object.assign(view.state, patch);
     view.processPendingShareIntent = jest.fn();
@@ -1718,5 +1723,123 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
         expect(settings.ldkNodeStarted).toBe(false);
         expect(settings.error).toBe(true);
+    });
+});
+
+describe('Wallet startup pipeline optimizations', () => {
+    it('runs CashuStore.initializeWallets concurrently with startLdkNodeWallet and awaits it before clearing connecting', async () => {
+        const { settings, view, refresh, ldk } = setup(0);
+        settings.settings = {
+            ...settings.settings,
+            ecash: { enableCashu: true }
+        };
+        const ldkStart = deferred<any>();
+        const cashuInit = deferred<void>();
+        ldk.startLdkNodeWallet.mockReturnValue(ldkStart.promise);
+        view.props.CashuStore.initializeWallets = jest.fn(
+            () => cashuInit.promise
+        );
+        view.props.CashuStore.checkAndSweepMints = jest.fn();
+        view.props.CashuStore.checkAndShowUpgradeModal = jest.fn();
+
+        const run = refresh();
+        await flush();
+
+        // Both LDK start and Cashu init are running concurrently
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledTimes(1);
+        expect(view.props.CashuStore.initializeWallets).toHaveBeenCalledTimes(
+            1
+        );
+
+        ldkStart.resolve({});
+        await flush();
+
+        // Still connecting while Cashu init is pending
+        expect(settings.connecting).toBe(true);
+
+        cashuInit.resolve();
+        await run;
+        expect(settings.connecting).toBe(false);
+    });
+
+    it('clears connecting without waiting on LightningAddressStore.status and skips it while offline', async () => {
+        // Online: status() starts non-blocking after connecting is cleared
+        const online = setup(1);
+        online.settings.settings = {
+            ...online.settings.settings,
+            lightningAddress: { enabled: true }
+        };
+        online.BackendUtils.supportsLightningAddress = () => true;
+        online.view.props.NodeInfoStore.nodeInfo = {
+            identity_pubkey: '02' + 'ab'.repeat(32)
+        };
+        const statusDeferred = deferred<void>();
+        online.view.props.LightningAddressStore.status = jest.fn(
+            () => statusDeferred.promise
+        );
+
+        await online.refresh();
+        expect(online.settings.connecting).toBe(false);
+        expect(
+            online.view.props.LightningAddressStore.status
+        ).toHaveBeenCalledTimes(1);
+        statusDeferred.resolve();
+
+        // Offline: status() is skipped completely
+        const offline = setup(0);
+        offline.settings.settings = {
+            ...offline.settings.settings,
+            lightningAddress: { enabled: true }
+        };
+        offline.BackendUtils.supportsLightningAddress = () => true;
+        offline.view.props.NodeInfoStore.nodeInfo = {
+            identity_pubkey: '02' + 'ab'.repeat(32)
+        };
+        offline.view.props.ConnectivityStore.isOffline = true;
+        offline.view.props.LightningAddressStore.status = jest.fn();
+        offline.ldk.startLdkNodeWallet.mockResolvedValue({});
+
+        await offline.refresh();
+        expect(offline.settings.connecting).toBe(false);
+        expect(
+            offline.view.props.LightningAddressStore.status
+        ).not.toHaveBeenCalled();
+    });
+
+    it('starts the connectivity probe before stopping the other implementation', async () => {
+        const { settings, view, refresh, lnd, ldk } = setup(0);
+        settings.embeddedLndStarted = true;
+        const stopping = deferred();
+        lnd.stopLnd.mockReturnValueOnce(stopping.promise);
+
+        const run = refresh();
+        await flush();
+
+        // the probe runs while stopLnd is still pending
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(view.props.ConnectivityStore.checkNow).toHaveBeenCalledTimes(1);
+        expect(ldk.startLdkNodeWallet).not.toHaveBeenCalled();
+
+        stopping.resolve();
+        await run;
+        expect(ldk.startLdkNodeWallet).toHaveBeenCalledTimes(1);
+    });
+
+    it('skips expressGraphSync when embedded-lnd starts offline', async () => {
+        const { settings, view, refresh, lnd } = setup(2);
+        settings.embeddedLndNetwork = 'Mainnet';
+        settings.settings = {
+            ...settings.settings,
+            expressGraphSync: true,
+            initialLoad: false
+        };
+        view.props.ConnectivityStore.isOffline = true;
+        lnd.startLnd.mockResolvedValue(undefined);
+
+        await refresh();
+
+        expect(lnd.expressGraphSync).not.toHaveBeenCalled();
+        expect(lnd.startLnd).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(false);
     });
 });
