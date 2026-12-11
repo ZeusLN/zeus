@@ -198,11 +198,11 @@ describe('FiatStore.getFiatRates when the settings change during a load', () => 
     });
 
     it.each([
-        ['Zeus', 'Yadio', 'USD', 'USD', ['zeus', 'yadio USD']],
-        ['Yadio', 'Zeus', 'USD', 'EUR', ['yadio USD', 'zeus']]
+        ['Zeus', 'Yadio', 'USD', 'USD', ['zeus', 'yadio USD'], ['USD']],
+        ['Yadio', 'Zeus', 'USD', 'EUR', ['yadio USD', 'zeus'], ['USD', 'EUR']]
     ])(
         'loads from the new source after a switch from %s to %s',
-        async (from, to, fiat, newFiat, expected) => {
+        async (from, to, fiat, newFiat, expected, expectedCodes) => {
             const { store, change } = newStore({
                 fiat,
                 fiatRatesSource: from
@@ -217,6 +217,8 @@ describe('FiatStore.getFiatRates when the settings change during a load', () => 
             await answer(1);
 
             expect(requested()).toEqual(expected);
+            // the rates of the old source are gone
+            expect(codes(store)).toEqual(expectedCodes);
             expect((store as any).sourceOfCurrentFiatRates).toBe(to);
             expect(store.hasUsableRate).toBe(true);
             expect(store.loading).toBe(false);
@@ -312,5 +314,43 @@ describe('FiatStore.getFiatRates when the settings change during a load', () => 
         await answer(0);
 
         expect(requested()).toEqual(['yadio USD']);
+    });
+});
+
+describe('FiatStore.getFiatRates from Yadio when rates are already loaded', () => {
+    it('keeps one row when the same currency loads again', async () => {
+        const { store } = newStore({ fiat: 'USD', fiatRatesSource: 'Yadio' });
+        store.getFiatRates();
+        await flush();
+        await answer(0);
+
+        store.getFiatRates();
+        await flush();
+        await answer(1);
+
+        expect(requested()).toEqual(['yadio USD', 'yadio USD']);
+        expect(codes(store)).toEqual(['USD']);
+    });
+
+    it('adds no row when the request for a new currency fails', async () => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { store, change } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: 'Yadio'
+        });
+        store.getFiatRates();
+        await flush();
+        await answer(0);
+
+        change({ fiat: 'EUR' });
+        store.getFiatRates();
+        await flush();
+        requests[1].fail();
+        await flush();
+
+        expect(requested()).toEqual(['yadio USD', 'yadio EUR']);
+        expect(store.fiatRates).toHaveLength(1);
+        expect(codes(store)).toEqual(['USD']);
+        expect(store.loading).toBe(false);
     });
 });
