@@ -11,6 +11,7 @@ import ChannelInfo from '../models/ChannelInfo';
 import SettingsStore from './SettingsStore';
 import LSPStore, { PricedZeroConfFeeQuote, ZeroConfFeeQuote } from './LSPStore';
 import BackendUtils from '../utils/BackendUtils';
+import { maxRouteHints } from '../utils/RouteHintUtils';
 import {
     LndInvoiceListParams,
     toWalletrpcAddressTypeName
@@ -440,60 +441,119 @@ export default class InvoicesStore {
         if (blindedPaths) req.is_blinded = true;
         if (routeHints) {
             if (routeHintChannels?.length) {
-                const routeHints = [];
-                for (const routeHintChannel of routeHintChannels) {
-                    let channelInfo =
-                        this.channelsStore.chanInfo[
-                            routeHintChannel.channelId!
-                        ];
-                    if (!channelInfo) {
-                        try {
-                            channelInfo = new ChannelInfo(
-                                await BackendUtils.getChannelInfo(
-                                    routeHintChannel.channelId
+                if (BackendUtils.supportsRouteHintUserChannelIds()) {
+                    const fail = (message: string) => {
+                        if (shared())
+                            runInAction(() => {
+                                this.creatingInvoiceError = true;
+                                this.creatingInvoice = false;
+                                this.error_msg = message;
+                            });
+                    };
+                    // the selected objects date from when they were picked,
+                    // so a channel can have closed since
+                    let availableIds: Set<string | undefined>;
+                    try {
+                        const { channels } = await BackendUtils.getChannels();
+                        availableIds = new Set(
+                            channels
+                                .map((channel: any) => new Channel(channel))
+                                .filter(
+                                    (channel: Channel) => channel.canBeRouteHint
                                 )
-                            );
-                        } catch (error: any) {
-                            const error_msg = error?.toString();
-                            if (shared())
-                                runInAction(() => {
-                                    this.creatingInvoiceError = true;
-                                    this.creatingInvoice = false;
-                                    this.error_msg =
-                                        error_msg ||
-                                        localeString(
-                                            'stores.InvoicesStore.errorCreatingInvoice'
-                                        );
-                                });
-                            return;
-                        }
+                                .map(
+                                    (channel: Channel) =>
+                                        channel.user_channel_id
+                                )
+                        );
+                    } catch (error: any) {
+                        fail(
+                            error?.toString() ||
+                                localeString(
+                                    'stores.InvoicesStore.errorCreatingInvoice'
+                                )
+                        );
+                        return;
                     }
-                    const remotePolicy =
-                        channelInfo.node1Pub ===
-                        this.nodeInfoStore.nodeInfo.nodeId
-                            ? channelInfo.node2Policy
-                            : channelInfo.node1Policy;
-                    routeHints.push({
-                        hop_hints: [
-                            {
-                                node_id: routeHintChannel.remotePubkey,
-                                chan_id:
-                                    routeHintChannel.peer_scid_alias &&
-                                    routeHintChannel.peer_scid_alias !== '0'
-                                        ? routeHintChannel.peer_scid_alias
-                                        : routeHintChannel.channelId, // must not be converted to Number as this might lead to a loss of precision
-                                fee_base_msat: Number(
-                                    remotePolicy?.fee_base_msat
-                                ),
-                                fee_proportional_millionths: Number(
-                                    remotePolicy?.fee_rate_milli_msat
-                                ),
-                                cltv_expiry_delta: remotePolicy?.time_lock_delta
+                    const userChannelIds = routeHintChannels
+                        .map((channel) => channel.user_channel_id as string)
+                        .filter((id) => availableIds.has(id));
+                    if (userChannelIds.length !== routeHintChannels.length) {
+                        fail(
+                            localeString(
+                                'stores.InvoicesStore.routeHintChannelUnavailable'
+                            )
+                        );
+                        return;
+                    }
+                    const maxHints = maxRouteHints();
+                    if (userChannelIds.length > maxHints) {
+                        fail(
+                            localeString(
+                                'components.HopPicker.routeHintsLimitReached',
+                                { count: maxHints }
+                            )
+                        );
+                        return;
+                    }
+                    req.route_hint_user_channel_ids = userChannelIds;
+                } else {
+                    const routeHints = [];
+                    for (const routeHintChannel of routeHintChannels) {
+                        let channelInfo =
+                            this.channelsStore.chanInfo[
+                                routeHintChannel.channelId!
+                            ];
+                        if (!channelInfo) {
+                            try {
+                                channelInfo = new ChannelInfo(
+                                    await BackendUtils.getChannelInfo(
+                                        routeHintChannel.channelId
+                                    )
+                                );
+                            } catch (error: any) {
+                                const error_msg = error?.toString();
+                                if (shared())
+                                    runInAction(() => {
+                                        this.creatingInvoiceError = true;
+                                        this.creatingInvoice = false;
+                                        this.error_msg =
+                                            error_msg ||
+                                            localeString(
+                                                'stores.InvoicesStore.errorCreatingInvoice'
+                                            );
+                                    });
+                                return;
                             }
-                        ]
-                    });
+                        }
+                        const remotePolicy =
+                            channelInfo.node1Pub ===
+                            this.nodeInfoStore.nodeInfo.nodeId
+                                ? channelInfo.node2Policy
+                                : channelInfo.node1Policy;
+                        routeHints.push({
+                            hop_hints: [
+                                {
+                                    node_id: routeHintChannel.remotePubkey,
+                                    chan_id:
+                                        routeHintChannel.peer_scid_alias &&
+                                        routeHintChannel.peer_scid_alias !== '0'
+                                            ? routeHintChannel.peer_scid_alias
+                                            : routeHintChannel.channelId, // must not be converted to Number as this might lead to a loss of precision
+                                    fee_base_msat: Number(
+                                        remotePolicy?.fee_base_msat
+                                    ),
+                                    fee_proportional_millionths: Number(
+                                        remotePolicy?.fee_rate_milli_msat
+                                    ),
+                                    cltv_expiry_delta:
+                                        remotePolicy?.time_lock_delta
+                                }
+                            ]
+                        });
+                    }
+                    req.route_hints = routeHints;
                 }
-                req.route_hints = routeHints;
             } else {
                 req.private = true;
             }

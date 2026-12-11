@@ -1685,3 +1685,110 @@ describe('Receive LNURL-withdraw', () => {
         expect(text).not.toContain('faucet.example');
     });
 });
+
+describe('Receive route hint mode label', () => {
+    const renderStrings = (userChannelIds: boolean) => {
+        [
+            'isLNDBased',
+            'supportsAMP',
+            'supportsAddressTypeSelection',
+            'supportsBolt11BlindedRoutes',
+            'supportsCustomPreimages',
+            'supportsFlowLSP',
+            'supportsLightningAddress',
+            'supportsNestedSegWit',
+            'supportsOnchainReceiving',
+            'supportsSettingInvoiceExpiration',
+            'supportsTaproot'
+        ].forEach(
+            (name) => ((BackendUtils as any)[name] = jest.fn(() => false))
+        );
+        (BackendUtils as any).supportsRouteHints = jest.fn(() => true);
+        (BackendUtils as any).supportsRouteHintUserChannelIds = jest.fn(
+            () => userChannelIds
+        );
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: {},
+            SettingsStore: { settings: {} },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: {},
+            ChannelsStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            initialLoad: false,
+            showAdvanced: true,
+            routeHints: true,
+            lspIsActive: false
+        };
+        return strings(view.render());
+    };
+
+    it('says what the mode is for when there is no route hints switch', () => {
+        const text = renderStrings(true);
+
+        expect(text).toContain('views.Receive.routeHintMode');
+        expect(text).toContain('views.Receive.routeHintModeExplainer1');
+        expect(text).not.toContain('general.mode');
+    });
+
+    it('keeps the Mode label next to the route hints switch', () => {
+        const text = renderStrings(false);
+
+        expect(text).toContain('general.mode');
+        expect(text).toContain('views.Receive.routeHints');
+        expect(text).not.toContain('views.Receive.routeHintMode');
+    });
+});
+
+describe('Receive custom route hints with the LSP', () => {
+    const selected = [{ user_channel_id: 'a' }];
+
+    const pressCreate = (lspIsActive: boolean) => {
+        (BackendUtils as any).supportsRouteHints = jest.fn(() => true);
+        (BackendUtils as any).supportsRouteHintUserChannelIds = jest.fn(
+            () => true
+        );
+        const createUnifiedInvoice = jest.fn(
+            (_params: any) => new Promise(() => {})
+        );
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: { createUnifiedInvoice },
+            SettingsStore: { settings: {} },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: { reset: jest.fn() },
+            ChannelsStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            initialLoad: false,
+            lspIsActive,
+            routeHintMode: 1,
+            selectedRouteHintChannels: selected as any
+        };
+        const find = (node: any): any => {
+            if (Array.isArray(node)) return node.map(find).find(Boolean);
+            if (!node?.props) return undefined;
+            if (node.props.title === 'views.Receive.createInvoice') return node;
+            return find(Object.values(node.props));
+        };
+        find(view.render()).props.onPress();
+        return createUnifiedInvoice.mock.calls[0][0];
+    };
+
+    it('sends the selected channels without the LSP', () => {
+        expect(pressCreate(false).routeHintChannels).toBe(selected);
+    });
+
+    it('does not apply a selection the LSP screen hides', () => {
+        expect(pressCreate(true).routeHintChannels).toBeUndefined();
+    });
+});

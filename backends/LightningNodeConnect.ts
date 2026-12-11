@@ -1429,6 +1429,8 @@ export default class LightningNodeConnect {
     supportsChannelCoinControl = () =>
         this.permNewAddress && this.supports('v0.17.0');
     supportsHopPicking = () => this.permOpenChannel;
+    supportsRouteHints = () => true;
+    supportsRouteHintUserChannelIds = () => false;
     supportsAccounts = () => this.permImportAccount;
     supportsAccountImportRescan = () => false;
     supportsRouting = () => this.permForwardingHistory;
