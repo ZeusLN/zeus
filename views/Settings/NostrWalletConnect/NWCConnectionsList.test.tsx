@@ -48,7 +48,9 @@ jest.mock('../../../models/Status', () => ({
         Active: 'Active',
         ReadOnly: 'ReadOnly',
         InvoiceOnly: 'InvoiceOnly',
-        LimitExceed: 'LimitExceed'
+        LimitExceed: 'LimitExceed',
+        Lightning: 'Lightning',
+        Cashu: 'Cashu'
     },
     ExpirationStatus: { Expired: 'Expired', LSPDiscretion: 'Warning' }
 }));
@@ -93,9 +95,11 @@ const findOnRefresh = (node: any): (() => void) => {
 const renderList = async (
     connection: any,
     refresh: () => Promise<void>,
-    connecting = false
+    connecting = false,
+    isCashuAvailable = false
 ) => {
     const NostrWalletConnectStore = {
+        isCashuAvailable,
         connections: [connection],
         loadMaxBudget: jest.fn(() => Promise.resolve()),
         loadConnections: jest.fn(() => Promise.resolve()),
@@ -208,5 +212,25 @@ describe('NWCConnectionsList', () => {
         );
 
         expect(screen.getByText('tag:ReadOnly')).toBeOnTheScreen();
+    });
+
+    it('shows no payment source badge when ecash is not available', async () => {
+        await renderList(buildConnection(), async () => undefined);
+
+        expect(screen.queryByText('tag:Lightning')).not.toBeOnTheScreen();
+        expect(screen.queryByText('tag:Cashu')).not.toBeOnTheScreen();
+    });
+
+    it('badges Lightning and Cashu connections once ecash is available', async () => {
+        await renderList(buildConnection(), async () => undefined, false, true);
+        expect(screen.getByText('tag:Lightning')).toBeOnTheScreen();
+    });
+
+    it('keeps the Cashu badge on an ecash connection when ecash is unavailable', async () => {
+        await renderList(
+            buildConnection({ paymentSource: 'cashu' }),
+            async () => undefined
+        );
+        expect(screen.getByText('tag:Cashu')).toBeOnTheScreen();
     });
 });

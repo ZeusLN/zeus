@@ -38,7 +38,6 @@ interface NWCSettingsProps {
 interface NWCSettingsState {
     loading: boolean;
     error: string | null;
-    enableCashu: boolean;
     persistentNWCServiceEnabled: boolean;
     lud16Enabled: boolean;
     // iOS background audio track picker
@@ -60,7 +59,6 @@ export default class NWCSettings extends React.Component<
         this.state = {
             loading: false,
             error: null,
-            enableCashu: false,
             persistentNWCServiceEnabled: false,
             lud16Enabled: true,
             availableTracks: [],
@@ -77,7 +75,6 @@ export default class NWCSettings extends React.Component<
         await NostrWalletConnectStore.loadLud16Enabled();
 
         this.setState({
-            enableCashu: NostrWalletConnectStore.cashuEnabled,
             persistentNWCServiceEnabled:
                 NostrWalletConnectStore.persistentNWCServiceEnabled,
             lud16Enabled: NostrWalletConnectStore.lud16Enabled
@@ -96,26 +93,6 @@ export default class NWCSettings extends React.Component<
             this.stopSettingsPreview(this.state.selectedTrackIndex, true);
         }
     }
-
-    toggleCashuWallet = async () => {
-        const { NostrWalletConnectStore } = this.props;
-        const currentEnableCashu = this.state.enableCashu;
-
-        this.setState({ loading: true, error: null });
-        try {
-            await NostrWalletConnectStore.setCashuEnabled(!currentEnableCashu);
-            this.setState({ enableCashu: !currentEnableCashu });
-        } catch (error) {
-            console.error('Failed to toggle Cashu wallet:', error);
-            this.setState({
-                error: localeString(
-                    'views.Settings.NostrWalletConnect.error.failedToUpdateNwcSetting'
-                )
-            });
-        } finally {
-            this.setState({ loading: false });
-        }
-    };
 
     togglePersistentNWCService = async () => {
         const { NostrWalletConnectStore } = this.props;
@@ -482,13 +459,8 @@ export default class NWCSettings extends React.Component<
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const {
-            loading,
-            error,
-            enableCashu,
-            persistentNWCServiceEnabled,
-            lud16Enabled
-        } = this.state;
+        const { loading, error, persistentNWCServiceEnabled, lud16Enabled } =
+            this.state;
         const { settings } = SettingsStore;
 
         return (
@@ -531,56 +503,6 @@ export default class NWCSettings extends React.Component<
                             marginTop: 5
                         }}
                     >
-                        {BackendUtils.supportsCashuWallet() &&
-                            settings?.ecash?.enableCashu && (
-                                <View style={{ marginTop: 20 }}>
-                                    <View style={{ flexDirection: 'row' }}>
-                                        <View
-                                            style={{
-                                                flex: 1,
-                                                justifyContent: 'center'
-                                            }}
-                                        >
-                                            <Text
-                                                style={{
-                                                    color: themeColor('text'),
-                                                    fontSize: 17
-                                                }}
-                                            >
-                                                {localeString(
-                                                    'views.Settings.NostrWalletConnect.switchToCashuWallet'
-                                                )}
-                                            </Text>
-                                        </View>
-                                        <View
-                                            style={{
-                                                alignSelf: 'center'
-                                            }}
-                                        >
-                                            <Switch
-                                                value={enableCashu}
-                                                onValueChange={
-                                                    this.toggleCashuWallet
-                                                }
-                                                disabled={loading}
-                                            />
-                                        </View>
-                                    </View>
-                                    <Text
-                                        style={{
-                                            color: themeColor('secondaryText'),
-                                            fontSize: 14,
-                                            marginTop: 8,
-                                            lineHeight: 20
-                                        }}
-                                    >
-                                        {localeString(
-                                            'views.Settings.NostrWalletConnect.cashuWalletDescription'
-                                        )}
-                                    </Text>
-                                </View>
-                            )}
-
                         {settings.lightningAddress?.enabled &&
                             BackendUtils.supportsLightningAddress() && (
                                 <View style={{ marginTop: 20 }}>

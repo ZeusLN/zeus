@@ -211,6 +211,7 @@ export interface CreateConnectionParams {
     totalSpendSats?: number;
     lastBudgetReset?: Date;
     activity?: ConnectionActivity[];
+    paymentSource?: ConnectionPaymentSourceType;
 }
 export default class NostrWalletConnectStore {
     @observable public loading = false;
@@ -229,14 +230,12 @@ export default class NostrWalletConnectStore {
     @observable public currentConnectionId?: string;
     @observable public connectionJustSucceeded = false;
     @observable private walletServiceKeys: WalletServiceKeys | null = null;
-    @observable public cashuEnabled: boolean = false;
     @observable public lud16Enabled: boolean = true;
     @observable public persistentNWCServiceEnabled: boolean = false;
     @observable private lastConnectionAttempt: number = 0;
-    @observable public maxBudgetLimit: number = 0; // Max wallet balance
-    // Which balance maxBudgetLimit was read from, so UI copy describes the
-    // number on screen rather than the live isCashuConfigured predicate.
-    @observable public maxBudgetSource: 'lightning' | 'cashu' = 'lightning';
+    // Balances a budget can be drawn from, as of the last loadMaxBudget
+    @observable public lightningBalanceSats: number = 0;
+    @observable public cashuBalanceSats: number = 0;
     private maxBudgetLoadInFlight: Promise<void> | null = null;
     private maxBudgetRefreshNeeded: boolean = false;
     private scheduledMaxBudgetRefresh: ReturnType<typeof setTimeout> | null =
@@ -470,7 +469,6 @@ export default class NostrWalletConnectStore {
         await Promise.all([
             this.loadWalletServiceKeys(),
             this.loadPersistentServiceSetting(),
-            this.loadCashuSetting(),
             this.loadLud16Enabled(),
             this.loadConnections()
         ]);
@@ -698,7 +696,6 @@ export default class NostrWalletConnectStore {
                 this.currentConnectionId = undefined;
                 this.connectionJustSucceeded = false;
                 this.lastConnectionAttempt = 0;
-                this.cashuEnabled = false;
                 try {
                     await this.unsubscribeFromAllConnections();
                 } finally {
@@ -868,6 +865,7 @@ export default class NostrWalletConnectStore {
                 walletConfigId: NostrConnectUtils.getWalletConfigId(
                     this.settingsStore
                 ),
+                paymentSource: params.paymentSource || 'lightning',
                 activity: params.activity || []
             };
 
@@ -1356,6 +1354,10 @@ export default class NostrWalletConnectStore {
         // first so the reload doesn't drop changes such as a budget debit
         await this.flushScheduledSave();
         try {
+            // Connections saved before paymentSource all followed one switch,
+            // stored under this key. Read first, so that nothing is awaited
+            // between reading the connections and applying them.
+            const legacyCashuSwitch = await Storage.getItem(NWC_CASHU_ENABLED);
             const connectionsData = await Storage.getItem(NWC_CONNECTIONS_KEY);
             const connections = connectionsData
                 ? JSON.parse(connectionsData)
@@ -1391,6 +1393,14 @@ export default class NostrWalletConnectStore {
                     const inMemory = new Map(
                         this.connections.map((c) => [c.id, c])
                     );
+                    // The switch only applied on a wallet with ecash enabled.
+                    // Each wallet is filled in the first time it is loaded, so
+                    // the key is kept but no longer written.
+                    const legacySource: ConnectionPaymentSourceType =
+                        legacyCashuSwitch === 'true' && this.isCashuAvailable
+                            ? 'cashu'
+                            : 'lightning';
+
                     this.connections = filtered.map(
                         (data: NWCConnectionData) => {
                             const needsStamp =
@@ -1398,15 +1408,16 @@ export default class NostrWalletConnectStore {
                                 data.walletConfigId !== walletConfigId;
                             if (needsStamp) stamped = true;
                             const existing = inMemory.get(data.id);
-                            if (existing) {
-                                if (needsStamp) {
-                                    existing.walletConfigId = walletConfigId;
-                                }
-                                return existing;
+                            const connection =
+                                existing ?? new NWCConnection(data);
+                            if (needsStamp) {
+                                connection.walletConfigId = walletConfigId;
                             }
-                            return new NWCConnection(
-                                needsStamp ? { ...data, walletConfigId } : data
-                            );
+                            if (!connection.paymentSource) {
+                                connection.paymentSource = legacySource;
+                                stamped = true;
+                            }
+                            return connection;
                         }
                     );
                 });
@@ -1729,7 +1740,7 @@ export default class NostrWalletConnectStore {
 
         if (
             pendingCashuInvoiceActivities.length > 0 &&
-            this.isCashuConfigured &&
+            this.isCashuReady &&
             this.shouldRefreshPendingCashuInvoices(
                 connectionId,
                 pendingCashuInvoiceActivities
@@ -1836,7 +1847,7 @@ export default class NostrWalletConnectStore {
                     activity.payment_source === 'cashu'
             );
             const cashuDue =
-                this.isCashuConfigured &&
+                this.isCashuReady &&
                 pendingCashu.length > 0 &&
                 this.shouldRefreshPendingCashuInvoices(
                     connection.id,
@@ -2066,7 +2077,9 @@ export default class NostrWalletConnectStore {
         // it may be a stale copy, and replacing the stored one would drop
         // the changes made to it. Callers pass the stored connection.
         runInAction(() => {
-            connection.syncWarnings(this.maxBudgetLimit);
+            connection.syncWarnings(
+                this.getMaxBudget(connection.paymentSource)
+            );
         });
         if (save) {
             this.scheduleSave();
@@ -2194,7 +2207,6 @@ export default class NostrWalletConnectStore {
                 connection.relayUrl
             );
             const handlerConfig = [
-                this.isCashuConfigured,
                 BackendUtils.supportsMessageSigning(),
                 ...[...(connection.permissions ?? [])].sort()
             ].join(',');
@@ -2282,13 +2294,12 @@ export default class NostrWalletConnectStore {
                 // Captured here so a pay request can be held to the wallet
                 // this connection was subscribed for; see payRequestRejection
                 const isCurrent = this.getWalletGuard();
-                const payWithCashu = this.isCashuConfigured;
                 // Pay with the connection stored when the request starts.
                 // If there is none, the subscribed object is passed and
                 // payRequestRejection rejects it.
                 const pay = (request: Nip47PayInvoiceRequest) => {
                     const current = this.storedConnection(connection);
-                    return payWithCashu
+                    return current.paymentSource === 'cashu'
                         ? this.handleCashuPayInvoice(
                               current,
                               request,
@@ -2363,7 +2374,12 @@ export default class NostrWalletConnectStore {
                 BackendUtils.supportsMessageSigning()
             ) {
                 handler.signMessage = (request: Nip47SignMessageRequest) =>
-                    guarded(() => this.handleSignMessage(request));
+                    guarded(() =>
+                        this.handleSignMessage(
+                            this.storedConnection(connection),
+                            request
+                        )
+                    );
             }
 
             if (!nwcWalletService) {
@@ -3143,6 +3159,21 @@ export default class NostrWalletConnectStore {
     }
     // NWC REQUEST HANDLERS
 
+    private cashuNotReadyError() {
+        const selectedMintUrl = this.cashuStore.selectedMintUrl;
+        return NostrConnectUtils.createNip47Error(
+            !selectedMintUrl
+                ? localeString(
+                      'stores.NostrWalletConnectStore.error.noCashuMintSelected'
+                  )
+                : localeString(
+                      'stores.NostrWalletConnectStore.error.cashuMintNotConfigured',
+                      { mintUrl: selectedMintUrl }
+                  ),
+            Nip47ErrorCode.INTERNAL_ERROR
+        );
+    }
+
     private async handleGetInfo(
         connection: NWCConnection
     ): NWCWalletServiceResponsePromise<Nip47GetInfoResponse> {
@@ -3204,7 +3235,11 @@ export default class NostrWalletConnectStore {
                     error: undefined
                 };
             }
-            const balance = this.isCashuConfigured
+            const useCashu = connection.paymentSource === 'cashu';
+            if (useCashu && !this.isCashuReady) {
+                return this.cashuNotReadyError();
+            }
+            const balance = useCashu
                 ? this.cashuStore.totalBalanceSats
                 : (await this.balanceStore.getLightningBalance(true))
                       ?.lightningBalance;
@@ -3425,7 +3460,7 @@ export default class NostrWalletConnectStore {
             // quote takes none, and neither do the backends without
             // supportsDescriptionHashInvoices
             if (
-                this.isCashuConfigured ||
+                connection.paymentSource === 'cashu' ||
                 !BackendUtils.supportsDescriptionHashInvoices()
             ) {
                 return NostrConnectUtils.createNip47Error(
@@ -3472,7 +3507,8 @@ export default class NostrWalletConnectStore {
         }
 
         try {
-            if (this.isCashuConfigured) {
+            if (connection.paymentSource === 'cashu') {
+                if (!this.isCashuReady) return this.cashuNotReadyError();
                 try {
                     const cashuInvoice = await this.cashuStore.createInvoice({
                         value: millisatsToSats(request.amount).toString(),
@@ -3659,7 +3695,7 @@ export default class NostrWalletConnectStore {
 
         if (
             cashu.length > 0 &&
-            this.isCashuConfigured &&
+            this.isCashuReady &&
             this.shouldRefreshPendingCashuInvoices(connection.id, cashu)
         ) {
             results.push(
@@ -3735,7 +3771,7 @@ export default class NostrWalletConnectStore {
             requestActivity.invoice
         );
         const quote = cashuInv?.quote;
-        if (!quote || !cashuInv || !this.isCashuConfigured) {
+        if (!quote || !cashuInv || !this.isCashuReady) {
             return requestActivity;
         }
 
@@ -3837,6 +3873,7 @@ export default class NostrWalletConnectStore {
     }
 
     private async handleSignMessage(
+        connection: NWCConnection,
         request: Nip47SignMessageRequest
     ): NWCWalletServiceResponsePromise<Nip47SignMessageResponse> {
         try {
@@ -3865,7 +3902,7 @@ export default class NostrWalletConnectStore {
                     Nip47ErrorCode.RESTRICTED
                 );
             }
-            if (this.isCashuConfigured) {
+            if (connection.paymentSource === 'cashu') {
                 const selectedMintUrl = this.cashuStore.selectedMintUrl;
                 const wallet = this.cashuStore.cashuWallets[selectedMintUrl];
 
@@ -4392,21 +4429,7 @@ export default class NostrWalletConnectStore {
         );
         if (rejectedBeforeStart) return rejectedBeforeStart;
 
-        if (!this.isCashuConfigured) {
-            const selectedMintUrl = this.cashuStore.selectedMintUrl;
-            const errorMessage = !selectedMintUrl
-                ? localeString(
-                      'stores.NostrWalletConnectStore.error.noCashuMintSelected'
-                  )
-                : localeString(
-                      'stores.NostrWalletConnectStore.error.cashuMintNotConfigured',
-                      { mintUrl: selectedMintUrl }
-                  );
-            return NostrConnectUtils.createNip47Error(
-                errorMessage,
-                Nip47ErrorCode.INTERNAL_ERROR
-            );
-        }
+        if (!this.isCashuReady) return this.cashuNotReadyError();
 
         // Settle or release the holds CashuStore has resolved, as in
         // handleLightningPayInvoice. Without it a melt CashuStore dropped
@@ -4647,7 +4670,7 @@ export default class NostrWalletConnectStore {
         runInAction(() => {
             for (const connection of this.connections) {
                 const changed = connection.checkAndResetBudgetIfNeeded(
-                    this.maxBudgetLimit
+                    this.getMaxBudget(connection.paymentSource)
                 );
                 if (changed) {
                     needsSave = true;
@@ -4669,7 +4692,9 @@ export default class NostrWalletConnectStore {
         switch (warningType) {
             case ConnectionWarningType.WalletBalanceLowerThanBudget:
                 runInAction(() => {
-                    connection.checkAndResetBudgetIfNeeded(this.maxBudgetLimit);
+                    connection.checkAndResetBudgetIfNeeded(
+                        this.getMaxBudget(connection.paymentSource)
+                    );
                     connection.removeWarning(warningType);
                     this.findAndUpdateConnection(connection, false);
                 });
@@ -4936,7 +4961,10 @@ export default class NostrWalletConnectStore {
                 const spendSats =
                     amountSats + NostrConnectUtils.resolveFeeSats(feeSats);
                 if (spendSats > 0) {
-                    connection.trackSpending(spendSats, this.maxBudgetLimit);
+                    connection.trackSpending(
+                        spendSats,
+                        this.getMaxBudget(connection.paymentSource)
+                    );
                     activity.isBudgetDebited = true;
                 }
             }
@@ -4989,7 +5017,10 @@ export default class NostrWalletConnectStore {
             const spendSats =
                 amountSats + NostrConnectUtils.resolveFeeSats(feeSats);
             if (spendSats > 0) {
-                connection.trackSpending(spendSats, this.maxBudgetLimit);
+                connection.trackSpending(
+                    spendSats,
+                    this.getMaxBudget(connection.paymentSource)
+                );
                 activity.isBudgetDebited = true;
             }
         } else {
@@ -5420,7 +5451,7 @@ export default class NostrWalletConnectStore {
             if (!alreadyDebited) {
                 connection.trackSpending(
                     amountSats + budgetFeeSats,
-                    this.maxBudgetLimit
+                    this.getMaxBudget(connection.paymentSource)
                 );
             }
 
@@ -5730,41 +5761,6 @@ export default class NostrWalletConnectStore {
         }
     }
 
-    private async loadCashuSetting(): Promise<void> {
-        try {
-            if (!this.isCashuAvailable) {
-                runInAction(() => {
-                    this.cashuEnabled = false;
-                });
-                return;
-            }
-            const stored = await Storage.getItem(NWC_CASHU_ENABLED);
-            runInAction(() => {
-                this.cashuEnabled = stored === 'true';
-            });
-        } catch (error) {
-            console.error('Failed to load Cashu setting:', error);
-            runInAction(() => {
-                this.cashuEnabled = false;
-            });
-        }
-    }
-    @action
-    public async setCashuEnabled(enabled: boolean): Promise<void> {
-        try {
-            await Storage.setItem(NWC_CASHU_ENABLED, enabled.toString());
-            runInAction(() => {
-                this.cashuEnabled = enabled;
-            });
-        } catch (error) {
-            console.error('Failed to save Cashu setting:', error);
-            throw new Error(
-                localeString(
-                    'stores.NostrWalletConnectStore.error.failedToSaveNwcSetting'
-                )
-            );
-        }
-    }
     public async loadLud16Enabled(): Promise<void> {
         try {
             const stored = await Storage.getItem(NWC_LUD16_ENABLED);
@@ -5853,13 +5849,7 @@ export default class NostrWalletConnectStore {
         }
     }
 
-    @computed
-    get isCashuConfigured(): boolean {
-        return this.cashuEnabled && this.cashuStore.isProperlyConfigured();
-    }
-
-    // Whether the backend and wallet settings allow the Cashu funding
-    // switch to be offered at all, regardless of whether it's on.
+    // Whether the backend and wallet settings allow a connection to use ecash
     @computed
     get isCashuAvailable(): boolean {
         return (
@@ -5868,12 +5858,16 @@ export default class NostrWalletConnectStore {
         );
     }
 
-    // Whether it's worth prompting the user to turn the Cashu switch on
-    // (available, but not already on) — e.g. to point an empty-budget
-    // dead end at the setting that would resolve it.
+    // Whether ecash can be used right now
     @computed
-    get canOfferCashuSwitch(): boolean {
-        return this.isCashuAvailable && !this.cashuEnabled;
+    get isCashuReady(): boolean {
+        return this.isCashuAvailable && this.cashuStore.isProperlyConfigured();
+    }
+
+    public getMaxBudget(source?: ConnectionPaymentSourceType): number {
+        return source === 'cashu'
+            ? this.cashuBalanceSats
+            : this.lightningBalanceSats;
     }
 
     public async loadMaxBudget(): Promise<void> {
@@ -5887,30 +5881,22 @@ export default class NostrWalletConnectStore {
             return this.maxBudgetLoadInFlight;
         }
         const load = (async () => {
+            const cashuBalance = this.isCashuReady
+                ? this.cashuStore.totalBalanceSats || 0
+                : 0;
+            let lightningBalance = 0;
             try {
-                if (this.isCashuConfigured) {
-                    runInAction(() => {
-                        this.maxBudgetSource = 'cashu';
-                        this.maxBudgetLimit =
-                            this.cashuStore.totalBalanceSats || 0;
-                    });
-                } else {
-                    const balance = await this.balanceStore.getLightningBalance(
-                        true
-                    );
-                    runInAction(() => {
-                        this.maxBudgetSource = 'lightning';
-                        this.maxBudgetLimit =
-                            Number(balance?.lightningBalance) || 0;
-                    });
-                }
+                const balance = await this.balanceStore.getLightningBalance(
+                    true
+                );
+                lightningBalance = Number(balance?.lightningBalance) || 0;
             } catch (error) {
-                runInAction(() => {
-                    this.maxBudgetSource = 'lightning';
-                    this.maxBudgetLimit = 0;
-                });
                 console.error('Failed to get max budget:', error);
             }
+            runInAction(() => {
+                this.lightningBalanceSats = lightningBalance;
+                this.cashuBalanceSats = cashuBalance;
+            });
         })();
 
         this.maxBudgetLoadInFlight = load;
