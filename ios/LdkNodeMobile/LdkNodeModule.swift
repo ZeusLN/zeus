@@ -487,10 +487,12 @@ class LdkNodeModule: RCTEventEmitter {
             // The last fail-hard build of this storage dir may still be
             // running, or removing the dir after a failed restore. Building
             // over the dir before it finishes would let that cleanup delete
-            // this build's files.
+            // this build's files. That build can spend up to the VSS timeout
+            // in its build call, so wait that long plus 10 s for its cleanup.
             if let previousBuild = previousBuild, previousBuild.wait(timeout: .now()) == .timedOut {
-                NSLog("LdkNodeModule: buildNode: waiting up to 10s for a previous build of this storage dir to finish")
-                if previousBuild.wait(timeout: .now() + 10) == .timedOut {
+                let waitSeconds = self.storedVssBuildTimeout + 10
+                NSLog("LdkNodeModule: buildNode: waiting up to \(Int(waitSeconds))s for a previous build of this storage dir to finish")
+                if previousBuild.wait(timeout: .now() + waitSeconds) == .timedOut {
                     reject("build_in_progress", "A previous node build is still waiting on the VSS server. Please wait a moment and try again.", nil)
                     return
                 }

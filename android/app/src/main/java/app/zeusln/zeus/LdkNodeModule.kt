@@ -447,10 +447,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 // The last fail-hard build of this storage dir may still be
                 // running, or removing the dir after a failed restore.
                 // Building over the dir before it finishes would let that
-                // cleanup delete this build's files.
+                // cleanup delete this build's files. That build can spend up
+                // to the VSS timeout in its build call, so wait that long plus
+                // 10 s for its cleanup.
                 if (previousBuild != null && !previousBuild.isCompleted) {
-                    Log.w("LdkNodeModule", "buildNode: waiting up to 10s for a previous build of this storage dir to finish")
-                    if (withTimeoutOrNull(10_000) { previousBuild.await() } == null) {
+                    val waitSeconds = this@LdkNodeModule.storedVssBuildTimeoutSeconds + 10
+                    Log.w("LdkNodeModule", "buildNode: waiting up to ${waitSeconds}s for a previous build of this storage dir to finish")
+                    if (withTimeoutOrNull(waitSeconds * 1000) { previousBuild.await() } == null) {
                         withContext(Dispatchers.Main) {
                             promise.reject("build_in_progress", "A previous node build is still waiting on the VSS server. Please wait a moment and try again.")
                         }

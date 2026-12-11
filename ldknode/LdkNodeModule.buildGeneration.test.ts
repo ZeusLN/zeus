@@ -223,16 +223,30 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
         expect(buildNode).toContain('storageDirPath = storageDirPath,');
     });
 
-    it('waits up to 10 s for the previous build of its dir before building', () => {
+    it('waits for the previous build of its dir for the VSS timeout plus 10 s before building', () => {
         const wait = buildNode.indexOf(
-            'withTimeoutOrNull(10_000) { previousBuild.await() }'
+            'withTimeoutOrNull(waitSeconds * 1000) { previousBuild.await() }'
         );
         expect(wait).toBeGreaterThan(launch);
         expect(wait).toBeLessThan(buildNode.indexOf('Builder.fromConfig('));
+        // A fail-hard build can spend the whole VSS timeout in its build
+        // call, so a fixed 10 s wait gave up on one that was still running.
         expect(
             between(
                 buildNode,
-                'withTimeoutOrNull(10_000) { previousBuild.await() }',
+                'if (previousBuild != null && !previousBuild.isCompleted)',
+                'previousBuild.await()'
+            )
+        ).toContain(
+            'val waitSeconds = this@LdkNodeModule.storedVssBuildTimeoutSeconds + 10'
+        );
+        expect(buildNode).not.toContain(
+            'withTimeoutOrNull(10_000) { previousBuild.await() }'
+        );
+        expect(
+            between(
+                buildNode,
+                'withTimeoutOrNull(waitSeconds * 1000) { previousBuild.await() }',
                 'return@launch'
             )
         ).toContain('promise.reject("build_in_progress"');
@@ -364,15 +378,25 @@ describe('iOS LdkNodeModule storage dir handoff (source scan)', () => {
         expect(buildNode).toContain('storageDirPath: storageDirPath,');
     });
 
-    it('waits up to 10 s for the previous build of its dir, then checks it is still current', () => {
+    it('waits for the previous build of its dir for the VSS timeout plus 10 s, then checks it is still current', () => {
         const wait = buildNode.indexOf(
-            'previousBuild.wait(timeout: .now() + 10)'
+            'previousBuild.wait(timeout: .now() + waitSeconds)'
         );
         expect(wait).toBeGreaterThan(dispatch);
         expect(
             between(
                 buildNode,
-                'previousBuild.wait(timeout: .now() + 10)',
+                'if let previousBuild = previousBuild',
+                'previousBuild.wait(timeout: .now() + waitSeconds)'
+            )
+        ).toContain('let waitSeconds = self.storedVssBuildTimeout + 10');
+        expect(buildNode).not.toContain(
+            'previousBuild.wait(timeout: .now() + 10)'
+        );
+        expect(
+            between(
+                buildNode,
+                'previousBuild.wait(timeout: .now() + waitSeconds)',
                 'return'
             )
         ).toContain('reject("build_in_progress"');
