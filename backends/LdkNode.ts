@@ -48,6 +48,9 @@ const BOLT11_NETWORK_PREFIXES: { [network: string]: string } = {
     regtest: 'bcrt'
 };
 
+// How long a splice's status check waits for the Esplora server
+const SPLICE_STATUS_TIMEOUT_MS = 10000;
+
 export default class LdkNode {
     // Event loop state
     private eventLoopRunning: boolean = false;
@@ -1334,11 +1337,25 @@ export default class LdkNode {
             ''
         );
         if (!server) throw new Error('No Esplora server set');
-        const response = await fetch(`${server}/tx/${txid}`);
-        if (!response.ok) {
-            throw new Error(`Esplora answered ${response.status}`);
+        // A server that accepts the connection and never answers would
+        // otherwise hold the request open for good
+        const controller = new AbortController();
+        const timeout = setTimeout(
+            () => controller.abort(),
+            SPLICE_STATUS_TIMEOUT_MS
+        );
+        let tx;
+        try {
+            const response = await fetch(`${server}/tx/${txid}`, {
+                signal: controller.signal
+            });
+            if (!response.ok) {
+                throw new Error(`Esplora answered ${response.status}`);
+            }
+            tx = await response.json();
+        } finally {
+            clearTimeout(timeout);
         }
-        const tx = await response.json();
         const fundingSats = vout != null ? tx.vout?.[vout]?.value : undefined;
         return {
             confirmationHeight: tx.status?.confirmed

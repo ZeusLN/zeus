@@ -350,8 +350,12 @@ export interface IClnSplice {
 // the same transaction. Bookkeeper tags the spend channel_close (plus a
 // splice tag), keyed by the output spent with the splice as its txid, and
 // the new output channel_open. A close only spends and an open only
-// creates. Null when the node can't say
-export const findSplices = async (): Promise<IClnSplice[] | null> => {
+// creates. Null when the node can't say. `listedTransactions` is a
+// listtransactions request the caller already made, as it's the largest
+// response we ask the node for
+export const findSplices = async (
+    listedTransactions?: Promise<any>
+): Promise<IClnSplice[] | null> => {
     if (!api.supportsSplicing()) return null;
     let rows: any[];
     let transactions: any[];
@@ -360,9 +364,9 @@ export const findSplices = async (): Promise<IClnSplice[] | null> => {
             api.postRequest('/v1/sql', {
                 query: "SELECT account, tag, outpoint, credit_msat, debit_msat, txid, blockheight, timestamp FROM bkpr_accountevents WHERE tag IN ('channel_open', 'channel_close') OR (account = 'wallet' AND tag IN ('deposit', 'withdrawal')) ORDER BY timestamp DESC LIMIT 500"
             }),
-            api
-                .postRequest('/v1/listtransactions')
-                .catch(() => ({ transactions: [] }))
+            (
+                listedTransactions ?? api.postRequest('/v1/listtransactions')
+            ).catch(() => ({ transactions: [] }))
         ]);
         rows = events.rows;
         transactions = listed?.transactions || [];
@@ -463,11 +467,12 @@ export const getChainTransactions = async () => {
     const sqlQuery =
         "SELECT account, tag, outpoint, credit_msat, debit_msat, timestamp, blockheight FROM bkpr_accountevents WHERE (tag='deposit' OR tag='to_them' OR tag='channel_open' OR tag='channel_close') ORDER BY timestamp DESC LIMIT 150";
 
+    const listedTransactions = api.postRequest('/v1/listtransactions');
     const results = await Promise.allSettled([
         api.postRequest('/v1/sql', { query: sqlQuery.trim() }),
-        api.postRequest('/v1/listtransactions'),
+        listedTransactions,
         api.postRequest('/v1/getinfo'),
-        findSplices()
+        findSplices(listedTransactions)
     ]);
     const [sqlResult, listTxsResult, getinfoResult, splicesResult]: any =
         results;

@@ -90,6 +90,7 @@ export default class SpliceStore {
     private chainCheckTimer: ReturnType<typeof setInterval> | null = null;
     private tracking = false;
     private trackingSession = 0;
+    private checkingChain = false;
     private unsubscribeSpliceEvents: (() => void) | null = null;
     private disposeReconcile: IReactionDisposer | null = null;
     private nodePubkey: string | null = null;
@@ -315,6 +316,17 @@ export default class SpliceStore {
     // wallet, and only as fresh as its last load. The node's height is
     // local; the chain is asked about each splice only until it confirms
     private checkChain = async () => {
+        // a slow server could otherwise stack up a check on every tick
+        if (this.checkingChain) return;
+        this.checkingChain = true;
+        try {
+            await this.checkChainOnce();
+        } finally {
+            this.checkingChain = false;
+        }
+    };
+
+    private checkChainOnce = async () => {
         const session = this.trackingSession;
         const unconfirmed = this.pendingSplices.filter(
             (splice) => splice.confirmationHeight == null
