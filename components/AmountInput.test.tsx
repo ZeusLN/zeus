@@ -528,4 +528,51 @@ describe('AmountInput units changed outside of the input', () => {
         expect(onAmountChange).not.toHaveBeenCalled();
         expect(screen.getByText('1,000 sats')).toBeOnTheScreen();
     });
+
+    it('converts the amount when a fiat rate loads after a missing rate', async () => {
+        // Start in fiat mode with no rate (user hasn't entered anything yet)
+        unitsStore.units = 'fiat';
+        fiatStore.fiatRates = [];
+        const { parent, storeChanged } = await renderWithParent('0');
+        expect(parent).toEqual({ amount: '0', satAmount: '0' });
+
+        // User enters a fiat amount via keypad while no rate is available
+        await openKeypad('$0');
+        await act(() => keypadParams().onConfirm('25'));
+        await storeChanged(() => undefined);
+        expect(parent).toEqual({ amount: '25', satAmount: 0 });
+
+        // fiat rate loads while still in fiat mode
+        await storeChanged(() => {
+            fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }];
+        });
+
+        // The entered fiat amount ($25) should now convert to sats (50000)
+        expect(parent).toEqual({ amount: '25', satAmount: 50000 });
+        expect(screen.getByText('$25')).toBeOnTheScreen();
+    });
+
+    it('does not convert if the amount was edited while the rate was missing', async () => {
+        const { parent, storeChanged } = await renderWithParent('1000');
+
+        await storeChanged(() => {
+            fiatStore.fiatRates = [];
+            unitsStore.units = 'fiat';
+        });
+        expect(parent).toEqual({ amount: '1000', satAmount: 0 });
+
+        // user edits the amount while there's no rate
+        await openKeypad('$1000');
+        await act(() => keypadParams().onConfirm('5'));
+        await storeChanged(() => undefined);
+        expect(parent).toEqual({ amount: '5', satAmount: 0 });
+
+        // fiat rate loads - should NOT convert the edited amount
+        await storeChanged(() => {
+            fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }];
+        });
+
+        // satAmount should still be 0 because the digits were edited without a rate
+        expect(parent).toEqual({ amount: '5', satAmount: 0 });
+    });
 });
