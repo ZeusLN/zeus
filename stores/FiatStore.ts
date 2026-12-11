@@ -722,25 +722,26 @@ export default class FiatStore {
                 this.fiatRates = undefined;
             }
 
+            // A failed request keeps the rates already loaded
             if (settings.fiatRatesSource.toLowerCase() === 'zeus') {
-                this.fiatRates = await this.getFiatRatesFromZeus();
+                const rates = await this.getFiatRatesFromZeus();
+                if (rates != null) {
+                    runInAction(() => {
+                        this.fiatRates = rates;
+                    });
+                }
             } else if (settings.fiat != null) {
                 const rate = await this.getSelectedFiatRateFromYadio(
                     settings.fiat
                 );
 
-                runInAction(() => {
-                    if (this.fiatRates) {
-                        this.fiatRates = this.fiatRates.filter(
-                            (r) => r.code !== settings.fiat
-                        );
-                        if (rate != null) {
-                            this.fiatRates = this.fiatRates.concat([rate]);
-                        }
-                    } else if (rate) {
-                        this.fiatRates = [rate];
-                    }
-                });
+                if (rate != null) {
+                    runInAction(() => {
+                        this.fiatRates = (this.fiatRates || [])
+                            .filter((r) => r.code !== settings.fiat)
+                            .concat([rate]);
+                    });
+                }
             }
 
             this.sourceOfCurrentFiatRates = settings.fiatRatesSource;
