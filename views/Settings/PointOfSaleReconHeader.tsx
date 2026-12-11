@@ -54,37 +54,14 @@ export function ReconHeader(props: ReconHeaderProps) {
     const { total, tax, tips, FiatStore } = props;
     const { getSymbol } = FiatStore;
 
-    const styles = StyleSheet.create({
-        header: {
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: 16
-        },
-        wrapper: {
-            display: 'flex',
-            justifyContent: 'space-between',
-            height: 100,
-            padding: 16,
-            backgroundColor: themeColor('background'),
-            borderBottomLeftRadius: 20,
-            borderBottomRightRadius: 20,
-            color: themeColor('text'),
-            // TODO: this shadow stuff probably needs tweaking on iOS
-            shadowColor: '#000',
-            shadowOffset: {
-                width: 0,
-                height: 0
-            },
-            shadowOpacity: 0.5,
-            shadowRadius: 40,
-            elevation: 15
-        }
-    });
-
     return (
         <View>
-            <View style={styles.wrapper}>
+            <View
+                style={[
+                    styles.wrapper,
+                    { backgroundColor: themeColor('background') }
+                ]}
+            >
                 <>
                     <TotalRow
                         kind={localeString('pos.views.Order.total')}
@@ -103,3 +80,23 @@ export function ReconHeader(props: ReconHeaderProps) {
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    wrapper: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        height: 100,
+        padding: 16,
+        borderBottomLeftRadius: 20,
+        borderBottomRightRadius: 20,
+        // TODO: this shadow stuff probably needs tweaking on iOS
+        shadowColor: '#000',
+        shadowOffset: {
+            width: 0,
+            height: 0
+        },
+        shadowOpacity: 0.5,
+        shadowRadius: 40,
+        elevation: 15
+    }
+});

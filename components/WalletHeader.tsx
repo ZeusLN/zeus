@@ -335,6 +335,251 @@ export const networkBadgeLabel = (nodeInfo: {
     return undefined;
 };
 
+const NodeButton = ({
+    navigation,
+    selectedNode
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    selectedNode: any;
+}) => (
+    <TouchableOpacity
+        onPress={() =>
+            protectedNavigation(navigation, 'Wallets', undefined, {
+                animation: 'slide_from_right'
+            })
+        }
+        accessibilityLabel={localeString('views.Settings.title')}
+    >
+        {selectedNode && selectedNode.photo ? (
+            <Image
+                source={{
+                    uri: getPhoto(selectedNode.photo)
+                }}
+                style={styles.photo}
+            />
+        ) : (
+            <NodeIdenticon selectedNode={selectedNode} width={38} rounded />
+        )}
+    </TouchableOpacity>
+);
+
+const NetworkBadge = ({
+    navigation,
+    infoValue,
+    sessionStarted,
+    fontScale
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    infoValue?: string;
+    sessionStarted: boolean;
+    fontScale: number;
+}) =>
+    infoValue ? (
+        <Badge
+            pressableProps={{ disabled: !sessionStarted }}
+            onPress={() => navigation.navigate('NodeInfo')}
+            value={infoValue}
+            badgeStyle={{
+                ...styles.badgeStyle,
+                backgroundColor: 'gray',
+                minHeight: 18 * fontScale,
+                borderRadius: 9 * fontScale
+            }}
+            textStyle={styles.badgeTextStyle}
+        />
+    ) : null;
+
+const CustodialBadge = ({
+    navigation,
+    implementation,
+    selectedNode,
+    sessionStarted,
+    fontScale
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    implementation: string;
+    selectedNode: any;
+    sessionStarted: boolean;
+    fontScale: number;
+}) =>
+    implementation === 'lndhub' && !selectedNode?.dismissCustodialWarning ? (
+        <Badge
+            pressableProps={{ disabled: !sessionStarted }}
+            onPress={() => navigation.navigate('CustodialWalletWarning')}
+            value={`⚠ ${localeString('general.custodialWallet')}`}
+            badgeStyle={{
+                ...styles.badgeStyle,
+                backgroundColor: themeColor('error'),
+                minHeight: 18 * fontScale,
+                borderRadius: 9 * fontScale
+            }}
+            textStyle={styles.badgeTextStyle}
+        />
+    ) : null;
+
+const TorBadge = ({
+    navigation,
+    nodeAddress,
+    sessionStarted
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    nodeAddress?: string;
+    sessionStarted: boolean;
+}) => (
+    <>
+        {nodeAddress && nodeAddress.includes('.onion') ? (
+            <TouchableOpacity
+                disabled={!sessionStarted}
+                onPress={() => navigation.navigate('NodeInfo')}
+            >
+                <Image
+                    style={{
+                        marginLeft: 5,
+                        marginRight: 5,
+                        width: 25,
+                        height: 25
+                    }}
+                    source={TorIcon}
+                    accessibilityLabel={localeString('general.torEnabled')}
+                />
+            </TouchableOpacity>
+        ) : null}
+    </>
+);
+
+const ReadOnlyBadge = ({ fontScale }: { fontScale: number }) =>
+    !BackendUtils.supportsLightningSends() ? (
+        <Badge
+            value={localeString('general.readOnlyWallet')}
+            badgeStyle={{
+                ...styles.badgeStyle,
+                backgroundColor: themeColor('error'),
+                minHeight: 18 * fontScale,
+                borderRadius: 9 * fontScale
+            }}
+            textStyle={styles.badgeTextStyle}
+        />
+    ) : null;
+
+const OfflineBadge = ({
+    navigation,
+    isOffline,
+    sessionStarted,
+    fontScale
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    isOffline: boolean;
+    sessionStarted: boolean;
+    fontScale: number;
+}) =>
+    isOffline ? (
+        <TouchableOpacity
+            disabled={!sessionStarted}
+            onPress={() => navigation.navigate('Networking')}
+        >
+            <Badge
+                value={localeString('general.offline')}
+                badgeStyle={{
+                    ...styles.badgeStyle,
+                    backgroundColor: themeColor('error'),
+                    minHeight: 18 * fontScale,
+                    borderRadius: 9 * fontScale
+                }}
+                textStyle={styles.badgeTextStyle}
+            />
+        </TouchableOpacity>
+    ) : null;
+
+const StatusBadges = ({
+    navigation,
+    implementation,
+    selectedNode,
+    infoValue,
+    nodeAddress,
+    isOffline,
+    sessionStarted,
+    fontScale
+}: {
+    navigation: NativeStackNavigationProp<any, any>;
+    implementation: string;
+    selectedNode: any;
+    infoValue?: string;
+    nodeAddress?: string;
+    isOffline: boolean;
+    sessionStarted: boolean;
+    fontScale: number;
+}) => (
+    <>
+        <CustodialBadge
+            navigation={navigation}
+            implementation={implementation}
+            selectedNode={selectedNode}
+            sessionStarted={sessionStarted}
+            fontScale={fontScale}
+        />
+        <NetworkBadge
+            navigation={navigation}
+            infoValue={infoValue}
+            sessionStarted={sessionStarted}
+            fontScale={fontScale}
+        />
+        <ReadOnlyBadge fontScale={fontScale} />
+        <OfflineBadge
+            navigation={navigation}
+            isOffline={isOffline}
+            sessionStarted={sessionStarted}
+            fontScale={fontScale}
+        />
+        <TorBadge
+            navigation={navigation}
+            nodeAddress={nodeAddress}
+            sessionStarted={sessionStarted}
+        />
+    </>
+);
+
+const AlertButton = ({ onPress }: { onPress: () => void }) => (
+    <TouchableOpacity
+        onPress={onPress}
+        accessibilityLabel={localeString('general.search')}
+    >
+        <AlertIcon
+            fill={themeColor('error')}
+            width="31"
+            height="31"
+            style={{ alignSelf: 'center', marginRight: 15 }}
+        />
+    </TouchableOpacity>
+);
+
+const SearchButton = ({ onPress }: { onPress: () => void }) => (
+    <TouchableOpacity
+        onPress={onPress}
+        accessibilityLabel={localeString('general.search')}
+    >
+        <Search
+            fill={themeColor('text')}
+            width="30"
+            height="30"
+            style={{ alignSelf: 'center', marginRight: 15 }}
+        />
+    </TouchableOpacity>
+);
+
+const OpenChannelButton = ({ onPress }: { onPress: () => void }) => (
+    <TouchableOpacity
+        onPress={onPress}
+        accessibilityLabel={localeString('views.Wallet.Channels.open')}
+    >
+        <Add
+            fill={themeColor('text')}
+            width="30"
+            height="30"
+            style={{ alignSelf: 'center' }}
+        />
+    </TouchableOpacity>
+);
+
 interface WalletHeaderProps {
     AlertStore?: AlertStore;
     CashuStore?: CashuStore;
@@ -487,32 +732,6 @@ export default class WalletHeader extends React.Component<
             (settings && settings.pos && settings.pos.posEnabled) ||
             PosEnabled.Disabled;
 
-        const NodeButton = () => (
-            <TouchableOpacity
-                onPress={() =>
-                    protectedNavigation(navigation, 'Wallets', undefined, {
-                        animation: 'slide_from_right'
-                    })
-                }
-                accessibilityLabel={localeString('views.Settings.title')}
-            >
-                {selectedNode && selectedNode.photo ? (
-                    <Image
-                        source={{
-                            uri: getPhoto(selectedNode.photo)
-                        }}
-                        style={styles.photo}
-                    />
-                ) : (
-                    <NodeIdenticon
-                        selectedNode={selectedNode}
-                        width={38}
-                        rounded
-                    />
-                )}
-            </TouchableOpacity>
-        );
-
         const displayName = selectedNode && selectedNode.nickname;
         const nodeAddress = SettingsStore!.host || SettingsStore!.url;
 
@@ -520,161 +739,16 @@ export default class WalletHeader extends React.Component<
 
         const { fontScale } = Dimensions.get('window');
 
-        const NetworkBadge = () => {
-            return infoValue ? (
-                <Badge
-                    pressableProps={{ disabled: !sessionStarted }}
-                    onPress={() => navigation.navigate('NodeInfo')}
-                    value={infoValue}
-                    badgeStyle={{
-                        ...styles.badgeStyle,
-                        backgroundColor: 'gray',
-                        minHeight: 18 * fontScale,
-                        borderRadius: 9 * fontScale
-                    }}
-                    textStyle={styles.badgeTextStyle}
-                />
-            ) : null;
+        const statusBadgeProps = {
+            navigation,
+            implementation,
+            selectedNode,
+            infoValue,
+            nodeAddress,
+            isOffline,
+            sessionStarted,
+            fontScale
         };
-
-        const CustodialBadge = () => {
-            return implementation === 'lndhub' &&
-                !selectedNode.dismissCustodialWarning ? (
-                <Badge
-                    pressableProps={{ disabled: !sessionStarted }}
-                    onPress={() =>
-                        navigation.navigate('CustodialWalletWarning')
-                    }
-                    value={`⚠ ${localeString('general.custodialWallet')}`}
-                    badgeStyle={{
-                        ...styles.badgeStyle,
-                        backgroundColor: themeColor('error'),
-                        minHeight: 18 * fontScale,
-                        borderRadius: 9 * fontScale
-                    }}
-                    textStyle={styles.badgeTextStyle}
-                />
-            ) : null;
-        };
-
-        const TorBadge = () => (
-            <>
-                {nodeAddress && nodeAddress.includes('.onion') ? (
-                    <TouchableOpacity
-                        disabled={!sessionStarted}
-                        onPress={() => navigation.navigate('NodeInfo')}
-                    >
-                        <Image
-                            style={{
-                                marginLeft: 5,
-                                marginRight: 5,
-                                width: 25,
-                                height: 25
-                            }}
-                            source={TorIcon}
-                            accessibilityLabel={localeString(
-                                'general.torEnabled'
-                            )}
-                        />
-                    </TouchableOpacity>
-                ) : null}
-            </>
-        );
-
-        const ReadOnlyBadge = () => {
-            return !BackendUtils.supportsLightningSends() ? (
-                <Badge
-                    value={localeString('general.readOnlyWallet')}
-                    badgeStyle={{
-                        ...styles.badgeStyle,
-                        backgroundColor: themeColor('error'),
-                        minHeight: 18 * fontScale,
-                        borderRadius: 9 * fontScale
-                    }}
-                    textStyle={styles.badgeTextStyle}
-                />
-            ) : null;
-        };
-
-        const OfflineBadge = () => {
-            return isOffline ? (
-                <TouchableOpacity
-                    disabled={!sessionStarted}
-                    onPress={() => navigation.navigate('Networking')}
-                >
-                    <Badge
-                        value={localeString('general.offline')}
-                        badgeStyle={{
-                            ...styles.badgeStyle,
-                            backgroundColor: themeColor('error'),
-                            minHeight: 18 * fontScale,
-                            borderRadius: 9 * fontScale
-                        }}
-                        textStyle={styles.badgeTextStyle}
-                    />
-                </TouchableOpacity>
-            ) : null;
-        };
-
-        const StatusBadges = () => (
-            <>
-                <CustodialBadge />
-                <NetworkBadge />
-                <ReadOnlyBadge />
-                <OfflineBadge />
-                <TorBadge />
-            </>
-        );
-
-        const AlertButton = () => (
-            <TouchableOpacity
-                onPress={() => ModalStore?.toggleAlertModal(true)}
-                accessibilityLabel={localeString('general.search')}
-            >
-                <AlertIcon
-                    fill={themeColor('error')}
-                    width="31"
-                    height="31"
-                    style={{ alignSelf: 'center', marginRight: 15 }}
-                />
-            </TouchableOpacity>
-        );
-
-        const SearchButton = () => (
-            <TouchableOpacity
-                onPress={() =>
-                    ChannelsStore!.toggleSearch(
-                        ChannelsStore?.channelsView || ChannelsView.Channels
-                    )
-                }
-                accessibilityLabel={localeString('general.search')}
-            >
-                <Search
-                    fill={themeColor('text')}
-                    width="30"
-                    height="30"
-                    style={{ alignSelf: 'center', marginRight: 15 }}
-                />
-            </TouchableOpacity>
-        );
-
-        const OpenChannelButton = () => (
-            <TouchableOpacity
-                onPress={() =>
-                    ChannelsStore?.channelsView === ChannelsView.Channels
-                        ? ModalStore?.toggleNewChannelModal()
-                        : navigation.navigate('OpenChannel')
-                }
-                accessibilityLabel={localeString('views.Wallet.Channels.open')}
-            >
-                <Add
-                    fill={themeColor('text')}
-                    width="30"
-                    height="30"
-                    style={{ alignSelf: 'center' }}
-                />
-            </TouchableOpacity>
-        );
 
         return (
             <View
@@ -754,19 +828,24 @@ export default class WalletHeader extends React.Component<
                                             input: displayName
                                         })?.toString()}
                                     </Text>
-                                    <StatusBadges />
+                                    <StatusBadges {...statusBadgeProps} />
                                 </Row>
                             </View>
                         ) : (
                             <Row style={{ alignItems: 'center', flexGrow: 1 }}>
-                                {!connecting && <StatusBadges />}
+                                {!connecting && (
+                                    <StatusBadges {...statusBadgeProps} />
+                                )}
                             </Row>
                         )
                     }
                     rightComponent={
                         isChannelMigrating ? (
                             <View>
-                                <NodeButton />
+                                <NodeButton
+                                    navigation={navigation}
+                                    selectedNode={selectedNode}
+                                />
                             </View>
                         ) : posStatus === 'active' ? (
                             <Row>
@@ -781,8 +860,22 @@ export default class WalletHeader extends React.Component<
                             </Row>
                         ) : channels ? (
                             <Row style={{ marginTop: 1 }}>
-                                <SearchButton />
-                                <OpenChannelButton />
+                                <SearchButton
+                                    onPress={() =>
+                                        ChannelsStore!.toggleSearch(
+                                            ChannelsStore?.channelsView ||
+                                                ChannelsView.Channels
+                                        )
+                                    }
+                                />
+                                <OpenChannelButton
+                                    onPress={() =>
+                                        ChannelsStore?.channelsView ===
+                                        ChannelsView.Channels
+                                            ? ModalStore?.toggleNewChannelModal()
+                                            : navigation.navigate('OpenChannel')
+                                    }
+                                />
                             </Row>
                         ) : (
                             <View
@@ -832,11 +925,18 @@ export default class WalletHeader extends React.Component<
                                     </View>
                                 )}
                                 {!connecting && AlertStore?.hasError && (
-                                    <AlertButton />
+                                    <AlertButton
+                                        onPress={() =>
+                                            ModalStore?.toggleAlertModal(true)
+                                        }
+                                    />
                                 )}
                                 {posEnabled === PosEnabled.Disabled ? (
                                     <View>
-                                        <NodeButton />
+                                        <NodeButton
+                                            navigation={navigation}
+                                            selectedNode={selectedNode}
+                                        />
                                     </View>
                                 ) : (
                                     <View style={{ marginLeft: 15 }}>
