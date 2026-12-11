@@ -908,7 +908,7 @@ class CashuDevKit {
      * @param mintUrl - The mint's URL
      * @returns null when an operation or a recovery was in flight on the
      * mint. Otherwise the increase in sats, or undefined when CDK reports
-     * no balance for the mint
+     * no balance for the mint before or after the restore
      */
     async restoreLostProofs(
         mintUrl: string
@@ -916,11 +916,15 @@ class CashuDevKit {
         const outcome = await this.gate.tryRunRecovery(mintUrl, async () => {
             try {
                 const before = await this.mintBalance(mintUrl);
+                // No entry means the mint's wallet is gone, e.g. the user
+                // removed the mint, and restore would create it. What the
+                // restore adds could not be measured, and a later restore
+                // would find those proofs already stored, so leave it to a
+                // call that has a balance to compare against
+                if (before === undefined) return undefined;
                 await CashuDevKitModule.restore(mintUrl);
                 const after = await this.mintBalance(mintUrl);
-                if (before === undefined || after === undefined) {
-                    return undefined;
-                }
+                if (after === undefined) return undefined;
                 return after - before;
             } catch (error) {
                 throw mapCDKError(error);

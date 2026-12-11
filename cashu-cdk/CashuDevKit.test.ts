@@ -469,17 +469,22 @@ describe('CashuDevKit.restoreLostProofs', () => {
         await expect(cdk.restoreLostProofs(MINT)).resolves.toBe(0);
     });
 
-    it.each([
-        ['before', {}, { [MINT]: 100 }],
-        ['after', { [MINT]: 0 }, {}]
-    ])(
-        'returns undefined when CDK reports no balance for the mint %s',
-        async (_when, before, after) => {
-            balancesAround(before, after);
+    it('does not restore when CDK reports no balance for the mint before', async () => {
+        // e.g. the mint was removed meanwhile; the restore would create its
+        // wallet, and what it adds would show as the whole balance
+        const order = balancesAround({}, { [MINT]: 100 });
 
-            await expect(cdk.restoreLostProofs(MINT)).resolves.toBeUndefined();
-        }
-    );
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBeUndefined();
+        expect(mockNative.restore).not.toHaveBeenCalled();
+        expect(order).toEqual(['balances']);
+    });
+
+    it('returns undefined when CDK reports no balance for the mint after', async () => {
+        balancesAround({ [MINT]: 0 }, {});
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBeUndefined();
+        expect(mockNative.restore).toHaveBeenCalledWith(MINT);
+    });
 
     it('does not run while an operation is in flight on the mint', async () => {
         const pending = deferred<string>();
