@@ -18,8 +18,7 @@ jest.mock('../../stores/SettingsStore', () => ({
     BLOCK_EXPLORER_KEYS: [],
     DEFAULT_MEMPOOL_INSTANCE: 'https://mempool.space',
     MEMPOOL_INSTANCE_KEYS: [],
-    getLspConfigForNetwork: jest.fn(() => ({})),
-    getTrustedZeroConfPeers: jest.fn(() => [])
+    getLdkNodeLspConfig: jest.fn(() => ({ trustedPeers0conf: [] }))
 }));
 jest.mock('../../utils/BackendUtils', () => ({
     disconnect: jest.fn(() => Promise.resolve())
@@ -1853,17 +1852,14 @@ describe('WalletConfiguration', () => {
         });
 
         it("trusts the 0-conf peers of the wallet's network", async () => {
-            const lspConfig = { lsps1Pubkey: '', lsps1Host: '' };
             const settings = { privacy: {} };
             const SettingsStoreModule = jest.requireMock(
                 '../../stores/SettingsStore'
             );
-            SettingsStoreModule.getLspConfigForNetwork.mockReturnValueOnce(
-                lspConfig
-            );
-            SettingsStoreModule.getTrustedZeroConfPeers.mockReturnValueOnce([
-                'peer-for-this-network'
-            ]);
+            SettingsStoreModule.getLdkNodeLspConfig.mockReturnValueOnce({
+                lsps1Config: undefined,
+                trustedPeers0conf: ['peer-for-this-network']
+            });
             const view: any = new WalletConfiguration({
                 navigation: {},
                 route: { params: { newEntry: true } },
@@ -1875,11 +1871,8 @@ describe('WalletConfiguration', () => {
             await view.createLdkNodeNewWallet('regtest');
 
             expect(
-                SettingsStoreModule.getLspConfigForNetwork
+                SettingsStoreModule.getLdkNodeLspConfig
             ).toHaveBeenLastCalledWith(settings, 'regtest');
-            expect(
-                SettingsStoreModule.getTrustedZeroConfPeers
-            ).toHaveBeenLastCalledWith(lspConfig);
             expect(createLdkNodeWallet).toHaveBeenLastCalledWith(
                 expect.objectContaining({
                     lsps1Config: undefined,

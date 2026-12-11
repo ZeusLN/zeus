@@ -83,6 +83,8 @@ import { themeColor } from '../utils/ThemeUtils';
 import { numberWithCommas, roundUpToWholeSats } from '../utils/UnitsUtils';
 import { buildOnChainUri, buildUnifiedUri } from '../utils/Bip21Utils';
 import { getAmountFromSats } from '../utils/AmountUtils';
+import { LSPS2_SPEC_URL } from '../utils/Lsps2Utils';
+import UrlUtils from '../utils/UrlUtils';
 import {
     ExpirationPreset,
     TimePeriod,
@@ -466,7 +468,7 @@ export default class Receive extends React.Component<
             if (
                 this.state.lspIsActive &&
                 new BigNumber(getSatAmount(lnurl.maxWithdrawable / 1000)).gt(
-                    this.props.ChannelsStore.totalInbound
+                    this.props.ChannelsStore.inboundForReceive
                 )
             ) {
                 needInbound = true;
@@ -485,7 +487,7 @@ export default class Receive extends React.Component<
                 this.state.lspIsActive &&
                 getSatAmount(amount) !== 0 &&
                 new BigNumber(getSatAmount(amount)).gt(
-                    this.props.ChannelsStore.totalInbound
+                    this.props.ChannelsStore.inboundForReceive
                 )
             ) {
                 needInbound = true;
@@ -573,7 +575,7 @@ export default class Receive extends React.Component<
                     this.state.lspIsActive &&
                     getSatAmount(amount) !== 0 &&
                     new BigNumber(getSatAmount(amount)).gt(
-                        this.props.ChannelsStore.totalInbound
+                        this.props.ChannelsStore.inboundForReceive
                     )
                 ) {
                     needInbound = true;
@@ -594,7 +596,7 @@ export default class Receive extends React.Component<
                     this.state.lspIsActive &&
                     new BigNumber(
                         getSatAmount(lnurl.maxWithdrawable / 1000)
-                    ).gt(this.props.ChannelsStore.totalInbound)
+                    ).gt(this.props.ChannelsStore.inboundForReceive)
                 ) {
                     needInbound = true;
                 }
@@ -653,6 +655,25 @@ export default class Receive extends React.Component<
         this.cleanup();
     };
 
+    // Flow wraps the invoice in its own, which keeps no memo, AMP or
+    // blinded paths and expires in an hour. With LSPS2 the node makes the
+    // invoice itself. "Create a wrapped invoice" is always Flow.
+    flowWrapsInvoice = (lspIsActive: boolean) =>
+        lspIsActive &&
+        (!!this.props.route.params?.forceLsp || !BackendUtils.isLsps2Active());
+
+    // More than the node can receive without a new channel, which only the
+    // LSP can open
+    needsInbound = (lspIsActive: boolean, satAmount: string | number) =>
+        lspIsActive &&
+        satAmount != '0' &&
+        new BigNumber(satAmount).gt(this.props.ChannelsStore.inboundForReceive);
+
+    // A JIT invoice keeps the hour too: the LSP drops a channel request
+    // nobody paid once its fee offer expires, and the app can't see when
+    expiryLocked = (lspIsActive: boolean, needInbound: boolean) =>
+        this.flowWrapsInvoice(lspIsActive) || (lspIsActive && needInbound);
+
     autoGenerateInvoice = (
         amount?: string,
         memo?: string,
@@ -667,6 +688,7 @@ export default class Receive extends React.Component<
         const { receiverName, orderId, orderTip, exchangeRate } = this.state;
         // Use passed lspIsActive parameter, fall back to state if not provided
         const effectiveLspIsActive = lspIsActive ?? this.state.lspIsActive;
+        const flowWraps = this.flowWrapsInvoice(effectiveLspIsActive);
         const { createUnifiedInvoice } = InvoicesStore;
         const skipOnchain = this.getSkipOnchain();
         const isCurrent = this.startInvoiceRequest();
@@ -718,19 +740,17 @@ export default class Receive extends React.Component<
             }
 
             createUnifiedInvoice({
-                memo: effectiveLspIsActive
+                memo: flowWraps
                     ? ''
                     : receiverName
                     ? `${receiverName}:  ${memo}`
                     : memo || '',
                 value: amount || '0',
-                expirySeconds: effectiveLspIsActive
+                expirySeconds: flowWraps
                     ? LOCKED_EXPIRY_SECONDS
                     : expirySeconds || '3600',
-                ampInvoice: effectiveLspIsActive ? false : ampInvoice || false,
-                blindedPaths: effectiveLspIsActive
-                    ? false
-                    : blindedPaths || false,
+                ampInvoice: flowWraps ? false : ampInvoice || false,
+                blindedPaths: flowWraps ? false : blindedPaths || false,
                 routeHints,
                 addressType: BackendUtils.supportsAddressTypeSelection()
                     ? addressType || '1'
@@ -909,7 +929,7 @@ export default class Receive extends React.Component<
                     if (Number(satAmount) > 0) {
                         const isCurrent = this.startInvoiceRequest();
                         createUnifiedInvoice({
-                            memo: lspIsActive
+                            memo: this.flowWrapsInvoice(lspIsActive)
                                 ? ''
                                 : receiverName
                                 ? `${receiverName}:  ${memo}`
@@ -1133,10 +1153,11 @@ export default class Receive extends React.Component<
     private modalBoxRef = React.createRef<ModalBox>();
 
     getFormattedDuration = () => {
-        const { expiry, timePeriod, lspIsActive } = this.state;
+        const { expiry, timePeriod, lspIsActive, needInbound } = this.state;
 
-        const expiryDisplay = lspIsActive ? LOCKED_EXPIRY : expiry;
-        const periodDisplay = lspIsActive ? LOCKED_TIME_PERIOD : timePeriod;
+        const locked = this.expiryLocked(lspIsActive, needInbound);
+        const expiryDisplay = locked ? LOCKED_EXPIRY : expiry;
+        const periodDisplay = locked ? LOCKED_TIME_PERIOD : timePeriod;
 
         return localizedExpiryDuration(expiryDisplay, periodDisplay);
     };
@@ -1180,12 +1201,28 @@ export default class Receive extends React.Component<
         } = this.state;
 
         const { showLspSettings } = LSPStore;
+        // the Flow explainer's minimum and wrapped-invoice walkthrough don't
+        // apply to LSPS2, whose LSP sets its own limits
+        const lsps2Explainer = needInbound && BackendUtils.isLsps2Active();
+        const flowWraps = this.flowWrapsInvoice(lspIsActive);
+        // whether switching the LSP on has Flow wrap the invoice, or has the
+        // LSPS2 LSP open a channel for an invoice the node makes itself
+        const lspSwitchWraps = this.flowWrapsInvoice(true);
+        const lockExpiry = this.expiryLocked(lspIsActive, needInbound);
         // the fee the shown invoice was priced with, not LSPStore.zeroConfFee,
         // which a later fee request can replace while this invoice is shown
         const zeroConfFee = InvoicesStore.payment_request_lsp_fee ?? undefined;
-        const requiresChannelSetup =
+        // an LSPS2 fee always buys a channel, and the Flow explanations it
+        // would link to describe wrapped invoices. "Create a wrapped
+        // invoice" stays on Flow
+        const lsps2Fee =
             !!zeroConfFee &&
-            new BigNumber(zeroConfFee).gte(LSP_MIN_CHANNEL_OPEN_FEE_SATS);
+            !this.props.route.params?.forceLsp &&
+            BackendUtils.isLsps2Active();
+        const requiresChannelSetup =
+            lsps2Fee ||
+            (!!zeroConfFee &&
+                new BigNumber(zeroConfFee).gte(LSP_MIN_CHANNEL_OPEN_FEE_SATS));
 
         const {
             createUnifiedInvoice,
@@ -1550,9 +1587,9 @@ export default class Receive extends React.Component<
             !onChainOnly &&
             ((BackendUtils.supportsCustomPreimages() &&
                 showCustomPreimageField) ||
-                (BackendUtils.isLNDBased() && !lspIsActive) ||
-                (BackendUtils.supportsAMP() && !lspIsActive) ||
-                (BackendUtils.supportsBolt11BlindedRoutes() && !lspIsActive));
+                (BackendUtils.isLNDBased() && !flowWraps) ||
+                (BackendUtils.supportsAMP() && !flowWraps) ||
+                (BackendUtils.supportsBolt11BlindedRoutes() && !flowWraps));
 
         const baseModalHeight = 300;
         const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 50;
@@ -1832,13 +1869,10 @@ export default class Receive extends React.Component<
                                     (selectedIndex == 0 ||
                                         selectedIndex == 1) && (
                                         <TouchableOpacity
+                                            disabled={lsps2Fee}
                                             onPress={() =>
                                                 navigation.navigate(
-                                                    new BigNumber(
-                                                        zeroConfFee
-                                                    ).gte(
-                                                        LSP_MIN_CHANNEL_OPEN_FEE_SATS
-                                                    )
+                                                    requiresChannelSetup
                                                         ? 'LspExplanationFees'
                                                         : 'LspExplanationRouting'
                                                 )
@@ -1877,11 +1911,7 @@ export default class Receive extends React.Component<
                                                     }}
                                                 >
                                                     {localeString(
-                                                        new BigNumber(
-                                                            zeroConfFee
-                                                        ).gte(
-                                                            LSP_MIN_CHANNEL_OPEN_FEE_SATS
-                                                        )
+                                                        requiresChannelSetup
                                                             ? selectedIndex ===
                                                               0
                                                                 ? 'views.Receive.lspExplainerUnified'
@@ -1912,22 +1942,24 @@ export default class Receive extends React.Component<
                                                         )}
                                                     </Text>
                                                 )}
-                                                <Text
-                                                    style={{
-                                                        fontFamily:
-                                                            'Roboto-Medium',
-                                                        color: themeColor(
-                                                            'secondaryText'
-                                                        ),
-                                                        fontSize: 15,
-                                                        top: 5,
-                                                        textAlign: 'right'
-                                                    }}
-                                                >
-                                                    {localeString(
-                                                        'general.tapToLearnMore'
-                                                    )}
-                                                </Text>
+                                                {!lsps2Fee && (
+                                                    <Text
+                                                        style={{
+                                                            fontFamily:
+                                                                'Roboto-Medium',
+                                                            color: themeColor(
+                                                                'secondaryText'
+                                                            ),
+                                                            fontSize: 15,
+                                                            top: 5,
+                                                            textAlign: 'right'
+                                                        }}
+                                                    >
+                                                        {localeString(
+                                                            'general.tapToLearnMore'
+                                                        )}
+                                                    </Text>
+                                                )}
                                             </AnimatedGradientBorder>
                                         </TouchableOpacity>
                                     )}
@@ -2296,20 +2328,33 @@ export default class Receive extends React.Component<
                                                                         'views.Receive.lspSwitchExplainer1'
                                                                     ),
                                                                     localeString(
-                                                                        'views.Receive.lspSwitchExplainer2'
+                                                                        lspSwitchWraps
+                                                                            ? 'views.Receive.lspSwitchExplainer2'
+                                                                            : 'views.Receive.lsps2SwitchExplainer'
                                                                     )
                                                                 ]}
                                                                 infoModalAdditionalButtons={[
-                                                                    {
-                                                                        title: localeString(
-                                                                            'general.learnMore'
-                                                                        ),
-                                                                        callback:
-                                                                            () =>
-                                                                                navigation.navigate(
-                                                                                    'LspExplanationOverview'
-                                                                                )
-                                                                    }
+                                                                    lspSwitchWraps
+                                                                        ? {
+                                                                              title: localeString(
+                                                                                  'general.learnMore'
+                                                                              ),
+                                                                              callback:
+                                                                                  () =>
+                                                                                      navigation.navigate(
+                                                                                          'LspExplanationOverview'
+                                                                                      )
+                                                                          }
+                                                                        : {
+                                                                              title: localeString(
+                                                                                  'views.Settings.LSP.lsps2Spec'
+                                                                              ),
+                                                                              callback:
+                                                                                  () =>
+                                                                                      UrlUtils.goToUrl(
+                                                                                          LSPS2_SPEC_URL
+                                                                                      )
+                                                                          }
                                                                 ]}
                                                             >
                                                                 {localeString(
@@ -2341,16 +2386,26 @@ export default class Receive extends React.Component<
                                                                             ?.forceLsp
                                                                     )
                                                                         return;
+                                                                    const nextLspIsActive =
+                                                                        !enableLSP &&
+                                                                        BackendUtils.supportsFlowLSP() &&
+                                                                        !flowLspNotConfigured;
                                                                     this.setState(
                                                                         {
                                                                             enableLSP:
                                                                                 !enableLSP,
                                                                             lspIsActive:
-                                                                                !enableLSP &&
-                                                                                BackendUtils.supportsFlowLSP() &&
-                                                                                !flowLspNotConfigured
+                                                                                nextLspIsActive,
+                                                                            needInbound:
+                                                                                this.needsInbound(
+                                                                                    nextLspIsActive,
+                                                                                    satAmount
+                                                                                )
                                                                         }
                                                                     );
+                                                                    // an error creating the invoice the other
+                                                                    // way, e.g. the LSP's, no longer applies
+                                                                    clearUnified();
                                                                     await updateSettings(
                                                                         {
                                                                             enableLSP:
@@ -2364,7 +2419,9 @@ export default class Receive extends React.Component<
                                                 )}
 
                                             {(!enableLSP ||
-                                                flowLspNotConfigured) && (
+                                                flowLspNotConfigured ||
+                                                (lspIsActive &&
+                                                    !flowWraps)) && (
                                                 <>
                                                     <Text
                                                         style={{
@@ -2423,30 +2480,21 @@ export default class Receive extends React.Component<
                                                     amount: string,
                                                     satAmount: string | number
                                                 ) => {
-                                                    let needInbound = false;
-                                                    if (
-                                                        lspIsActive &&
-                                                        satAmount != '0' &&
-                                                        new BigNumber(
-                                                            satAmount
-                                                        ).gt(
-                                                            this.props
-                                                                .ChannelsStore
-                                                                .totalInbound
-                                                        )
-                                                    ) {
-                                                        needInbound = true;
-                                                    }
                                                     this.setState({
                                                         value: amount,
                                                         satAmount,
-                                                        needInbound
+                                                        needInbound:
+                                                            this.needsInbound(
+                                                                lspIsActive,
+                                                                satAmount
+                                                            )
                                                     });
                                                 }}
                                             />
 
                                             {needInbound && (
                                                 <TouchableOpacity
+                                                    disabled={lsps2Explainer}
                                                     onPress={() =>
                                                         navigation.navigate(
                                                             'LspExplanationFees'
@@ -2480,10 +2528,15 @@ export default class Receive extends React.Component<
                                                                 fontSize: 15
                                                             }}
                                                         >
-                                                            {this.props
-                                                                .ChannelsStore
-                                                                .channels
-                                                                .length === 0
+                                                            {lsps2Explainer
+                                                                ? localeString(
+                                                                      'views.Wallet.KeypadPane.lsps2Explainer'
+                                                                  )
+                                                                : this.props
+                                                                      .ChannelsStore
+                                                                      .channels
+                                                                      .length ===
+                                                                  0
                                                                 ? localeString(
                                                                       'views.Wallet.KeypadPane.lspExplainerFirstChannel'
                                                                   )
@@ -2491,23 +2544,25 @@ export default class Receive extends React.Component<
                                                                       'views.Wallet.KeypadPane.lspExplainer'
                                                                   )}
                                                         </Text>
-                                                        <Text
-                                                            style={{
-                                                                fontFamily:
-                                                                    'Roboto-Medium',
-                                                                color: themeColor(
-                                                                    'secondaryText'
-                                                                ),
-                                                                fontSize: 15,
-                                                                top: 5,
-                                                                textAlign:
-                                                                    'right'
-                                                            }}
-                                                        >
-                                                            {localeString(
-                                                                'general.tapToLearnMore'
-                                                            )}
-                                                        </Text>
+                                                        {!lsps2Explainer && (
+                                                            <Text
+                                                                style={{
+                                                                    fontFamily:
+                                                                        'Roboto-Medium',
+                                                                    color: themeColor(
+                                                                        'secondaryText'
+                                                                    ),
+                                                                    fontSize: 15,
+                                                                    top: 5,
+                                                                    textAlign:
+                                                                        'right'
+                                                                }}
+                                                            >
+                                                                {localeString(
+                                                                    'general.tapToLearnMore'
+                                                                )}
+                                                            </Text>
+                                                        )}
                                                     </View>
                                                 </TouchableOpacity>
                                             )}
@@ -2516,12 +2571,12 @@ export default class Receive extends React.Component<
                                                 BackendUtils.supportsSettingInvoiceExpiration() && (
                                                     <Accordion
                                                         headerLayout="form"
-                                                        key={`receive-expiration-${lspIsActive}`}
+                                                        key={`receive-expiration-${lockExpiry}`}
                                                         id="receive-expiration"
                                                         title={localeString(
                                                             'views.Receive.expiration'
                                                         )}
-                                                        disabled={lspIsActive}
+                                                        disabled={lockExpiry}
                                                         renderHeader={(
                                                             isOpen
                                                         ) => (
@@ -2574,7 +2629,7 @@ export default class Receive extends React.Component<
                                                                     </Row>
                                                                 </View>
 
-                                                                {lspIsActive ? (
+                                                                {lockExpiry ? (
                                                                     <LockIcon
                                                                         fill={themeColor(
                                                                             'secondaryText'
@@ -2765,7 +2820,7 @@ export default class Receive extends React.Component<
                                                             )}
 
                                                         {BackendUtils.isLNDBased() &&
-                                                            !lspIsActive && (
+                                                            !flowWraps && (
                                                                 <View
                                                                     style={{
                                                                         flexDirection:
@@ -2838,7 +2893,7 @@ export default class Receive extends React.Component<
                                                             )}
 
                                                         {BackendUtils.isLNDBased() &&
-                                                            !lspIsActive &&
+                                                            !flowWraps &&
                                                             routeHints && (
                                                                 <Row>
                                                                     <Text
@@ -2948,7 +3003,7 @@ export default class Receive extends React.Component<
                                                             )}
 
                                                         {BackendUtils.supportsAMP() &&
-                                                            !lspIsActive && (
+                                                            !flowWraps && (
                                                                 <View
                                                                     style={{
                                                                         flexDirection:
@@ -3013,7 +3068,7 @@ export default class Receive extends React.Component<
                                                             )}
 
                                                         {BackendUtils.supportsBolt11BlindedRoutes() &&
-                                                            !lspIsActive && (
+                                                            !flowWraps && (
                                                                 <View
                                                                     style={{
                                                                         flexDirection:
@@ -3120,7 +3175,7 @@ export default class Receive extends React.Component<
                                                         const isCurrent =
                                                             this.startInvoiceRequest();
                                                         createUnifiedInvoice({
-                                                            memo: lspIsActive
+                                                            memo: flowWraps
                                                                 ? ''
                                                                 : receiverName
                                                                 ? `${receiverName}:  ${memo}`
@@ -3129,18 +3184,18 @@ export default class Receive extends React.Component<
                                                                 satAmount.toString() ||
                                                                 '0',
                                                             expirySeconds:
-                                                                lspIsActive
+                                                                lockExpiry
                                                                     ? LOCKED_EXPIRY_SECONDS
                                                                     : expirySeconds ||
                                                                       '3600',
                                                             lnurl,
                                                             ampInvoice:
-                                                                lspIsActive
+                                                                flowWraps
                                                                     ? false
                                                                     : ampInvoice ||
                                                                       false,
                                                             blindedPaths:
-                                                                lspIsActive
+                                                                flowWraps
                                                                     ? false
                                                                     : blindedPaths ||
                                                                       false,

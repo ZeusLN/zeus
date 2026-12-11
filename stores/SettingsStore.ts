@@ -14,6 +14,7 @@ import { VerifierRecord, hasLockCredential } from '../utils/LockVerifierUtils';
 import MigrationsUtils from '../utils/MigrationUtils';
 import { SETTINGS_VERSION } from '../utils/SettingsVersion';
 import { doTorRequest, RequestMethod } from '../utils/TorUtils';
+import ValidationUtils from '../utils/ValidationUtils';
 import {
     DEFAULT_SCORER_URL,
     DEFAULT_VSS_SERVER,
@@ -279,6 +280,16 @@ export interface Settings {
     lsps1HostMutinynet: string;
     lsps1Token: string;
     lsps1ShowPurchaseButton?: boolean; // deprecated
+    // LSPS2 (JIT channels on LDK Node)
+    lsps2PubkeyMainnet?: string;
+    lsps2PubkeyTestnet?: string;
+    lsps2PubkeyMutinynet?: string;
+    lsps2HostMainnet?: string;
+    lsps2HostTestnet?: string;
+    lsps2HostMutinynet?: string;
+    lsps2Token?: string;
+    // Who opens JIT channels on LDK Node; unset follows the default
+    jitChannelProvider?: JitChannelProvider;
     // Swaps
     swaps: SwapsSettings;
     // Lightning Address
@@ -1401,6 +1412,28 @@ export type LspNetwork =
           isSigNet?: boolean;
       };
 
+// LSPS2 LSPs for LDK Node JIT channels. Empty until ZEUS runs an LDK-based
+// LSP: LDK wallets keep using Flow unless the user sets one. Kept out of
+// DEFAULT_SETTINGS so a later default reaches existing users.
+// Don't fill these before the JIT fee has a cap: LdkNode.createInvoice lets
+// the LSP's opening fee reach the whole amount less 1 msat, and the fee is
+// only shown once the invoice exists.
+export const DEFAULT_LSPS2_PUBKEY_MAINNET = '';
+export const DEFAULT_LSPS2_HOST_MAINNET = '';
+export const DEFAULT_LSPS2_PUBKEY_TESTNET = '';
+export const DEFAULT_LSPS2_HOST_TESTNET = '';
+export const DEFAULT_LSPS2_PUBKEY_MUTINYNET = '';
+export const DEFAULT_LSPS2_HOST_MUTINYNET = '';
+
+export type JitChannelProvider = 'flow' | 'lsps2';
+
+// Kept out of DEFAULT_SETTINGS like DEFAULT_LSPS2_*, so changing it reaches
+// every user who never picked a provider
+export const DEFAULT_JIT_CHANNEL_PROVIDER: JitChannelProvider = 'lsps2';
+
+export const getJitChannelProvider = (settings: Settings): JitChannelProvider =>
+    settings.jitChannelProvider ?? DEFAULT_JIT_CHANNEL_PROVIDER;
+
 /**
  * Select LSP config values for a given network.
  * Accepts either a network string
@@ -1425,6 +1458,10 @@ export function getLspConfigForNetwork(
     defaultFlowHost: string;
     defaultLsps1Rest: string;
     defaultLsps1Host: string;
+    lsps2Pubkey: string;
+    lsps2Host: string;
+    defaultLsps2Pubkey: string;
+    defaultLsps2Host: string;
 } {
     const isMutinynet =
         typeof network === 'string'
@@ -1450,7 +1487,13 @@ export function getLspConfigForNetwork(
             defaultPubkey: DEFAULT_LSPS1_PUBKEY_MUTINYNET,
             defaultFlowHost: DEFAULT_LSP_MUTINYNET,
             defaultLsps1Rest: DEFAULT_LSPS1_REST_MUTINYNET,
-            defaultLsps1Host: DEFAULT_LSPS1_HOST_MUTINYNET
+            defaultLsps1Host: DEFAULT_LSPS1_HOST_MUTINYNET,
+            defaultLsps2Pubkey: DEFAULT_LSPS2_PUBKEY_MUTINYNET,
+            defaultLsps2Host: DEFAULT_LSPS2_HOST_MUTINYNET,
+            lsps2Pubkey:
+                settings.lsps2PubkeyMutinynet || DEFAULT_LSPS2_PUBKEY_MUTINYNET,
+            lsps2Host:
+                settings.lsps2HostMutinynet || DEFAULT_LSPS2_HOST_MUTINYNET
         };
     }
     if (isTestnet) {
@@ -1463,7 +1506,12 @@ export function getLspConfigForNetwork(
             defaultPubkey: DEFAULT_LSPS1_PUBKEY_TESTNET,
             defaultFlowHost: DEFAULT_LSP_TESTNET,
             defaultLsps1Rest: DEFAULT_LSPS1_REST_TESTNET,
-            defaultLsps1Host: DEFAULT_LSPS1_HOST_TESTNET
+            defaultLsps1Host: DEFAULT_LSPS1_HOST_TESTNET,
+            defaultLsps2Pubkey: DEFAULT_LSPS2_PUBKEY_TESTNET,
+            defaultLsps2Host: DEFAULT_LSPS2_HOST_TESTNET,
+            lsps2Pubkey:
+                settings.lsps2PubkeyTestnet || DEFAULT_LSPS2_PUBKEY_TESTNET,
+            lsps2Host: settings.lsps2HostTestnet || DEFAULT_LSPS2_HOST_TESTNET
         };
     }
     if (hasNoLsp) {
@@ -1486,7 +1534,17 @@ export function getLspConfigForNetwork(
             defaultPubkey: '',
             defaultFlowHost: '',
             defaultLsps1Rest: '',
-            defaultLsps1Host: ''
+            defaultLsps1Host: '',
+            lsps2Pubkey: custom(
+                settings.lsps2PubkeyMainnet || '',
+                DEFAULT_LSPS2_PUBKEY_MAINNET
+            ),
+            lsps2Host: custom(
+                settings.lsps2HostMainnet || '',
+                DEFAULT_LSPS2_HOST_MAINNET
+            ),
+            defaultLsps2Pubkey: '',
+            defaultLsps2Host: ''
         };
     }
     return {
@@ -1498,7 +1556,12 @@ export function getLspConfigForNetwork(
         defaultPubkey: DEFAULT_LSPS1_PUBKEY_MAINNET,
         defaultFlowHost: DEFAULT_LSP_MAINNET,
         defaultLsps1Rest: DEFAULT_LSPS1_REST_MAINNET,
-        defaultLsps1Host: DEFAULT_LSPS1_HOST_MAINNET
+        defaultLsps1Host: DEFAULT_LSPS1_HOST_MAINNET,
+        defaultLsps2Pubkey: DEFAULT_LSPS2_PUBKEY_MAINNET,
+        defaultLsps2Host: DEFAULT_LSPS2_HOST_MAINNET,
+        lsps2Pubkey:
+            settings.lsps2PubkeyMainnet || DEFAULT_LSPS2_PUBKEY_MAINNET,
+        lsps2Host: settings.lsps2HostMainnet || DEFAULT_LSPS2_HOST_MAINNET
     };
 }
 
@@ -1539,6 +1602,68 @@ export function isOlympusPeer(
     return (
         !!config.defaultPubkey && config.lsps1Pubkey === config.defaultPubkey
     );
+}
+
+interface LdkNodeLsp {
+    nodeId: string;
+    address: string;
+    token: string | null;
+}
+
+export interface LdkNodeLspConfig {
+    lsps1Config?: LdkNodeLsp;
+    lsps2Config?: LdkNodeLsp;
+    trustedPeers0conf: string[];
+}
+
+export function getLdkNodeLspConfig(
+    settings: Settings,
+    network: string | { isMutinynet: boolean; isTestNet: boolean }
+): LdkNodeLspConfig {
+    const lspConfig = getLspConfigForNetwork(settings, network);
+
+    // ldk-node aborts the app on iOS if it can't parse a peer, and the
+    // settings screens save as the user types, so only valid values pass
+    const lsps1Pubkey = lspConfig.lsps1Pubkey.trim().toLowerCase();
+    const lsps1Host = lspConfig.lsps1Host.trim();
+    const lsps1Config =
+        ValidationUtils.isValidPeerPubkey(lsps1Pubkey) &&
+        ValidationUtils.isValidPeerAddress(lsps1Host)
+            ? {
+                  nodeId: lsps1Pubkey,
+                  address: lsps1Host,
+                  token: settings.lsps1Token || null
+              }
+            : undefined;
+
+    // only the LSPS1 node ldk-node is given is trusted
+    const trustedPeers0conf = getTrustedZeroConfPeers({
+        defaultPubkey: lspConfig.defaultPubkey,
+        lsps1Pubkey: lsps1Config?.nodeId ?? '',
+        lsps1Host: lsps1Config?.address ?? ''
+    });
+
+    // With Flow chosen the LSPS2 LSP is left out, so the LSPS1 node stays the
+    // LSPS2 source: ldk-node lets only that source's channels carry a full
+    // HTLC in flight, and Flow sends most of a new channel in one HTLC.
+    const lsps2Pubkey = lspConfig.lsps2Pubkey.trim().toLowerCase();
+    const lsps2Host = lspConfig.lsps2Host.trim();
+    const lsps2Config =
+        getJitChannelProvider(settings) === 'lsps2' &&
+        ValidationUtils.isValidPeerPubkey(lsps2Pubkey) &&
+        ValidationUtils.isValidPeerAddress(lsps2Host)
+            ? {
+                  nodeId: lsps2Pubkey,
+                  address: lsps2Host,
+                  token: settings.lsps2Token || null
+              }
+            : undefined;
+
+    if (lsps2Config && !trustedPeers0conf.includes(lsps2Config.nodeId)) {
+        trustedPeers0conf.push(lsps2Config.nodeId);
+    }
+
+    return { lsps1Config, lsps2Config, trustedPeers0conf };
 }
 
 // Swaps

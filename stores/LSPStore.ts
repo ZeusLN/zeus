@@ -586,6 +586,8 @@ export default class LSPStore {
             settings.enableLSP &&
             // empty on a network with no LSP (regtest, plain signet)
             this.getFlowHost() &&
+            // receives go through the node's LSPS2 LSP instead
+            !BackendUtils.isLsps2Active() &&
             (implementation !== 'lnd' ||
                 (!enableTor &&
                     !this.nodeInfoStore.flowLspNotConfigured()

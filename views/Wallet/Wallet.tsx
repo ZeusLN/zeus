@@ -117,8 +117,7 @@ import SettingsStore, {
     PosEnabled,
     INTERFACE_KEYS,
     Settings,
-    getLspConfigForNetwork,
-    getTrustedZeroConfPeers
+    getLdkNodeLspConfig
 } from '../../stores/SettingsStore';
 import SyncStore from '../../stores/SyncStore';
 import UnitsStore from '../../stores/UnitsStore';
@@ -841,23 +840,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             }
 
             if (ldkMnemonic && ldkNodeDir) {
-                // Get LSPS1 config from settings based on network
-                const lspConfig = getLspConfigForNetwork(
-                    settings,
-                    ldkNetwork || 'mainnet'
-                );
-                const lsps1Token = settings.lsps1Token;
-
-                const lsps1Config =
-                    lspConfig.lsps1Pubkey && lspConfig.lsps1Host
-                        ? {
-                              nodeId: lspConfig.lsps1Pubkey,
-                              address: lspConfig.lsps1Host,
-                              token: lsps1Token || null
-                          }
-                        : undefined;
-
-                const trustedPeers = getTrustedZeroConfPeers(lspConfig);
+                const { lsps1Config, lsps2Config, trustedPeers0conf } =
+                    getLdkNodeLspConfig(settings, ldkNetwork || 'mainnet');
 
                 console.log('[LDK startup] calling startLdkNodeWallet');
                 SettingsStore.ldkNodeStarted = true;
@@ -879,7 +863,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                 ? DEFAULT_SCORER_URL
                                 : ldkScorerUrl,
                         lsps1Config,
-                        trustedPeers0conf: trustedPeers,
+                        lsps2Config,
+                        trustedPeers0conf,
                         vssServerUrl: ldkVssServer || DEFAULT_VSS_SERVER,
                         skipInit: justCreated,
                         onSyncStart: () => {
