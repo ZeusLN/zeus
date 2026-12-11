@@ -810,6 +810,14 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 message: `Http transport error None: error sending request for url (${mintUrl}/v1/swap)`
             });
 
+        // CDK's Error::Timeout, "Operation timeout", as the native modules
+        // reject it. It has no protocol code (50000 over the FFI)
+        const timeoutRejection = {
+            code: 'GENERIC_ERROR',
+            message: 'Operation timeout'
+        };
+        const timeoutError = () => mapCDKError(timeoutRejection);
+
         const token = (mintUrl: string, encodedToken: string, value = 100) =>
             new CashuToken({
                 mint: mintUrl,
@@ -958,6 +966,8 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 const lostOutputs = new Set<string>();
                 let inFlight: string | null = null;
                 let duringClaim: (() => Promise<void>) | null = null;
+                // What a cut-off claim fails with
+                let cutOffError: (mintUrl: string) => any = transportError;
                 const credit = (encoded: string) => {
                     spentAtMint.add(encoded);
                     credited.push(encoded);
@@ -972,13 +982,13 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                             if (hook) await hook();
                             if (down.has(mintUrl)) {
                                 sagas.add(encoded);
-                                throw transportError(mintUrl);
+                                throw cutOffError(mintUrl);
                             }
                             if (resetAfterSwap.has(mintUrl)) {
                                 spentAtMint.add(encoded);
                                 sagas.add(encoded);
                                 lostOutputs.add(encoded);
-                                throw transportError(mintUrl);
+                                throw cutOffError(mintUrl);
                             }
                             if (spentAtMint.has(encoded)) {
                                 // CDK moves the token's proofs to this
@@ -1049,6 +1059,9 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                     lostOutputs,
                     onNextClaim: (hook: () => Promise<void>) => {
                         duringClaim = hook;
+                    },
+                    cutOffWith: (makeError: (mintUrl: string) => any) => {
+                        cutOffError = makeError;
                     }
                 };
             };
@@ -1486,6 +1499,210 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 await rig.store.recoverIncompleteSagas();
 
                 expect(recoveredMints()).toEqual([deadMint, liveMint]);
+            });
+
+            describe('when the claim times out', () => {
+                // The mint does not answer in time, e.g. the connection
+                // hangs. The swap may or may not have reached it
+
+                it('maps the timeout to Generic', () => {
+                    expect(timeoutError().type).toBe('Generic');
+                });
+
+                it.each([
+                    ['the native module', timeoutRejection],
+                    [
+                        'a raw iOS FfiError',
+                        {
+                            message:
+                                'CashuDevKit.FfiError.Cdk(code: 50000, errorMessage: "Operation timeout")'
+                        }
+                    ],
+                    [
+                        'a raw Android FfiException',
+                        {
+                            message:
+                                'org.cashudevkit.FfiException$Cdk: code=50000, errorMessage=Operation timeout'
+                        }
+                    ]
+                ])(
+                    'flags the token and skips its mint for the sweep, as reported by %s',
+                    async (_case, rejection) => {
+                        const dead1 = token(deadMint, 'cashuBa1');
+                        const live = token(liveMint, 'cashuBb1');
+                        const dead2 = token(deadMint, 'cashuBa2');
+                        const rig = sagaRig([dead1, live, dead2]);
+                        rig.cutOffWith(() => mapCDKError(rejection));
+                        rig.down.add(deadMint);
+
+                        await rig.store.sweepOfflinePendingTokens();
+
+                        expect(receivedTokens()).toEqual([
+                            'cashuBa1',
+                            'cashuBb1'
+                        ]);
+                        expect(rig.store.offlinePendingTokens).toEqual([
+                            dead1,
+                            dead2
+                        ]);
+                        expect(dead1.claimInterrupted).toBe(true);
+                        expect(dead2.claimInterrupted).toBeUndefined();
+                        // Left out of the failed count, like a refused
+                        // connection
+                        expect(claimedCount()).toContain(
+                            '1 cashu.offlinePending.claimedMessage'
+                        );
+                        expect(claimedCount()).not.toContain(
+                            'cashu.offlinePending.failedMessage'
+                        );
+                    }
+                );
+
+                it('holds saga recovery back for its mint', async () => {
+                    const rig = sagaRig([
+                        token(deadMint, 'cashuBa1'),
+                        token(liveMint, 'cashuBb1')
+                    ]);
+                    rig.cutOffWith(timeoutError);
+                    rig.down.add(deadMint);
+                    await rig.store.sweepOfflinePendingTokens();
+                    rig.down.clear();
+
+                    await rig.store.recoverIncompleteSagas();
+
+                    expect(recoveredMints()).toEqual([liveMint]);
+                    expect(rig.credited).toEqual(['cashuBb1']);
+                });
+
+                it('does not report it as spent when recovery runs before the next sweep', async () => {
+                    const rig = sagaRig([
+                        token(deadMint, 'cashuBa1'),
+                        token(liveMint, 'cashuBb1')
+                    ]);
+                    rig.cutOffWith(timeoutError);
+                    await cutOffThenReload(rig);
+
+                    await rig.store.recoverIncompleteSagas();
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(rig.store.showOfflineSpentAlert).toBe(false);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
+                    expect(claimedCount()).toContain(
+                        '2 cashu.offlinePending.claimedMessage'
+                    );
+                    // each token credited once
+                    expect(rig.credited.sort()).toEqual([
+                        'cashuBa1',
+                        'cashuBb1'
+                    ]);
+                });
+
+                it('restores a token the mint swapped before the timeout and counts it as claimed', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    rig.cutOffWith(timeoutError);
+                    rig.resetAfterSwap.add(deadMint);
+                    await rig.store.sweepOfflinePendingTokens();
+                    rig.resetAfterSwap.clear();
+                    (Alert.alert as jest.Mock).mockClear();
+
+                    // e.g. the sweep on the next reconnect
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(CashuDevKit.restoreLostProofs).toHaveBeenCalledWith(
+                        deadMint
+                    );
+                    expect(rig.credited).toEqual(['cashuBa1']);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(rig.store.showOfflineSpentAlert).toBe(false);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
+                    expect(claimedCount()).toContain(
+                        '1 cashu.offlinePending.claimedMessage'
+                    );
+
+                    // and a later recovery does not credit it again
+                    await rig.store.recoverIncompleteSagas();
+                    expect(rig.credited).toEqual(['cashuBa1']);
+                });
+
+                it('keeps it queued without a failed alert and skips the mint when the restore times out', async () => {
+                    const rig = sagaRig([
+                        token(deadMint, 'cashuBa1'),
+                        token(deadMint, 'cashuBa2')
+                    ]);
+                    rig.cutOffWith(timeoutError);
+                    rig.resetAfterSwap.add(deadMint);
+                    await rig.store.sweepOfflinePendingTokens();
+                    rig.resetAfterSwap.clear();
+                    (Alert.alert as jest.Mock).mockClear();
+                    (CashuDevKit.receive as jest.Mock).mockClear();
+
+                    (
+                        CashuDevKit.restoreLostProofs as jest.Mock
+                    ).mockRejectedValueOnce(timeoutError());
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    // Marks the mint unreachable for the rest of the sweep and
+                    // skips the failed alert, matching a Network error
+                    expect(receivedTokens()).toEqual(['cashuBa1']);
+                    expect(
+                        rig.store.offlinePendingTokens.map(
+                            (t) => t.encodedToken
+                        )
+                    ).toEqual(['cashuBa1', 'cashuBa2']);
+                    expect(
+                        rig.store.offlinePendingTokens[0].restorePending
+                    ).toBe(true);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(Alert.alert).not.toHaveBeenCalled();
+
+                    // Next sweep retries only the restore (no second receive
+                    // for cashuBa1) and settles both tokens
+                    (CashuDevKit.receive as jest.Mock).mockClear();
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(receivedTokens()).toEqual(['cashuBa2']);
+                    expect(rig.credited).toEqual(['cashuBa1', 'cashuBa2']);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(claimedCount()).toContain(
+                        '2 cashu.offlinePending.claimedMessage'
+                    );
+                });
+
+                it('does not flag a claim that fails with another Generic error', async () => {
+                    // CDK's Error::Internal, which has no protocol code
+                    // either. If it stays, flagging it would hold recovery
+                    // back on the mint for as long as the token is queued
+                    const internalError = mapCDKError({
+                        code: 'GENERIC_ERROR',
+                        message: 'Internal Error'
+                    });
+                    expect(internalError.type).toBe('Generic');
+                    const dead1 = token(deadMint, 'cashuBa1');
+                    const dead2 = token(deadMint, 'cashuBa2');
+                    const rig = sagaRig([dead1, dead2]);
+                    rig.cutOffWith(() => internalError);
+                    rig.down.add(deadMint);
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(receivedTokens()).toEqual(['cashuBa1', 'cashuBa2']);
+                    expect(rig.store.offlinePendingTokens).toEqual([
+                        dead1,
+                        dead2
+                    ]);
+                    expect(dead1.claimInterrupted).toBeUndefined();
+                    expect(dead2.claimInterrupted).toBeUndefined();
+                    expect(claimedCount()).toContain(
+                        '2 cashu.offlinePending.failedMessage'
+                    );
+
+                    await rig.store.recoverIncompleteSagas();
+
+                    expect(recoveredMints()).toEqual([deadMint, liveMint]);
+                });
             });
         });
 
