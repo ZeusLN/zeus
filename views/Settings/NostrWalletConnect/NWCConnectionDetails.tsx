@@ -12,10 +12,10 @@ import { Route } from '@react-navigation/native';
 
 import Screen from '../../../components/Screen';
 import Header from '../../../components/Header';
-import { Body } from '../../../components/text/Body';
 import Button from '../../../components/Button';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import KeyValue from '../../../components/KeyValue';
+import Accordion from '../../../components/Accordion';
 import Amount from '../../../components/Amount';
 import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 
@@ -32,8 +32,9 @@ import NostrWalletConnectStore from '../../../stores/NostrWalletConnectStore';
 
 import NWCConnection from '../../../models/NWCConnection';
 import EditIcon from '../../../assets/images/SVG/Edit.svg';
-import Checkmark from '../../../assets/images/SVG/Checkmark.svg';
 import ClockIcon from '../../../assets/images/SVG/Clock.svg';
+
+import PermissionChips from './PermissionChips';
 
 interface NWCConnectionDetailsProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -58,6 +59,8 @@ export default class NWCConnectionDetails extends React.Component<
 > {
     private unsubscribeFocus?: () => void;
     private isUnmounted = false;
+    private scrollViewRef = React.createRef<ScrollView>();
+
     constructor(props: NWCConnectionDetailsProps) {
         super(props);
         this.state = {
@@ -427,6 +430,7 @@ export default class NWCConnectionDetails extends React.Component<
                 ) : connection ? (
                     <View style={{ flex: 1 }}>
                         <ScrollView
+                            ref={this.scrollViewRef}
                             style={styles.container}
                             showsVerticalScrollIndicator={false}
                         >
@@ -462,31 +466,16 @@ export default class NWCConnectionDetails extends React.Component<
                                         }
                                     />
 
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.created'
-                                        )}
-                                        value={DateTimeUtils.listFormattedDateShort(
-                                            connection.createdAt.getTime() /
-                                                1000
-                                        )}
-                                    />
-
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.lastUsed'
-                                        )}
-                                        value={
-                                            connection.lastUsed
-                                                ? DateTimeUtils.listFormattedDateShort(
-                                                      connection.lastUsed.getTime() /
-                                                          1000
-                                                  )
-                                                : localeString(
-                                                      'models.Invoice.never'
-                                                  )
-                                        }
-                                    />
+                                    {connection.expiresAt && (
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'general.expiresAt'
+                                            )}
+                                            value={DateTimeUtils.formatDate(
+                                                connection.expiresAt
+                                            )}
+                                        />
+                                    )}
 
                                     {connection.maxAmountSats ? (
                                         <KeyValue
@@ -519,7 +508,14 @@ export default class NWCConnectionDetails extends React.Component<
                                                                 )
                                                             }}
                                                         >
-                                                            {`(${connection.budgetRenewal})`}
+                                                            {`(${
+                                                                NostrConnectUtils.getBudgetRenewalOptions().find(
+                                                                    (option) =>
+                                                                        option.key ===
+                                                                        connection.budgetRenewal
+                                                                )?.title ??
+                                                                connection.budgetRenewal
+                                                            })`}
                                                         </Text>
                                                     )}
                                                 </View>
@@ -529,6 +525,20 @@ export default class NWCConnectionDetails extends React.Component<
 
                                     {connection.maxAmountSats && (
                                         <>
+                                            <KeyValue
+                                                keyValue={localeString(
+                                                    'views.Settings.NostrWalletConnect.remainingBudget'
+                                                )}
+                                                value={
+                                                    <Amount
+                                                        sats={
+                                                            connection.remainingBudget
+                                                        }
+                                                        toggleable
+                                                    />
+                                                }
+                                            />
+
                                             <KeyValue
                                                 keyValue={localeString(
                                                     'views.Settings.NostrWalletConnect.totalSpent'
@@ -558,20 +568,6 @@ export default class NWCConnectionDetails extends React.Component<
                                                     />
                                                 }
                                             />
-
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.remainingBudget'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        sats={
-                                                            connection.remainingBudget
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
                                         </>
                                     )}
 
@@ -595,38 +591,30 @@ export default class NWCConnectionDetails extends React.Component<
                                             />
                                         )}
 
-                                    {connection.expiresAt && (
-                                        <KeyValue
-                                            keyValue={localeString(
-                                                'general.expiresAt'
-                                            )}
-                                            value={DateTimeUtils.formatDate(
-                                                connection.expiresAt
-                                            )}
-                                        />
-                                    )}
-
                                     <KeyValue
                                         keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.connectionId'
+                                            'views.Settings.NostrWalletConnect.lastUsed'
                                         )}
-                                        value={connection.id}
-                                        showCopyIcon
+                                        value={
+                                            connection.lastUsed
+                                                ? DateTimeUtils.listFormattedDateShort(
+                                                      connection.lastUsed.getTime() /
+                                                          1000
+                                                  )
+                                                : localeString(
+                                                      'models.Invoice.never'
+                                                  )
+                                        }
                                     />
 
                                     <KeyValue
                                         keyValue={localeString(
-                                            'views.Settings.NostrWalletConnect.publicKey'
+                                            'views.Settings.NostrWalletConnect.created'
                                         )}
-                                        value={connection.pubkey}
-                                        showCopyIcon
-                                    />
-                                    <KeyValue
-                                        keyValue={localeString(
-                                            'nostr.relayUrl'
+                                        value={DateTimeUtils.listFormattedDateShort(
+                                            connection.createdAt.getTime() /
+                                                1000
                                         )}
-                                        value={connection.relayUrl}
-                                        showCopyIcon
                                     />
 
                                     {connection.description && (
@@ -637,102 +625,63 @@ export default class NWCConnectionDetails extends React.Component<
                                             value={connection.description}
                                         />
                                     )}
+                                    <Accordion
+                                        headerLayout="form"
+                                        id="nwc-connection-advanced"
+                                        scrollRef={this.scrollViewRef}
+                                        title={localeString('general.advanced')}
+                                    >
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.connectionId'
+                                            )}
+                                            value={connection.id}
+                                            showCopyIcon
+                                        />
+
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.publicKey'
+                                            )}
+                                            value={connection.pubkey}
+                                            showCopyIcon
+                                        />
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'nostr.relayUrl'
+                                            )}
+                                            value={connection.relayUrl}
+                                            showCopyIcon
+                                        />
+                                    </Accordion>
                                 </View>
                                 <View style={styles.section}>
-                                    <View style={styles.sectionTitle}>
-                                        <Body bold>
-                                            {localeString(
-                                                'views.Settings.NostrWalletConnect.permissions'
-                                            )}
-                                        </Body>
-                                        <Body>
-                                            ({connection.permissions.length} of{' '}
-                                            {
-                                                NostrConnectUtils.getAvailablePermissions()
-                                                    .length
-                                            }
+                                    <PermissionChips
+                                        permissions={connection.permissions}
+                                        onPressPermission={(permission) =>
+                                            this.props.ModalStore.toggleInfoModal(
+                                                {
+                                                    title: permission.title,
+                                                    text: [
+                                                        localeString(
+                                                            connection.permissions.includes(
+                                                                permission.key
+                                                            )
+                                                                ? 'views.Settings.NostrWalletConnect.permissions.allowed'
+                                                                : 'views.Settings.NostrWalletConnect.permissions.notAllowed'
+                                                        ),
+                                                        NostrConnectUtils.getPermissionDetail(
+                                                            permission.key,
+                                                            {
+                                                                hasBudget:
+                                                                    connection.hasBudgetLimit
+                                                            }
+                                                        )
+                                                    ]
+                                                }
                                             )
-                                        </Body>
-                                    </View>
-
-                                    <View style={styles.permissionsList}>
-                                        {NostrConnectUtils.getAvailablePermissions()
-                                            .sort((a, b) => {
-                                                const aActive =
-                                                    connection.permissions.includes(
-                                                        a.key
-                                                    );
-                                                const bActive =
-                                                    connection.permissions.includes(
-                                                        b.key
-                                                    );
-                                                if (aActive && !bActive)
-                                                    return -1;
-                                                if (!aActive && bActive)
-                                                    return 1;
-                                                return 0;
-                                            })
-                                            .map((permissionOption) => {
-                                                const isActive =
-                                                    connection.permissions.includes(
-                                                        permissionOption.key
-                                                    );
-                                                return (
-                                                    <View
-                                                        key={
-                                                            permissionOption.key
-                                                        }
-                                                        style={
-                                                            styles.permissionItem
-                                                        }
-                                                    >
-                                                        <View
-                                                            style={{
-                                                                opacity:
-                                                                    isActive
-                                                                        ? 1
-                                                                        : 0.3
-                                                            }}
-                                                        >
-                                                            <Checkmark
-                                                                fill={
-                                                                    isActive
-                                                                        ? themeColor(
-                                                                              'success'
-                                                                          )
-                                                                        : themeColor(
-                                                                              'secondaryText'
-                                                                          )
-                                                                }
-                                                                width={16}
-                                                                height={16}
-                                                                style={
-                                                                    styles.permissionIcon
-                                                                }
-                                                            />
-                                                        </View>
-                                                        <Text
-                                                            style={[
-                                                                styles.permissionText,
-                                                                {
-                                                                    color: isActive
-                                                                        ? themeColor(
-                                                                              'text'
-                                                                          )
-                                                                        : themeColor(
-                                                                              'secondaryText'
-                                                                          )
-                                                                }
-                                                            ]}
-                                                        >
-                                                            {NostrConnectUtils.getPermissionShortDescription(
-                                                                permissionOption.key
-                                                            )}
-                                                        </Text>
-                                                    </View>
-                                                );
-                                            })}
-                                    </View>
+                                        }
+                                    />
                                 </View>
                             </View>
                         </ScrollView>
@@ -757,38 +706,54 @@ export default class NWCConnectionDetails extends React.Component<
                                     </Text>
                                 </View>
                             )}
+                            {/* one main action; Regenerate and Delete share a
+                                quieter style, Delete marked by its red */}
                             <Button
                                 title={localeString(
                                     'views.Settings.NostrWalletConnect.viewConnectionSecret'
                                 )}
+                                icon={{ name: 'qr-code', size: 22 }}
                                 onPress={() =>
                                     this.viewConnectionSecret(connection.id)
                                 }
                                 disabled={regenerating || deleting}
-                                secondary
                                 noUppercase
                             />
-                            <Button
-                                title={localeString(
-                                    'views.Settings.NostrWalletConnect.regenerateConnection'
-                                )}
-                                onPress={this.confirmRegenerateConnection}
-                                disabled={regenerating || deleting}
-                                secondary={regenerating}
-                                noUppercase
-                            />
-                            <Button
-                                title={localeString(
-                                    'views.Settings.NostrWalletConnect.deleteConnection'
-                                )}
-                                onPress={() =>
-                                    this.deleteConnection(connection)
-                                }
-                                warning
-                                disabled={loading || deleting || regenerating}
-                                secondary={deleting}
-                                noUppercase
-                            />
+                            <View style={styles.actionRow}>
+                                <Button
+                                    title={localeString('general.regenerate')}
+                                    icon={{
+                                        name: 'autorenew',
+                                        size: 22,
+                                        color: themeColor('text')
+                                    }}
+                                    titleStyle={{ color: themeColor('text') }}
+                                    onPress={this.confirmRegenerateConnection}
+                                    disabled={regenerating || deleting}
+                                    secondary
+                                    adaptiveWidth
+                                    containerStyle={styles.actionButton}
+                                    noUppercase
+                                />
+                                <Button
+                                    title={localeString('general.delete')}
+                                    icon={{
+                                        name: 'delete-outline',
+                                        size: 22,
+                                        color: themeColor('text')
+                                    }}
+                                    onPress={() =>
+                                        this.deleteConnection(connection)
+                                    }
+                                    disabled={
+                                        loading || deleting || regenerating
+                                    }
+                                    warning
+                                    adaptiveWidth
+                                    containerStyle={styles.actionButton}
+                                    noUppercase
+                                />
+                            </View>
                         </View>
                     </View>
                 ) : null}
@@ -818,31 +783,20 @@ const styles = StyleSheet.create({
         gap: 4,
         marginBottom: 12
     },
-    permissionsList: {
-        flex: 1,
-        marginTop: 6
-    },
-    permissionItem: {
-        paddingVertical: 10,
-        marginBottom: 4,
-        borderRadius: 10,
-        marginTop: 4,
-        flexDirection: 'row',
-        alignItems: 'center'
-    },
-    permissionIcon: {
-        marginRight: 8
-    },
-    permissionText: {
-        fontSize: 14,
-        fontFamily: 'Roboto-Regular',
-        textTransform: 'capitalize',
-        fontWeight: '500'
-    },
     bottomContainer: {
         paddingHorizontal: 20,
         paddingVertical: 15,
         gap: 10
+    },
+    // Regenerate and Delete side by side, as wide as the button above
+    actionRow: {
+        flexDirection: 'row',
+        width: '90%',
+        alignSelf: 'center',
+        gap: 10
+    },
+    actionButton: {
+        flex: 1
     },
     inFlightWaitContainer: {
         flexDirection: 'row',

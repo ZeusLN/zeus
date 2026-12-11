@@ -2738,26 +2738,6 @@ describe('NostrConnectUtils', () => {
             expect(NostrConnectUtils.hasPaymentPermissions([])).toBe(false);
         });
     });
-
-    describe('getBudgetRenewalIndex', () => {
-        it('returns the index of a known renewal key', () => {
-            const options = NostrConnectUtils.getBudgetRenewalOptions();
-            const last = options.length - 1;
-            expect(
-                NostrConnectUtils.getBudgetRenewalIndex(options[last].key)
-            ).toBe(last);
-        });
-
-        it('returns 0 for an unknown key', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex('fortnightly')).toBe(
-                0
-            );
-        });
-
-        it('returns 0 when no renewal is set', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex(undefined)).toBe(0);
-        });
-    });
 });
 
 describe('NostrConnectUtils pay_invoice amount resolution', () => {
@@ -3207,5 +3187,40 @@ describe('NostrConnectUtils.lookupInvoicePaidFromNode', () => {
             ).resolves.toBeUndefined();
             expect(BackendUtils.lookupInvoice).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('NostrConnectUtils.getPermissionDetail', () => {
+    const P = 'views.Settings.NostrWalletConnect.permissions.';
+
+    it('explains balance and payments by whether there is a budget', () => {
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: true
+            })
+        ).toBe(`${P}getBalanceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: false
+            })
+        ).toBe(`${P}getBalanceDetail`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: true
+            })
+        ).toBe(`${P}payInvoiceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: false
+            })
+        ).toBe(`${P}payInvoiceDetail`);
+    });
+
+    it('explains every permission a connection can have', () => {
+        for (const { key } of NostrConnectUtils.getAvailablePermissions()) {
+            expect(
+                NostrConnectUtils.getPermissionDetail(key, { hasBudget: false })
+            ).toMatch(/Detail$/);
+        }
     });
 });
