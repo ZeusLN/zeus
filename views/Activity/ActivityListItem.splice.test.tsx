@@ -9,7 +9,10 @@ jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: (key: string) => `theme:${key}`
 }));
 jest.mock('../../stores/Stores', () => ({ notesStore: { notes: {} } }));
-jest.mock('../../components/Amount', () => 'Amount');
+jest.mock('../../components/Amount', () => {
+    const { Text } = require('react-native');
+    return ({ sats }: any) => <Text>{`amount:${sats}`}</Text>;
+});
 jest.mock('@rneui/themed', () => {
     const { Text, View } = require('react-native');
     const Part = ({ children }: any) => <View>{children}</View>;
@@ -34,10 +37,14 @@ const record = {
     startedAt: 0
 };
 
-const renderRow = (status: 'pending' | 'locked', spliceStore: any) =>
+const renderRow = (
+    status: 'pending' | 'locked',
+    spliceStore: any,
+    overrides: any = {}
+) =>
     render(
         <ActivityListItem
-            item={new Splice({ ...record, status })}
+            item={new Splice({ ...record, status, ...overrides })}
             onItemPress={jest.fn()}
             swapStore={{} as any}
             spliceStore={spliceStore}
@@ -68,5 +75,24 @@ describe('ActivityListItem splice row', () => {
 
         expect(statusText()).toContain('views.Splice.completed');
         expect(getSpliceConfirmations).not.toHaveBeenCalled();
+    });
+
+    it('labels our own splice by its direction and shows its amount', async () => {
+        await renderRow('locked', { getSpliceConfirmations: jest.fn() });
+
+        expect(screen.getByText('views.Splice.activityOut')).toBeOnTheScreen();
+        expect(screen.getByText('amount:30000')).toBeOnTheScreen();
+    });
+
+    it("labels a splice the peer started, without an amount it hasn't read yet", async () => {
+        await renderRow(
+            'pending',
+            { getSpliceConfirmations: () => null },
+            { initiator: 'remote', direction: undefined, amountSats: undefined }
+        );
+
+        expect(screen.getByText('views.Splice.activityPeer')).toBeOnTheScreen();
+        expect(screen.queryByText('views.Splice.activityIn')).toBeNull();
+        expect(screen.queryByText(/^amount:/)).toBeNull();
     });
 });

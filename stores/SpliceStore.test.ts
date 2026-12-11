@@ -731,6 +731,37 @@ describe('SpliceStore splice tracking', () => {
             expect(store.splices).toEqual([finished]);
         });
 
+        it('leaves the history and the splice in progress alone while the channel list is reset', async () => {
+            const store = await trackingStore();
+            await flushSaves();
+            const before = store.splices;
+
+            channelsStore.hasChannelData = false;
+            await refreshChannels([]);
+
+            expect(BackendUtils.getSpliceHistory).toHaveBeenCalledTimes(1);
+            expect(store.splices).toEqual(before);
+        });
+
+        it('reads the history again after a failed read, with the same splices in progress', async () => {
+            (BackendUtils.getSpliceHistory as jest.Mock).mockRejectedValueOnce(
+                new Error('offline')
+            );
+            const store = await trackingStore();
+            await flushSaves();
+            expect(store.splices.map((splice) => splice.txid)).toEqual([
+                'pending-txid'
+            ]);
+
+            await refreshChannels([clnChannel(reported)]);
+
+            expect(BackendUtils.getSpliceHistory).toHaveBeenCalledTimes(2);
+            expect(store.splices.map((splice) => splice.txid)).toEqual([
+                'pending-txid',
+                'earlier-txid'
+            ]);
+        });
+
         it('drops a history that lands after switching wallets', async () => {
             let answer: (value: any) => void = () => {};
             mockHistory(
@@ -843,8 +874,8 @@ describe('SpliceStore splice tracking', () => {
             ).toEqual(5);
         });
 
-        it('shows no negative count when the node is a block behind', async () => {
-            mockChain(102, { confirmationHeight: 103 });
+        it('shows no negative count when the node is blocks behind', async () => {
+            mockChain(101, { confirmationHeight: 103 });
             const store = await trackingStore();
 
             emit(pendingEvent);
@@ -937,6 +968,38 @@ describe('SpliceStore splice tracking', () => {
         emit(pendingEvent);
 
         expect(store.hasFailedSplice(channel as any)).toBe(false);
+    });
+
+    it("ignores a failed splice on a channel we're not splicing, such as a peer's attempt", async () => {
+        const store = await trackingStore();
+
+        emit({
+            type: 'spliceFailed',
+            userChannelId: 'user-chan',
+            channelId: 'chan'
+        });
+
+        expect(store.hasFailedSplice(channel as any)).toBe(false);
+    });
+
+    it('marks our own splice as failed when it fails before it is pending', async () => {
+        (BackendUtils.spliceIn as jest.Mock).mockResolvedValue({
+            success: true
+        });
+        const store = await trackingStore();
+        await store.splice({
+            direction: 'in',
+            fundingTxid: 'funding-txid',
+            amountSats: 50000
+        });
+
+        emit({
+            type: 'spliceFailed',
+            userChannelId: 'user-chan',
+            channelId: 'chan'
+        });
+
+        expect(store.hasFailedSplice(channel as any)).toBe(true);
     });
 
     it('does not report a closed channel as a failed splice', async () => {
