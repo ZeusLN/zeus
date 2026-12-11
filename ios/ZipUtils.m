@@ -13,6 +13,11 @@
 // ZipUtils: a channel backup is lnd's graph directory, usually tens to a few
 // hundred MB on a mobile node
 #define ZIP_MAX_UNZIP_BYTES (4ULL * 1024 * 1024 * 1024)
+// Upper bound on the size of a file decryptFile reads, as in the Android
+// ZipUtils. Its inputs are node-config exports (a few KB of JSON) and
+// Olympus channel backups, which the Olympus server limits to 15 MiB of
+// base64 in the upload body
+#define ZIP_MAX_DECRYPT_INPUT_BYTES (64ULL * 1024 * 1024)
 
 @implementation ZipUtils
 
@@ -496,6 +501,19 @@ RCT_EXPORT_METHOD(decryptFile:(NSString *)inputPath
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+        // The read below holds the whole file in memory, so the size is
+        // checked first. Symlinks are resolved so the size is that of the
+        // file the read opens, as File.length() gives on Android.
+        NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:[inputPath stringByResolvingSymlinksInPath] error:nil];
+        if (!attributes) {
+            reject(@"ERR_DECRYPT", [NSString stringWithFormat:@"Input file does not exist: %@", inputPath], nil);
+            return;
+        }
+        if ([attributes fileSize] > ZIP_MAX_DECRYPT_INPUT_BYTES) {
+            reject(@"ERR_DECRYPT", @"File too large to be a valid encrypted backup", nil);
+            return;
+        }
+
         NSData *fileData = [NSData dataWithContentsOfFile:inputPath];
         if (!fileData) {
             reject(@"ERR_DECRYPT", [NSString stringWithFormat:@"Input file does not exist: %@", inputPath], nil);
