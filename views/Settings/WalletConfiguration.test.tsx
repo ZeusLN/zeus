@@ -41,7 +41,11 @@ jest.mock('../../utils/DataClearUtils', () => ({
     clearCDKDatabaseForNode: jest.fn(() => Promise.resolve()),
     deleteNodeDataDirectoryWithRetry: jest.fn(() => Promise.resolve(true))
 }));
-jest.mock('../../utils/LndMobileUtils', () => ({}));
+jest.mock('../../utils/LndMobileUtils', () => ({
+    createLndWallet: jest.fn(),
+    optimizeNeutrinoPeers: jest.fn(() => Promise.resolve()),
+    stopLnd: jest.fn(() => Promise.resolve())
+}));
 jest.mock('../../utils/LdkNodeUtils', () => ({
     getDefaultEsploraServer: jest.fn(() => ''),
     getDefaultRgsServer: jest.fn(() => ''),
@@ -98,6 +102,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import WalletConfiguration from './WalletConfiguration';
 import { confirmAction } from '../../utils/ActionUtils';
 import { createLdkNodeWallet, stopLdkNode } from '../../utils/LdkNodeUtils';
+import { createLndWallet } from '../../utils/LndMobileUtils';
 import Storage from '../../storage';
 import { CUSTODIAL_LNDHUBS } from '../../utils/AddressUtils';
 import {
@@ -174,6 +179,19 @@ const interfaceDropdown = () =>
             n.props.title ===
                 'views.Settings.WalletConfiguration.walletInterface'
     )[0];
+
+// The Header mock does not render its props, so the right side of the
+// header is rendered on its own. Call it last: it replaces `screen`.
+const scanButton = async () => {
+    const header = screen.container.queryAll((n) => n.type === 'Header')[0];
+    await render(header.props.rightComponent);
+    return screen.container.queryAll((n) => n.type === 'Scan')[0];
+};
+
+const importButton = () =>
+    screen.queryByRole('button', {
+        name: 'views.Settings.AddEditNode.import'
+    });
 
 const LND_NODE = {
     implementation: 'lnd',
@@ -274,16 +292,6 @@ describe('WalletConfiguration', () => {
     });
 
     describe('header scan button', () => {
-        // The Header mock does not render its props, so the right side of
-        // the header is rendered on its own
-        const scanButton = async () => {
-            const header = screen.container.queryAll(
-                (n) => n.type === 'Header'
-            )[0];
-            await render(header.props.rightComponent);
-            return screen.container.queryAll((n) => n.type === 'Scan')[0];
-        };
-
         it.each([
             [
                 'an LDK Node',
@@ -314,6 +322,93 @@ describe('WalletConfiguration', () => {
         it('is shown on a new wallet', async () => {
             await renderView(undefined, { params: { newEntry: true } });
 
+            expect(await scanButton()).toBeDefined();
+        });
+    });
+
+    describe('while an embedded LND wallet is being created', () => {
+        // Presses Create on a new embedded LND wallet, with a connection
+        // string on the clipboard. createLndWallet stays pending until the
+        // test settles it.
+        const startCreating = async () => {
+            let fail: (error: Error) => void = () => {};
+            (createLndWallet as jest.Mock).mockReturnValue(
+                new Promise((_resolve, reject) => (fail = reject))
+            );
+            (Clipboard.getString as jest.Mock).mockResolvedValue(
+                LNDCONNECT_IMPORT
+            );
+            await render(
+                <WalletConfiguration
+                    {...({
+                        navigation: {
+                            goBack: jest.fn(),
+                            navigate: jest.fn(),
+                            reset: jest.fn()
+                        },
+                        route: {
+                            params: {
+                                node: { implementation: 'embedded-lnd' },
+                                newEntry: true
+                            }
+                        },
+                        SettingsStore: {
+                            settings: {
+                                privacy: { clipboard: true },
+                                selectedNode: 0
+                            },
+                            updateSettings: jest.fn(() => Promise.resolve()),
+                            setConnectingStatus: jest.fn()
+                        },
+                        SyncStore: { reset: jest.fn() }
+                    } as any)}
+                />
+            );
+            // The press handler waits for createLndWallet. The Pressable's
+            // onClick calls it without waiting for it, so the act below ends
+            // while the creation is pending (fireEvent would keep its act
+            // open until then).
+            const create = screen.getByRole('button', {
+                name: 'views.Settings.NodeConfiguration.createWallet'
+            });
+            await act(async () => {
+                create.props.onClick({ nativeEvent: {} });
+            });
+            const failCreation = async () => {
+                await act(async () => {
+                    fail(new Error('wallet creation failed'));
+                    await new Promise(setImmediate);
+                });
+            };
+            return { failCreation };
+        };
+
+        let log: jest.SpyInstance;
+        beforeEach(() => {
+            // createNewWallet logs the failed creation
+            log = jest.spyOn(console, 'log').mockImplementation(() => {});
+        });
+        afterEach(() => log.mockRestore());
+
+        it('offers no clipboard import, interface change or scan', async () => {
+            const { failCreation } = await startCreating();
+
+            expect(createLndWallet).toHaveBeenCalled();
+            expect(importButton()).not.toBeOnTheScreen();
+            expect(interfaceDropdown()).toBeUndefined();
+            const scan = await scanButton();
+
+            await failCreation();
+            expect(scan).toBeUndefined();
+        });
+
+        it('offers them again when the creation fails', async () => {
+            const { failCreation } = await startCreating();
+
+            await failCreation();
+
+            expect(importButton()).toBeOnTheScreen();
+            expect(interfaceDropdown()).toBeDefined();
             expect(await scanButton()).toBeDefined();
         });
     });
