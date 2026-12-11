@@ -41,7 +41,8 @@ const flush = () => new Promise((resolve) => setImmediate(resolve));
 const renderCreate = async (
     routes: string[],
     params: any = {},
-    mintUrls: string[] = [MINT_URL]
+    mintUrls: string[] = [MINT_URL],
+    cashu: object = {}
 ) => {
     const navigation = {
         navigate: jest.fn(),
@@ -73,7 +74,8 @@ const renderCreate = async (
         selectedMintUrl: MINT_URL,
         mintUrls,
         mintInfos: { [MINT_URL]: { name: 'Example Mint' } },
-        cashuWallets: { [MINT_URL]: { pubkey: 'pubkey' } }
+        cashuWallets: { [MINT_URL]: { pubkey: 'pubkey' } },
+        ...cashu
     };
     await render(
         <CreateCashuLightningAddress
@@ -409,6 +411,62 @@ describe('CreateCashuLightningAddress mints', () => {
         expect(
             findButton('views.Settings.LightningAddress.create').props.disabled
         ).toBe(false);
+    });
+
+    // The picker's values are mint URLs, so it shows the label of the option
+    // whose value is selectedValue
+    it('selects the mint by its URL', async () => {
+        await renderCreate(['Wallet', 'ReceiveEcash']);
+
+        expect(mintPickers()[0].props.selectedValue).toBe(MINT_URL);
+        expect(mintPickers()[0].props.values).toEqual([
+            { key: 'Example Mint', value: MINT_URL }
+        ]);
+    });
+
+    it('shows the URL of a selected mint that has no name', async () => {
+        await renderCreate(['Wallet', 'ReceiveEcash'], {}, [MINT_URL], {
+            mintInfos: {}
+        });
+
+        expect(mintPickers()[0].props.selectedValue).toBe(MINT_URL);
+        expect(mintPickers()[0].props.values).toEqual([
+            { key: MINT_URL, value: MINT_URL }
+        ]);
+    });
+
+    it('asks for a mint and disables create with no mint selected', async () => {
+        const { LightningAddressStore } = await renderCreate(
+            ['Wallet', 'ReceiveEcash'],
+            {},
+            [MINT_URL],
+            { selectedMintUrl: '' }
+        );
+
+        expect(mintPickers()[0].props.selectedValue).toBe('');
+        expect(mintPickers()[0].props.values).toEqual([
+            { key: 'cashu.selectMint', value: '' },
+            { key: 'Example Mint', value: MINT_URL }
+        ]);
+        expect(
+            findButton('views.Settings.LightningAddress.create').props.disabled
+        ).toBe(true);
+
+        await act(async () => mintPickers()[0].props.onValueChange(MINT_URL));
+
+        expect(mintPickers()[0].props.selectedValue).toBe(MINT_URL);
+        expect(mintPickers()[0].props.values).toEqual([
+            { key: 'Example Mint', value: MINT_URL }
+        ]);
+        expect(
+            findButton('views.Settings.LightningAddress.create').props.disabled
+        ).toBe(false);
+        await pressButton('views.Settings.LightningAddress.create');
+        await waitFor(() =>
+            expect(LightningAddressStore.createCashu).toHaveBeenCalledWith(
+                MINT_URL
+            )
+        );
     });
 });
 

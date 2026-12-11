@@ -2343,6 +2343,7 @@
     "views.Cashu.CashuInvoice.title": "Cashu Invoice",
     "views.Cashu.CashuPayment.title": "Cashu Payment",
     "cashu.mint": "Mint",
+    "cashu.selectMint": "Select a mint",
     "cashu.mints": "Mints",
     "cashu.randomizeMintSelection": "Random mint for receives",
     "cashu.randomMint": "Random mint",
