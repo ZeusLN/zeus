@@ -210,7 +210,8 @@ function setup(
         'NotesStore',
         'SwapStore',
         'NostrWalletConnectStore',
-        'UnitsStore'
+        'UnitsStore',
+        'ModalStore'
     ])
         view.props[name] = { reset: jest.fn() };
     const { AlertStore, NodeInfoStore, BalanceStore, ChannelsStore } =
@@ -232,6 +233,7 @@ function setup(
     view.props.SwapStore.fetchAndUpdateSwaps = jest.fn();
     view.props.LSPStore.initFlowLSP = jest.fn();
     view.props.PosStore.getOrders = jest.fn();
+    view.props.ModalStore.checkAndTriggerAnnouncements = jest.fn();
     view.state = { initialLoad: false, unlocked: true };
     view.setState = (patch: any) => Object.assign(view.state, patch);
     view.processPendingShareIntent = jest.fn();

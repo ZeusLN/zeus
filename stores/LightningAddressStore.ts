@@ -19,6 +19,7 @@ import {
 import { localeString } from '../utils/LocaleUtils';
 import { cashuErrorForDisplay } from '../utils/ErrorUtils';
 import { CDKErrorType } from '../cashu-cdk/types';
+import { getLocalizedSatsUnitLabel } from '../utils/AmountUtils';
 
 import Storage from '../storage';
 
@@ -686,8 +687,7 @@ export default class LightningAddressStore {
             const title = localeString('zeuspay.paymentReceived.title');
             const body = localeString('zeuspay.paymentReceived.body', {
                 value: value_commas,
-                unit:
-                    value_commas === '1' ? 'sat' : localeString('general.sats')
+                unit: getLocalizedSatsUnitLabel(value_commas !== '1')
             });
             if (Platform.OS === 'android') {
                 // @ts-ignore:next-line
