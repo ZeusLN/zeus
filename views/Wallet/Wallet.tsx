@@ -58,7 +58,8 @@ import {
     LndErrorCode,
     matchesLndErrorCode,
     retryOnTransientError,
-    waitForRpcReady
+    waitForRpcReady,
+    bindLndService
 } from '../../utils/LndMobileUtils';
 import {
     startLdkNodeWallet,
@@ -995,16 +996,20 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             return;
                         }
 
-                        // Skip stopLnd when wallet is already closed (e.g. after delete).
+                        // Ask LND itself whether a daemon is running instead
+                        // of trusting embeddedLndStarted: a JS reload resets
+                        // that flag while LND keeps running, and the start
+                        // would then be refused with "lnd already started".
+                        // stopLnd returns straight away when nothing runs
+                        // (e.g. after a delete).
                         // Stop even while this wallet's recovery is pending:
                         // a running daemon here belongs to another wallet or an
                         // earlier connect, since a restore that left lnd running
                         // for this wallet sets justCreatedNodeDir to its lndDir
                         // and skips this branch
-                        if (SettingsStore.embeddedLndStarted) {
-                            await stopLnd();
-                            if (!isCurrent()) return;
-                        }
+                        await bindLndService();
+                        await stopLnd();
+                        if (!isCurrent()) return;
 
                         if (settings?.ecash?.enableCashu)
                             await CashuStore.initializeWallets();

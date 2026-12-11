@@ -56,11 +56,8 @@ import {
     LndMobileEventEmitter,
     optimizeNeutrinoPeers,
     stopLnd,
-    waitForRpcReady,
-    STOP_LND_MAX_RETRIES,
-    STOP_LND_POLL_DELAY_MS
+    waitForRpcReady
 } from '../../utils/LndMobileUtils';
-import { sleep } from '../../utils/SleepUtils';
 
 import {
     createLdkNodeWallet,
@@ -892,11 +889,7 @@ export default class SeedRecovery extends React.PureComponent<
                         )
                     });
                     try {
-                        await stopLnd(
-                            STOP_LND_MAX_RETRIES,
-                            STOP_LND_POLL_DELAY_MS,
-                            true
-                        );
+                        await stopLnd(true);
                     } catch (e: any) {
                         console.log(
                             'stopLnd during restore (expected):',
@@ -904,11 +897,9 @@ export default class SeedRecovery extends React.PureComponent<
                         );
                     }
 
-                    // Clean up stale event listeners and give the Go
-                    // LND process time to fully shut down before
-                    // starting a new instance.
+                    // Clean up stale event listeners. No wait is needed:
+                    // stopLnd resolves once LND has fully shut down.
                     LndMobileEventEmitter.removeAllListeners('SubscribeState');
-                    await sleep(Platform.OS === 'ios' ? 2000 : 4000);
                 }
 
                 this.setState({

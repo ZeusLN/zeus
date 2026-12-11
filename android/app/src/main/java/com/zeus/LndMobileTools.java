@@ -9,7 +9,6 @@ import android.app.ActivityManager;
 import android.os.Build;
 import android.database.sqlite.SQLiteDatabase;
 import android.os.FileObserver;
-import android.os.Process;
 import android.util.Base64;
 import android.util.Log;
 import android.content.ComponentName;
@@ -106,24 +105,6 @@ class LndMobileTools extends ReactContextBaseJavaModule {
       return;
     }
     promise.resolve("File written: " + filename);
-  }
-
-  @ReactMethod
-  public void killLnd(Promise promise) {
-    boolean result = killLndProcess();
-    promise.resolve(result);
-  }
-
-  private boolean killLndProcess() {
-    String packageName = getReactApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getCurrentActivity().getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        Process.killProcess(p.pid);
-        return true;
-      }
-    }
-    return false;
   }
 
   @ReactMethod
@@ -731,19 +712,6 @@ class LndMobileTools extends ReactContextBaseJavaModule {
     }
 
     promise.resolve(processes);
-  }
-
-  @ReactMethod
-  public void checkLndProcessExist(Promise promise) {
-    String packageName = getReactApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getReactApplicationContext().getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        promise.resolve(true);
-        return;
-      }
-    }
-    promise.resolve(false);
   }
 
   @ReactMethod

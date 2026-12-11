@@ -85,6 +85,7 @@ import {
 } from '../../utils/DataClearUtils';
 import {
     optimizeNeutrinoPeers,
+    bindLndService,
     createLndWallet,
     stopLnd
 } from '../../utils/LndMobileUtils';
@@ -1366,39 +1367,34 @@ export default class WalletConfiguration extends React.Component<
     createNewWallet = async (network: string = 'Mainnet') => {
         const { recoveryCipherSeed, channelBackupsBase64, isSqlite } =
             this.state;
-        const { SettingsStore, SyncStore } = this.props;
-        const { embeddedLndStarted } = SettingsStore;
+        const { SyncStore } = this.props;
 
         this.setState({
             creatingWallet: true,
             errorCreatingWallet: false
         });
 
-        // CRITICAL: Stop old LND instance completely before creating new wallet
-        if (embeddedLndStarted) {
-            try {
-                console.log(
-                    'Stopping existing LND before creating new wallet...'
-                );
-                SyncStore.reset(); // Stop sync loop before stopping LND to prevent crash
-                await stopLnd();
-                console.log('LND stopped successfully');
-            } catch (error) {
-                console.log(
-                    'Error stopping LND before creating new wallet:',
-                    error
-                );
-                // Continue anyway - stopLnd handles errors gracefully
+        // CRITICAL: Stop old LND instance completely before creating new wallet.
+        // Ask LND itself instead of trusting embeddedLndStarted, which a JS
+        // reload resets while LND keeps running
+        SyncStore.reset(); // Stop sync loop before stopping LND to prevent crash
+        try {
+            await bindLndService();
+            if (await stopLnd()) {
+                console.log('Stopped the running LND before creating a wallet');
             }
+        } catch (error) {
+            console.log(
+                'Error stopping LND before creating new wallet:',
+                error
+            );
+            // Continue anyway - stopLnd handles errors gracefully
         }
 
         await optimizeNeutrinoPeers(network === 'Testnet');
 
         const lndDir = uuidv4();
 
-        if (!embeddedLndStarted) {
-            SyncStore.reset();
-        }
         let response;
         try {
             response = await createLndWallet({
