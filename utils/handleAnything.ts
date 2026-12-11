@@ -518,6 +518,41 @@ const handleAnything = async (
         // before the branches that search the text (clnrest+, lndconnect,
         // findlnurl).
         return ['PSBT', { psbt: value }];
+    } else if (data.startsWith('zeuscontact:')) {
+        // A contact card is JSON text that can contain an LNURL, a URL with
+        // /lnurlp/ or a connection string (in lnAddress or the
+        // description), so check it before the branches that search the
+        // text.
+        const zeusContactData = data.replace('zeuscontact:', '');
+        let parsed: unknown;
+        try {
+            parsed = JSON.parse(zeusContactData);
+        } catch {
+            parsed = null;
+        }
+        const card = normalizeContactData(parsed);
+
+        // Any JSON object is a card. ZEUS itself writes cards with an
+        // empty contactId (contacts saved before v0.8.1 only have an
+        // id), and the receiver does not use the sender's contactId.
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+            // Cards made before v0.11.0 could carry remote photo/banner
+            // URLs, which ContactDetails would load as soon as it opens
+            // and again on every display after saving.
+            const contact = ContactUtils.toCardContact(card);
+
+            return [
+                'ContactDetails',
+                {
+                    nostrContact: contact,
+                    isNostrContact: true
+                }
+            ];
+        }
+
+        // not a JSON object: there is nothing to open
+        if (isClipboardValue) return false;
+        throw new Error(localeString('utils.handleAnything.notValid'));
     } else if (value.includes('clnrest://') || value.includes('clnrest+')) {
         if (isClipboardValue) return true;
         const { host, port, rune, implementation, enableTor } =
@@ -1093,37 +1128,6 @@ const handleAnything = async (
                 localeString('utils.handleAnything.nostrProfileError')
             );
         }
-    } else if (data.startsWith('zeuscontact:')) {
-        const zeusContactData = data.replace('zeuscontact:', '');
-        let parsed: unknown;
-        try {
-            parsed = JSON.parse(zeusContactData);
-        } catch {
-            parsed = null;
-        }
-        const card = normalizeContactData(parsed);
-
-        // Any JSON object is a card. ZEUS itself writes cards with an
-        // empty contactId (contacts saved before v0.8.1 only have an
-        // id), and the receiver does not use the sender's contactId.
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            // Cards made before v0.11.0 could carry remote photo/banner
-            // URLs, which ContactDetails would load as soon as it opens
-            // and again on every display after saving.
-            const contact = ContactUtils.toCardContact(card);
-
-            return [
-                'ContactDetails',
-                {
-                    nostrContact: contact,
-                    isNostrContact: true
-                }
-            ];
-        }
-
-        // not a JSON object: there is nothing to open
-        if (isClipboardValue) return false;
-        throw new Error(localeString('utils.handleAnything.notValid'));
     } else if (AddressUtils.isValidTxHex(value)) {
         return ['TxHex', { txHex: value }];
     } else if (
