@@ -26,6 +26,10 @@ class CashuDevKitModule: RCTEventEmitter {
     // handles above. An initializeWallet publishes its handles only if no
     // later call has advanced it
     private var initGeneration: UInt64 = 0
+    // Database file name of the latest initializeWallet call, set with the
+    // generation. closeWalletDatabase advances the generation only for a
+    // call that targets the file it closes
+    private var initFileName: String?
 
     // Serial queue for thread-safe access to the properties above
     private let walletQueue = DispatchQueue(label: "app.zeusln.cashudevkit.wallet")
@@ -606,13 +610,14 @@ class CashuDevKitModule: RCTEventEmitter {
         // methods one at a time in the order JS called them, so generations
         // follow the order the wallets were opened in, while the Tasks
         // below can finish in any order
+        let dbPath = getDatabasePath(for: mnemonic)
         let generation: UInt64 = walletQueue.sync {
             self.initGeneration += 1
+            self.initFileName = (dbPath as NSString).lastPathComponent
             return self.initGeneration
         }
         Task {
             do {
-                let dbPath = getDatabasePath(for: mnemonic)
                 // createWalletDb returns a Rust-backed WalletDatabaseImpl,
                 // which WalletStore.custom hands to Rust by cloning its
                 // handle, so CDK's own database calls stay in Rust. A
@@ -1961,11 +1966,17 @@ class CashuDevKitModule: RCTEventEmitter {
                              resolve: @escaping RCTPromiseResolveBlock,
                              reject: @escaping RCTPromiseRejectBlock) {
         let disposed: Bool = walletQueue.sync {
+            // Cancel the latest initializeWallet if it targets this file, so
+            // it cannot reopen the database the caller is about to unlink. A
+            // latest call for another wallet's file is left to publish, and
+            // an older call for this file is already superseded by it
+            if self.initFileName == dbFileName {
+                self.initGeneration += 1
+            }
             guard let open = self.currentDbPath,
                   (open as NSString).lastPathComponent == dbFileName else {
                 return false
             }
-            self.initGeneration += 1
             self.repo = nil
             self.db = nil
             self.wallets.removeAll()

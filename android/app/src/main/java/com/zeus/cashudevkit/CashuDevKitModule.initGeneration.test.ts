@@ -29,12 +29,19 @@ const member = (name: string): string => {
 describe('Android initializeWallet generation', () => {
     const init = member('initializeWallet');
 
-    it('takes the generation under handleLock before the coroutine starts', () => {
+    // The file name is recorded with the generation, so closeWalletDatabase
+    // can tell whether the latest call opens the file it closes
+    it('takes the generation and the file under handleLock before the coroutine starts', () => {
+        const path = init.indexOf('val dbPath = getDatabasePath(mnemonic)');
         const take = init.indexOf(
-            'val generation = synchronized(handleLock) { ++initGeneration }'
+            'val generation = synchronized(handleLock) {'
         );
-        expect(take).toBeGreaterThan(-1);
-        expect(take).toBeLessThan(init.indexOf('scope.launch'));
+        expect(path).toBeGreaterThan(-1);
+        expect(take).toBeGreaterThan(path);
+        expect(init.slice(take, init.indexOf('scope.launch'))).toMatch(
+            /^val generation = synchronized\(handleLock\) \{\s*initFileName = File\(dbPath\)\.name\s*\+\+initGeneration\s*\}\s*$/
+        );
+        expect(source.match(/initFileName = /g)).toHaveLength(1);
     });
 
     it('publishes only while the generation is current', () => {
@@ -68,24 +75,28 @@ describe('Android initializeWallet generation', () => {
         expect(source.match(/repo = newRepo/g)).toHaveLength(1);
     });
 
-    it.each([
-        ['deleteWalletDatabase', 'synchronized(handleLock) {'],
-        // Only when the named database is the open one: a call for another
-        // wallet's file leaves the open wallet and a pending open alone
-        ['closeWalletDatabase', 'File(open).name == dbFileName'],
-        ['disposeHandles', 'synchronized(handleLock) {']
-    ])(
+    it.each(['deleteWalletDatabase', 'disposeHandles'])(
         '%s advances the generation before it takes the handles',
-        (name, after) => {
+        (name) => {
             const body = member(name);
             const lock = body.indexOf('synchronized(handleLock) {');
             const advance = body.indexOf('initGeneration++');
             expect(lock).toBeGreaterThan(-1);
             expect(advance).toBeGreaterThan(lock);
-            expect(advance).toBeGreaterThan(body.indexOf(after));
             expect(advance).toBeLessThan(body.indexOf('takeHandlesLocked()'));
         }
     );
+
+    // Only for a latest call that targets the closed file: a pending open
+    // of another wallet is left to publish. The open handles are taken
+    // when they are the closed file's, as before
+    it('closeWalletDatabase advances the generation only for an open of the closed file', () => {
+        const body = member('closeWalletDatabase');
+        expect(body).toMatch(
+            /synchronized\(handleLock\) \{\s*(?:\/\/[^\n]*\s*)*if \(initFileName == dbFileName\) \{\s*initGeneration\+\+\s*\}\s*val open = currentDbPath\s*if \(open != null && File\(open\)\.name == dbFileName\) \{\s*takeHandlesLocked\(\)/
+        );
+        expect(body.match(/initGeneration\+\+/g)).toHaveLength(1);
+    });
 
     it('runs onCatalystInstanceDestroy through disposeHandles', () => {
         expect(member('onCatalystInstanceDestroy')).toContain(
@@ -96,6 +107,7 @@ describe('Android initializeWallet generation', () => {
     // takeHandlesLocked clears the handles; every caller is either the
     // publication above, behind the generation check, or a teardown that
     // advances the generation in the same critical section
+    // (closeWalletDatabase only for an open of the file it closes)
     it('advances or checks the generation wherever the handles are taken', () => {
         const calls = [...source.matchAll(/takeHandlesLocked\(\)/g)]
             .map((match) => match.index!)

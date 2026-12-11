@@ -43,6 +43,24 @@ describe('iOS CashuDevKitModule initializeWallet generation: sources', () => {
         expect(advance).toBeLessThan(init.indexOf('Task {'));
     });
 
+    it('records the file the call opens together with its generation', () => {
+        const init = method('initializeWallet');
+        const take = between(
+            init,
+            'let generation: UInt64 = walletQueue.sync {',
+            'Task {'
+        );
+        expect(take).toContain(
+            'self.initFileName = (dbPath as NSString).lastPathComponent'
+        );
+        const path = init.indexOf(
+            'let dbPath = getDatabasePath(for: mnemonic)'
+        );
+        expect(path).toBeGreaterThan(-1);
+        expect(path).toBeLessThan(init.indexOf(take));
+        expect(source.match(/initFileName = /g)).toHaveLength(1);
+    });
+
     it('publishes only while the generation is current and rejects otherwise', () => {
         const init = method('initializeWallet');
         const publish = between(
@@ -72,24 +90,27 @@ describe('iOS CashuDevKitModule initializeWallet generation: sources', () => {
         expect(source.match(/repo = newRepo/g)).toHaveLength(1);
     });
 
-    it.each([
-        ['deleteWalletDatabase', 'walletQueue.sync {'],
-        // Only when the named database is the open one: a call for another
-        // wallet's file leaves the open wallet and a pending open alone
-        ['closeWalletDatabase', 'lastPathComponent == dbFileName'],
-        ['invalidate', 'walletQueue.sync {']
-    ])(
+    it.each(['deleteWalletDatabase', 'invalidate'])(
         '%s advances the generation before it clears the handles',
-        (name, after) => {
+        (name) => {
             const body = method(name);
             const queue = body.indexOf('walletQueue.sync {');
             const advance = body.search(/initGeneration \+= 1/);
             expect(queue).toBeGreaterThan(-1);
             expect(advance).toBeGreaterThan(queue);
-            expect(advance).toBeGreaterThan(body.indexOf(after));
             expect(advance).toBeLessThan(body.search(/repo = nil/));
         }
     );
+
+    // Only for a latest call that targets the closed file: a pending open
+    // of another wallet is left to publish
+    it('closeWalletDatabase advances the generation only for an open of the closed file', () => {
+        const body = method('closeWalletDatabase');
+        expect(body).toMatch(
+            /walletQueue\.sync \{\s*(?:\/\/[^\n]*\s*)*if self\.initFileName == dbFileName \{\s*self\.initGeneration \+= 1\s*\}\s*guard let open = self\.currentDbPath,/
+        );
+        expect(body.match(/initGeneration \+= 1/g)).toHaveLength(1);
+    });
 
     it('advances the generation in every queue block that clears the handles', () => {
         const clears = [...source.matchAll(/repo = nil/g)].map(
@@ -185,17 +206,23 @@ final class PreparedSend {}
 let walletDir = NSTemporaryDirectory() + "cashu-init-generation-\\(getpid())/"
 func dbPath(_ wallet: String) -> String { walletDir + wallet + ".db" }
 
-// Opening heldPath's database waits until the scenario releases it
-var heldPath = ""
-let holdEntered = DispatchSemaphore(value: 0)
-let holdRelease = DispatchSemaphore(value: 0)
+// Opening a held path's database waits until the scenario releases it
+final class Hold {
+    let entered = DispatchSemaphore(value: 0)
+    let release = DispatchSemaphore(value: 0)
+}
+let holdsLock = NSLock()
+var holds: [String: Hold] = [:]
 
 func createWalletDb(backend: WalletDbBackend) throws -> WalletDatabase {
     switch backend {
     case .sqlite(let path):
-        if path == heldPath {
-            holdEntered.signal()
-            holdRelease.wait()
+        holdsLock.lock()
+        let hold = holds.removeValue(forKey: path)
+        holdsLock.unlock()
+        if let hold = hold {
+            hold.entered.signal()
+            hold.release.wait()
         }
         return WalletDatabase(path: path)
     }
@@ -257,17 +284,32 @@ final class InitCall {
     }
 }
 
-// Starts opening A and waits until it is inside createWalletDb
-func startHeld(_ module: CashuDevKitModule) -> InitCall {
-    heldPath = dbPath("A")
-    let a = InitCall(module, "A")
-    waitOrFail(holdEntered, "A to open its database")
-    return a
+// Starts opening a wallet and waits until it is inside createWalletDb
+final class HeldCall {
+    let wallet: String
+    let hold: Hold
+    let call: InitCall
+    init(_ module: CashuDevKitModule, _ wallet: String) {
+        let hold = Hold()
+        holdsLock.lock()
+        holds[dbPath(wallet)] = hold
+        holdsLock.unlock()
+        self.wallet = wallet
+        self.hold = hold
+        self.call = InitCall(module, wallet)
+        waitOrFail(hold.entered, "\(wallet) to open its database")
+    }
+    func finish() -> String {
+        hold.release.signal()
+        waitOrFail(call.settled, wallet)
+        return call.outcome
+    }
 }
 
-func finishHeld(_ a: InitCall) {
-    holdRelease.signal()
-    waitOrFail(a.settled, "A")
+func openWallet(_ module: CashuDevKitModule, _ wallet: String) -> String {
+    let call = InitCall(module, wallet)
+    waitOrFail(call.settled, wallet)
+    return call.outcome
 }
 
 func closeDatabase(_ module: CashuDevKitModule, _ file: String) -> Any {
@@ -289,7 +331,11 @@ func closeDatabase(_ module: CashuDevKitModule, _ file: String) -> Any {
 //   sequential   A opens, then B opens
 //   overtaken    B is called and opens while A is still opening
 //   delete       deleteWalletDatabase while A is opening
-//   close        B is open, A is opening, closeWalletDatabase(B)
+//   close-open   A is open, closeWalletDatabase(A)
+//   close-reopen A is open and opening again, closeWalletDatabase(A)
+//   close-switch A is open, B is opening, closeWalletDatabase(A)
+//   close-pending B is open, A is opening, closeWalletDatabase(A)
+//   close-older  A is opening, then B is opening, closeWalletDatabase(A)
 //   close-other  B is open, A is opening, closeWalletDatabase(C)
 //   invalidate   invalidate() while A is opening
 func scenario(_ mode: String) -> [String: Any] {
@@ -307,18 +353,17 @@ func scenario(_ mode: String) -> [String: Any] {
         waitOrFail(b.settled, "B")
         report = ["a": a.outcome, "b": b.outcome, "aReleased": released("A")]
     case "overtaken":
-        let a = startHeld(module)
+        let a = HeldCall(module, "A")
         let b = InitCall(module, "B")
         waitOrFail(b.settled, "B")
-        finishHeld(a)
         report = [
-            "a": a.outcome,
+            "a": a.finish(),
             "b": b.outcome,
             "aReleased": released("A"),
             "bReleased": wasReleased(dbPath("B"))
         ]
     case "delete":
-        let a = startHeld(module)
+        let a = HeldCall(module, "A")
         var deleted: Any = "pending"
         let done = DispatchSemaphore(value: 0)
         module.deleteWalletDatabase({ value in
@@ -326,20 +371,35 @@ func scenario(_ mode: String) -> [String: Any] {
             done.signal()
         }, reject: { _, _, _ in done.signal() })
         waitOrFail(done, "deleteWalletDatabase")
-        finishHeld(a)
-        report = ["a": a.outcome, "deleted": deleted, "aReleased": released("A")]
-    case "close", "close-other":
-        let b = InitCall(module, "B")
-        waitOrFail(b.settled, "B")
-        let a = startHeld(module)
-        let closed = closeDatabase(module, mode == "close" ? "B.db" : "C.db")
-        finishHeld(a)
-        report = ["a": a.outcome, "closed": closed]
+        report = ["a": a.finish(), "deleted": deleted, "aReleased": released("A")]
+    case "close-open":
+        let a = openWallet(module, "A")
+        report = ["a": a, "closed": closeDatabase(module, "A.db")]
+    case "close-reopen":
+        let a = openWallet(module, "A")
+        let again = HeldCall(module, "A")
+        let closed = closeDatabase(module, "A.db")
+        report = ["a": a, "again": again.finish(), "closed": closed]
+    case "close-switch":
+        let a = openWallet(module, "A")
+        let b = HeldCall(module, "B")
+        let closed = closeDatabase(module, "A.db")
+        report = ["a": a, "b": b.finish(), "closed": closed]
+    case "close-pending", "close-other":
+        let b = openWallet(module, "B")
+        let a = HeldCall(module, "A")
+        let closed = closeDatabase(module, mode == "close-pending" ? "A.db" : "C.db")
+        report = ["a": a.finish(), "b": b, "closed": closed]
+    case "close-older":
+        let a = HeldCall(module, "A")
+        let b = HeldCall(module, "B")
+        let closed = closeDatabase(module, "A.db")
+        let bOutcome = b.finish()
+        report = ["a": a.finish(), "b": bOutcome, "closed": closed]
     case "invalidate":
-        let a = startHeld(module)
+        let a = HeldCall(module, "A")
         module.invalidate()
-        finishHeld(a)
-        report = ["a": a.outcome, "aReleased": released("A")]
+        report = ["a": a.finish(), "aReleased": released("A")]
     default:
         print("{\\"error\\":\\"unknown scenario \\(mode)\\"}")
         exit(1)
@@ -430,17 +490,57 @@ dispatchMain()
             });
         });
 
-        it('does not open a wallet after closeWalletDatabase closed the open one', () => {
-            expect(run('close')).toEqual({
-                a: 'rejected:INIT_SUPERSEDED',
+        // closeWalletDatabase cancels the latest initializeWallet only if
+        // that call targets the file it closes, and disposes the open
+        // handles only if they are that file's
+        it('closes the open wallet', () => {
+            expect(run('close-open')).toEqual({
+                a: 'resolved',
                 closed: true,
                 ...closed
+            });
+        });
+
+        it('does not reopen the closed wallet when it was opening again', () => {
+            expect(run('close-reopen')).toEqual({
+                a: 'resolved',
+                again: 'rejected:INIT_SUPERSEDED',
+                closed: true,
+                ...closed
+            });
+        });
+
+        it('lets the next wallet open when the previous open one is closed', () => {
+            expect(run('close-switch')).toEqual({
+                a: 'resolved',
+                b: 'resolved',
+                closed: true,
+                ...opened('B')
+            });
+        });
+
+        it('cancels a pending open of the closed file and keeps the open wallet', () => {
+            expect(run('close-pending')).toEqual({
+                a: 'rejected:INIT_SUPERSEDED',
+                b: 'resolved',
+                closed: false,
+                ...opened('B')
+            });
+        });
+
+        it('lets the latest open publish when an older open of the closed file is pending', () => {
+            expect(run('close-older')).toEqual({
+                a: 'rejected:INIT_SUPERSEDED',
+                b: 'resolved',
+                closed: false,
+                ...opened('B')
             });
         });
 
         it("leaves a pending open alone when closeWalletDatabase names another wallet's file", () => {
             expect(run('close-other')).toEqual({
                 a: 'resolved',
+                b: 'resolved',
                 closed: false,
                 ...opened('A')
             });

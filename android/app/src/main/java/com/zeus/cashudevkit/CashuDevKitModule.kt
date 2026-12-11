@@ -62,6 +62,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     // handles only if no later call has advanced it
     private var initGeneration = 0L
 
+    // Database file name of the latest initializeWallet call, set with the
+    // generation under handleLock. closeWalletDatabase advances the
+    // generation only for a call that targets the file it closes
+    private var initFileName: String? = null
+
     companion object {
         // Internal / non-routable IPv4 ranges as (network, prefix length):
         // 0/8 this network, 10/8 private, 100.64/10 shared CGNAT,
@@ -677,10 +682,13 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         // methods one at a time in the order JS called them, so generations
         // follow the order the wallets were opened in, while the coroutines
         // below can finish in any order
-        val generation = synchronized(handleLock) { ++initGeneration }
+        val dbPath = getDatabasePath(mnemonic)
+        val generation = synchronized(handleLock) {
+            initFileName = File(dbPath).name
+            ++initGeneration
+        }
         scope.launch {
             try {
-                val dbPath = getDatabasePath(mnemonic)
                 val database = WalletSqliteDatabase(dbPath)
 
                 val currencyUnit = parseCurrencyUnit(unit)
@@ -2339,9 +2347,15 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun closeWalletDatabase(dbFileName: String, promise: Promise) {
         val taken = synchronized(handleLock) {
+            // Cancel the latest initializeWallet if it targets this file, so
+            // it cannot reopen the database the caller is about to unlink. A
+            // latest call for another wallet's file is left to publish, and
+            // an older call for this file is already superseded by it
+            if (initFileName == dbFileName) {
+                initGeneration++
+            }
             val open = currentDbPath
             if (open != null && File(open).name == dbFileName) {
-                initGeneration++
                 takeHandlesLocked()
             } else {
                 null
