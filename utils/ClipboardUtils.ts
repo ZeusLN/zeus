@@ -84,8 +84,10 @@ const scheduleClear = (value: string, copy: number, clearAfterMs: number) => {
  *   not sync through Universal Clipboard and iOS removes it. No timer runs
  *   and the clipboard is not read back.
  * - Android marks the clip sensitive (ClipDescription.EXTRA_IS_SENSITIVE),
- *   which hides its text in the Android 13+ clipboard preview, and the timed
- *   clear below removes it.
+ *   which hides its text in the Android 13+ clipboard preview. If ZEUS does
+ *   not have window focus clearAfterMs after the write, the module clears the
+ *   clipboard without reading it, which also removes text the user copied in
+ *   another app in the meantime. Otherwise the timed clear below removes it.
  * If the module is missing or fails, the value is copied with
  * @react-native-clipboard/clipboard and the timed clear removes it.
  *
