@@ -7,6 +7,7 @@ bitcoin.initEccLib(ecc);
 import { nodeInfoStore } from '../stores/Stores';
 
 import Base64Utils from '../utils/Base64Utils';
+import { localeString } from '../utils/LocaleUtils';
 import NostrUtils from '../utils/NostrUtils';
 import { MAX_SATS, SATS_PER_BTC } from '../utils/BitcoinConstants';
 
@@ -98,7 +99,8 @@ const bitcoinQrParser = (input: string, prefix: string) => {
     let satAmount, lightning, offer, clinkNoffer;
     // The query is everything after the first '?'. Splitting on the prefix
     // or on every '?' would drop params that follow a second one.
-    const btcAddressAndParams = input.slice(prefix.length);
+    // A # starts the fragment, which is not part of the query (RFC 3986)
+    const btcAddressAndParams = input.slice(prefix.length).split('#')[0];
     const queryStart = btcAddressAndParams.indexOf('?');
     const btcAddress =
         queryStart === -1
@@ -107,23 +109,41 @@ const bitcoinQrParser = (input: string, prefix: string) => {
     const params =
         queryStart === -1 ? '' : btcAddressAndParams.slice(queryStart + 1);
 
-    const result: any = {};
-    // Later duplicates overwrite earlier ones in `result`, so count the
-    // amount params separately: a URI that repeats one (in either case)
-    // has no single amount to show the user.
-    let amountParams = 0;
+    // Parse keys the way a URL parser does (percent-decoded, any case) and
+    // count them, so a key that is repeated, or repeated in another case or
+    // encoding (lightning=, LIGHTNING=, %6Cightning=), can't pick a
+    // different value than another parser would.
+    const result: { [key: string]: string } = {};
+    const counts: { [key: string]: number } = {};
     params &&
         params.split('&').forEach(function (part) {
-            const item = part.split('=');
-            if (decodeURIComponent(item[0]).toLowerCase() === 'amount') {
-                amountParams++;
-            }
-            result[item[0]] = decodeURIComponent(item[1]);
+            const separator = part.indexOf('=');
+            const rawKey = separator === -1 ? part : part.slice(0, separator);
+            let key = rawKey;
+            try {
+                key = decodeURIComponent(rawKey);
+            } catch (e) {}
+            key = key.toLowerCase();
+            counts[key] = (counts[key] || 0) + 1;
+            result[key] =
+                separator === -1
+                    ? ''
+                    : decodeURIComponent(part.slice(separator + 1));
         });
 
+    // There is no single destination to pay when one is listed twice
+    for (const key of ['lightning', 'lno', 'noffer']) {
+        if (counts[key] > 1) {
+            throw new Error(
+                localeString('utils.AddressUtils.repeatedPaymentParam')
+            );
+        }
+    }
+
     const value = btcAddress;
-    if (amountParams === 1 && (result.amount || result.AMOUNT)) {
-        let amount = result.amount || result.AMOUNT;
+    // a repeated amount is ignored, so the user enters one
+    if (counts.amount === 1 && result.amount) {
+        let amount = result.amount;
         // BIP21 amounts must be plain decimals, but some wallets (including
         // old ZEUS versions) emit comma group separators (e.g. 1,234.56789).
         // Only de-group unambiguous thousands formatting; anything else
@@ -144,19 +164,19 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         }
     }
 
-    if (result.lightning || result.LIGHTNING) {
-        lightning = result.lightning || result.LIGHTNING;
+    if (result.lightning) {
+        lightning = result.lightning;
     }
 
-    if (result.lno || result.LNO) {
-        offer = result.lno || result.LNO;
+    if (result.lno) {
+        offer = result.lno;
     }
 
-    if (result.noffer || result.NOFFER) {
-        clinkNoffer = result.noffer || result.NOFFER;
+    if (result.noffer) {
+        clinkNoffer = result.noffer;
     }
 
-    return [value, satAmount, lightning, offer, clinkNoffer];
+    return [value, satAmount, lightning, offer, clinkNoffer] as const;
 };
 
 class AddressUtils {
@@ -199,10 +219,11 @@ class AddressUtils {
             if (parsedClinkNoffer) {
                 clinkNoffer = parsedClinkNoffer;
             }
-        } else if (input.includes('lightning:')) {
-            value = input.split('lightning:')[1];
-        } else if (input.includes('LIGHTNING:')) {
-            value = input.split('LIGHTNING:')[1];
+        } else if (/^lightning:/i.test(trimmed)) {
+            // anchored like bitcoin:, so a second lightning: inside a
+            // parameter (LIGHTNING:<invoice>?x=lightning:<invoice>) is not
+            // taken as the destination
+            value = trimmed.slice('lightning:'.length);
         } else if (input.includes('zeusln:')) {
             value = input.split('zeusln:')[1];
         } else {
@@ -216,7 +237,13 @@ class AddressUtils {
     // carrying an lno parameter, or undefined if there isn't a valid one
     extractBolt12Offer = (input: string): string | undefined => {
         if (!input) return undefined;
-        const { offer } = this.processBIP21Uri(input);
+        let offer;
+        try {
+            ({ offer } = this.processBIP21Uri(input));
+        } catch (e) {
+            // a URI that repeats lno has no single offer
+            return undefined;
+        }
         const candidate = offer || input;
         return this.isValidLightningOffer(candidate) ? candidate : undefined;
     };

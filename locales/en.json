@@ -1824,6 +1824,7 @@
     "backends.CLNRest.descriptionHashMismatch": "Core Lightning hashes the description itself: the description must be the text that description_hash is the SHA-256 of",
     "backends.LndHub.invoiceNotInList": "Invoice not in the list LndHub returned",
     "backends.LdkNode.withdrawalRequestNotPaid": "Timed out waiting for the withdrawal request to be paid",
+    "utils.AddressUtils.repeatedPaymentParam": "This payment code lists more than one Lightning invoice or offer, so it is not clear which one to pay",
     "utils.handleAnything.lightningAddressError": "Error fetching Lightning Address data",
     "utils.handleAnything.notValid": "Value provided was not a valid Bitcoin address or Lightning Invoice",
     "utils.handleAnything.lnurlAuthNotSupported": "LnurlAuth not supported by your node implementation",
