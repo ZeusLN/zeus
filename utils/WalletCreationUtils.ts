@@ -1,10 +1,15 @@
 import { v4 as uuidv4 } from 'uuid';
+import isEqual from 'lodash/isEqual';
 
-import { optimizeNeutrinoPeers, createLndWallet } from './LndMobileUtils';
-import { createLdkNodeWallet } from './LdkNodeUtils';
+import {
+    optimizeNeutrinoPeers,
+    createLndWallet,
+    stopLnd
+} from './LndMobileUtils';
+import { createLdkNodeWallet, stopLdkNode } from './LdkNodeUtils';
 import { localeString } from './LocaleUtils';
 
-import SettingsStore, { Settings } from '../stores/SettingsStore';
+import SettingsStore, { Node, Settings } from '../stores/SettingsStore';
 
 interface WalletCreationParams {
     settingsStore: SettingsStore;
@@ -71,6 +76,34 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
         }
     });
 
+    // Adds the new wallet to the stored list and resolves whether the
+    // write landed. The check above reads memory, which holds the
+    // defaults (no `nodes`) when the settings read failed at launch, so
+    // the write can still find wallets stored. It keeps them and adds
+    // the new one after them, since dropping either side loses a seed.
+    // The onboarding choices are then left out, because those screens
+    // showed the defaults in place of the user's settings, and
+    // selectedNode stays on the user's wallet. A refused write (failed
+    // settings load, data wipe) resolves with settings that lack the
+    // new wallet, hence the comparison.
+    const saveNode = async (node: Partial<Node>): Promise<boolean> => {
+        let nodes: Array<Partial<Node>> | undefined;
+        try {
+            const newSettings = await updateSettings((current: Settings) => {
+                const storedNodes = current.nodes || [];
+                nodes = [...storedNodes, node];
+                if (storedNodes.length > 0) return { nodes };
+                return { nodes, ...commonSettings(current) };
+            });
+            return !!nodes && isEqual(newSettings?.nodes, nodes);
+        } catch (e) {
+            // Callers await without a catch, so a rejected write must
+            // surface through onError rather than escape (#5024)
+            console.error('createOnboardingWallet: settings write failed', e);
+            return false;
+        }
+    };
+
     if (implementation === 'ldk-node') {
         onCreatingWallet();
 
@@ -83,20 +116,19 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
             });
 
             if (response && response.mnemonic) {
-                const nodes = [
-                    {
-                        implementation: 'ldk-node',
-                        ldkNetwork: 'mainnet',
-                        ldkNodeDir: nodeDir,
-                        ldkMnemonic: response.mnemonic,
-                        nickname: localeString('general.defaultNodeNickname')
-                    }
-                ];
-
-                await updateSettings((current: Settings) => ({
-                    nodes,
-                    ...commonSettings(current)
-                }));
+                const saved = await saveNode({
+                    implementation: 'ldk-node',
+                    ldkNetwork: 'mainnet',
+                    ldkNodeDir: nodeDir,
+                    ldkMnemonic: response.mnemonic,
+                    nickname: localeString('general.defaultNodeNickname')
+                });
+                if (!saved) {
+                    // The node was built for a wallet that is not stored
+                    await stopLdkNode();
+                    onError();
+                    return;
+                }
 
                 // Node is already built — tell Wallet.tsx to skip re-init
                 settingsStore.ldkNodeStarted = true;
@@ -135,31 +167,25 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
 
         const { wallet, seed, randomBase64 }: any = response;
         if (wallet && wallet.admin_macaroon) {
-            const nodes = [
-                {
-                    adminMacaroon: wallet.admin_macaroon,
-                    seedPhrase: seed.cipher_seed_mnemonic,
-                    walletPassword: randomBase64,
-                    embeddedLndNetwork: 'Mainnet',
-                    implementation: 'embedded-lnd',
-                    nickname: localeString('general.defaultNodeNickname'),
-                    lndDir,
-                    isSqlite: false
+            const saved = await saveNode({
+                adminMacaroon: wallet.admin_macaroon,
+                seedPhrase: seed.cipher_seed_mnemonic,
+                walletPassword: randomBase64,
+                embeddedLndNetwork: 'Mainnet',
+                implementation: 'embedded-lnd',
+                nickname: localeString('general.defaultNodeNickname'),
+                lndDir,
+                isSqlite: false
+            });
+            if (!saved) {
+                // createLndWallet left lnd running for a wallet that is
+                // not stored, and marked it for Wallet to reuse
+                try {
+                    await stopLnd();
+                } catch (e) {
+                    console.error('createOnboardingWallet: stopLnd failed', e);
                 }
-            ];
-
-            // Callers await without a catch, so a rejected write must
-            // surface through onError rather than escape (#5024)
-            try {
-                await updateSettings((current: Settings) => ({
-                    nodes,
-                    ...commonSettings(current)
-                }));
-            } catch (e) {
-                console.error(
-                    'createOnboardingWallet: settings write failed',
-                    e
-                );
+                settingsStore.justCreatedNodeDir = undefined;
                 onError();
                 return;
             }
