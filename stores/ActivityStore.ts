@@ -1,4 +1,4 @@
-import { action, observable, reaction, runInAction } from 'mobx';
+import { action, computed, observable, reaction, runInAction } from 'mobx';
 
 // LN
 import Payment from './../models/Payment';
@@ -150,6 +150,14 @@ export default class ActivityStore {
     @observable public error = false;
     @observable public activity: Array<ActivityItem> = [];
     @observable public filteredActivity: Array<ActivityItem> = [];
+
+    // The filtered activity as listed: a splice's row stands in for its own on-chain transaction.
+    // Exports take `filteredActivity`, which keeps the transaction and its fee.
+    @computed public get displayedActivity(): Array<ActivityItem> {
+        return ActivityFilterUtils.hideTransactionsShownAsSplices(
+            this.filteredActivity
+        );
+    }
     @observable public filters: Filter = DEFAULT_FILTERS;
     settingsStore: SettingsStore;
     paymentsStore: PaymentsStore;
@@ -375,13 +383,7 @@ export default class ActivityStore {
         additions = additions.concat(splices);
 
         if (BackendUtils.supportsOnchainSends()) {
-            // a splice's own row stands in for its on-chain transaction
-            const spliceTxids = new Set(splices.map((splice) => splice.txid));
-            additions = additions.concat(
-                transactions.filter(
-                    (transaction) => !spliceTxids.has(transaction.tx)
-                )
-            );
+            additions = additions.concat(transactions);
         }
 
         if (

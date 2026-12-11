@@ -238,7 +238,8 @@ export default class Activity extends React.PureComponent<
         const { loading, selectedPaymentForOrder, isCsvModalVisible } =
             this.state;
 
-        const { filteredActivity, getActivityAndFilter } = ActivityStore;
+        const { filteredActivity, displayedActivity, getActivityAndFilter } =
+            ActivityStore;
         const { recordPayment } = PosStore;
         const { settings } = SettingsStore;
         const { fiat } = settings;
@@ -408,9 +409,9 @@ export default class Activity extends React.PureComponent<
                     <View style={{ padding: 50 }}>
                         <LoadingIndicator />
                     </View>
-                ) : filteredActivity?.length > 0 ? (
+                ) : displayedActivity?.length > 0 ? (
                     <FlatList
-                        data={filteredActivity}
+                        data={displayedActivity}
                         renderItem={({ item }: { item: any }) => (
                             <ActivityListItem
                                 item={item}

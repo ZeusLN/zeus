@@ -69,7 +69,7 @@ describe('ActivityStore splices', () => {
         expect(activity[0].getAmount).toEqual(100000);
     });
 
-    it("hides the on-chain transaction a splice's row stands for", async () => {
+    it("keeps a splice's on-chain transaction, which exports need for its fee", async () => {
         const activity = await activityWith(
             [
                 new Transaction({
@@ -86,10 +86,11 @@ describe('ActivityStore splices', () => {
             [spliceRecord]
         );
 
-        expect(activity).toHaveLength(2);
+        expect(activity).toHaveLength(3);
         expect(activity[0]).toBeInstanceOf(Splice);
-        expect(activity[1]).toBeInstanceOf(Transaction);
-        expect((activity[1] as Transaction).tx).toEqual('payment-txid');
+        expect(
+            activity.slice(1).map((transaction: Transaction) => transaction.tx)
+        ).toEqual(['splice-txid', 'payment-txid']);
     });
 
     it('sorts splices in with everything else by time', async () => {
