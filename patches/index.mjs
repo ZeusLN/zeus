@@ -4,6 +4,7 @@
 import { patchJcenter } from './patch-jcenter.mjs';
 import { patchNativeEventEmitter } from './patch-native-event-emitter.mjs';
 import { patchReactNativeNotifications } from './patch-react-native-notifications.mjs';
+import { patchNotificationsCompletionOnce } from './patch-notifications-completion-once.mjs';
 import { patchNobleHashes } from './patch-noble-hashes.mjs';
 import { verifyKeychainCloudSync } from './verify-keychain-cloudsync.mjs';
 import { patchKeychainAtomicUpdate } from './patch-keychain-atomic-update.mjs';
@@ -16,6 +17,7 @@ console.log('Running postinstall patches...\n');
         patchJcenter();
         patchNativeEventEmitter();
         patchReactNativeNotifications();
+        patchNotificationsCompletionOnce();
         patchNobleHashes();
         verifyKeychainCloudSync();
         patchKeychainAtomicUpdate();
