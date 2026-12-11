@@ -209,6 +209,18 @@ describe('CoreLightningRequestHandler splices', () => {
             ]);
         });
 
+        it('asks the node for its transactions once for both lists', async () => {
+            respond(spliceIn);
+
+            await getChainTransactions();
+
+            expect(
+                mockPostRequest.mock.calls.filter(
+                    ([route]: [string]) => route === '/v1/listtransactions'
+                )
+            ).toHaveLength(1);
+        });
+
         it('lists a splice-out by what it paid to the wallet', async () => {
             respond([
                 walletDeposit(50_000_000),

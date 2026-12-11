@@ -1626,8 +1626,38 @@ describe('LdkNode.getSpliceTransactionStatus', () => {
         await new LdkNode().getSpliceTransactionStatus('splice-txid', 0);
 
         expect(global.fetch).toHaveBeenCalledWith(
-            'https://mutinynet.com/api/tx/splice-txid'
+            'https://mutinynet.com/api/tx/splice-txid',
+            { signal: expect.any(Object) }
         );
+    });
+
+    it("gives up on a server that doesn't answer within 10 seconds", async () => {
+        jest.useFakeTimers();
+        try {
+            global.fetch = jest.fn(
+                (_: string, init?: any) =>
+                    new Promise((_resolve, reject) =>
+                        init?.signal?.addEventListener('abort', () =>
+                            reject(new Error('aborted'))
+                        )
+                    )
+            ) as any;
+
+            const status = new LdkNode().getSpliceTransactionStatus(
+                'splice-txid',
+                0
+            );
+            const failure = status.catch((error: Error) => error);
+            jest.advanceTimersByTime(9999);
+            expect(
+                (global.fetch as jest.Mock).mock.calls[0][1]?.signal?.aborted
+            ).toBe(false);
+            jest.advanceTimersByTime(1);
+
+            expect(await failure).toEqual(new Error('aborted'));
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     it('reads the confirmation block and the new funding output', async () => {

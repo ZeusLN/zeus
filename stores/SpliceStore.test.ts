@@ -770,6 +770,31 @@ describe('SpliceStore splice tracking', () => {
             ];
         });
 
+        it("doesn't start a check while the last one is still waiting for the server", async () => {
+            mockChain(105, {});
+            const store = await trackingStore();
+            emit(pendingEvent);
+            await flushSaves();
+            const status = BackendUtils.getSpliceTransactionStatus as jest.Mock;
+            let answer: (value: any) => void = () => {};
+            status.mockClear();
+            status.mockReturnValue(
+                new Promise((resolve) => {
+                    answer = resolve;
+                })
+            );
+
+            const first = checkChain(store);
+            checkChain(store);
+            checkChain(store);
+            expect(status).toHaveBeenCalledTimes(1);
+
+            answer({});
+            await first;
+            await checkChain(store);
+            expect(status).toHaveBeenCalledTimes(2);
+        });
+
         it('counts confirmations from the block it confirmed in, for any splice', async () => {
             mockChain(105, { confirmationHeight: 103, fundingSats: 150000 });
             const store = await trackingStore();
