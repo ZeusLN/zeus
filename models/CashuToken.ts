@@ -35,6 +35,9 @@ export default class CashuToken extends BaseModel {
     // an offline sweep's claim of this token was cut off at an unreachable
     // mint, leaving a receive saga there (see CashuStore.runOfflineSweep)
     public claimInterrupted?: boolean;
+    // a later claim of a claimInterrupted token found it spent, and the
+    // restore that settles it could not run yet (see restoreCutOffClaim)
+    public restorePending?: boolean;
     public encodedToken?: string;
     public proofs: Proof[];
     public value?: number; // cached value from CDK

@@ -4246,10 +4246,19 @@ export default class CashuStore {
         // The sweep claims these tokens itself (CDK then finds the old saga
         // empty and only cleans it up, and if the mint had swapped the
         // token, the sweep restores its new proofs: restoreCutOffClaim),
-        // and the mint is recovered once they have left the queue
+        // and the mint is recovered once they have left the queue. A token
+        // waiting only for that restore (restorePending) holds nothing back:
+        // its later claim took its proofs from the old saga and found them
+        // spent, so recovery cannot credit it, and the mint's other sagas
+        // must not wait for a restore that may keep failing
         const sweptMints = new Set(
             this.offlinePendingTokens
-                .filter((token) => token.claimInterrupted && token.mint)
+                .filter(
+                    (token) =>
+                        token.claimInterrupted &&
+                        !token.restorePending &&
+                        token.mint
+                )
                 .map((token) => this.mintUrlKey(token.mint))
         );
         const mints = [...this.mintUrls, ...onDemand].filter((url) => {
@@ -7127,6 +7136,9 @@ export default class CashuStore {
                                 continue;
                             }
                             if (restored === 'unknown') {
+                                // Restored by the next sweep's claim, which
+                                // finds the token spent again
+                                token.restorePending = true;
                                 remaining.push(token);
                                 results.failed++;
                                 continue;

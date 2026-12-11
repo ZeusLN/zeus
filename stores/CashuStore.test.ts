@@ -1058,6 +1058,19 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                     CashuDevKit.recoverIncompleteSagas as jest.Mock
                 ).mock.calls.map(([mintUrl]) => mintUrl);
 
+            // Load the queue the last sweep stored, flags included, like a
+            // wallet reload
+            const reloadQueue = (rig: ReturnType<typeof sagaRig>) => {
+                const [, stored] = (Storage.setItem as jest.Mock).mock.calls
+                    .filter(([key]) =>
+                        /-cashu-offline-pending-tokens$/.test(key)
+                    )
+                    .pop();
+                rig.store.offlinePendingTokens = JSON.parse(
+                    JSON.stringify(stored)
+                ).map((token: any) => new CashuToken(token));
+            };
+
             // Both mints refuse the first sweep, then come back. The tokens
             // and their flags go through storage like a wallet reload
             const cutOffThenReload = async (
@@ -1067,14 +1080,7 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 rig.down.add(liveMint);
                 await rig.store.sweepOfflinePendingTokens();
                 rig.down.clear();
-                const [, stored] = (Storage.setItem as jest.Mock).mock.calls
-                    .filter(([key]) =>
-                        /-cashu-offline-pending-tokens$/.test(key)
-                    )
-                    .pop();
-                rig.store.offlinePendingTokens = JSON.parse(
-                    JSON.stringify(stored)
-                ).map((token: any) => new CashuToken(token));
+                reloadQueue(rig);
                 (CashuDevKit.receive as jest.Mock).mockClear();
                 (Alert.alert as jest.Mock).mockClear();
             };
@@ -1154,14 +1160,7 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                     rig.resetAfterSwap.add(deadMint);
                     await rig.store.sweepOfflinePendingTokens();
                     rig.resetAfterSwap.clear();
-                    const [, stored] = (Storage.setItem as jest.Mock).mock.calls
-                        .filter(([key]) =>
-                            /-cashu-offline-pending-tokens$/.test(key)
-                        )
-                        .pop();
-                    rig.store.offlinePendingTokens = JSON.parse(
-                        JSON.stringify(stored)
-                    ).map((token: any) => new CashuToken(token));
+                    reloadQueue(rig);
                     (CashuDevKit.receive as jest.Mock).mockClear();
                     (Alert.alert as jest.Mock).mockClear();
                 };
@@ -1228,6 +1227,32 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                         expect(rig.store.offlineSpentTokens).toEqual([]);
                     }
                 );
+
+                it('lets recovery run at the mint while the restore waits', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await swappedThenReset(rig);
+                    (
+                        CashuDevKit.restoreLostProofs as jest.Mock
+                    ).mockResolvedValueOnce(null);
+                    await rig.store.sweepOfflinePendingTokens();
+                    reloadQueue(rig);
+                    expect(
+                        rig.store.offlinePendingTokens[0].restorePending
+                    ).toBe(true);
+
+                    // The claim that found the token spent left no saga
+                    // that recovery could credit it from
+                    await rig.store.recoverIncompleteSagas();
+
+                    expect(recoveredMints()).toEqual([deadMint, liveMint]);
+                    expect(rig.credited).toEqual([]);
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(rig.credited).toEqual(['cashuBa1']);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                });
 
                 it('keeps it queued when the restore fails', async () => {
                     const rig = sagaRig([token(deadMint, 'cashuBa1')]);
