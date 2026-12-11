@@ -1763,13 +1763,19 @@ export default class WalletConfiguration extends React.Component<
                                     <LoadingIndicator size={30} />
                                 </View>
                             )}
-                            <ScanBadge
-                                onPress={() =>
-                                    navigation.navigate(
-                                        'HandleAnythingQRScanner'
-                                    )
-                                }
-                            />
+                            {/* Same guard as the clipboard import below: a
+                                scanned connection string replaces the form,
+                                and saving it would overwrite a set-up
+                                on-device wallet */}
+                            {!adminMacaroon && !ldkNodeInitialized && (
+                                <ScanBadge
+                                    onPress={() =>
+                                        navigation.navigate(
+                                            'HandleAnythingQRScanner'
+                                        )
+                                    }
+                                />
+                            )}
                         </Row>
                     }
                     navigation={navigation}
