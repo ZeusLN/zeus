@@ -581,13 +581,23 @@ export default class CashuStore {
             await this.waitForReceivesInFlight();
             // The user picked another wallet during the wait, or this
             // wallet's connect started over. The newer connect opens its own
-            // wallet, and native initializeWallet builds both at once, so
-            // whichever build finishes last would stay open
+            // wallet, and native keeps the wallet of the last initializeWallet
+            // call open, so this call must not come after the newer one's
             if (this.walletChangedSince(session, sessionNodeDir)) {
                 console.log('CDK: wallet changed during the wait, not opening');
                 return false;
             }
             await CashuDevKit.initializeWallet(mnemonic, 'sat');
+            // The wallet changed while native opened this one. Native drops
+            // an open that a later call overtook, but this one finished
+            // first and stays open until the newer connect's call replaces
+            // it. That connect sets cdkInitialized once its wallet is open
+            if (this.walletChangedSince(session, sessionNodeDir)) {
+                console.log(
+                    'CDK: wallet changed during the open, not using it'
+                );
+                return false;
+            }
 
             runInAction(() => {
                 this.cdkInitialized = true;
@@ -595,7 +605,13 @@ export default class CashuStore {
 
             console.log('CDK: Initialized successfully');
             return true;
-        } catch (e) {
+        } catch (e: any) {
+            // A later initializeWallet or a teardown of the open wallet came
+            // after this call, and native closed the wallet it opened
+            if (e?.type === 'InitSuperseded') {
+                console.log('CDK: initialization superseded, not using it');
+                return false;
+            }
             console.error('CDK: Initialization failed:', e);
             return false;
         }

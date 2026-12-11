@@ -57,6 +57,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     // a teardown from racing an initialization
     private val handleLock = Any()
 
+    // Advanced by every initializeWallet call and by every teardown of the
+    // handles above, under handleLock. An initializeWallet publishes its
+    // handles only if no later call has advanced it
+    private var initGeneration = 0L
+
     companion object {
         // Internal / non-routable IPv4 ranges as (network, prefix length):
         // 0/8 this network, 10/8 private, 100.64/10 shared CGNAT,
@@ -172,7 +177,10 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      * operating on a mix of the outgoing and incoming wallet's state.
      */
     private fun disposeHandles() {
-        destroyHandles(synchronized(handleLock) { takeHandlesLocked() })
+        destroyHandles(synchronized(handleLock) {
+            initGeneration++
+            takeHandlesLocked()
+        })
     }
 
     // ========================================================================
@@ -665,6 +673,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun initializeWallet(mnemonic: String, unit: String, promise: Promise) {
+        // Taken before the coroutine starts. React Native runs this module's
+        // methods one at a time in the order JS called them, so generations
+        // follow the order the wallets were opened in, while the coroutines
+        // below can finish in any order
+        val generation = synchronized(handleLock) { ++initGeneration }
         scope.launch {
             try {
                 val dbPath = getDatabasePath(mnemonic)
@@ -686,7 +699,15 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                 // of the session and its database file survives deletion as
                 // unreclaimed blocks. Building the new handles first keeps a
                 // construction failure from tearing down a working wallet.
+                //
+                // A later initializeWallet or a teardown advanced the
+                // generation after this call started: publishing would put
+                // this wallet back over the one opened since, or reopen the
+                // one just torn down. Destroy what was built here instead:
+                // dropping the references would leave its SQLite connection
+                // open until the Cleaner runs (see disposeHandles).
                 val outgoing = synchronized(handleLock) {
+                    if (initGeneration != generation) return@synchronized null
                     val previous = takeHandlesLocked()
                     db = database
                     repo = newRepo
@@ -699,6 +720,16 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                     currentDbPath = dbPath
                     isInitialized = true
                     previous
+                }
+                if (outgoing == null) {
+                    destroyHandles(listOf(newRepo, database))
+                    withContext(Dispatchers.Main) {
+                        promise.reject(
+                            "INIT_SUPERSEDED",
+                            "Wallet initialization superseded by a later call"
+                        )
+                    }
+                    return@launch
                 }
                 destroyHandles(outgoing)
 
@@ -2275,6 +2306,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         // in between, disposing one wallet's handles and unlinking another's
         // files
         val (path, taken) = synchronized(handleLock) {
+            initGeneration++
             Pair(currentDbPath, takeHandlesLocked())
         }
         destroyHandles(taken)
@@ -2309,6 +2341,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         val taken = synchronized(handleLock) {
             val open = currentDbPath
             if (open != null && File(open).name == dbFileName) {
+                initGeneration++
                 takeHandlesLocked()
             } else {
                 null

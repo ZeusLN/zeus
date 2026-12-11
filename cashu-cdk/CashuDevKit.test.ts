@@ -512,3 +512,31 @@ describe('mapCDKError', () => {
         });
     });
 });
+
+// The native modules reject an initializeWallet that a later one or a
+// teardown overtook with INIT_SUPERSEDED (project-loupe/audit-zeus#30)
+describe('CashuDevKit.initializeWallet superseded by a later call', () => {
+    const message = 'Wallet initialization superseded by a later call';
+
+    beforeEach(() => {
+        Object.values(mockNative).forEach((fn) => fn.mockReset());
+    });
+
+    it('maps the native code to InitSuperseded', () => {
+        expect(
+            mapCDKError(nativeRejection('INIT_SUPERSEDED', message))
+        ).toEqual({ type: CDKErrorType.InitSuperseded, message });
+    });
+
+    it('rejects with InitSuperseded and does not mark the wallet initialized', async () => {
+        const cdk = new CashuDevKit();
+        mockNative.initializeWallet.mockRejectedValue(
+            nativeRejection('INIT_SUPERSEDED', message)
+        );
+
+        await expect(cdk.initializeWallet('wallet one', 'sat')).rejects.toEqual(
+            { type: CDKErrorType.InitSuperseded, message }
+        );
+        expect(cdk.isInitialized()).toBe(false);
+    });
+});
