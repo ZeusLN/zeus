@@ -45,7 +45,7 @@ describe('Android LdkNodeModule build generation (source scan)', () => {
 
     it('captures a new generation when buildNode() starts', () => {
         const start = buildNode.indexOf(
-            'val generation = synchronized(nodeLock)'
+            'val (generation, previousBuild) = synchronized(nodeLock)'
         );
         expect(start).toBeGreaterThanOrEqual(0);
         expect(
@@ -170,6 +170,183 @@ describe('iOS LdkNodeModule build generation (source scan)', () => {
     });
 });
 
+// A restore build (failHard) that fails removes its storage dir so a partial
+// local DB cannot shadow VSS on the next attempt. If the same wallet is
+// reopened meanwhile, the newer build must not start in that dir until the
+// older build's cleanup has run. Each build waits for the previous build of
+// its own dir only.
+describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
+    const source = read(
+        'android/app/src/main/java/app/zeusln/zeus/LdkNodeModule.kt'
+    );
+    const buildNode = between(
+        source,
+        'fun buildNode(',
+        'private fun applyBuilderSettings('
+    );
+    const launch = buildNode.indexOf('moduleScope.launch');
+
+    it('queues behind the previous build of its dir where it takes the generation', () => {
+        const locked = between(
+            buildNode,
+            'val (generation, previousBuild) = synchronized(nodeLock)',
+            'moduleScope.launch'
+        );
+        expect(locked).toContain(
+            'this@LdkNodeModule.storageDirBuilds.put(storageDirPath, buildDone)'
+        );
+        expect(locked).toContain('++this@LdkNodeModule.buildGeneration');
+    });
+
+    it('builds in the dir it queued on', () => {
+        expect(buildNode.split('storedStorageDirPath')).toHaveLength(2);
+        expect(
+            buildNode.indexOf('val storageDirPath = this.storedStorageDirPath')
+        ).toBeLessThan(launch);
+        expect(buildNode).toContain('storageDirPath = storageDirPath,');
+    });
+
+    it('waits up to 10 s for the previous build of its dir before building', () => {
+        const wait = buildNode.indexOf(
+            'withTimeoutOrNull(10_000) { previousBuild.await() }'
+        );
+        expect(wait).toBeGreaterThan(launch);
+        expect(wait).toBeLessThan(buildNode.indexOf('Builder.fromConfig('));
+        expect(
+            between(
+                buildNode,
+                'withTimeoutOrNull(10_000) { previousBuild.await() }',
+                'return@launch'
+            )
+        ).toContain('promise.reject("build_in_progress"');
+    });
+
+    it('does not build after being superseded during the waits', () => {
+        const check = buildNode.indexOf('if (!isCurrentBuild(generation))');
+        expect(check).toBeGreaterThan(
+            buildNode.indexOf('previousBuild.await()')
+        );
+        expect(check).toBeGreaterThan(buildNode.indexOf('prev.join(10_000)'));
+        expect(check).toBeLessThan(buildNode.indexOf('val config = Config('));
+        expect(
+            between(buildNode, 'if (!isCurrentBuild(generation))', '}')
+        ).toContain('rejectSupersededBuild(null, promise)');
+    });
+
+    it('releases the dir after the failure cleanup, from the build thread once it is orphaned', () => {
+        const failHard = between(
+            buildNode,
+            'if (vssError != null && failHard)',
+            'return@launch'
+        );
+        expect(failHard).toContain('deleteRecursively()');
+        const finallyBlock = buildNode.slice(
+            buildNode.lastIndexOf('finally {')
+        );
+        expect(finallyBlock).toContain('if (!dualThreadReleasesDir)');
+        expect(finallyBlock).toContain(
+            'releaseStorageDir(buildDone, previousBuild)'
+        );
+
+        const orphan = between(
+            buildNode,
+            'if (!resultClaimed.compareAndSet(false, true))',
+            'dualThread.start()'
+        );
+        expect(orphan.indexOf('deleteRecursively()')).toBeGreaterThan(0);
+        expect(
+            orphan.indexOf('releaseStorageDir(buildDone, previousBuild)')
+        ).toBeGreaterThan(orphan.indexOf('deleteRecursively()'));
+        expect(between(buildNode, 'if (!completed) {', 'vssError =')).toContain(
+            'dualThreadReleasesDir = true'
+        );
+        expect(
+            buildNode.split('releaseStorageDir(buildDone, previousBuild)')
+        ).toHaveLength(3);
+    });
+
+    it('keeps the dir held after giving up until the previous build is done', () => {
+        const release = between(
+            source,
+            'private fun releaseStorageDir(',
+            'private suspend fun rejectSupersededBuild('
+        );
+        expect(release).toContain(
+            'previousBuild.invokeOnCompletion { buildDone.complete(Unit) }'
+        );
+    });
+});
+
+describe('iOS LdkNodeModule storage dir handoff (source scan)', () => {
+    const source = read('ios/LdkNodeMobile/LdkNodeModule.swift');
+    const buildNode = between(
+        source,
+        'func buildNode(',
+        'private func applyBuilderSettings('
+    );
+    const dispatch = buildNode.indexOf(
+        'DispatchQueue.global(qos: .userInitiated).async { [weak self] in'
+    );
+
+    it('queues behind the previous build of its dir before the build starts', () => {
+        const queue = buildNode.indexOf(
+            'self.queueStorageDirBuild(storageDirPath, buildDone: buildDone)'
+        );
+        expect(queue).toBeGreaterThan(
+            buildNode.indexOf('self.takeNodeAndAdvanceGeneration()')
+        );
+        expect(queue).toBeLessThan(dispatch);
+        // A build that gives up waiting holds the dir until the previous
+        // build is done
+        expect(buildNode.indexOf('previousBuild.notify(')).toBeLessThan(
+            dispatch
+        );
+    });
+
+    it('builds in the dir it queued on', () => {
+        expect(buildNode.split('storedStorageDirPath')).toHaveLength(2);
+        expect(
+            buildNode.indexOf('let storageDirPath = self.storedStorageDirPath')
+        ).toBeLessThan(dispatch);
+        expect(buildNode).toContain('storageDirPath: storageDirPath,');
+    });
+
+    it('waits up to 10 s for the previous build of its dir, then checks it is still current', () => {
+        const wait = buildNode.indexOf(
+            'previousBuild.wait(timeout: .now() + 10)'
+        );
+        expect(wait).toBeGreaterThan(dispatch);
+        expect(
+            between(
+                buildNode,
+                'previousBuild.wait(timeout: .now() + 10)',
+                'return'
+            )
+        ).toContain('reject("build_in_progress"');
+        const check = buildNode.indexOf(
+            'guard self.isCurrentBuild(generation) else'
+        );
+        expect(check).toBeGreaterThan(wait);
+        expect(check).toBeLessThan(buildNode.indexOf('let config = Config('));
+    });
+
+    it('is done with the dir only after the closure and its FFI call have finished', () => {
+        const closure = buildNode.slice(dispatch);
+        expect(closure.indexOf('defer { buildDone.leave() }')).toBeLessThan(
+            closure.indexOf('guard let self = self')
+        );
+        const workItem = between(
+            buildNode,
+            'let workItem = DispatchWorkItem {',
+            'async(execute: workItem)'
+        );
+        expect(workItem.indexOf('buildDone.leave()')).toBeGreaterThan(
+            workItem.indexOf('removeItem(atPath: storageDirPath)')
+        );
+        expect(workItem).toContain('buildDone.enter()');
+    });
+});
+
 // Compiles the iOS build/stop code out of LdkNodeModule.swift against fake
 // LDK Node types and runs the build/stop races. Needs swiftc and the
 // macOS SDK, so it is skipped on the Linux CI runners.
@@ -279,8 +456,53 @@ final class Node: NSObject {
     }
 }
 
+// Restore scenarios: the next failingDualBuilds dual-store builds write a
+// partial local DB and then fail (after failRelease if blockFailingBuild).
+// With writeWalletFiles, a successful build writes ldk_node_data.sqlite
+// into its storage dir when it enters VSS.
+var failingDualBuilds = 0
+var blockFailingBuild = false
+let failEntered = DispatchSemaphore(value: 0)
+let failRelease = DispatchSemaphore(value: 0)
+var writeWalletFiles = false
+struct VssRefused: Error {}
+
+// "ffi:<dir>" when a successful dual-store build enters VSS, and
+// "cleanup:<dir>" when the module removes a storage dir
+let events = NSMutableArray()
+func record(_ event: String, _ path: String) {
+    hookLock.lock()
+    events.add(event + ":" + URL(fileURLWithPath: path).lastPathComponent)
+    hookLock.unlock()
+}
+func writeFile(_ dir: String, _ name: String) {
+    try! Foundation.FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+    try! Data(name.utf8).write(to: URL(fileURLWithPath: dir + "/" + name))
+}
+func fileExists(_ path: String) -> Bool {
+    Foundation.FileManager.default.fileExists(atPath: path)
+}
+
+// Shadows Foundation's FileManager for the module code, so a scenario can
+// run code right before a failed build removes its storage dir
+var beforeRemove: (() -> Void)?
+final class FileManager {
+    static let \`default\` = FileManager()
+    func removeItem(atPath path: String) throws {
+        hookLock.lock()
+        let hook = beforeRemove
+        beforeRemove = nil
+        hookLock.unlock()
+        hook?()
+        record("cleanup", path)
+        try Foundation.FileManager.default.removeItem(atPath: path)
+    }
+}
+
 final class Builder {
-    static func fromConfig(config: Config) -> Builder { Builder() }
+    let config: Config?
+    init(_ config: Config? = nil) { self.config = config }
+    static func fromConfig(config: Config) -> Builder { Builder(config) }
     func setChainSourceEsplora(serverUrl: String, config: EsploraSyncConfig?) {}
     func setGossipSourceRgs(rgsServerUrl: String) {}
     func setPathfindingScoresSource(url: String) {}
@@ -289,6 +511,23 @@ final class Builder {
     func setLiquiditySourceLsps7(nodeId: PublicKey, address: SocketAddress, token: String?) {}
     func setFilesystemLogger(logFilePath: String, maxLogLevel: LogLevel) {}
     func buildWithDualStoreAndFixedHeaders(nodeEntropy: NodeEntropy, vssUrl: String, storeId: String, fixedHeaders: [String: String]) throws -> Node {
+        let dir = config!.storageDirPath
+        hookLock.lock()
+        let fail = failingDualBuilds > 0
+        if fail { failingDualBuilds -= 1 }
+        hookLock.unlock()
+        if fail {
+            writeFile(dir, "partial.sqlite")
+            if blockFailingBuild {
+                failEntered.signal()
+                failRelease.wait()
+            }
+            throw VssRefused()
+        }
+        if writeWalletFiles {
+            record("ffi", dir)
+            writeFile(dir, "ldk_node_data.sqlite")
+        }
         vssEntered.signal()
         vssRelease.wait()
         let node = Node()
@@ -312,12 +551,13 @@ ${module}
 }
 
 extension LdkNodeModule {
-    func configureForTest(vss: Bool) {
+    func configureForTest(vss: Bool, path: String = NSTemporaryDirectory(), failHard: Bool = false) {
         builder = Builder()
-        storedStorageDirPath = NSTemporaryDirectory()
+        storedStorageDirPath = path
         storedVssUrl = vss ? "https://vss.invalid" : nil
         storedVssStoreId = vss ? "store" : nil
         storedVssBuildTimeout = 30
+        storedVssFailOnError = failHard
     }
     var currentNode: Node? { getNode() }
 }
@@ -347,13 +587,73 @@ func node(_ index: Int) -> Node? {
     index < builtNodes.count ? builtNodes[index] as? Node : nil
 }
 
+func stopAndWait(_ module: LdkNodeModule) {
+    let stopped = DispatchSemaphore(value: 0)
+    module.stop({ _ in stopped.signal() }, rejecter: { _, _, _ in stopped.signal() })
+    waitOrFail(stopped, "stop")
+}
+
+// A restore build of dir "wallet" fails. While it fails, the wallet is
+// stopped and a new build of the next dir starts. Reports whether the new
+// build reached VSS within 1 s (before the old build's cleanup could run),
+// the order of the new build's VSS call and the old cleanup, and which
+// files are left.
+func restoreScenario(_ mode: String) -> [String: Any] {
+    let module = LdkNodeModule()
+    let root = NSTemporaryDirectory() + "ldk-restore-" + UUID().uuidString
+    let wallet = root + "/wallet"
+    let next = mode == "restore-other-wallet" ? root + "/other" : wallet
+    defer { try? Foundation.FileManager.default.removeItem(atPath: root) }
+    module.configureForTest(vss: true, path: wallet, failHard: true)
+    failingDualBuilds = 1
+    writeWalletFiles = true
+
+    var newBuild: BuildCall?
+    var newReachedVssFirst = false
+    let reopen = {
+        stopAndWait(module)
+        module.configureForTest(vss: true, path: next, failHard: true)
+        newBuild = BuildCall(module)
+        newReachedVssFirst = vssEntered.wait(timeout: .now() + 1) == .success
+    }
+
+    let old: BuildCall
+    if mode == "restore-reopen-during-vss" {
+        // Reopened while the old build is still in its VSS call
+        blockFailingBuild = true
+        old = BuildCall(module)
+        waitOrFail(failEntered, "old build to reach VSS")
+        reopen()
+        failRelease.signal()
+    } else {
+        // Reopened after the old build's VSS call failed, right before it
+        // removes the dir
+        beforeRemove = reopen
+        old = BuildCall(module)
+    }
+    waitOrFail(old.settled, "old build")
+    if !newReachedVssFirst { waitOrFail(vssEntered, "new build to reach VSS") }
+    vssRelease.signal()
+    waitOrFail(newBuild!.settled, "new build")
+    return [
+        "old": old.outcome,
+        "new": newBuild!.outcome,
+        "newReachedVssFirst": newReachedVssFirst,
+        "events": events,
+        "newFilesKept": fileExists(next + "/ldk_node_data.sqlite"),
+        "partialRemoved": !fileExists(wallet + "/partial.sqlite")
+    ]
+}
+
 // argv[1]:
 //   (none)      dual-store build, nothing interferes
 //   stop        stop() while the dual-store build waits on VSS
 //   overlap     an older build finishes while a newer buildNode() is
 //               taking the old node, right after it releases nodeLock
 //   local-stop  stop() while a local-only build is running
+//   restore-*   see restoreScenario
 func scenario(_ mode: String) -> [String: Any] {
+    if mode.hasPrefix("restore-") { return restoreScenario(mode) }
     let module = LdkNodeModule()
     if mode == "local-stop" {
         module.configureForTest(vss: false)
@@ -484,6 +784,41 @@ dispatchMain()
                 outcome: 'resolved',
                 published: false,
                 builtNodeStopped: true
+            });
+        });
+
+        it('starts a reopened wallet only after the failed restore removed its dir', () => {
+            expect(run('restore-reopen')).toEqual({
+                old: 'rejected:vss_error',
+                new: 'resolved',
+                newReachedVssFirst: false,
+                events: ['cleanup:wallet', 'ffi:wallet'],
+                newFilesKept: true,
+                partialRemoved: true
+            });
+        });
+
+        // The old build was superseded before it failed, and still removes
+        // its partial local DB
+        it('makes a wallet reopened during a restore wait for that restore to fail and clean up', () => {
+            expect(run('restore-reopen-during-vss')).toEqual({
+                old: 'rejected:vss_error',
+                new: 'resolved',
+                newReachedVssFirst: false,
+                events: ['cleanup:wallet', 'ffi:wallet'],
+                newFilesKept: true,
+                partialRemoved: true
+            });
+        });
+
+        it('does not delay a build of another wallet while a restore cleans up', () => {
+            expect(run('restore-other-wallet')).toEqual({
+                old: 'rejected:vss_error',
+                new: 'resolved',
+                newReachedVssFirst: true,
+                events: ['ffi:other', 'cleanup:wallet'],
+                newFilesKept: true,
+                partialRemoved: true
             });
         });
     }
