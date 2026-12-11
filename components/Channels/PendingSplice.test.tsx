@@ -128,6 +128,15 @@ describe('PendingSplice', () => {
         ).toBeOnTheScreen();
     });
 
+    it('waits for the peer from exactly the required depth', async () => {
+        await renderSplice({}, { current: 6, total: 6 });
+
+        expect(screen.getByText('6 / 6')).toBeOnTheScreen();
+        expect(
+            screen.getByText('views.Channel.waitingForPeer')
+        ).toBeOnTheScreen();
+    });
+
     it('does not wait for the peer before the required depth', async () => {
         await renderSplice({}, { current: 5, total: 6 });
 

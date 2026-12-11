@@ -36,6 +36,7 @@ import { SharedScreen, SharedText } from '../../components/SharedTransition';
 import PrivacyUtils from '../../utils/PrivacyUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import { findListedChannel } from '../../utils/SpliceUtils';
 import {
     formatLeaseDuration,
     getLeaseDisplay,
@@ -244,18 +245,11 @@ export default class ChannelView extends React.Component<
             closedByFailedCloseChannelPoint
         } = ChannelsStore;
 
-        // A splice changes the channel's funding and capacity when it locks,
-        // so show the channel as listed now rather than as it was opened.
-        // LDK keeps user_channel_id across splices, Core Lightning its
-        // channel id
-        const channel =
-            ChannelsStore.enrichedChannels.find((c) =>
-                openedChannel.user_channel_id
-                    ? c.user_channel_id === openedChannel.user_channel_id
-                    : BackendUtils.supportsSplicing() &&
-                      !!openedChannel.chan_id &&
-                      c.chan_id === openedChannel.chan_id
-            ) || openedChannel;
+        const channel = findListedChannel(
+            openedChannel,
+            ChannelsStore.enrichedChannels,
+            BackendUtils.supportsSplicing()
+        );
 
         const pendingSplice = SpliceStore.getPendingSplice(channel);
 

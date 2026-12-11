@@ -13,6 +13,7 @@ jest.mock('./LocaleUtils', () => ({
 
 import {
     SPLICE_OUT_MIN_SATS,
+    findListedChannel,
     formatSpliceConfirmations,
     getSpliceAmountError,
     getSpliceChannelError,
@@ -212,6 +213,63 @@ describe('SpliceUtils', () => {
             expect(getSpliceChannelError(false, true)).toEqual(
                 en['views.Splice.error.channelInactive']
             );
+        });
+    });
+
+    describe('findListedChannel', () => {
+        it('shows an LDK channel as listed after a splice changed its funding', () => {
+            const opened = {
+                user_channel_id: 'user-chan',
+                channel_point: 'old-funding:0',
+                capacity: '1000000'
+            };
+            const listed = [
+                { user_channel_id: 'other', capacity: '5' },
+                {
+                    user_channel_id: 'user-chan',
+                    channel_point: 'splice-txid:1',
+                    capacity: '1050000'
+                }
+            ];
+
+            expect(findListedChannel(opened, listed, true)).toBe(listed[1]);
+        });
+
+        it('finds a Core Lightning channel by its channel id', () => {
+            const opened = { chan_id: 'cln-chan', capacity: '1000000' };
+            const listed = [{ chan_id: 'cln-chan', capacity: '1050000' }];
+
+            expect(findListedChannel(opened, listed, true)).toBe(listed[0]);
+        });
+
+        it('keeps the channel as opened on a Core Lightning version without splicing', () => {
+            const opened = { chan_id: 'cln-chan', capacity: '1000000' };
+
+            expect(
+                findListedChannel(
+                    opened,
+                    [{ chan_id: 'cln-chan', capacity: '1' }],
+                    false
+                )
+            ).toBe(opened);
+        });
+
+        it('keeps an LND channel, which has no user_channel_id, as opened', () => {
+            const opened = { chan_id: '123x1x0', capacity: '1000000' };
+
+            expect(
+                findListedChannel(
+                    opened,
+                    [{ chan_id: '123x1x0', capacity: '1' }],
+                    false
+                )
+            ).toBe(opened);
+        });
+
+        it('keeps the channel as opened when it is no longer listed', () => {
+            const opened = { user_channel_id: 'user-chan' };
+
+            expect(findListedChannel(opened, [], true)).toBe(opened);
         });
     });
 });

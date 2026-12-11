@@ -373,6 +373,51 @@ describe('CoreLightningRequestHandler splices', () => {
             });
         });
 
+        it('takes the capacities from the funding outputs when the peer has a balance too', async () => {
+            // our balance is 1,029,602 sats of a 1,500,000 sat channel
+            respond(
+                [
+                    [
+                        CHANNEL,
+                        'channel_close',
+                        `${OLD_FUNDING}:1`,
+                        0,
+                        1_029_602_000,
+                        SPLICE,
+                        130,
+                        5000
+                    ],
+                    [
+                        CHANNEL,
+                        'channel_open',
+                        `${SPLICE}:1`,
+                        1_029_602_000,
+                        0,
+                        null,
+                        130,
+                        5000
+                    ]
+                ],
+                [
+                    {
+                        hash: OLD_FUNDING,
+                        outputs: [{ index: 1, amount_msat: 1_500_000_000 }]
+                    },
+                    {
+                        hash: SPLICE,
+                        outputs: [{ index: 1, amount_msat: 1_580_000_000 }]
+                    }
+                ]
+            );
+
+            const { splices } = await getSpliceHistory();
+
+            expect(splices[0]).toMatchObject({
+                capacityBefore: 1_500_000,
+                capacityAfter: 1_580_000
+            });
+        });
+
         it('falls back to our balance when the node does not list the funding', async () => {
             respond(spliceIn, []);
 

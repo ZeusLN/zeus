@@ -34,6 +34,7 @@ jest.mock('./Stores', () => ({ notesStore: { notes: {} } }));
 import { observable, runInAction } from 'mobx';
 
 import ActivityStore from './ActivityStore';
+import Storage from '../storage';
 import Splice from '../models/Splice';
 import Transaction from '../models/Transaction';
 
@@ -177,5 +178,75 @@ describe('ActivityStore keeping splices current', () => {
         await flush();
 
         expect(store.filteredActivity).toHaveLength(1);
+    });
+
+    it("doesn't build the list again for a splice change while a load is gathering it", async () => {
+        const { store, setSplices, finishPayments } = setup();
+        const load = store.getActivityAndFilter('en');
+        const getSortedActivity = jest.spyOn(store, 'getSortedActivity');
+
+        setSplices([spliceRecord]);
+        await flush();
+        expect(getSortedActivity).not.toHaveBeenCalled();
+
+        finishPayments();
+        await load;
+        await flush();
+        // the load's own list, and the rerun for the change it may have missed
+        expect(getSortedActivity).toHaveBeenCalledTimes(2);
+    });
+
+    it('lists a splice that changed while a load was sorting its list, once the load finishes', async () => {
+        const { store, setSplices } = setup();
+        // a payment whose timestamp is read while the load sorts what it
+        // gathered, after it read the splices
+        let changed = false;
+        const payment = {
+            get getTimestamp() {
+                if (!changed) {
+                    changed = true;
+                    setSplices([spliceRecord]);
+                }
+                return 1;
+            },
+            getDate: new Date(1000)
+        };
+        (store as any).paymentsStore.payments = [payment];
+        (store as any).paymentsStore.getPayments = jest.fn();
+
+        await store.getActivityAndFilter('en');
+        await flush();
+
+        expect(changed).toBe(true);
+        expect(store.activity.some((item) => item instanceof Splice)).toBe(
+            true
+        );
+    });
+
+    it("doesn't let a rebuild that finishes after a load replace the load's list", async () => {
+        const { store, setSplices } = setup();
+        (store as any).paymentsStore.getPayments = jest.fn();
+        const newTransaction = new Transaction({
+            tx_hash: 'new-txid',
+            amount: 1000,
+            time_stamp: '3000'
+        });
+        (store as any).transactionsStore.getTransactions = jest.fn(async () => {
+            (store as any).transactionsStore.transactions = [newTransaction];
+        });
+        // hold the rebuild after it read the lists, until the load is done
+        let release: () => void = () => {};
+        (Storage.getItem as jest.Mock).mockImplementationOnce(
+            () => new Promise((resolve) => (release = () => resolve(false)))
+        );
+
+        setSplices([spliceRecord]);
+        await store.getActivityAndFilter('en');
+        expect(store.activity).toContain(newTransaction);
+
+        release();
+        await flush();
+
+        expect(store.activity).toContain(newTransaction);
     });
 });

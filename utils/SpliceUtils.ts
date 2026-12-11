@@ -81,6 +81,25 @@ export const getSpliceInAvailableSats = (
 
 // sendingCapacity is LDK's outbound capacity converted from msat, so it can
 // carry a fraction of a sat
+// A splice changes a channel's funding and capacity when it locks, so the
+// Channel screen shows the channel as listed now rather than as it was opened.
+// LDK keeps user_channel_id across splices, Core Lightning its channel id;
+// on a backend that can't splice the channel stays as opened
+export const findListedChannel = <
+    T extends { user_channel_id?: string; chan_id?: string }
+>(
+    opened: T,
+    listed: T[],
+    supportsSplicing: boolean
+): T =>
+    listed.find((channel) =>
+        opened.user_channel_id
+            ? channel.user_channel_id === opened.user_channel_id
+            : supportsSplicing &&
+              !!opened.chan_id &&
+              channel.chan_id === opened.chan_id
+    ) || opened;
+
 export const getSpliceOutAvailableSats = (
     sendingCapacity: string | number
 ): number => Math.max(0, Math.floor(Number(sendingCapacity) || 0));

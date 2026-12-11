@@ -49,6 +49,8 @@ jest.mock('../../stores/Stores', () => ({}));
 jest.mock('../../storage', () => ({}));
 
 import { DEFAULT_FILTERS } from '../../stores/ActivityStore';
+import Splice from '../../models/Splice';
+import UrlUtils from '../../utils/UrlUtils';
 import Activity from './Activity';
 
 const renderActivity = async ({
@@ -112,5 +114,74 @@ describe('Activity filter icon', () => {
         });
 
         expect(screen.getByText('filter:highlight')).toBeTruthy();
+    });
+});
+
+describe('Activity pressing a splice', () => {
+    const press = (splice: any, enrichedChannels: any[]) => {
+        const navigation = { navigate: jest.fn() };
+        const activity: any = new (Activity as any)({
+            navigation,
+            route: { params: {} },
+            ChannelsStore: { enrichedChannels },
+            NodeInfoStore: { testnet: true }
+        });
+        activity.handleItemPress(new Splice(splice));
+        return navigation;
+    };
+    const splice = {
+        txid: 'splice-txid',
+        initiator: 'local',
+        direction: 'in',
+        amountSats: 50000,
+        startedAt: 0,
+        status: 'locked'
+    };
+
+    beforeEach(() => {
+        jest.spyOn(UrlUtils, 'goToBlockExplorerTXID').mockImplementation(
+            () => undefined as any
+        );
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    it("opens an LDK splice's channel, found by user_channel_id", () => {
+        const channel = { user_channel_id: 'user-chan', chan_id: 'scid' };
+
+        const navigation = press(
+            { ...splice, userChannelId: 'user-chan', channelId: 'other' },
+            [{ user_channel_id: 'other', chan_id: 'other' }, channel]
+        );
+
+        expect(navigation.navigate).toHaveBeenCalledWith('Channel', {
+            channel
+        });
+    });
+
+    it("opens a Core Lightning splice's channel, found by its channel id", () => {
+        const channel = { chan_id: 'cln-chan' };
+
+        const navigation = press(
+            { ...splice, userChannelId: '', channelId: 'cln-chan' },
+            [{ chan_id: 'other' }, channel]
+        );
+
+        expect(navigation.navigate).toHaveBeenCalledWith('Channel', {
+            channel
+        });
+    });
+
+    it('opens the splice transaction in the block explorer when its channel is gone', () => {
+        const navigation = press(
+            { ...splice, userChannelId: 'user-chan', channelId: 'chan' },
+            []
+        );
+
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(UrlUtils.goToBlockExplorerTXID).toHaveBeenCalledWith(
+            'splice-txid',
+            true
+        );
     });
 });
