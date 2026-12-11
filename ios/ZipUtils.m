@@ -501,22 +501,19 @@ RCT_EXPORT_METHOD(decryptFile:(NSString *)inputPath
                   rejecter:(RCTPromiseRejectBlock)reject)
 {
     dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
-        // The read below holds the whole file in memory, so the size is
-        // checked first. Symlinks are resolved so the size is that of the
-        // file the read opens, as File.length() gives on Android.
-        NSDictionary *attributes = [[NSFileManager defaultManager] attributesOfItemAtPath:[inputPath stringByResolvingSymlinksInPath] error:nil];
-        if (!attributes) {
-            reject(@"ERR_DECRYPT", [NSString stringWithFormat:@"Input file does not exist: %@", inputPath], nil);
-            return;
-        }
-        if ([attributes fileSize] > ZIP_MAX_DECRYPT_INPUT_BYTES) {
-            reject(@"ERR_DECRYPT", @"File too large to be a valid encrypted backup", nil);
-            return;
-        }
-
-        NSData *fileData = [NSData dataWithContentsOfFile:inputPath];
+        // The whole file is held in memory, so at most one byte over the
+        // limit is read: getting that byte back means the file is too
+        // large. The size is taken from the same open file that is read,
+        // and the open follows symlinks.
+        NSFileHandle *handle = [NSFileHandle fileHandleForReadingAtPath:inputPath];
+        NSData *fileData = [handle readDataUpToLength:ZIP_MAX_DECRYPT_INPUT_BYTES + 1 error:nil];
+        [handle closeAndReturnError:nil];
         if (!fileData) {
             reject(@"ERR_DECRYPT", [NSString stringWithFormat:@"Input file does not exist: %@", inputPath], nil);
+            return;
+        }
+        if (fileData.length > ZIP_MAX_DECRYPT_INPUT_BYTES) {
+            reject(@"ERR_DECRYPT", @"File too large to be a valid encrypted backup", nil);
             return;
         }
 

@@ -38,10 +38,13 @@ const decryptSource = () => {
 };
 
 // argv: <input path> <output path> <passphrase>. Runs decryptFile and
-// prints how the promise settled and the size of the input at each read
-// decryptFile made of it (-1 when it did not exist). Inputs over 64 MiB are
-// never read: the read returns nil, as a failed read would, so code that
-// reads before checking the size fails the test without allocating the file.
+// prints how the promise settled and each read decryptFile made of the
+// input: a bounded read through NSFileHandle with the length it asked for,
+// or a whole-file read through NSData (size -1 when the file did not
+// exist), with the bytes it returned. Reads that would return more than
+// 64 MiB + 1 bytes are not made: they return nil, as a failed read would,
+// so code that reads past the limit fails the test without allocating the
+// file.
 const HARNESS = (decrypt: string) => `#import <Foundation/Foundation.h>
 #import <objc/runtime.h>
 #import <sys/stat.h>
@@ -51,8 +54,16 @@ typedef void (^RCTPromiseResolveBlock)(id result);
 typedef void (^RCTPromiseRejectBlock)(NSString *code, NSString *message, NSError *error);
 #define RCT_EXPORT_METHOD(method) - (void)method
 
+#define HARNESS_READ_LIMIT (${MAX_DECRYPT_INPUT_BYTES}ULL + 1)
+
 static NSString *gInputPath;
-static NSMutableArray<NSNumber *> *gReads;
+static NSMutableArray<NSDictionary *> *gReads;
+
+static void RecordRead(NSDictionary *read) {
+  @synchronized (gReads) {
+    [gReads addObject:read];
+  }
+}
 
 @implementation NSData (TrackedRead)
 + (instancetype)tracked_dataWithContentsOfFile:(NSString *)path {
@@ -61,11 +72,21 @@ static NSMutableArray<NSNumber *> *gReads;
   }
   struct stat st;
   long long size = stat(path.fileSystemRepresentation, &st) == 0 ? st.st_size : -1;
-  @synchronized (gReads) {
-    [gReads addObject:@(size)];
-  }
-  if (size > ${MAX_DECRYPT_INPUT_BYTES}) return nil;
+  RecordRead(@{ @"whole": @YES, @"size": @(size) });
+  if (size > (long long)HARNESS_READ_LIMIT) return nil;
   return [self tracked_dataWithContentsOfFile:path];
+}
+@end
+
+@implementation NSFileHandle (TrackedRead)
+- (NSData *)tracked_readDataUpToLength:(NSUInteger)length error:(NSError **)error {
+  if (length > HARNESS_READ_LIMIT) {
+    RecordRead(@{ @"requested": @(length), @"returned": [NSNull null] });
+    return nil;
+  }
+  NSData *data = [self tracked_readDataUpToLength:length error:error];
+  RecordRead(@{ @"requested": @(length), @"returned": data ? @(data.length) : [NSNull null] });
+  return data;
 }
 @end
 
@@ -81,6 +102,12 @@ int main(int argc, const char *argv[]) {
     method_exchangeImplementations(
         class_getClassMethod([NSData class], @selector(dataWithContentsOfFile:)),
         class_getClassMethod([NSData class], @selector(tracked_dataWithContentsOfFile:)));
+    // NSFileHandle is a class cluster: wrap the read of the class a file
+    // handle actually is
+    Class handleClass = [[NSFileHandle fileHandleForReadingAtPath:@"/dev/null"] class];
+    method_exchangeImplementations(
+        class_getInstanceMethod(handleClass, @selector(readDataUpToLength:error:)),
+        class_getInstanceMethod([NSFileHandle class], @selector(tracked_readDataUpToLength:error:)));
 
     dispatch_semaphore_t settled = dispatch_semaphore_create(0);
     __block NSDictionary *outcome = @{ @"settled": @NO };
@@ -222,11 +249,18 @@ const encrypt = (plaintext: Buffer, passphrase: string) => {
             return { ...report, wroteOutput: fs.existsSync(output) };
         };
 
+        // One read that asks for one byte over the limit, whatever the size
+        const boundedRead = (returned: number) => ({
+            requested: MAX_DECRYPT_INPUT_BYTES + 1,
+            returned
+        });
+
+        // Rejected after reading no more than one byte over the limit
         const tooLarge = {
             settled: 'rejected',
             code: 'ERR_DECRYPT',
             message: 'File too large to be a valid encrypted backup',
-            reads: [],
+            reads: [boundedRead(MAX_DECRYPT_INPUT_BYTES + 1)],
             wroteOutput: false
         };
 
@@ -241,7 +275,7 @@ const encrypt = (plaintext: Buffer, passphrase: string) => {
             const result = run(input, output, 'seed words');
 
             expect(result.settled).toBe('resolved');
-            expect(result.reads).toEqual([encrypted.length]);
+            expect(result.reads).toEqual([boundedRead(encrypted.length)]);
             expect(fs.readFileSync(output).equals(plaintext)).toBe(true);
         });
 
@@ -271,6 +305,18 @@ const encrypt = (plaintext: Buffer, passphrase: string) => {
             });
         });
 
+        it('rejects a directory with the same message as before', () => {
+            const { input, output } = paths();
+            fs.mkdirSync(input);
+
+            expect(run(input, output, 'seed words')).toMatchObject({
+                settled: 'rejected',
+                code: 'ERR_DECRYPT',
+                message: `Input file does not exist: ${input}`,
+                wroteOutput: false
+            });
+        });
+
         // Android rejects only files over the limit, so 64 MiB itself is
         // read. It is not a valid backup, so GCM rejects it.
         it('reads a file of exactly 64 MiB', () => {
@@ -281,12 +327,12 @@ const encrypt = (plaintext: Buffer, passphrase: string) => {
                 settled: 'rejected',
                 code: 'ERR_DECRYPT',
                 message: 'Decryption failed. Incorrect seed or corrupted file.',
-                reads: [MAX_DECRYPT_INPUT_BYTES],
+                reads: [boundedRead(MAX_DECRYPT_INPUT_BYTES)],
                 wroteOutput: false
             });
         });
 
-        it('rejects a file one byte over 64 MiB without reading it', () => {
+        it('rejects a file one byte over 64 MiB after a bounded read', () => {
             const { input, output } = paths();
             writeSparse(input, MAX_DECRYPT_INPUT_BYTES + 1);
 
@@ -294,15 +340,15 @@ const encrypt = (plaintext: Buffer, passphrase: string) => {
         });
 
         // The size of the Loupe LUP-34275 fixture
-        it('rejects an 8 GiB file without reading it', () => {
+        it('rejects an 8 GiB file after a bounded read', () => {
             const { input, output } = paths();
             writeSparse(input, 8 * 1024 * 1024 * 1024);
 
             expect(run(input, output, 'seed words')).toEqual(tooLarge);
         });
 
-        // The size of the link itself is a few bytes; the read follows it
-        it('rejects a symlink to a file over 64 MiB without reading it', () => {
+        // The open follows the link, so the bound applies to the target
+        it('rejects a symlink to a file over 64 MiB after a bounded read', () => {
             const { input, output } = paths();
             const target = `${input}.target`;
             writeSparse(target, MAX_DECRYPT_INPUT_BYTES + 1);
