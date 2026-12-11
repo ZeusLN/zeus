@@ -318,6 +318,26 @@ class ActivityFilterUtils {
 
         return filteredActivity;
     }
+
+    // Leaves out the on-chain transactions of the splices among `activities`, whose rows stand
+    // in for them. With splices filtered out, their transactions stay.
+    public hideTransactionsShownAsSplices(
+        activities: Array<ActivityItem>
+    ): Array<ActivityItem> {
+        const spliceTxids = new Set(
+            activities
+                .filter((activity) => activity instanceof Splice)
+                .map((splice) => (splice as Splice).txid)
+        );
+        if (spliceTxids.size === 0) return activities;
+        return activities.filter(
+            (activity) =>
+                !(
+                    activity instanceof Transaction &&
+                    spliceTxids.has(activity.tx)
+                )
+        );
+    }
 }
 
 const activityFilterUtils = new ActivityFilterUtils();

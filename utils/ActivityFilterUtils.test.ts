@@ -604,6 +604,57 @@ describe('ActivityFilterUtils', () => {
             expect(filtered).toHaveLength(1);
             expect(filtered[0]).toBeInstanceOf(Splice);
         });
+
+        describe('hideTransactionsShownAsSplices', () => {
+            const spliceItems = () => [
+                new Splice({
+                    txid: 'splice-txid',
+                    initiator: 'local',
+                    direction: 'in',
+                    amountSats: 100000,
+                    startedAt: 0,
+                    status: 'locked'
+                }),
+                new Transaction({
+                    tx_hash: 'splice-txid',
+                    amount: -100250,
+                    time_stamp: '0'
+                }),
+                new Transaction({
+                    tx_hash: 'other-txid',
+                    amount: -5000,
+                    time_stamp: '0'
+                })
+            ];
+
+            it("leaves out a listed splice's own transaction", () => {
+                const shown =
+                    ActivityFilterUtils.hideTransactionsShownAsSplices(
+                        spliceItems()
+                    );
+
+                expect(shown).toHaveLength(2);
+                expect(shown[0]).toBeInstanceOf(Splice);
+                expect((shown[1] as Transaction).tx).toBe('other-txid');
+            });
+
+            it('keeps the transaction when splices are filtered out', () => {
+                const filter = getDefaultFilter();
+                filter.splices = false;
+
+                const shown =
+                    ActivityFilterUtils.hideTransactionsShownAsSplices(
+                        ActivityFilterUtils.filterActivities(
+                            spliceItems(),
+                            filter
+                        )
+                    );
+
+                expect(
+                    shown.map((activity) => (activity as Transaction).tx)
+                ).toEqual(['splice-txid', 'other-txid']);
+            });
+        });
     });
 
     const getDefaultFilter = () =>
