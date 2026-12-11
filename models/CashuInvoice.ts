@@ -10,29 +10,29 @@ import { notesStore } from '../stores/Stores';
 
 export default class CashuInvoice extends BaseModel {
     // MintQuote
-    public expiry: number;
-    public paid?: boolean;
-    public pubkey?: string;
-    public quote: string;
-    public request: string;
-    public state: string;
+    public declare expiry: number;
+    public declare paid?: boolean;
+    public declare pubkey?: string;
+    public declare quote: string;
+    public declare request: string;
+    public declare state: string;
     // additions
-    public mintUrl: string;
+    public declare mintUrl: string;
 
     // calculated
     @observable public decoded: any;
-    public expires_at: number;
+    public declare expires_at: number;
 
-    public formattedOriginalTimeUntilExpiry: string;
-    public formattedTimeUntilExpiry: string;
+    public declare formattedOriginalTimeUntilExpiry: string;
+    public declare formattedTimeUntilExpiry: string;
 
     // CDK transaction fields (for completed transactions from history)
-    public fromCDK?: boolean;
-    public cdkTimestamp?: number;
-    public cdkAmount?: number;
-    public cdkMemo?: string;
-    public cdkFee?: number;
-    public cdkQuoteId?: string;
+    public declare fromCDK?: boolean;
+    public declare cdkTimestamp?: number;
+    public declare cdkAmount?: number;
+    public declare cdkMemo?: string;
+    public declare cdkFee?: number;
+    public declare cdkQuoteId?: string;
 
     /**
      * Create CashuInvoice from CDK transaction (incoming)

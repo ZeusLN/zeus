@@ -54,17 +54,17 @@ export function preimageHexFrom(
 }
 
 export default class ClaimTransaction extends BaseModel {
-    endpoint: string;
-    swapId: string;
-    claimLeaf: string;
-    refundLeaf: string;
-    privateKey: string;
-    servicePubKey: string;
+    declare endpoint: string;
+    declare swapId: string;
+    declare claimLeaf: string;
+    declare refundLeaf: string;
+    declare privateKey: string;
+    declare servicePubKey: string;
 }
 
 export class SubmarineClaimTransaction extends ClaimTransaction {
-    transactionHash: string;
-    pubNonce: string;
+    declare transactionHash: string;
+    declare pubNonce: string;
 
     static build({
         swap,
@@ -101,12 +101,12 @@ export class SubmarineClaimTransaction extends ClaimTransaction {
 }
 
 export class ReverseClaimTransaction extends ClaimTransaction {
-    preimageHex: string;
-    transactionHex: string;
-    lockupAddress: string;
-    destinationAddress: string;
-    feeRate: number;
-    minerFee: number;
+    declare preimageHex: string;
+    declare transactionHex: string;
+    declare lockupAddress: string;
+    declare destinationAddress: string;
+    declare feeRate: number;
+    declare minerFee: number;
 
     static build({
         swap,
