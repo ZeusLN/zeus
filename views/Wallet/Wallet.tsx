@@ -88,6 +88,7 @@ import {
     isRecoveryPending
 } from '../../utils/WalletRecoveryUtils';
 import { repairMissingChannelEdges } from '../../utils/ChannelEdgeRepairUtils';
+import { shouldFetchFiatRates } from '../../utils/PosUtils';
 
 import {
     processSharedQRImageFast,
@@ -750,7 +751,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             PosStore.getOrders();
         }
 
-        if (fiatEnabled) {
+        if (shouldFetchFiatRates(fiatEnabled, SettingsStore.isPosEnabled())) {
             FiatStore.getFiatRates();
         }
 

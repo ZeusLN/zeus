@@ -97,6 +97,23 @@ describe('PosStore.recalculateCurrentOrder', () => {
         expect(order.total_tax_money.amount).toBe(80);
     });
 
+    it('keeps sats-priced order totals finite without fiat rates', () => {
+        const store = new PosStore(
+            { settings: { fiat: 'USD', pos: { taxPercentage: '' } } } as any,
+            { ...fiatStoreStub, fiatRates: undefined } as any,
+            { units: 'sats' } as any
+        );
+        const order = makeOrder([satsItem(10000)]);
+        store.currentOrder = order;
+
+        store.recalculateCurrentOrder();
+
+        expect(order.total_money.sats).toBe(10000);
+        expect(Number.isFinite(order.total_money.amount)).toBe(true);
+        expect(Number.isFinite(order.total_money.sats)).toBe(true);
+        expect(order.getTotalMoney).not.toBe('NaN');
+    });
+
     it('normalises sats-priced and fiat-priced items alike', () => {
         const order = recalculate('0', [
             fiatItem(10, '8'),

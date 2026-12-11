@@ -1,8 +1,26 @@
-import { calculateTaxSats, calculateTotalSats } from './PosUtils';
+import {
+    calculateTaxSats,
+    calculateTotalSats,
+    shouldFetchFiatRates
+} from './PosUtils';
 
 jest.mock('./UnitsUtils', () => ({
     SATS_PER_BTC: 100000000
 }));
+
+describe('shouldFetchFiatRates', () => {
+    it('fetches rates when fiat is disabled but POS is enabled', () => {
+        expect(shouldFetchFiatRates(false, true)).toBe(true);
+    });
+
+    it('does not fetch rates when fiat and POS are disabled', () => {
+        expect(shouldFetchFiatRates(false, false)).toBe(false);
+    });
+
+    it('fetches rates when fiat is enabled', () => {
+        expect(shouldFetchFiatRates(true, false)).toBe(true);
+    });
+});
 
 describe('calculateTotalSats', () => {
     it('calculates with 5% tip and no tax', () => {
