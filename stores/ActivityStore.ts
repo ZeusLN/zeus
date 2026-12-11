@@ -1,4 +1,4 @@
-import { action, observable, runInAction } from 'mobx';
+import { action, computed, observable, reaction, runInAction } from 'mobx';
 
 // LN
 import Payment from './../models/Payment';
@@ -8,6 +8,7 @@ import Swap, { SwapState } from './../models/Swap';
 
 //on-chain
 import Transaction from './../models/Transaction';
+import Splice from './../models/Splice';
 
 // ecash
 import CashuInvoice from './../models/CashuInvoice';
@@ -22,6 +23,7 @@ import InvoicesStore from './InvoicesStore';
 import TransactionsStore from './TransactionsStore';
 import CashuStore from './CashuStore';
 import SwapStore from './SwapStore';
+import SpliceStore from './SpliceStore';
 import NodeInfoStore from './NodeInfoStore';
 
 import BackendUtils from './../utils/BackendUtils';
@@ -66,6 +68,7 @@ type ActivityItem =
     | CashuPayment
     | CashuToken
     | Swap
+    | Splice
     | LSPActivity;
 
 export interface Filter {
@@ -73,6 +76,7 @@ export interface Filter {
     lightning: boolean;
     onChain: boolean;
     cashu: boolean;
+    splices: boolean;
     sent: boolean;
     swaps: boolean;
     submarine: boolean;
@@ -104,6 +108,7 @@ export const DEFAULT_FILTERS = {
     lightning: true,
     onChain: true,
     cashu: true,
+    splices: true,
     sent: true,
     swaps: true,
     submarine: true,
@@ -145,6 +150,14 @@ export default class ActivityStore {
     @observable public error = false;
     @observable public activity: Array<ActivityItem> = [];
     @observable public filteredActivity: Array<ActivityItem> = [];
+
+    // The filtered activity as listed: a splice's row stands in for its own on-chain transaction.
+    // Exports take `filteredActivity`, which keeps the transaction and its fee.
+    @computed public get displayedActivity(): Array<ActivityItem> {
+        return ActivityFilterUtils.hideTransactionsShownAsSplices(
+            this.filteredActivity
+        );
+    }
     @observable public filters: Filter = DEFAULT_FILTERS;
     settingsStore: SettingsStore;
     paymentsStore: PaymentsStore;
@@ -152,9 +165,14 @@ export default class ActivityStore {
     transactionsStore: TransactionsStore;
     cashuStore: CashuStore;
     swapStore: SwapStore;
+    spliceStore: SpliceStore;
     nodeInfoStore: NodeInfoStore;
     private activityPayments?: Array<Payment | any>;
     private activityInvoices?: Array<Invoice>;
+
+    private loadsInFlight = 0;
+    private spliceRebuildSeq = 0;
+    private spliceRebuildSkipped = false;
 
     constructor(
         settingsStore: SettingsStore,
@@ -163,6 +181,7 @@ export default class ActivityStore {
         transactionsStore: TransactionsStore,
         cashuStore: CashuStore,
         swapStore: SwapStore,
+        spliceStore: SpliceStore,
         nodeInfoStore: NodeInfoStore
     ) {
         this.settingsStore = settingsStore;
@@ -171,8 +190,34 @@ export default class ActivityStore {
         this.invoicesStore = invoicesStore;
         this.cashuStore = cashuStore;
         this.swapStore = swapStore;
+        this.spliceStore = spliceStore;
         this.nodeInfoStore = nodeInfoStore;
+
+        // A splice the peer starts, and every lock, change the list while
+        // Activity may be open
+        reaction(
+            () => this.spliceStore.splices,
+            () => this.rebuildForSplices()
+        );
     }
+
+    private rebuildForSplices = async () => {
+        // a load in flight lists the splices as they are when it finishes
+        if (this.loadsInFlight > 0) {
+            this.spliceRebuildSkipped = true;
+            return;
+        }
+        const seq = ++this.spliceRebuildSeq;
+        const activity = await this.getSortedActivity();
+        if (seq !== this.spliceRebuildSeq || this.loadsInFlight > 0) return;
+        runInAction(() => {
+            this.activity = activity;
+        });
+        await this.setFilters(
+            this.filters,
+            this.settingsStore.settings?.locale
+        );
+    };
 
     public resetFilters = async () => {
         this.filters = DEFAULT_FILTERS;
@@ -185,6 +230,7 @@ export default class ActivityStore {
             lightning: true,
             onChain: true,
             cashu: true,
+            splices: true,
             swaps: true,
             submarine: true,
             reverse: true,
@@ -326,11 +372,15 @@ export default class ActivityStore {
         const invoices = this.activityInvoices ?? this.invoicesStore.invoices;
         const swaps = this.swapStore.swaps;
         const lspOrders = await this.getLSPOrders();
+        const splices = this.spliceStore.splices.map(
+            (splice) => new Splice(splice)
+        );
 
         let additions = payments.concat(invoices);
 
         additions = additions.concat(swaps);
         additions = additions.concat(lspOrders);
+        additions = additions.concat(splices);
 
         if (BackendUtils.supportsOnchainSends()) {
             additions = additions.concat(transactions);
@@ -384,62 +434,73 @@ export default class ActivityStore {
     };
 
     private getActivity = async (filters: Filter) => {
-        this.activity = [];
-        this.activityPayments = undefined;
-        this.activityInvoices = undefined;
-        const paymentDateRange = BackendUtils.isLNDBased()
-            ? getLndCreationDateRange(filters.startDate, filters.endDate)
-            : undefined;
-        // Paid invoices are displayed and filtered by settlement time. A
-        // creation-date lower bound would exclude invoices created earlier
-        // but settled inside the selected range. The upper bound is safe:
-        // an invoice cannot settle before it is created.
-        const invoiceDateRange = BackendUtils.isLNDBased()
-            ? getLndInvoiceCreationDateRange(filters.endDate)
-            : undefined;
+        this.loadsInFlight++;
+        // a splice rebuild still running would land older data over this load
+        this.spliceRebuildSeq++;
+        try {
+            this.activity = [];
+            this.activityPayments = undefined;
+            this.activityInvoices = undefined;
+            const paymentDateRange = BackendUtils.isLNDBased()
+                ? getLndCreationDateRange(filters.startDate, filters.endDate)
+                : undefined;
+            // Paid invoices are displayed and filtered by settlement time. A
+            // creation-date lower bound would exclude invoices created earlier
+            // but settled inside the selected range. The upper bound is safe:
+            // an invoice cannot settle before it is created.
+            const invoiceDateRange = BackendUtils.isLNDBased()
+                ? getLndInvoiceCreationDateRange(filters.endDate)
+                : undefined;
 
-        if (paymentDateRange) {
-            const [activityPayments] = await Promise.all([
-                this.paymentsStore.fetchPayments(paymentDateRange),
-                this.paymentsStore.getPayments()
-            ]);
-            this.activityPayments = activityPayments;
-        } else {
-            await this.paymentsStore.getPayments();
-        }
-        if (BackendUtils.supportsOnchainSends())
-            await this.transactionsStore.getTransactions();
-        if (invoiceDateRange) {
-            const canonicalRefresh = this.invoicesStore.getInvoices();
-            try {
-                const { invoices } = await this.invoicesStore.fetchInvoices(
-                    invoiceDateRange
-                );
-                this.activityInvoices = invoices;
-            } catch {
-                this.activityInvoices = [];
+            if (paymentDateRange) {
+                const [activityPayments] = await Promise.all([
+                    this.paymentsStore.fetchPayments(paymentDateRange),
+                    this.paymentsStore.getPayments()
+                ]);
+                this.activityPayments = activityPayments;
+            } else {
+                await this.paymentsStore.getPayments();
             }
-            await canonicalRefresh;
-        } else {
-            await this.invoicesStore.getInvoices();
+            if (BackendUtils.supportsOnchainSends())
+                await this.transactionsStore.getTransactions();
+            if (invoiceDateRange) {
+                const canonicalRefresh = this.invoicesStore.getInvoices();
+                try {
+                    const { invoices } = await this.invoicesStore.fetchInvoices(
+                        invoiceDateRange
+                    );
+                    this.activityInvoices = invoices;
+                } catch {
+                    this.activityInvoices = [];
+                }
+                await canonicalRefresh;
+            } else {
+                await this.invoicesStore.getInvoices();
+            }
+
+            if (
+                BackendUtils.supportsCashuWallet() &&
+                this.settingsStore.settings?.ecash?.enableCashu
+            ) {
+                // refresh CDK transaction history so activity reflects
+                // records written since the last explicit sync
+                await this.cashuStore.loadTransactions();
+            }
+
+            await this.swapStore.fetchAndUpdateSwaps();
+            const sortedActivity = await this.getSortedActivity();
+
+            runInAction(() => {
+                this.activity = sortedActivity;
+                this.filteredActivity = this.activity;
+            });
+        } finally {
+            this.loadsInFlight--;
         }
-
-        if (
-            BackendUtils.supportsCashuWallet() &&
-            this.settingsStore.settings?.ecash?.enableCashu
-        ) {
-            // refresh CDK transaction history so activity reflects
-            // records written since the last explicit sync
-            await this.cashuStore.loadTransactions();
+        if (this.loadsInFlight === 0 && this.spliceRebuildSkipped) {
+            this.spliceRebuildSkipped = false;
+            this.rebuildForSplices();
         }
-
-        await this.swapStore.fetchAndUpdateSwaps();
-        const sortedActivity = await this.getSortedActivity();
-
-        runInAction(() => {
-            this.activity = sortedActivity;
-            this.filteredActivity = this.activity;
-        });
     };
 
     public updateInvoices = async (locale: string | undefined) => {

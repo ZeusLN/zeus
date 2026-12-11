@@ -28,6 +28,7 @@ jest.mock('../../models/Invoice', () => class {});
 jest.mock('../../models/CashuInvoice', () => class {});
 jest.mock('../../models/CashuPayment', () => class {});
 jest.mock('../../models/CashuToken', () => class {});
+jest.mock('../../models/Splice', () => class {});
 jest.mock('../../models/Swap', () => ({
     SwapType: { Submarine: 'Submarine', Reverse: 'Reverse' }
 }));

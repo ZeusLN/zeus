@@ -28,7 +28,8 @@ jest.mock('../../utils/BackendUtils', () => {
         'supportsAMP',
         'supportsLightningAddress',
         'supportsKeysend',
-        'supportsCircularRebalancing'
+        'supportsCircularRebalancing',
+        'supportsSplicing'
     ];
     const m: any = { watchActivityUpdates: jest.fn() };
     names.forEach((n) => (m[n] = jest.fn(() => !!caps[n])));
@@ -99,6 +100,7 @@ const setup = async () => {
         {} as any,
         {} as any,
         {} as any,
+        { splices: [] } as any,
         nodeInfoStore
     );
     store.getFilters = jest.fn(async () => store.filters);
@@ -115,7 +117,10 @@ const setup = async () => {
         InvoicesStore: {},
         PosStore: { recordPayment: jest.fn() },
         FiatStore: {},
-        SwapStore: {}
+        SwapStore: {},
+        ChannelsStore: { enrichedChannels: [] },
+        NodeInfoStore: nodeInfoStore,
+        SpliceStore: {}
     };
     await render(<Activity {...props} />);
     await waitFor(() => expect(screen.queryByText(/^filter:/)).not.toBeNull());
