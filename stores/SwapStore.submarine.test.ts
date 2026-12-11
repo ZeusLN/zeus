@@ -331,8 +331,8 @@ describe('SwapStore.createSubmarineSwap response verification', () => {
             swapDetails({ preimageHash: Buffer.alloc(32, 9) })
         ],
         [
-            'an amount above what the user was shown',
-            { expectedAmount: EXPECTED_AMOUNT + 1 }
+            'an amount more than one sat above what the user was shown',
+            { expectedAmount: EXPECTED_AMOUNT + 2 }
         ],
         [
             'a malformed claim leaf',

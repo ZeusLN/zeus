@@ -217,6 +217,13 @@ export const MAX_SUBMARINE_SWAP_TIMEOUT_BLOCKS = 4320;
 // well under this; a larger shortfall goes to the user to confirm.
 export const RESCUED_SWAP_MIN_LOCKUP_PERCENT = 90;
 
+// boltz-backend computes the submarine service fee as
+// Math.ceil(percentage / 100 * amount) in floating point, which can land
+// just above a whole number and charge one sat more than the exact fee
+// calculateSendAmount gives (0.07% of 30,000 sats gives 22, not 21). The
+// expected amount check allows for that one sat.
+export const SUBMARINE_EXPECTED_AMOUNT_ROUNDING_SLACK = 1;
+
 /**
  * The smallest lockup to claim without asking for a rescued reverse swap,
  * given the amount in sats this wallet paid for it. A rescued swap's
@@ -440,8 +447,8 @@ export type SubmarineSwapResponseCheck =
  * address must be the taproot output of exactly that tree, spelled as the
  * standard address for bech32Prefix. The provider must not ask for more than
  * maxExpectedAmount (the amount the Swaps screen showed the user they would
- * send). The user funds this address, so it has to be one the refund key
- * can recover from.
+ * send), plus SUBMARINE_EXPECTED_AMOUNT_ROUNDING_SLACK. The user funds this
+ * address, so it has to be one the refund key can recover from.
  */
 export const verifySubmarineSwapResponse = ({
     swapTree,
@@ -536,7 +543,10 @@ export const verifySubmarineSwapResponse = ({
     if (
         !Number.isSafeInteger(expectedAmount) ||
         expectedAmount! <= 0 ||
-        !(expectedAmount! <= maxExpectedAmount)
+        !(
+            expectedAmount! <=
+            maxExpectedAmount + SUBMARINE_EXPECTED_AMOUNT_ROUNDING_SLACK
+        )
     ) {
         return { valid: false, reason: 'expected-amount-high' };
     }
