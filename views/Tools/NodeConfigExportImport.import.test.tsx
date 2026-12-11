@@ -73,19 +73,27 @@ jest.mock('../../components/TextInput', () => {
 
 import * as React from 'react';
 import { Alert } from 'react-native';
+import RNFS from 'react-native-fs';
+import { pick } from '@react-native-documents/picker';
 import * as CryptoJS from 'crypto-js';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import NodeConfigExportImport from './NodeConfigExportImport';
+import { MAX_IMPORT_FILE_BYTES } from '../../utils/NodeConfigUtils';
 
 const PASSWORD = 'correct horse battery';
 const NODES = [{ implementation: 'lndhub', lndhubUrl: 'https://hub' }];
 const SUCCESS = 'views.Tools.nodeConfigExportImport.importSuccess';
 const LEGACY = 'views.Tools.nodeConfigExportImport.legacyImportWarning';
+const TOO_LARGE = 'views.Tools.nodeConfigExportImport.importFileTooLarge';
 
-// Picks the file, enters the password when asked, imports every wallet
-// and returns the message of the success alert
-const importFile = async (envelope: any) => {
-    mockFile.content = JSON.stringify(envelope);
+// Renders the view and picks a file of the given size (as the picker
+// reports it)
+const pickFile = async (size?: number | null) => {
+    if (size !== undefined) {
+        (pick as jest.Mock).mockResolvedValueOnce([
+            { uri: 'file:///backup', size }
+        ]);
+    }
     await render(
         <NodeConfigExportImport
             navigation={{ navigate: jest.fn() } as any}
@@ -95,6 +103,13 @@ const importFile = async (envelope: any) => {
     await fireEvent.press(
         screen.getByText('views.Tools.nodeConfigExportImport.importConfigs')
     );
+};
+
+// Picks the file, enters the password when asked, imports every wallet
+// and returns the message of the success alert
+const importFile = async (envelope: any, size?: number | null) => {
+    mockFile.content = JSON.stringify(envelope);
+    await pickFile(size);
     if (envelope.encrypted) {
         await fireEvent.changeText(screen.getByTestId('password'), PASSWORD);
         await fireEvent.press(screen.getByText('general.proceed'));
@@ -116,6 +131,7 @@ describe('NodeConfigExportImport import', () => {
         jest.spyOn(console, 'error').mockImplementation(() => {});
         mockSaveNodeConfigs.mockClear();
         mockDecryptExportDataV2.mockReset();
+        (RNFS.readFile as jest.Mock).mockClear();
     });
 
     afterEach(() => jest.restoreAllMocks());
@@ -156,6 +172,38 @@ describe('NodeConfigExportImport import', () => {
             'base64-blob',
             PASSWORD
         );
+        expect(message).toBe(SUCCESS);
+    });
+
+    it('refuses a file over 1 MiB without reading it', async () => {
+        await pickFile(MAX_IMPORT_FILE_BYTES + 1);
+
+        expect(RNFS.readFile).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalledWith('general.error', TOO_LARGE);
+        expect(screen.queryByText('general.proceed')).toBeNull();
+    });
+
+    it('imports a file of exactly 1 MiB', async () => {
+        mockDecryptExportDataV2.mockResolvedValue(NODES);
+
+        const message = await importFile(
+            { version: 2, encrypted: true, data: 'base64-blob' },
+            MAX_IMPORT_FILE_BYTES
+        );
+
+        expect(RNFS.readFile).toHaveBeenCalledWith('file:///backup', 'utf8');
+        expect(message).toBe(SUCCESS);
+    });
+
+    // Android document providers may not report a size
+    it('imports a file whose size the picker does not report', async () => {
+        mockDecryptExportDataV2.mockResolvedValue(NODES);
+
+        const message = await importFile(
+            { version: 2, encrypted: true, data: 'base64-blob' },
+            null
+        );
+
         expect(message).toBe(SUCCESS);
     });
 });
