@@ -27,6 +27,7 @@ const mockSendCoins = jest.fn();
 const mockOpenChannel = jest.fn();
 const mockAbandonChannel = jest.fn();
 const mockFundingStateStep = jest.fn();
+const mockQueryRoutes = jest.fn();
 const mockSignMessageNodePubkey = jest.fn();
 const mockVerifyMessageNodePubkey = jest.fn();
 const mockPublishTransaction = jest.fn();
@@ -36,6 +37,7 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
         index: {
             listPeers: jest.fn(),
             fundingStateStep: (...args: any[]) => mockFundingStateStep(...args),
+            queryRoutes: (...args: any[]) => mockQueryRoutes(...args),
             getInfo: (...args: any[]) => mockGetInfo(...args),
             addInvoice: (...args: any[]) => mockAddInvoice(...args),
             listPayments: (...args: any[]) => mockListPayments(...args),
@@ -1051,6 +1053,35 @@ describe('EmbeddedLND message signing', () => {
         expect(signature).toBe('sig');
         expect(Buffer.from(msg).equals(Buffer.from('héllo ⚡', 'utf-8'))).toBe(
             true
+        );
+    });
+});
+
+describe('EmbeddedLND.getRoutes', () => {
+    beforeEach(() => {
+        mockQueryRoutes.mockReset();
+        mockQueryRoutes.mockResolvedValue({ routes: [] });
+    });
+
+    it('passes the fee limit to queryRoutes', async () => {
+        await new EmbeddedLND().getRoutes(['02ab', 5000, 5000]);
+
+        expect(mockQueryRoutes).toHaveBeenCalledWith(
+            '02ab',
+            5000,
+            undefined,
+            5000
+        );
+    });
+
+    it('passes no fee limit when none is given', async () => {
+        await new EmbeddedLND().getRoutes(['02ab', 5000]);
+
+        expect(mockQueryRoutes).toHaveBeenCalledWith(
+            '02ab',
+            5000,
+            undefined,
+            undefined
         );
     });
 });

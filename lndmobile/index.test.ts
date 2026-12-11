@@ -57,6 +57,7 @@ import {
     clearTrackPaymentStreams,
     listInvoices,
     listPayments,
+    queryRoutes,
     sendKeysendPaymentV2,
     sendPaymentV2Sync,
     stopLnd,
@@ -717,5 +718,35 @@ describe('lndmobile.listInvoices', () => {
                 })
             })
         );
+    });
+});
+
+describe('queryRoutes', () => {
+    beforeEach(() => {
+        (sendCommand as jest.Mock).mockReset().mockResolvedValue({});
+    });
+
+    // the request as lnd receives it, after protobuf encoding
+    const sentRequest = () => {
+        const { request, options } = (sendCommand as jest.Mock).mock
+            .calls[0][0];
+        return lnrpc.QueryRoutesRequest.decode(
+            request.encode(request.create(options)).finish()
+        );
+    };
+
+    it('sends a fee limit in sats', async () => {
+        await queryRoutes('02ab', 5000 as any, undefined, 5000);
+
+        const sent = sentRequest();
+        expect(sent.amt.toString()).toBe('5000');
+        expect(sent.fee_limit?.fixed?.toString()).toBe('5000');
+    });
+
+    // with no fee limit lnd applies its default
+    it('sends no fee limit when none is given', async () => {
+        await queryRoutes('02ab', 5000 as any);
+
+        expect(sentRequest().fee_limit).toBeNull();
     });
 });
