@@ -2553,6 +2553,24 @@ describe('InvoicesStore.createInvoice with an LSPS2 LSP', () => {
         expect(unasked.result).toBeUndefined();
     });
 
+    it("doesn't ask about the fee of a withdrawal that was superseded", async () => {
+        const confirmLspFee = jest.fn(() => Promise.resolve(true));
+
+        await create(
+            {
+                useLsp: true,
+                lnurl,
+                confirmLspFee,
+                // a newer request started while this one was created
+                requestIsCurrent: () => false
+            },
+            jitFee
+        );
+
+        expect(confirmLspFee).not.toHaveBeenCalled();
+        expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+    });
+
     it('withdraws with a plain invoice without asking', async () => {
         const confirmLspFee = jest.fn();
 

@@ -890,6 +890,13 @@ describe('isValidPeerPubkey', () => {
         expect(ValidationUtils.isValidPeerPubkey(` ${pubkey}`)).toBe(false);
         expect(ValidationUtils.isValidPeerPubkey('')).toBe(false);
     });
+
+    // decoding drops what follows the 33 bytes, which is still on the curve,
+    // so only the shape check stops these, and ldk-node would abort on them
+    it('rejects a valid key with characters after it', () => {
+        expect(ValidationUtils.isValidPeerPubkey(`${pubkey}0`)).toBe(false);
+        expect(ValidationUtils.isValidPeerPubkey(`${pubkey}zz`)).toBe(false);
+    });
 });
 
 describe('isValidPeerAddress', () => {
@@ -946,6 +953,11 @@ describe('isValidPeerAddress', () => {
         expect(ValidationUtils.isValidPeerAddress('[1::2::3]:9735')).toBe(
             false
         );
+        // only the count of :: rejects this: the groups after the first are
+        // never checked
+        expect(
+            ValidationUtils.isValidPeerAddress('[1:2:3:4:5:6:7:8::1::2]:9735')
+        ).toBe(false);
         expect(
             ValidationUtils.isValidPeerAddress('[1:2:3:4:5:6:7:8::]:9735')
         ).toBe(false);

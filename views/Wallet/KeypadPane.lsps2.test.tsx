@@ -95,6 +95,12 @@ const enter = (view: any, sats: string) => {
     view.deleteValue();
 };
 
+// typing goes through appendValue, one digit at a time
+const type = (view: any, sats: string) => {
+    view.amountInput = '0';
+    for (const digit of sats) view.appendValue(digit);
+};
+
 const texts = (view: any) =>
     collect(view.render())
         .filter((e) => e.type === Text)
@@ -155,5 +161,36 @@ describe('KeypadPane inbound hint', () => {
         const shown = texts(view);
         expect(shown).toContain('views.Wallet.KeypadPane.lspExplainer');
         expect(shown).toContain('general.tapToLearnMore');
+    });
+
+    describe('while typing', () => {
+        it('compares the amount with the inbound a JIT channel is bought against', () => {
+            const view = makeKeypad();
+
+            type(view, '45000');
+            expect(view.state.amount).toEqual('45000');
+            expect(view.state.needInbound).toBe(true);
+
+            type(view, '40000');
+            expect(view.state.needInbound).toBe(false);
+        });
+
+        it("skips Flow's 50,000 sat prompt under LSPS2", () => {
+            const view = makeKeypad();
+
+            type(view, '45000');
+
+            expect(view.state.needInbound).toBe(true);
+            expect(view.state.belowMinAmount).toBe(false);
+        });
+
+        it("keeps Flow's 50,000 sat prompt under Flow", () => {
+            mockIsLsps2Active.mockReturnValue(false);
+            const view = makeKeypad();
+
+            type(view, '45000');
+
+            expect(view.state.belowMinAmount).toBe(true);
+        });
     });
 });

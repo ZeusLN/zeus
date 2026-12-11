@@ -78,6 +78,7 @@ import LdkNode from './LdkNode';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import Payment from '../models/Payment';
 import { isInvoiceNotFoundError } from '../utils/PaymentLookupUtils';
+import { LSPS2_RECEIVE_MARGIN_MSAT } from '../utils/Lsps2Utils';
 import * as LocaleUtils from '../utils/LocaleUtils';
 import { settingsStore } from '../stores/Stores';
 
@@ -1617,6 +1618,18 @@ describe('LdkNode.createInvoice', () => {
             r_hash: 'hash',
             add_index: ''
         });
+    });
+
+    it('creates a plain invoice for exactly what existing inbound can take', async () => {
+        // receivable inbound is the channel's inbound less the margin
+        mockListChannels.mockResolvedValue([
+            channel(50_000 + LSPS2_RECEIVE_MARGIN_MSAT / SAT)
+        ]);
+
+        const result = await create('50000');
+
+        expect(mockReceiveViaJitChannel).not.toHaveBeenCalled();
+        expect(result.payment_request).toEqual('lnbc-plain');
     });
 
     it('buys a JIT channel when inbound is short and returns its fee', async () => {
