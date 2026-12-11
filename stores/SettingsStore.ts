@@ -1415,6 +1415,9 @@ export type LspNetwork =
 // LSPS2 LSPs for LDK Node JIT channels. Empty until ZEUS runs an LDK-based
 // LSP: LDK wallets keep using Flow unless the user sets one. Kept out of
 // DEFAULT_SETTINGS so a later default reaches existing users.
+// Don't fill these before the JIT fee has a cap: LdkNode.createInvoice lets
+// the LSP's opening fee reach the whole amount less 1 msat, and the fee is
+// only shown once the invoice exists.
 export const DEFAULT_LSPS2_PUBKEY_MAINNET = '';
 export const DEFAULT_LSPS2_HOST_MAINNET = '';
 export const DEFAULT_LSPS2_PUBKEY_TESTNET = '';
