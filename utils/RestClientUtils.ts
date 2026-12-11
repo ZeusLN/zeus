@@ -56,7 +56,10 @@ export const executeRestRequest = async ({
     parseErrorResponse,
     onError
 }: RestRequestOptions): Promise<any> => {
-    const id = inFlightRequestKey(headers, url, data);
+    const id = inFlightRequestKey(headers, url, data, {
+        certVerification,
+        pinnedCerts
+    });
     if (calls.has(id)) {
         return calls.get(id);
     }
