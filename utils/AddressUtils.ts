@@ -128,8 +128,12 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         // old ZEUS versions) emit comma group separators (e.g. 1,234.56789).
         // Only de-group unambiguous thousands formatting; anything else
         // (e.g. a comma decimal separator like 1,5) is ignored rather than
-        // risk misreading the amount.
-        if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(amount)) {
+        // risk misreading the amount. A comma decimal with three decimals
+        // looks like grouping (0,001 would read as 1 BTC, 1,500 as 1,500
+        // BTC), so the first group must not start with 0 and a '.'
+        // fraction is required. Old ZEUS wrote a whole 1,500 BTC as 1,500,
+        // which is ignored too since it can't be told apart from 1.5 BTC.
+        if (/^[1-9]\d{0,2}(,\d{3})+\.\d+$/.test(amount)) {
             amount = amount.replace(/,/g, '');
         }
         const parsedAmount = new BigNumber(amount).multipliedBy(SATS_PER_BTC);
