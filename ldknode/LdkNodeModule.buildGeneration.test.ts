@@ -662,12 +662,12 @@ ${module}
 }
 
 extension LdkNodeModule {
-    func configureForTest(vss: Bool, path: String = NSTemporaryDirectory(), failHard: Bool = false) {
+    func configureForTest(vss: Bool, path: String = NSTemporaryDirectory(), failHard: Bool = false, vssTimeout: TimeInterval = 30) {
         builder = Builder()
         storedStorageDirPath = path
         storedVssUrl = vss ? "https://vss.invalid" : nil
         storedVssStoreId = vss ? "store" : nil
-        storedVssBuildTimeout = 30
+        storedVssBuildTimeout = vssTimeout
         storedVssFailOnError = failHard
     }
     var currentNode: Node? { getNode() }
@@ -715,8 +715,10 @@ func reopenScenario(_ mode: String) -> [String: Any] {
     let root = NSTemporaryDirectory() + "ldk-restore-" + UUID().uuidString
     let wallet = root + "/wallet"
     let next = mode == "restore-other-wallet" ? root + "/other" : wallet
-    // The new build is a restore too, except in restore-reopen
-    let newFailHard = mode != "restore-reopen" && mode.hasPrefix("restore-")
+    // The new build is a restore too, except in restore-reopen and
+    // restore-reopen-slow-during-vss
+    let slow = mode == "restore-reopen-slow-during-vss"
+    let newFailHard = mode != "restore-reopen" && !slow && mode.hasPrefix("restore-")
     defer { try? Foundation.FileManager.default.removeItem(atPath: root) }
     module.configureForTest(vss: true, path: wallet, failHard: mode.hasPrefix("restore-"))
     failingDualBuilds = 1
@@ -726,7 +728,8 @@ func reopenScenario(_ mode: String) -> [String: Any] {
     var newReachedVssFirst = false
     let reopen = {
         stopAndWait(module)
-        module.configureForTest(vss: true, path: next, failHard: newFailHard)
+        // A normal reopen has a shorter VSS timeout than a restore
+        module.configureForTest(vss: true, path: next, failHard: newFailHard, vssTimeout: slow ? 1 : 30)
         newBuild = BuildCall(module)
         newReachedVssFirst = vssEntered.wait(timeout: .now() + 1) == .success
     }
@@ -738,6 +741,9 @@ func reopenScenario(_ mode: String) -> [String: Any] {
         old = BuildCall(module)
         waitOrFail(failEntered, "old build to reach VSS")
         reopen()
+        // Keep the restore in its VSS call for longer than 10 s and longer
+        // than the reopen's own timeout plus 10 s
+        if slow { Thread.sleep(forTimeInterval: 12) }
         failRelease.signal()
     } else {
         // Reopened after the old build's VSS call failed, right before it
@@ -746,7 +752,10 @@ func reopenScenario(_ mode: String) -> [String: Any] {
         old = BuildCall(module)
     }
     waitOrFail(old.settled, "old build")
-    if !newReachedVssFirst { waitOrFail(vssEntered, "new build to reach VSS") }
+    // A new build that gave up waiting never reaches VSS
+    if !newReachedVssFirst && newBuild!.outcome == "pending" {
+        waitOrFail(vssEntered, "new build to reach VSS")
+    }
     vssRelease.signal()
     waitOrFail(newBuild!.settled, "new build")
     return [
@@ -929,6 +938,19 @@ dispatchMain()
                 partialRemoved: true
             });
         });
+
+        // The restore has a 30 s VSS timeout and the reopen 1 s. The reopen
+        // waits for the restore's timeout, not for 10 s or its own.
+        it('makes a reopen wait for a restore that stays in its VSS call longer than 10 s', () => {
+            expect(run('restore-reopen-slow-during-vss')).toEqual({
+                old: 'rejected:vss_error',
+                new: 'resolved',
+                newReachedVssFirst: false,
+                events: ['cleanup:wallet', 'ffi:wallet'],
+                newFilesKept: true,
+                partialRemoved: true
+            });
+        }, 30000);
 
         it('does not delay a build of another wallet while a restore cleans up', () => {
             expect(run('restore-other-wallet')).toEqual({
