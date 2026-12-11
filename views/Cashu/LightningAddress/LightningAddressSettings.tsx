@@ -123,8 +123,7 @@ export default class CashuLightningAddressSettings extends React.Component<
     };
 
     render() {
-        const { navigation, SettingsStore, LightningAddressStore, CashuStore } =
-            this.props;
+        const { navigation, SettingsStore, LightningAddressStore } = this.props;
         const {
             automaticallyAccept,
             allowComments,
@@ -371,11 +370,7 @@ export default class CashuLightningAddressSettings extends React.Component<
                                 <DropdownSetting
                                     title={localeString('cashu.mint')}
                                     titleColor={themeColor('text')}
-                                    selectedValue={
-                                        CashuStore?.mintInfos[mintUrl]?.name ||
-                                        mintUrl ||
-                                        ''
-                                    }
+                                    selectedValue={mintUrl}
                                     values={mintList}
                                     onValueChange={async (value: string) => {
                                         const prev = mintUrl;
