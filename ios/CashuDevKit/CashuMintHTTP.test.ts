@@ -59,12 +59,27 @@ const moduleMethod = (name: string): string => {
     return moduleSource.slice(start, end);
 };
 
+// The followRedirects argument fetchMintInfo passes to CashuMintHTTP.get
+const fetchMintInfoRedirects = (): 'follow' | 'nofollow' => {
+    const call =
+        /CashuMintHTTP\.get\(requestUrl, followRedirects: (true|false)\)/.exec(
+            moduleMethod('fetchMintInfo')
+        );
+    expect(call).not.toBeNull();
+    return call![1] === 'true' ? 'follow' : 'nofollow';
+};
+
 describe('iOS mint HTTP fetch: sources', () => {
-    it('fetchMintInfo reads the response through CashuMintHTTP', () => {
+    // Mint Discovery calls fetchMintInfo for mints from public Nostr
+    // recommendations, checked only as URLs, before the user picks one
+    // (project-loupe/audit-zeus#29). A followed redirect could send the
+    // GET to a loopback or LAN host, or to plain HTTP.
+    it('fetchMintInfo reads the response through CashuMintHTTP without redirects', () => {
         const body = moduleMethod('fetchMintInfo');
         expect(body).toContain(
-            'try await CashuMintHTTP.get(requestUrl, followRedirects: true)'
+            'try await CashuMintHTTP.get(requestUrl, followRedirects: false)'
         );
+        expect(body).not.toContain('followRedirects: true');
         expect(body).toMatch(
             /guard response\.isSuccess, let data = response\.body else \{\s*reject\("HTTP_ERROR", "Mint returned HTTP \\\(response\.status\)", nil\)\s*return/
         );
@@ -907,6 +922,22 @@ const TIMED_OUT = 'Mint request timed out';
             );
             expect(result).toMatchObject({ status: 302, errorText: '' });
             expect(other.requests).toEqual([]);
+        }, 60000);
+
+        // Follows redirects exactly when fetchMintInfo asks CashuMintHTTP
+        // to, so this fails if fetchMintInfo turns them back on
+        it('does not let a mint-info fetch redirect to another loopback service', async () => {
+            other.handler = (socket) =>
+                socket.end(withLength('200 OK', '{"name":"private service"}'));
+            const result = await fetchRaw(
+                redirect(302, `${otherUrl}/admin/enable-remote-access`),
+                fetchMintInfoRedirects()
+            );
+            expect(mint.requests.map((r) => r.split('\r\n')[0])).toEqual([
+                'GET /v1/info HTTP/1.1'
+            ]);
+            expect(other.requests).toEqual([]);
+            expect(result).toMatchObject({ status: 302, errorText: '' });
         }, 60000);
 
         it.each([301, 302, 303, 307, 308])(
