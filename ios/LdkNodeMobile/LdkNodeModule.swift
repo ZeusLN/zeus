@@ -16,6 +16,13 @@ class LdkNodeModule: RCTEventEmitter {
     // started with, so a build that was waiting on VSS when the wallet was
     // stopped or switched cannot install the old wallet's node afterwards.
     private var buildGeneration: UInt64 = 0
+    // The latest fail-hard (restore) buildNode() of each storage dir, by
+    // path, guarded by nodeLock. Only those builds remove the dir when they
+    // fail. The group is done once that build is done with the dir,
+    // including that removal. The next build of the same dir waits for it,
+    // so an old build's cleanup cannot delete files a newer build has
+    // written. One entry is kept per dir.
+    private var storageDirBuilds: [String: StorageDirBuild] = [:]
     private var builder: Builder?
     private var logFileObserver: LogFileObserver?
 
@@ -98,6 +105,28 @@ class LdkNodeModule: RCTEventEmitter {
         nodeLock.lock()
         defer { nodeLock.unlock() }
         return generation == buildGeneration
+    }
+
+    /// A fail-hard build of a storage dir: done is left once the build is
+    /// done with the dir. vssTimeout is how long that build waits in its
+    /// dual-store build call, which bounds how long a later build of the
+    /// dir has to wait for it.
+    private struct StorageDirBuild {
+        let done: DispatchGroup
+        let vssTimeout: TimeInterval
+    }
+
+    /// Returns the last fail-hard build of storageDirPath, which a new build
+    /// of the dir must wait for. A fail-hard build (non-nil buildDone) takes
+    /// its place.
+    private func queueStorageDirBuild(_ storageDirPath: String, buildDone: DispatchGroup?, vssTimeout: TimeInterval) -> StorageDirBuild? {
+        nodeLock.lock()
+        defer { nodeLock.unlock() }
+        let previous = storageDirBuilds[storageDirPath]
+        if let buildDone = buildDone {
+            storageDirBuilds[storageDirPath] = StorageDirBuild(done: buildDone, vssTimeout: vssTimeout)
+        }
+        return previous
     }
 
     /// Publishes a built node and consumes the builder, unless stop() or a
@@ -438,10 +467,48 @@ class LdkNodeModule: RCTEventEmitter {
             }
         }
 
+        // Read while the stored config is still this build's own: by the
+        // time the build runs, a stop and the next wallet's setup may have
+        // replaced the stored values. For a fail-hard build, buildDone is
+        // left when the build closure and its dual-store FFI call (which
+        // may outlive its timeout and clean up after itself) have both
+        // finished.
+        let storageDirPath = self.storedStorageDirPath
+        let failHard = self.storedVssFailOnError
+        let vssTimeout = self.storedVssBuildTimeout
+        let buildDone: DispatchGroup? = failHard ? DispatchGroup() : nil
+        buildDone?.enter()
+        let previousDirBuild = self.queueStorageDirBuild(storageDirPath, buildDone: buildDone, vssTimeout: vssTimeout)
+        let previousBuild = previousDirBuild?.done
+        let previousBuildVssTimeout = previousDirBuild?.vssTimeout ?? 0
+        if let buildDone = buildDone, let previousBuild = previousBuild {
+            // If this build gives up waiting, the dir is still not free
+            // until the previous build is done with it
+            buildDone.enter()
+            previousBuild.notify(queue: .global(qos: .utility)) { buildDone.leave() }
+        }
+
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            // Runs after the failure cleanup below
+            defer { buildDone?.leave() }
             guard let self = self else {
                 reject("error", "Module deallocated", nil)
                 return
+            }
+
+            // The last fail-hard build of this storage dir may still be
+            // running, or removing the dir after a failed restore. Building
+            // over the dir before it finishes would let that cleanup delete
+            // this build's files. That build can spend up to its own VSS
+            // timeout (180 s for a restore) in its build call, so wait that
+            // long plus 10 s for its cleanup.
+            if let previousBuild = previousBuild, previousBuild.wait(timeout: .now()) == .timedOut {
+                let waitSeconds = previousBuildVssTimeout + 10
+                NSLog("%@", "LdkNodeModule: buildNode: waiting up to \(Int(waitSeconds))s for a previous build of this storage dir to finish")
+                if previousBuild.wait(timeout: .now() + waitSeconds) == .timedOut {
+                    reject("build_in_progress", "A previous node build is still waiting on the VSS server. Please wait a moment and try again.", nil)
+                    return
+                }
             }
 
             // A previous dual-store build may still be blocked in the FFI
@@ -457,6 +524,13 @@ class LdkNodeModule: RCTEventEmitter {
                 self.pendingBuildDoneSemaphore = nil
             }
 
+            // stop() or a newer build may have run during the waits above,
+            // and the stored config may now be the next wallet's
+            guard self.isCurrentBuild(generation) else {
+                self.rejectSupersededBuild(nil, reject: reject)
+                return
+            }
+
             do {
                 // Always create a Config with anchor channels enabled to ensure proper channel type negotiation
                 // Create AnchorChannelsConfig (required for LSP zero-conf anchor channels)
@@ -467,7 +541,7 @@ class LdkNodeModule: RCTEventEmitter {
 
                 // Create a Config with anchorChannelsConfig always set
                 let config = Config(
-                    storageDirPath: self.storedStorageDirPath,
+                    storageDirPath: storageDirPath,
                     network: self.storedNetwork,
                     listeningAddresses: self.storedListeningAddresses,
                     announcementAddresses: nil,
@@ -479,10 +553,6 @@ class LdkNodeModule: RCTEventEmitter {
                 )
 
                 let nodeEntropy = NodeEntropy.fromBip39Mnemonic(mnemonic: mnemonic, passphrase: passphrase)
-                // Read before the VSS wait: by the time it returns, a stop and
-                // the next wallet's setup may have replaced the stored values
-                let failHard = self.storedVssFailOnError
-                let storageDirPath = self.storedStorageDirPath
                 var builtNode: Node? = nil
                 var vssError: String? = nil
                 var vssBuildPending = false
@@ -541,10 +611,12 @@ class LdkNodeModule: RCTEventEmitter {
                             }
                         }
                         doneSemaphore.signal()
+                        buildDone?.leave()
                     }
 
+                    buildDone?.enter()
                     DispatchQueue.global(qos: .userInitiated).async(execute: workItem)
-                    var completed = semaphore.wait(timeout: .now() + self.storedVssBuildTimeout) != .timedOut
+                    var completed = semaphore.wait(timeout: .now() + vssTimeout) != .timedOut
 
                     if !completed && !claimResult() {
                         // The FFI finished in the instant between the wait timing
@@ -557,7 +629,7 @@ class LdkNodeModule: RCTEventEmitter {
                         vssBuildPending = true
                         self.pendingBuildDoneSemaphore = doneSemaphore
                         let elapsedMs = Int((CFAbsoluteTimeGetCurrent() - dualStoreStart) * 1000)
-                        vssError = "VSS server at \(vssUrl) did not respond within \(Int(self.storedVssBuildTimeout))s"
+                        vssError = "VSS server at \(vssUrl) did not respond within \(Int(vssTimeout))s"
                         NSLog("%@", "LdkNodeModule: [timing] Dual store timed out at \(elapsedMs)ms — \(vssError!)")
                     } else if let error = buildError {
                         let elapsedMs = Int((CFAbsoluteTimeGetCurrent() - dualStoreStart) * 1000)
