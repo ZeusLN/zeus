@@ -75,9 +75,10 @@ export default class CLNRest {
         url: string,
         method: any,
         data?: any,
-        certVerification: boolean = false,
+        certVerification: boolean = true,
         useTor?: boolean,
-        timeout?: number
+        timeout?: number,
+        pinnedCerts?: string[]
     ) =>
         executeRestRequest({
             calls,
@@ -88,6 +89,7 @@ export default class CLNRest {
             certVerification,
             useTor,
             timeout,
+            pinnedCerts,
             defaultTimeout: this.defaultTimeout,
             parseErrorResponse: (response: any) => {
                 // a response from clnrest, or a proxy in front of
@@ -134,7 +136,8 @@ export default class CLNRest {
         params?: any,
         timeout?: number
     ) => {
-        const { host, port, rune, certVerification, enableTor } = settingsStore;
+        const { host, port, rune, certVerification, enableTor, pinnedCerts } =
+            settingsStore;
 
         if (params) {
             route = `${route}?${Object.keys(params)
@@ -154,7 +157,8 @@ export default class CLNRest {
             data,
             certVerification,
             enableTor,
-            timeout
+            timeout,
+            pinnedCerts
         );
     };
 
