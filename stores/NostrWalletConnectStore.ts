@@ -1324,9 +1324,14 @@ export default class NostrWalletConnectStore {
         const nodeId = this.nodeInfoStore.nodeInfo?.nodeId;
         if (nodeId) return nodeId;
 
-        const { implementation, lndhubUrl, username } = this.settingsStore;
-        if (implementation === 'lndhub' && lndhubUrl && username) {
-            return `lndhub:${lndhubUrl}:${username}`;
+        // The login alone does not name an LndHub account: on LNbits every
+        // wallet logs in as "admin" (or "invoice") and the password, the
+        // wallet's API key, selects the wallet.
+        const { implementation, lndhubUrl, username, password } =
+            this.settingsStore;
+        if (implementation === 'lndhub' && lndhubUrl && username && password) {
+            const account = sha256StringToHex(`${username}:${password}`);
+            return `lndhub:${lndhubUrl}:${account}`;
         }
         return '';
     }
@@ -1348,6 +1353,53 @@ export default class NostrWalletConnectStore {
         return Boolean(
             this.settingsStore.implementation && this.getCurrentWalletPubkey()
         );
+    }
+
+    /**
+     * Identity LndHub connections were stored under before the account was
+     * hashed in: server and login only. Every wallet of an LNbits server
+     * shares it, so a connection stored under it can only be claimed for the
+     * open wallet while every saved wallet with that server and login is
+     * the open wallet's account (the same password, as in a duplicated
+     * wallet).
+     */
+    private getLegacyLndHubWalletPubkey(): string {
+        const { implementation, lndhubUrl, username, password, settings } =
+            this.settingsStore;
+        if (implementation !== 'lndhub' || !lndhubUrl || !username) {
+            return '';
+        }
+        const sameLogin = (settings?.nodes || []).filter(
+            (node) =>
+                (node.implementation || 'lnd') === 'lndhub' &&
+                node.lndhubUrl === lndhubUrl &&
+                node.username === username
+        );
+        return sameLogin.length > 0 &&
+            sameLogin.every((node) => node.password === password)
+            ? `lndhub:${lndhubUrl}:${username}`
+            : '';
+    }
+
+    /** Rebinds legacy LndHub connections to the open wallet's identity. */
+    private migrateLegacyLndHubConnections(
+        connections: NWCConnectionData[]
+    ): boolean {
+        const currentNodePubkey = this.getCurrentWalletPubkey();
+        const legacyNodePubkey = this.getLegacyLndHubWalletPubkey();
+        if (!currentNodePubkey || !legacyNodePubkey) return false;
+
+        let migrated = false;
+        for (const c of connections) {
+            if (
+                c.implementation === 'lndhub' &&
+                c.nodePubkey === legacyNodePubkey
+            ) {
+                c.nodePubkey = currentNodePubkey;
+                migrated = true;
+            }
+        }
+        return migrated;
     }
 
     @action
@@ -1377,6 +1429,8 @@ export default class NostrWalletConnectStore {
                     this.settingsStore
                 );
                 let stamped = false;
+                const migrated =
+                    this.migrateLegacyLndHubConnections(connections);
                 runInAction(() => {
                     const filtered = this.hasWalletContext()
                         ? connections.filter((c: NWCConnectionData) =>
@@ -1410,7 +1464,15 @@ export default class NostrWalletConnectStore {
                         }
                     );
                 });
-                if (stamped) this.scheduleSave();
+                if (migrated) {
+                    // A failed write leaves the loaded connections in place;
+                    // the next load rebinds them again
+                    await this.saveConnections().catch((err) =>
+                        console.error('NWC: migration save failed:', err)
+                    );
+                } else if (stamped) {
+                    this.scheduleSave();
+                }
                 await this.checkAndResetAllBudgets();
             } else {
                 runInAction(() => {
