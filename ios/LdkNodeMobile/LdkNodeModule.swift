@@ -504,7 +504,7 @@ class LdkNodeModule: RCTEventEmitter {
             // long plus 10 s for its cleanup.
             if let previousBuild = previousBuild, previousBuild.wait(timeout: .now()) == .timedOut {
                 let waitSeconds = previousBuildVssTimeout + 10
-                NSLog("LdkNodeModule: buildNode: waiting up to \(Int(waitSeconds))s for a previous build of this storage dir to finish")
+                NSLog("%@", "LdkNodeModule: buildNode: waiting up to \(Int(waitSeconds))s for a previous build of this storage dir to finish")
                 if previousBuild.wait(timeout: .now() + waitSeconds) == .timedOut {
                     reject("build_in_progress", "A previous node build is still waiting on the VSS server. Please wait a moment and try again.", nil)
                     return
