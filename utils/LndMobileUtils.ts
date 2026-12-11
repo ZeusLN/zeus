@@ -494,23 +494,34 @@ async function isLndRunning(): Promise<boolean> {
 }
 
 /**
+ * Binds the native LND service if it is not bound yet. On Android checkStatus
+ * cannot answer before that, so a check right after a JS reload would report
+ * LND as stopped while it is still running. Calling it again is a no-op.
+ */
+export async function bindLndService(): Promise<void> {
+    const { initialize } = lndMobile.index;
+    await initialize();
+}
+
+/**
  * Stops LND and resolves once it has fully shut down.
  *
  * The native stopLnd answers only after LND has exited (Lndmobile
  * WaitForShutdown), so once this resolves LND can be started again and its
  * files can be touched straight away. No polling or settle delay is needed.
  * @param forceStop - If true, skip the status check and always ask LND to stop
+ * @returns whether a running LND was stopped; false if it was not running
  * @throws WALLET_RECOVERY_IN_PROGRESS if LND refuses to stop during a rescan,
  *   LND_FAILED_TO_STOP if LND is still running afterwards or has not shut down
  *   within STOP_LND_TIMEOUT_MS
  */
-export async function stopLnd(forceStop = false) {
+export async function stopLnd(forceStop = false): Promise<boolean> {
     const { stopLnd } = lndMobile.index;
 
     if (!forceStop && !(await isLndRunning())) {
         log.d('LND is not running, stop not required');
         settingsStore.embeddedLndStarted = false;
-        return;
+        return false;
     }
 
     log.d('Stopping LND...');
@@ -552,6 +563,7 @@ export async function stopLnd(forceStop = false) {
 
     settingsStore.embeddedLndStarted = false;
     log.d(`LND stopped in ${Date.now() - stopStart}ms`);
+    return true;
 }
 
 /**

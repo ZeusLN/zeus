@@ -68,7 +68,8 @@ function setup(
         waitForLdkNodeReady: jest.fn(async () => {})
     };
     const lnd = {
-        stopLnd: jest.fn(async () => {}),
+        stopLnd: jest.fn(async (): Promise<any> => {}),
+        bindLndService: jest.fn(async () => {}),
         initializeLnd: jest.fn(async () => {}),
         startLnd: jest.fn(),
         waitForRpcReady: jest.fn(async () => {})
@@ -1718,5 +1719,35 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
         expect(settings.ldkNodeStarted).toBe(false);
         expect(settings.error).toBe(true);
+    });
+});
+
+// A JS reload resets embeddedLndStarted while the native LND keeps running,
+// so the connect has to ask LND itself; otherwise the start is refused with
+// "lnd already started"
+describe('embedded LND left running across a JS reload', () => {
+    it('is stopped before the start, though embeddedLndStarted is false', async () => {
+        const { settings, view, runner, refresh, lnd } = setup(2);
+        Object.assign(settings, {
+            lndDir: 'c',
+            embeddedLndStarted: false,
+            justCreatedNodeDir: undefined
+        });
+        view.props.SyncStore.startSyncing = jest.fn();
+        lnd.stopLnd.mockResolvedValueOnce(true);
+
+        await runner.run(refresh);
+
+        expect(lnd.bindLndService).toHaveBeenCalledTimes(1);
+        expect(lnd.stopLnd).toHaveBeenCalledTimes(1);
+        expect(lnd.bindLndService.mock.invocationCallOrder[0]).toBeLessThan(
+            lnd.stopLnd.mock.invocationCallOrder[0]
+        );
+        expect(lnd.stopLnd.mock.invocationCallOrder[0]).toBeLessThan(
+            lnd.startLnd.mock.invocationCallOrder[0]
+        );
+        expect(lnd.startLnd).toHaveBeenCalledWith(
+            expect.objectContaining({ lndDir: 'c' })
+        );
     });
 });

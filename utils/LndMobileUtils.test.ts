@@ -81,6 +81,7 @@ import {
     deleteNeutrinoFiles,
     expressGraphSync,
     initializeLnd,
+    bindLndService,
     LndMobileEventEmitter,
     startLnd,
     stopLnd,
@@ -492,6 +493,16 @@ describe('startLnd while another LND cannot be stopped', () => {
     });
 });
 
+describe('bindLndService', () => {
+    it('binds the native LND service, so checkStatus can answer', async () => {
+        jest.mocked(lndMobile.index.initialize).mockClear();
+
+        await bindLndService();
+
+        expect(lndMobile.index.initialize).toHaveBeenCalledTimes(1);
+    });
+});
+
 describe('stopLnd', () => {
     const STARTED = 3; // service bound + process started
     const STOPPED = 1; // service bound only
@@ -513,9 +524,22 @@ describe('stopLnd', () => {
     it('does not ask a stopped LND to stop', async () => {
         jest.mocked(lndMobile.index.checkStatus).mockResolvedValue(STOPPED);
 
-        await stopLnd();
+        await expect(stopLnd()).resolves.toBe(false);
 
         expect(lndMobile.index.stopLnd).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(false);
+    });
+
+    it('asks LND itself even when embeddedLndStarted was reset by a JS reload', async () => {
+        // A JS reload resets the flag while LND keeps running natively
+        settingsStore.embeddedLndStarted = false;
+        jest.mocked(lndMobile.index.checkStatus)
+            .mockResolvedValueOnce(STARTED)
+            .mockResolvedValueOnce(STOPPED);
+
+        await expect(stopLnd()).resolves.toBe(true);
+
+        expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
         expect(settingsStore.embeddedLndStarted).toBe(false);
     });
 
@@ -525,7 +549,7 @@ describe('stopLnd', () => {
             .mockResolvedValueOnce(STARTED)
             .mockResolvedValueOnce(STOPPED);
 
-        await stopLnd();
+        await expect(stopLnd()).resolves.toBe(true);
 
         expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
         expect(lndMobile.index.checkStatus).toHaveBeenCalledTimes(2);
