@@ -263,11 +263,14 @@ export default class CashuInvoice extends BaseModel {
     }
 
     private getExpiryUnixTimestamp(): number | undefined {
+        // the mint's own quote expiry (NUT-04), used when the request cannot
+        // be decoded; 0 or missing means the mint set none
+        const mintExpiry = this.expiry || undefined;
         const originalTimeUntilExpiryInSeconds =
             this.originalTimeUntilExpiryInSeconds;
 
         if (originalTimeUntilExpiryInSeconds == null) {
-            return undefined;
+            return mintExpiry;
         }
 
         try {
@@ -277,7 +280,7 @@ export default class CashuInvoice extends BaseModel {
 
             return paymentRequestTimestamp + originalTimeUntilExpiryInSeconds;
         } catch (e) {
-            return undefined;
+            return mintExpiry;
         }
     }
 

@@ -34,3 +34,27 @@ describe('CashuInvoice.determineFormattedOriginalTimeUntilExpiry', () => {
         spy.mockRestore();
     });
 });
+
+describe('CashuInvoice.isExpired with an undecodable request', () => {
+    const quote = (expiry?: number) =>
+        new CashuInvoice({
+            quote: 'quote-id',
+            request: 'not-a-bolt11-request',
+            mintUrl: 'https://mint.example.com',
+            expiry
+        });
+    const nowSeconds = () => Math.floor(Date.now() / 1000);
+
+    it('falls back to the mint quote expiry once it has passed', () => {
+        expect(quote(nowSeconds() - 60).isExpired).toBe(true);
+    });
+
+    it('is not expired while the mint quote expiry is in the future', () => {
+        expect(quote(nowSeconds() + 3600).isExpired).toBe(false);
+    });
+
+    it('is not expired when the mint quote has no expiry', () => {
+        expect(quote(0).isExpired).toBe(false);
+        expect(quote(undefined).isExpired).toBe(false);
+    });
+});
