@@ -13,7 +13,7 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     removeItem: jest.fn()
 }));
 jest.mock('../../utils/AddressUtils', () => ({
-    isValidBitcoinAddressForNode: (value: string) => value.startsWith('bc1'),
+    isAddressForNodeNetwork: (value: string) => value.startsWith('bc1'),
     isValidLightningPaymentRequest: (value: string) => value.startsWith('lnbc')
 }));
 jest.mock('../../utils/BackendUtils', () => ({
