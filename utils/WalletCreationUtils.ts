@@ -76,26 +76,34 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
         }
     });
 
-    // Adds the new wallet to the stored list and resolves whether the
-    // write landed. The check above reads memory, which holds the
+    // Adds the new wallet to the stored list and resolves how the write
+    // went: 'selected' when the new wallet is the only one, 'added' when
+    // it was added after wallets already stored, false when the write did
+    // not land. The check above reads memory, which holds the
     // defaults (no `nodes`) when the settings read failed at launch, so
     // the write can still find wallets stored. It keeps them and adds
     // the new one after them, since dropping either side loses a seed.
     // The onboarding choices are then left out, because those screens
     // showed the defaults in place of the user's settings, and
-    // selectedNode stays on the user's wallet. A refused write (failed
+    // selectedNode stays on the user's wallet, so the caller stops the
+    // new node rather than leave it running. A refused write (failed
     // settings load, data wipe) resolves with settings that lack the
     // new wallet, hence the comparison.
-    const saveNode = async (node: Partial<Node>): Promise<boolean> => {
+    const saveNode = async (
+        node: Partial<Node>
+    ): Promise<'selected' | 'added' | false> => {
         let nodes: Array<Partial<Node>> | undefined;
+        let added = false;
         try {
             const newSettings = await updateSettings((current: Settings) => {
                 const storedNodes = current.nodes || [];
                 nodes = [...storedNodes, node];
-                if (storedNodes.length > 0) return { nodes };
+                added = storedNodes.length > 0;
+                if (added) return { nodes };
                 return { nodes, ...commonSettings(current) };
             });
-            return !!nodes && isEqual(newSettings?.nodes, nodes);
+            if (!nodes || !isEqual(newSettings?.nodes, nodes)) return false;
+            return added ? 'added' : 'selected';
         } catch (e) {
             // Callers await without a catch, so a rejected write must
             // surface through onError rather than escape (#5024)
@@ -123,16 +131,19 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                     ldkMnemonic: response.mnemonic,
                     nickname: localeString('general.defaultNodeNickname')
                 });
-                if (!saved) {
-                    // The node was built for a wallet that is not stored
+                if (saved !== 'selected') {
+                    // The node was built for a wallet that is not stored,
+                    // or not the selected one
                     await stopLdkNode();
-                    onError();
-                    return;
+                    if (!saved) {
+                        onError();
+                        return;
+                    }
+                } else {
+                    // Node is already built — tell Wallet.tsx to skip re-init
+                    settingsStore.ldkNodeStarted = true;
+                    settingsStore.justCreatedNodeDir = nodeDir;
                 }
-
-                // Node is already built — tell Wallet.tsx to skip re-init
-                settingsStore.ldkNodeStarted = true;
-                settingsStore.justCreatedNodeDir = nodeDir;
 
                 setConnectingStatus(true);
                 onSuccess();
@@ -177,17 +188,20 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                 lndDir,
                 isSqlite: false
             });
-            if (!saved) {
+            if (saved !== 'selected') {
                 // createLndWallet left lnd running for a wallet that is
-                // not stored, and marked it for Wallet to reuse
+                // not stored, or not the selected one, and marked it for
+                // Wallet to reuse
                 try {
                     await stopLnd();
                 } catch (e) {
                     console.error('createOnboardingWallet: stopLnd failed', e);
                 }
                 settingsStore.justCreatedNodeDir = undefined;
-                onError();
-                return;
+                if (!saved) {
+                    onError();
+                    return;
+                }
             }
 
             setConnectingStatus(true);

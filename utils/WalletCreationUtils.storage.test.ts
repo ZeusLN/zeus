@@ -264,6 +264,13 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             ]);
             expect(params.onSuccess).toHaveBeenCalledTimes(1);
             expect(params.onError).not.toHaveBeenCalled();
+            // Wallet connects to the new wallet and reuses its node
+            expect(mockedStopLdkNode).not.toHaveBeenCalled();
+            expect(mockedStopLnd).not.toHaveBeenCalled();
+            expect(store.justCreatedNodeDir).toBeDefined();
+            if (implementation === 'ldk-node') {
+                expect(store.ldkNodeStarted).toBe(true);
+            }
         });
 
         // The read recovers after the last onboarding screen loaded the
@@ -294,6 +301,17 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             expect(persisted.ecash).toEqual({ enableCashu: false });
             expect(params.onSuccess).toHaveBeenCalledTimes(1);
             expect(params.onError).not.toHaveBeenCalled();
+            // The user's wallet stays selected, so the new node is stopped
+            // and nothing marks it for Wallet to reuse
+            expect(store.justCreatedNodeDir).toBeUndefined();
+            if (implementation === 'ldk-node') {
+                expect(mockedStopLdkNode).toHaveBeenCalledTimes(1);
+                expect(mockedStopLnd).not.toHaveBeenCalled();
+                expect(store.ldkNodeStarted).toBe(false);
+            } else {
+                expect(mockedStopLnd).toHaveBeenCalledTimes(1);
+                expect(mockedStopLdkNode).not.toHaveBeenCalled();
+            }
         });
 
         it('reports an error and stops the node when the settings write is refused', async () => {
