@@ -45,7 +45,7 @@ describe('Android LdkNodeModule build generation (source scan)', () => {
 
     it('captures a new generation when buildNode() starts', () => {
         const start = buildNode.indexOf(
-            'val (generation, previousBuild) = synchronized(nodeLock)'
+            'val (generation, previousDirBuild) = synchronized(nodeLock)'
         );
         expect(start).toBeGreaterThanOrEqual(0);
         expect(
@@ -189,7 +189,7 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
     it('queues behind the last fail-hard build of its dir where it takes the generation', () => {
         const locked = between(
             buildNode,
-            'val (generation, previousBuild) = synchronized(nodeLock)',
+            'val (generation, previousDirBuild) = synchronized(nodeLock)',
             'moduleScope.launch'
         );
         expect(locked).toContain(
@@ -197,7 +197,7 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
         );
         // Only a fail-hard build is recorded for later builds to wait for
         expect(between(locked, 'if (buildDone != null) {', '}')).toContain(
-            'this@LdkNodeModule.storageDirBuilds[storageDirPath] = buildDone'
+            'this@LdkNodeModule.storageDirBuilds[storageDirPath] = StorageDirBuild(buildDone, vssTimeoutSeconds)'
         );
         expect(locked.split('storageDirBuilds[')).toHaveLength(3);
         expect(locked).toContain('++this@LdkNodeModule.buildGeneration');
@@ -213,6 +213,26 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
         expect(read).toBeGreaterThanOrEqual(0);
         expect(read).toBeLessThan(launch);
         expect(buildNode.split('storedVssFailOnError')).toHaveLength(2);
+    });
+
+    it('reads its VSS timeout once, when buildNode() is called, and records it with the build', () => {
+        const read = buildNode.indexOf(
+            'val vssTimeoutSeconds = this.storedVssBuildTimeoutSeconds'
+        );
+        expect(read).toBeGreaterThanOrEqual(0);
+        expect(read).toBeLessThan(launch);
+        expect(buildNode.split('storedVssBuildTimeoutSeconds')).toHaveLength(2);
+        // The timeout that bounds this build's VSS call is the one later
+        // builds of the dir size their wait from
+        expect(buildNode).toContain(
+            'latch.await(vssTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)'
+        );
+        expect(buildNode).toContain(
+            'val previousBuildVssTimeoutSeconds = previousDirBuild?.vssTimeoutSeconds ?: 0L'
+        );
+        expect(source).toContain(
+            'private class StorageDirBuild(val done: CompletableDeferred<Unit>, val vssTimeoutSeconds: Long)'
+        );
     });
 
     it('builds in the dir it queued on', () => {
@@ -237,9 +257,7 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
                 'if (previousBuild != null && !previousBuild.isCompleted)',
                 'previousBuild.await()'
             )
-        ).toContain(
-            'val waitSeconds = this@LdkNodeModule.storedVssBuildTimeoutSeconds + 10'
-        );
+        ).toContain('val waitSeconds = previousBuildVssTimeoutSeconds + 10');
         expect(buildNode).not.toContain(
             'withTimeoutOrNull(10_000) { previousBuild.await() }'
         );
@@ -346,7 +364,9 @@ describe('iOS LdkNodeModule storage dir handoff (source scan)', () => {
         // Only a fail-hard build is recorded for later builds to wait for
         expect(
             between(helper, 'if let buildDone = buildDone {', '}')
-        ).toContain('storageDirBuilds[storageDirPath] = buildDone');
+        ).toContain(
+            'storageDirBuilds[storageDirPath] = StorageDirBuild(done: buildDone, vssTimeout: vssTimeout)'
+        );
         expect(buildNode).toContain(
             'let buildDone: DispatchGroup? = failHard ? DispatchGroup() : nil'
         );
@@ -357,7 +377,7 @@ describe('iOS LdkNodeModule storage dir handoff (source scan)', () => {
         expect(read).toBeLessThan(dispatch);
         expect(buildNode.split('storedVssFailOnError')).toHaveLength(2);
         const queue = buildNode.indexOf(
-            'self.queueStorageDirBuild(storageDirPath, buildDone: buildDone)'
+            'self.queueStorageDirBuild(storageDirPath, buildDone: buildDone, vssTimeout: vssTimeout)'
         );
         expect(queue).toBeGreaterThan(
             buildNode.indexOf('self.takeNodeAndAdvanceGeneration()')
@@ -389,7 +409,21 @@ describe('iOS LdkNodeModule storage dir handoff (source scan)', () => {
                 'if let previousBuild = previousBuild',
                 'previousBuild.wait(timeout: .now() + waitSeconds)'
             )
-        ).toContain('let waitSeconds = self.storedVssBuildTimeout + 10');
+        ).toContain('let waitSeconds = previousBuildVssTimeout + 10');
+        // The previous build's own timeout, read when it was called. A
+        // restore uses 180 s, so the new build's timeout would be too short.
+        const read = buildNode.indexOf(
+            'let vssTimeout = self.storedVssBuildTimeout'
+        );
+        expect(read).toBeGreaterThanOrEqual(0);
+        expect(read).toBeLessThan(dispatch);
+        expect(buildNode.split('storedVssBuildTimeout')).toHaveLength(2);
+        expect(buildNode).toContain(
+            'semaphore.wait(timeout: .now() + vssTimeout)'
+        );
+        expect(buildNode).toContain(
+            'let previousBuildVssTimeout = previousDirBuild?.vssTimeout ?? 0'
+        );
         expect(buildNode).not.toContain(
             'previousBuild.wait(timeout: .now() + 10)'
         );
