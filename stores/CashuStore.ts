@@ -7066,6 +7066,9 @@ export default class CashuStore {
                     remaining.push(token);
                     continue;
                 }
+                // Set once the claim reaches the receive: only a receive
+                // leaves a saga at the mint
+                let receiveStarted = false;
                 try {
                     // Ensure the token's mint is added to CDK before receiving
                     if (token.mint) {
@@ -7076,6 +7079,7 @@ export default class CashuStore {
                         break;
                     }
 
+                    receiveStarted = true;
                     await this.receiveTokenCDK(token.encodedToken, {
                         mintUrl: token.mint
                     });
@@ -7102,8 +7106,10 @@ export default class CashuStore {
                         }
                         // The cut-off claim left a receive saga, which
                         // recoverIncompleteSagas must not finish while the
-                        // token is queued
-                        token.claimInterrupted = true;
+                        // token is queued. A failure before the receive
+                        // (adding the mint) left none, and flagging it would
+                        // hold back recovery of the mint's other sagas
+                        if (receiveStarted) token.claimInterrupted = true;
                         remaining.push(token);
                         continue;
                     }

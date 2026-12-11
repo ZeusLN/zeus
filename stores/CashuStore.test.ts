@@ -1296,6 +1296,30 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 ).toBe(true);
             });
 
+            it('does not flag a token whose mint could not be added', async () => {
+                const dead = token(deadMint, 'cashuBa1');
+                const live = token(liveMint, 'cashuBb1');
+                const rig = sagaRig([dead, live]);
+                (
+                    (rig.store as any).ensureMintAdded as jest.Mock
+                ).mockImplementation(async (mintUrl: string) => {
+                    if (mintUrl === deadMint) throw transportError(deadMint);
+                });
+
+                await rig.store.sweepOfflinePendingTokens();
+
+                expect(receivedTokens()).toEqual(['cashuBb1']);
+                expect(dead.claimInterrupted).toBeUndefined();
+                expect(
+                    rig.store.offlinePendingTokens.map((t) => t.encodedToken)
+                ).toEqual(['cashuBa1']);
+
+                // no saga was left, so recovery still runs for the mint
+                await rig.store.recoverIncompleteSagas();
+
+                expect(recoveredMints()).toEqual([deadMint, liveMint]);
+            });
+
             it('recovers a mint whose queued tokens had no claim cut off', async () => {
                 const rig = sagaRig([token(liveMint, 'cashuBb1')]);
 
