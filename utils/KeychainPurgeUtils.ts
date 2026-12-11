@@ -37,7 +37,8 @@ import {
 import { getRetiredKeychainServers } from './RescueKeyRetirementUtils';
 import {
     LNC_STORAGE_KEY,
-    hash as lncHash
+    hash as lncHash,
+    lncPairingPhrases
 } from '../backends/LNC/credentialStore';
 import { isSameWallet } from './WalletIdentityUtils';
 
@@ -373,19 +374,10 @@ export const verifyPurgePreflight = async (
     return { ok: true };
 };
 
-const lncPairingPhrases = (settingsJson: unknown): string[] => {
+const settingsLncPairingPhrases = (settingsJson: unknown): string[] => {
     if (typeof settingsJson !== 'string' || !settingsJson) return [];
     try {
-        const settings = JSON.parse(settingsJson);
-        if (!Array.isArray(settings?.nodes)) return [];
-        return settings.nodes
-            .filter(
-                (node: any) =>
-                    node?.implementation === 'lightning-node-connect' &&
-                    typeof node.pairingPhrase === 'string' &&
-                    node.pairingPhrase
-            )
-            .map((node: any) => node.pairingPhrase);
+        return lncPairingPhrases(JSON.parse(settingsJson)?.nodes);
     } catch {
         return [];
     }
@@ -422,8 +414,11 @@ const purgeLegacyLncEntries = async (
     // Without readable live settings, any entry may belong to a configured
     // wallet
     const liveKnown = typeof liveJson === 'string' && !!liveJson;
-    const livePhrases = new Set(lncPairingPhrases(liveJson));
-    const phrases = new Set([...lncPairingPhrases(legacyJson), ...livePhrases]);
+    const livePhrases = new Set(settingsLncPairingPhrases(liveJson));
+    const phrases = new Set([
+        ...settingsLncPairingPhrases(legacyJson),
+        ...livePhrases
+    ]);
 
     for (const phrase of phrases) {
         const baseKey = `${LNC_STORAGE_KEY}:${lncHash(phrase)}`;
