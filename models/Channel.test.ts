@@ -1,5 +1,7 @@
 import Long from 'long';
 
+import { lnrpc } from '../proto/lightning';
+
 import Channel from './Channel';
 
 // 792991x9230995x16385 and 16000x0x1 (see utils/ScidUtils.test.ts)
@@ -247,5 +249,142 @@ describe('Channel isWaitingForPeer', () => {
             confirmations_until_active: 0
         });
         expect(channel.isWaitingForPeer).toBe(false);
+    });
+});
+
+describe('Channel balances', () => {
+    it('reads the sat balances LND reports', () => {
+        const channel = new Channel({
+            local_balance: '600000',
+            remote_balance: '400000'
+        });
+        expect(channel.localBalance).toBe('600000');
+        expect(channel.remoteBalance).toBe('400000');
+        expect(channel.channelCapacity).toBe('1000000');
+    });
+
+    it('returns 0 for a balance embedded LND leaves out', () => {
+        // proto3 does not encode a zero field, so the decoded channel has
+        // no own remote_balance, and local_balance is a Long
+        const decoded = lnrpc.Channel.decode(
+            lnrpc.Channel.encode({
+                capacity: Long.fromNumber(200000),
+                local_balance: Long.fromNumber(150000),
+                remote_balance: Long.fromNumber(0)
+            }).finish()
+        );
+        expect(Object.keys(decoded)).not.toContain('remote_balance');
+
+        const channel = new Channel(decoded);
+        expect(channel.localBalance).toBe('150000');
+        expect(channel.remoteBalance).toBe('0');
+        expect(channel.channelCapacity).toBe('150000');
+    });
+
+    it('returns 0 for both balances when neither is set', () => {
+        const channel = new Channel({});
+        expect(channel.localBalance).toBe('0');
+        expect(channel.remoteBalance).toBe('0');
+        expect(channel.channelCapacity).toBe('0');
+    });
+
+    it('keeps the millisatoshis in a CLN or LDK Node balance', () => {
+        // Both backends divide millisatoshis by 1000 without rounding
+        const channel = new Channel({
+            local_balance: '600000.5',
+            remote_balance: '399999.5'
+        });
+        expect(channel.localBalance).toBe('600000.5');
+        expect(channel.remoteBalance).toBe('399999.5');
+        expect(channel.channelCapacity).toBe('1000000');
+    });
+
+    // Fields from the c-lightning-REST, Spark and Eclair backends removed in
+    // e4ed4bc7a. CLN closed channels still carry to_us_msat and total_msat,
+    // but ClosedChannel reads those itself.
+    it.each([
+        ['to_us and total', { to_us: '1000', total: '2000' }],
+        [
+            'to_us_msat and total_msat',
+            { to_us_msat: '1000', total_msat: '2000' }
+        ],
+        [
+            'msatoshi_to_us and msatoshi_total',
+            { msatoshi_to_us: '1000', msatoshi_total: '2000' }
+        ],
+        ['total_msat alone', { total_msat: '1000000000' }]
+    ])('ignores raw CLN %s', (_, rawFields) => {
+        const channel = new Channel({
+            local_balance: '600000',
+            remote_balance: '400000',
+            ...rawFields
+        });
+        expect(channel.localBalance).toBe('600000');
+        expect(channel.remoteBalance).toBe('400000');
+    });
+});
+
+describe('Channel reserves and capacities', () => {
+    const channel = (fields: { [key: string]: string }) =>
+        new Channel({
+            local_balance: '600000',
+            remote_balance: '400000',
+            local_chan_reserve_sat: '10000',
+            remote_chan_reserve_sat: '12000',
+            ...fields
+        });
+
+    it('subtracts the reserve on each side from its balance', () => {
+        const c = channel({});
+        expect(c.localReserveBalance).toBe('10000');
+        expect(c.remoteReserveBalance).toBe('12000');
+        expect(c.totalReserveBalance).toBe('22000');
+        expect(c.sendingCapacity).toBe('590000');
+        expect(c.receivingCapacity).toBe('388000');
+        expect(c.isBelowReserve).toBe(false);
+    });
+
+    it('keeps the millisatoshis when subtracting the reserve', () => {
+        const c = channel({
+            local_balance: '600000.5',
+            remote_balance: '399999.5'
+        });
+        expect(c.sendingCapacity).toBe('590000.5');
+        expect(c.receivingCapacity).toBe('387999.5');
+    });
+
+    it('treats missing reserves as 0', () => {
+        const c = new Channel({
+            local_balance: '600000',
+            remote_balance: '400000'
+        });
+        expect(c.localReserveBalance).toBe('0');
+        expect(c.remoteReserveBalance).toBe('0');
+        expect(c.totalReserveBalance).toBe('0');
+        expect(c.sendingCapacity).toBe('600000');
+        expect(c.receivingCapacity).toBe('400000');
+    });
+
+    it('reports no sending capacity and below reserve under the reserve', () => {
+        const c = channel({ local_balance: '4000' });
+        expect(c.sendingCapacity).toBe('0');
+        expect(c.isBelowReserve).toBe(true);
+    });
+
+    it('is not below reserve at exactly the reserve', () => {
+        const c = channel({ local_balance: '10000' });
+        expect(c.sendingCapacity).toBe('0');
+        expect(c.isBelowReserve).toBe(false);
+    });
+
+    it('is not below reserve with an empty local balance', () => {
+        const c = channel({ local_balance: '0' });
+        expect(c.sendingCapacity).toBe('0');
+        expect(c.isBelowReserve).toBe(false);
+    });
+
+    it('reports no receiving capacity when the peer is under its reserve', () => {
+        const c = channel({ remote_balance: '5000' });
+        expect(c.receivingCapacity).toBe('0');
     });
 });
