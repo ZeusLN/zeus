@@ -429,13 +429,8 @@ describe('startLnd while another LND cannot be stopped', () => {
         isTorEnabled: false,
         isTestnet: false
     };
-    const originalLndMobileTools = NativeModules.LndMobileTools;
-
     beforeEach(() => {
         jest.clearAllMocks();
-        NativeModules.LndMobileTools = {
-            killLnd: jest.fn().mockResolvedValue(true)
-        } as any;
         // LND refuses StopDaemon during a recovery rescan, and the native
         // status keeps reporting it running
         jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(
@@ -453,7 +448,6 @@ describe('startLnd while another LND cannot be stopped', () => {
         jest.mocked(lndMobile.index.checkStatus)
             .mockReset()
             .mockResolvedValue(0);
-        NativeModules.LndMobileTools = originalLndMobileTools;
     });
 
     it('fails instead of attaching to the running LND when it refuses to stop during a recovery', async () => {
@@ -535,7 +529,6 @@ describe('stopLnd', () => {
 
         expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
         expect(lndMobile.index.checkStatus).toHaveBeenCalledTimes(2);
-        expect(NativeModules.LndMobileTools?.killLnd).toBeUndefined();
         expect(sleep).not.toHaveBeenCalled();
         expect(settingsStore.embeddedLndStarted).toBe(false);
     });

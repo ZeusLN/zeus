@@ -1576,7 +1576,7 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
     it('keeps embeddedLndStarted set when stopLnd clears it and then times out', async () => {
         const { settings, runner, refresh, lnd } = setup(1);
         settings.embeddedLndStarted = true;
-        // stopLnd clears the flag after killLnd, before its shutdown poll
+        // stopLnd clears the flag before it waits for the shutdown
         lnd.stopLnd.mockImplementationOnce(async () => {
             settings.embeddedLndStarted = false;
             throw new Error('LND failed to stop after 10 attempts');

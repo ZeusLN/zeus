@@ -1,6 +1,5 @@
 package app.zeusln.zeus;
 
-import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -768,29 +767,6 @@ public class LndMobileService extends Service {
         syncMethods.put(name, m);
       }
     }
-  }
-
-  private boolean checkLndProcessExists() {
-    String packageName = getApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private boolean killLndProcess() {
-    String packageName = getApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        Process.killProcess(p.pid);
-        return true;
-      }
-    }
-    return false;
   }
 
   private void stopLnd(Messenger recipient, int request) {

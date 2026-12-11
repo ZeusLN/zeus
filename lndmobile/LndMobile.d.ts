@@ -109,7 +109,6 @@ export interface ILndMobile {
 
 export interface ILndMobileTools {
     writeConfig(lndDir: string, config: string): Promise<string>;
-    killLnd(): Promise<boolean>;
     tailLog(
         numberOfLines: number,
         lndDir: string,
@@ -134,7 +133,6 @@ export interface ILndMobileTools {
     DEBUG_deleteWallet(network: string): Promise<boolean>;
     DEBUG_deleteDatafolder(): Promise<null>;
     DEBUG_listProcesses(): Promise<string>;
-    checkLndProcessExist(): Promise<boolean>;
     deleteTLSCerts(): Promise<boolean>;
     restartApp(): void;
     setPersistentMode(enabled: boolean): Promise<void>;

@@ -803,11 +803,4 @@ class LndMobileTools: RCTEventEmitter {
     }
   #endif
   }
-
-  @objc(killLnd:rejecter:)
-  func killLnd(resolve: RCTPromiseResolveBlock, rejecter reject: RCTPromiseRejectBlock) {
-    // lnd runs inside the app process, so there is nothing to kill. Use
-    // stopLnd, which answers once lnd has fully shut down.
-    resolve(false)
-  }
 }
