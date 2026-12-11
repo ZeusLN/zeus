@@ -77,9 +77,13 @@ jest.mock('./SettingsStore', () => ({
 import { observable, runInAction } from 'mobx';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import Storage from '../storage';
-import SwapStore from './SwapStore';
+import SwapStore, { SHORTCUT_RATES_TTL_MS } from './SwapStore';
 import { SwapState, SwapType } from '../models/Swap';
-import { REVERSE_SWAPS_KEY, SWAPS_KEY } from '../utils/SwapUtils';
+import {
+    REVERSE_SWAPS_KEY,
+    SWAPS_KEY,
+    SWAPS_RESCUE_KEY
+} from '../utils/SwapUtils';
 
 const SWAP_ID = 'swap-abc';
 const LOCKUP = {
@@ -618,6 +622,304 @@ describe('SwapStore.fetchAndUpdateSwaps', () => {
             'held-1': SwapState.InvoiceSet,
             'held-2': SwapState.InvoiceSet,
             answered: SwapState.InvoicePaid
+        });
+    });
+});
+
+describe('SwapStore swap shortcuts', () => {
+    // the user has set up swaps: the Swaps view created a rescue key
+    const withRescueKey = (hasKey: boolean) =>
+        (Storage.getItem as jest.Mock).mockImplementation(async (key) =>
+            hasKey && key === SWAPS_RESCUE_KEY ? 'rescue words' : false
+        );
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        withRescueKey(true);
+        jest.spyOn(Date, 'now').mockReturnValue(T0);
+    });
+    afterEach(() => {
+        (ReactNativeBlobUtil.fetch as jest.Mock).mockReset();
+        jest.restoreAllMocks();
+    });
+
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const fetchCount = () =>
+        (ReactNativeBlobUtil.fetch as jest.Mock).mock.calls.length;
+    // the clock starts at T0 in every test
+    const T0 = 1_800_000_000_000;
+    const later = (ms: number) =>
+        (Date.now as jest.Mock).mockReturnValue(T0 + ms);
+
+    const HOST = 'https://satsrouting.exchange/v2';
+    const OTHER_HOST = 'https://swap.coinos.io/v2';
+    const SUBMARINE = {
+        fees: { percentage: 0.1, minerFees: 300 },
+        limits: { minimal: 50000, maximal: 1000000 }
+    };
+    const REVERSE = {
+        fees: { percentage: 0.5, minerFees: { claim: 300, lockup: 200 } },
+        limits: { minimal: 25000, maximal: 25000000 }
+    };
+    const respond = (body: object) => ({
+        info: () => ({ status: 200 }),
+        json: () => ({ BTC: { BTC: body } })
+    });
+    const mockRates = () =>
+        (ReactNativeBlobUtil.fetch as jest.Mock)
+            .mockResolvedValueOnce(respond(SUBMARINE))
+            .mockResolvedValueOnce(respond(REVERSE));
+
+    const buildShortcutStore = (nodeInfo: object = { isMainNet: true }) => {
+        const nodeInfoStore: any = observable({ nodeInfo });
+        const settingsStore: any = observable({
+            settings: { swaps: { hostMainnet: HOST } }
+        });
+        const store = new SwapStore(nodeInfoStore, settingsStore);
+        return { store, nodeInfoStore, settingsStore };
+    };
+
+    const loadedStore = async () => {
+        const built = buildShortcutStore();
+        mockRates();
+        await built.store.fetchSwapFeesForShortcut();
+        return built;
+    };
+
+    describe('fetchSwapFeesForShortcut', () => {
+        it('fetches the rates from the selected host', async () => {
+            const { store } = await loadedStore();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${HOST}/swap/submarine`,
+                undefined
+            );
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${HOST}/swap/reverse`,
+                undefined
+            );
+            expect(store.fetchedRatesHost).toBe(HOST);
+        });
+
+        it('asks a host once while its fetch is in flight', async () => {
+            const { store } = buildShortcutStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            store.fetchSwapFeesForShortcut();
+            store.fetchSwapFeesForShortcut();
+            await flush();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not ask a host again within the rates lifetime after its fetch failed', async () => {
+            const { store } = buildShortcutStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockRejectedValue(
+                new Error('offline')
+            );
+
+            await store.fetchSwapFeesForShortcut();
+            expect(store.fetchedRatesHost).toBeUndefined();
+            const calls = fetchCount();
+
+            later(SHORTCUT_RATES_TTL_MS - 1);
+            await store.fetchSwapFeesForShortcut();
+            expect(fetchCount()).toBe(calls);
+
+            later(SHORTCUT_RATES_TTL_MS);
+            await store.fetchSwapFeesForShortcut();
+            expect(fetchCount()).toBeGreaterThan(calls);
+        });
+
+        it('refetches its rates once they are too old', async () => {
+            const { store } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+
+            later(SHORTCUT_RATES_TTL_MS - 1);
+            await store.fetchSwapFeesForShortcut();
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+
+            mockRates();
+            later(SHORTCUT_RATES_TTL_MS);
+            await store.fetchSwapFeesForShortcut();
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${HOST}/swap/submarine`,
+                undefined
+            );
+        });
+
+        it('does not refetch rates the Swaps view loaded from the host', async () => {
+            const { store } = buildShortcutStore();
+            mockRates();
+            await store.getSwapFees();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+
+            later(SHORTCUT_RATES_TTL_MS - 1);
+            await store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
+
+        it('refetches rates the Swaps view loaded once they are too old', async () => {
+            const { store } = buildShortcutStore();
+            mockRates();
+            await store.getSwapFees();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+
+            mockRates();
+            later(SHORTCUT_RATES_TTL_MS);
+            await store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledTimes(2);
+        });
+
+        it('never contacts the host for a user who has not set up swaps', async () => {
+            withRescueKey(false);
+            const { store } = buildShortcutStore();
+
+            await store.fetchSwapFeesForShortcut();
+            // Send asks on every update; the key is not read every time
+            await store.fetchSwapFeesForShortcut();
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+            expect(Storage.getItem).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not fetch when the rescue key cannot be read', async () => {
+            (Storage.getItem as jest.Mock).mockRejectedValue(
+                new Error('keychain locked')
+            );
+            const { store } = buildShortcutStore();
+
+            await expect(
+                store.fetchSwapFeesForShortcut()
+            ).resolves.toBeUndefined();
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
+
+        it('asks a newly selected host', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+            // the constructor's host reaction refetches as well; hold it
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+
+            store.fetchSwapFeesForShortcut();
+            await flush();
+
+            expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
+                'GET',
+                `${OTHER_HOST}/swap/submarine`,
+                undefined
+            );
+        });
+
+        it('never fetches off mainnet', async () => {
+            for (const nodeInfo of [
+                { isMainNet: false, isTestNet: true },
+                { isMainNet: false },
+                // node info not loaded yet
+                {}
+            ]) {
+                const { store } = buildShortcutStore(nodeInfo);
+                await store.fetchSwapFeesForShortcut();
+            }
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('canReverseSwap', () => {
+        it('is false until the rates arrive', () => {
+            const { store } = buildShortcutStore();
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+
+        it('checks the amount against the reverse limits', async () => {
+            const { store } = await loadedStore();
+
+            // network fee 500: claim 300 + lockup 200
+            expect(store.canReverseSwap(24375)).toBe(true);
+            expect(store.canReverseSwap(24374)).toBe(false);
+            expect(store.canReverseSwap(24874500)).toBe(true);
+            expect(store.canReverseSwap(24874501)).toBe(false);
+            expect(store.canReverseSwap('50000')).toBe(true);
+            expect(store.canReverseSwap(0)).toBe(false);
+        });
+
+        it('raises the claim fee to the entered fee rate', async () => {
+            const { store } = await loadedStore();
+
+            // 10 sat/vB raises the claim from 300 to 10 * 152 = 1520
+            expect(store.canReverseSwap(24874500, '10')).toBe(false);
+            expect(store.canReverseSwap(24873280, '10')).toBe(true);
+            // an unusable rate keeps the host's quote, like the Swaps view
+            expect(store.canReverseSwap(24874500, '')).toBe(true);
+            expect(store.canReverseSwap(24874500, 'abc')).toBe(true);
+        });
+
+        it('ignores rates from a host that is no longer selected', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+
+        it('is false after switching to a wallet off mainnet', async () => {
+            const { store, nodeInfoStore } = await loadedStore();
+
+            runInAction(() => {
+                nodeInfoStore.nodeInfo = { isMainNet: false };
+            });
+
+            expect(store.canReverseSwap(50000)).toBe(false);
+        });
+    });
+
+    describe('canSubmarineSwap', () => {
+        it('is false until the rates arrive', () => {
+            const { store } = buildShortcutStore();
+
+            expect(store.canSubmarineSwap(100000)).toBe(false);
+        });
+
+        it('checks the invoice amount against the submarine limits', async () => {
+            const { store } = await loadedStore();
+
+            expect(store.canSubmarineSwap(50000)).toBe(true);
+            expect(store.canSubmarineSwap(49999)).toBe(false);
+            expect(store.canSubmarineSwap(1000000)).toBe(true);
+            expect(store.canSubmarineSwap(1000001)).toBe(false);
+        });
+
+        it('ignores rates from a host that is no longer selected', async () => {
+            const { store, settingsStore } = await loadedStore();
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise(() => {})
+            );
+
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+
+            expect(store.canSubmarineSwap(100000)).toBe(false);
         });
     });
 });

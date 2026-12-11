@@ -26,6 +26,7 @@ import {
     calculateSendAmount,
     calculateLimit,
     quoteSwapAmounts,
+    isSwapAmountInRange,
     swapNetworkFee,
     fetchBlockHeight,
     isValidRescueKey,
@@ -1756,5 +1757,88 @@ describe('SwapUtils', () => {
                 reason
             });
         });
+    });
+});
+
+describe('isSwapAmountInRange', () => {
+    // reverse limits apply to the lightning amount, which is the on-chain
+    // amount plus the network fee, divided by (1 - service fee)
+    const reverseInfo = {
+        fees: { percentage: 0.5 },
+        limits: { minimal: 25000, maximal: 25000000 }
+    };
+    // submarine limits apply to the invoice amount
+    const submarineInfo = {
+        fees: { percentage: 0.1 },
+        limits: { minimal: 50000, maximal: 1000000 }
+    };
+
+    it('is false without a quote', () => {
+        expect(isSwapAmountInRange(undefined, 50000, 500, true)).toBe(false);
+        expect(isSwapAmountInRange({}, 50000, 500, true)).toBe(false);
+        expect(
+            isSwapAmountInRange({ fees: { percentage: 0.5 } }, 50000, 500, true)
+        ).toBe(false);
+    });
+
+    // a host with no minimum would otherwise accept any of these
+    it('is false without a positive amount', () => {
+        const noMin = { ...reverseInfo, limits: { maximal: 25000000 } };
+        expect(isSwapAmountInRange(noMin, 1, 500, true)).toBe(true);
+        expect(isSwapAmountInRange(noMin, 0, 500, true)).toBe(false);
+        expect(isSwapAmountInRange(noMin, '0', 500, true)).toBe(false);
+        expect(isSwapAmountInRange(noMin, undefined, 500, true)).toBe(false);
+        expect(isSwapAmountInRange(noMin, -1, 500, true)).toBe(false);
+        expect(isSwapAmountInRange(noMin, 'abc', 500, true)).toBe(false);
+    });
+
+    it('checks the reverse minimum against the lightning amount', () => {
+        // (24375 + 500) / 0.995 = 25000
+        expect(isSwapAmountInRange(reverseInfo, 24375, 500, true)).toBe(true);
+        // ceil(24874 / 0.995) = 24999
+        expect(isSwapAmountInRange(reverseInfo, 24374, 500, true)).toBe(false);
+    });
+
+    it('checks the reverse maximum against the lightning amount', () => {
+        // (24874500 + 500) / 0.995 = 25000000
+        expect(isSwapAmountInRange(reverseInfo, 24874500, 500, true)).toBe(
+            true
+        );
+        expect(isSwapAmountInRange(reverseInfo, 24874501, 500, true)).toBe(
+            false
+        );
+    });
+
+    it('counts the network fee toward the reverse limits', () => {
+        expect(isSwapAmountInRange(reverseInfo, 24375, 501, true)).toBe(true);
+        expect(isSwapAmountInRange(reverseInfo, 24374, 501, true)).toBe(true);
+        expect(isSwapAmountInRange(reverseInfo, 24374, 499, true)).toBe(false);
+    });
+
+    it('checks the submarine limits against the invoice amount', () => {
+        expect(isSwapAmountInRange(submarineInfo, 50000, 300, false)).toBe(
+            true
+        );
+        expect(isSwapAmountInRange(submarineInfo, 49999, 300, false)).toBe(
+            false
+        );
+        expect(isSwapAmountInRange(submarineInfo, 1000000, 300, false)).toBe(
+            true
+        );
+        expect(isSwapAmountInRange(submarineInfo, 1000001, 300, false)).toBe(
+            false
+        );
+    });
+
+    it('accepts string amounts', () => {
+        expect(isSwapAmountInRange(submarineInfo, '50000', 300, false)).toBe(
+            true
+        );
+    });
+
+    // matches the Swaps view, which treats a missing maximum as no maximum
+    it('has no upper bound when the maximum is 0', () => {
+        const noMax = { ...reverseInfo, limits: { minimal: 25000 } };
+        expect(isSwapAmountInRange(noMax, 1e12, 500, true)).toBe(true);
     });
 });

@@ -6,6 +6,7 @@ import {
     View,
     TouchableOpacity
 } from 'react-native';
+import { reaction } from 'mobx';
 import { inject, observer } from 'mobx-react';
 import Slider from '@react-native-community/slider';
 import { Route } from '@react-navigation/native';
@@ -43,6 +44,7 @@ import TransactionsStore, { SendPaymentReq } from '../stores/TransactionsStore';
 import UnitsStore from '../stores/UnitsStore';
 import NodeInfoStore from '../stores/NodeInfoStore';
 import SettingsStore from '../stores/SettingsStore';
+import SwapStore from '../stores/SwapStore';
 
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 import FeeUtils from '../utils/FeeUtils';
@@ -60,6 +62,7 @@ import { clearPendingPaymentData } from '../utils/GraphSyncUtils';
 import CaretDown from '../assets/images/SVG/Caret Down.svg';
 import CaretRight from '../assets/images/SVG/Caret Right.svg';
 import QR from '../assets/images/SVG/QR.svg';
+import SwapIcon from '../assets/images/SVG/Swap.svg';
 
 interface PaymentRequestRouteParams {
     // the payment request this screen decodes, shows and pays. Without
@@ -79,6 +82,7 @@ interface InvoiceProps {
     ChannelsStore: ChannelsStore;
     NodeInfoStore: NodeInfoStore;
     SettingsStore: SettingsStore;
+    SwapStore: SwapStore;
 }
 
 interface InvoiceState {
@@ -118,7 +122,8 @@ interface InvoiceState {
     'UnitsStore',
     'ChannelsStore',
     'NodeInfoStore',
-    'SettingsStore'
+    'SettingsStore',
+    'SwapStore'
 )
 @observer
 export class PaymentRequestView extends React.Component<
@@ -126,6 +131,7 @@ export class PaymentRequestView extends React.Component<
     InvoiceState
 > {
     focusListener: any;
+    swapRatesDisposer: any;
     isComponentMounted: boolean = false;
     private scrollViewRef = React.createRef<ScrollView>();
     // The request this instance reviews, read once: what is decoded, shown
@@ -211,6 +217,9 @@ export class PaymentRequestView extends React.Component<
         if (this.focusListener) {
             this.focusListener();
         }
+        if (this.swapRatesDisposer) {
+            this.swapRatesDisposer();
+        }
     }
 
     // Decodes this screen's payment request and shows it. Nothing is shown
@@ -255,6 +264,23 @@ export class PaymentRequestView extends React.Component<
             selectedIndex: findDonationPercentageIndex(defaultPct, [5, 10, 20]),
             donationPercentage: defaultPct
         });
+
+        // Swap rates are fetched only for an invoice with an amount, for the
+        // header shortcut that pays it from on-chain funds with a submarine
+        // swap. swapShortcutsAvailable is tracked so the fetch runs once node
+        // info loads. SwapStore limits how often a host is asked.
+        if (
+            this.isComponentMounted &&
+            requestAmount > 0 &&
+            BackendUtils.supportsOnchainSends()
+        ) {
+            const { SwapStore } = this.props;
+            this.swapRatesDisposer = reaction(
+                () => SwapStore.swapShortcutsAvailable,
+                () => SwapStore.fetchSwapFeesForShortcut(),
+                { fireImmediately: true }
+            );
+        }
     };
 
     checkIfLndReady = async () => {
@@ -433,6 +459,7 @@ export class PaymentRequestView extends React.Component<
             ChannelsStore,
             SettingsStore,
             NodeInfoStore,
+            SwapStore,
             TransactionsStore,
             navigation
         } = this.props;
@@ -571,6 +598,15 @@ export class PaymentRequestView extends React.Component<
             </TouchableOpacity>
         );
 
+        // Offer to pay the invoice from on-chain funds with a submarine
+        // swap. The host needs an invoice that names its amount.
+        const showSwapShortcut =
+            !!paymentRequest &&
+            !isPayReqExpired &&
+            !!requestAmount &&
+            BackendUtils.supportsOnchainSends() &&
+            SwapStore.canSubmarineSwap(requestAmount);
+
         return (
             <Screen>
                 <Header
@@ -585,6 +621,30 @@ export class PaymentRequestView extends React.Component<
                     rightComponent={
                         paymentRequest ? (
                             <Row>
+                                {showSwapShortcut && (
+                                    <TouchableOpacity
+                                        testID="payment-request-swap-shortcut"
+                                        accessibilityRole="button"
+                                        accessibilityLabel={localeString(
+                                            'views.Swaps.title'
+                                        )}
+                                        onPress={() =>
+                                            navigation.navigate('Swaps', {
+                                                initialInvoice: paymentRequest,
+                                                initialAmountSats:
+                                                    requestAmount.toString(),
+                                                initialReverse: false
+                                            })
+                                        }
+                                    >
+                                        <SwapIcon
+                                            fill={themeColor('text')}
+                                            width="36"
+                                            height="26"
+                                            style={{ marginRight: 10 }}
+                                        />
+                                    </TouchableOpacity>
+                                )}
                                 <QRButton />
                             </Row>
                         ) : undefined
