@@ -4149,12 +4149,14 @@ export default class CashuStore {
     };
 
     /**
-     * Records the outcome of a single-mint melt the pay path stopped waiting
-     * for after MELT_TIMEOUT_MS, once CDK's melt call returns. The pay path
-     * has recorded the payment as in flight. Until the call returns, the
-     * quote stays in meltsInProgress, so reconcile does not check it, and
-     * the payment hash stays guarded, so the invoice is not paid twice.
-     * Both are released on every exit.
+     * Records the outcome of a melt the pay path stopped waiting for after
+     * MELT_TIMEOUT_MS, a single-mint payment or one part of a multimint one,
+     * once CDK's melt call returns. The pay path has recorded the payment or
+     * the part as in flight. Until the call returns, the quote stays in
+     * meltsInProgress, so reconcile does not check it, and the payment hash
+     * stays guarded, so the invoice is not paid twice. Both are released on
+     * every exit: the hash here when it is passed, and for a multimint
+     * payment by payLnInvoiceFromEcash once every such part has returned.
      *
      * Paid settles the in-flight record in place, with the fee the melt
      * returned; settled unpaid drops it. A melt that throws or returns
@@ -5833,6 +5835,9 @@ export default class CashuStore {
         // The quote being melted, kept from reconcile until its outcome is
         // recorded
         let heldQuote: string | undefined;
+        // Multimint parts whose melt call outlived MELT_TIMEOUT_MS. The
+        // payment hash stays guarded until all of them have returned.
+        const abandonedMelts: Array<Promise<void>> = [];
 
         try {
             if (!plan?.paymentRequest) {
@@ -5879,6 +5884,7 @@ export default class CashuStore {
                     plan,
                     paymentAmt,
                     isDonationPayment,
+                    abandonedMelts,
                     onProgress
                 });
             }
@@ -6137,7 +6143,14 @@ export default class CashuStore {
             }
             return;
         } finally {
-            if (paymentHash) this.paymentHashesInFlight.delete(paymentHash);
+            const hash = paymentHash;
+            if (hash && abandonedMelts.length > 0) {
+                Promise.allSettled(abandonedMelts).then(() =>
+                    this.paymentHashesInFlight.delete(hash)
+                );
+            } else if (hash) {
+                this.paymentHashesInFlight.delete(hash);
+            }
             if (heldQuote) this.meltsInProgress.delete(heldQuote);
         }
     };
@@ -6146,11 +6159,15 @@ export default class CashuStore {
         plan,
         paymentAmt,
         isDonationPayment,
+        abandonedMelts,
         onProgress
     }: {
         plan: CashuPaymentPlan;
         paymentAmt: number;
         isDonationPayment: boolean;
+        // Collects the settling of each part whose melt call outlives
+        // MELT_TIMEOUT_MS
+        abandonedMelts: Array<Promise<void>>;
         onProgress?: MultimintProgressCallback;
     }): Promise<CashuPayment | undefined> => {
         const paymentRequest = plan.paymentRequest;
@@ -6380,9 +6397,30 @@ export default class CashuStore {
                         let meltResult: Omit<CDKMelted, 'fee_paid'> & {
                             fee_paid?: number;
                         };
+                        // The wallet this part is melted for, in case its
+                        // melt call returns after the wait below
+                        const meltSession = this.walletSession;
+                        const meltNodeDir = this.getNodeDir();
+                        const melting = this.trackAndMelt(pendingMelt);
                         try {
-                            meltResult = await this.trackAndMelt(pendingMelt);
+                            meltResult = await this.meltInTime(melting);
                         } catch (meltError) {
+                            if (isMeltTimeout(meltError)) {
+                                // As in the single-mint path: report the part
+                                // in flight now and record its outcome when
+                                // the melt call returns. The quote stays held
+                                // until then, and payLnInvoiceFromEcash keeps
+                                // the payment hash guarded.
+                                abandonedMelts.push(
+                                    this.settleAbandonedMelt(
+                                        melting,
+                                        pendingMelt,
+                                        meltSession,
+                                        meltNodeDir
+                                    )
+                                );
+                                return await reportInFlight(pendingMelt);
+                            }
                             // As in the single-mint path: CDK throws when it
                             // stops waiting on a Pending melt, while its saga
                             // may still hold the quote and the proofs. Ask
@@ -6390,7 +6428,7 @@ export default class CashuStore {
                             let checked: CDKMeltQuote | undefined;
                             let outcome;
                             try {
-                                checked = await CashuDevKit.checkMeltQuote(
+                                checked = await this.checkMeltQuoteInTime(
                                     mintUrl,
                                     quote.id
                                 );
@@ -6408,9 +6446,10 @@ export default class CashuStore {
                                     throw meltError;
                                 }
                                 // Still held by CDK, or the check failed
-                                // (mint unreachable, or CDK busy with the
-                                // quote elsewhere) and the part may still
-                                // settle
+                                // (mint unreachable or silent past
+                                // MELT_QUOTE_CHECK_TIMEOUT_MS, or CDK busy
+                                // with the quote elsewhere) and the part may
+                                // still settle
                                 return await reportInFlight(pendingMelt);
                             }
 
