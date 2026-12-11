@@ -836,7 +836,8 @@ export default class LND {
                         clearInterval(interval);
                         onPaid({
                             amountSat: Number(amountPaid),
-                            tx: invoice.getPaymentRequest
+                            tx: invoice.getPaymentRequest,
+                            preimage: invoice.getRPreimage || undefined
                         });
                     }
                 })
