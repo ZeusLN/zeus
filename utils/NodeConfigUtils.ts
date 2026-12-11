@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import { saveDocuments } from '@react-native-documents/picker';
 import * as CryptoJS from 'crypto-js';
@@ -228,6 +229,47 @@ export const exportNodeConfigs = async (
         await safeUnlink(plainPath);
         await safeUnlink(encPath);
         await safeUnlink(stagingPath);
+    }
+};
+
+// Best-effort removal of wallet config exports that older builds wrote to
+// shared storage (Android public Downloads, iOS Files-visible Documents).
+// They carry connection credentials, are optionally encrypted, and nothing
+// ever deleted them. Only clearAllData calls this; at startup the user is
+// asked about the iOS files instead (LegacyExportUtils), and Android
+// Downloads is left alone because, since the save-dialog export, users
+// pick Downloads on purpose for their (always encrypted) backups.
+// Best-effort only: under Android scoped storage the file can only be
+// removed by the install that created it, and a failed unlink can never
+// succeed on a later retry.
+export const purgeLegacyNodeConfigExports = async (): Promise<void> => {
+    const dir =
+        Platform.OS === 'ios'
+            ? RNFS.DocumentDirectoryPath
+            : RNFS.DownloadDirectoryPath;
+    try {
+        const entries = await RNFS.readDir(dir);
+        for (const entry of entries) {
+            if (
+                entry.isFile() &&
+                entry.name.endsWith(NODE_CONFIG_EXPORT_SUFFIX)
+            ) {
+                try {
+                    await RNFS.unlink(entry.path);
+                    console.log(
+                        'Legacy wallet config export deleted:',
+                        entry.path
+                    );
+                } catch (e) {
+                    console.warn(
+                        'Error deleting legacy wallet config export:',
+                        e
+                    );
+                }
+            }
+        }
+    } catch (e) {
+        console.warn('Error purging legacy wallet config exports:', e);
     }
 };
 
