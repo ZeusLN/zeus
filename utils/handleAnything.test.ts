@@ -1953,6 +1953,75 @@ describe('handleAnything', () => {
             });
         });
 
+        // The branches after the card search the whole text, so a card is
+        // checked before them
+        const CARD_LNURL =
+            'lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns';
+
+        it.each([
+            ['an LNURL', CARD_LNURL],
+            ['a URL with /lnurlp/', 'https://example.com/lnurlp/bob']
+        ])(
+            'opens a card with %s in lnAddress without fetching it',
+            async (_label, address) => {
+                mockFindLnurl.mockReturnValue(
+                    address === CARD_LNURL ? CARD_LNURL : undefined
+                );
+
+                const result = await openCard({
+                    contactId: '1',
+                    name: 'Bob',
+                    lnAddress: [address]
+                });
+
+                expect(result).toEqual([
+                    'ContactDetails',
+                    {
+                        nostrContact: {
+                            ...CARD_DEFAULTS,
+                            contactId: '1',
+                            name: 'Bob',
+                            lnAddress: [address]
+                        },
+                        isNostrContact: true
+                    }
+                ]);
+                expect(mockGetLnurlParamsFn).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each([
+            ['lndconnect', 'Set up with lndconnect://node.example.com:8080'],
+            ['clnrest', 'Set up with clnrest://node.example.com:3010?rune=abc']
+        ])(
+            'opens a card with a %s string in its description',
+            async (_label, description) => {
+                const result = await openCard({
+                    contactId: '1',
+                    name: 'Bob',
+                    description
+                });
+
+                expect(result[0]).toBe('ContactDetails');
+                expect(result[1].nostrContact.description).toBe(description);
+            }
+        );
+
+        it('takes a card with an LNURL as a card in the clipboard check', async () => {
+            mockFindLnurl.mockReturnValue(CARD_LNURL);
+            const card = `zeuscontact:${JSON.stringify({
+                contactId: '1',
+                name: 'Bob',
+                lnAddress: [CARD_LNURL]
+            })}`;
+            mockProcessBIP21Uri.mockReturnValue({ value: card });
+
+            const result = await handleAnything(card, undefined, true);
+
+            expect(result[0]).toBe('ContactDetails');
+            expect(mockGetLnurlParamsFn).not.toHaveBeenCalled();
+        });
+
         it.each([
             ['an array', 'zeuscontact:[]'],
             ['a number', 'zeuscontact:5'],
