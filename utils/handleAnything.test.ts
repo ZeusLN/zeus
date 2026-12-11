@@ -1012,6 +1012,8 @@ describe('handleAnything', () => {
             await expect(handleAnything(url)).rejects.toThrow(
                 localeString('utils.handleAnything.invalidLnurlParams')
             );
+            // the failure comes from the fetch, not from a check before it
+            expect(mockGetLnurlParamsFn).toHaveBeenCalledWith(url);
         });
     });
 
