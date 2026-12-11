@@ -1531,6 +1531,56 @@ describe('SwapUtils', () => {
             ).toEqual({ valid: true });
         });
 
+        it('accepts an amount one sat above the quote (host fee rounding)', () => {
+            expect(
+                verifySubmarineSwapResponse(
+                    response({ expectedAmount: 100401 })
+                )
+            ).toEqual({ valid: true });
+        });
+
+        describe("the host's floating point percentage fee", () => {
+            // boltz-backend charges Math.ceil(percentage / 100 * amount):
+            // 0.07 / 100 * 30000 is 21.000000000000004, so 22 sats
+            const invoiceSats = 30000;
+            const percentage = 0.07;
+            const hostAmount =
+                invoiceSats + Math.ceil((percentage / 100) * invoiceSats);
+            const maxExpectedAmount = calculateSendAmount(
+                new BigNumber(invoiceSats),
+                percentage,
+                0,
+                false
+            ).toNumber();
+
+            it('is one sat above the exact quote', () => {
+                expect(maxExpectedAmount).toBe(30021);
+                expect(hostAmount).toBe(30022);
+            });
+
+            it('is accepted', () => {
+                expect(
+                    verifySubmarineSwapResponse(
+                        response({
+                            expectedAmount: hostAmount,
+                            maxExpectedAmount
+                        })
+                    )
+                ).toEqual({ valid: true });
+            });
+
+            it('is rejected when the host asks for 2 sats more', () => {
+                expect(
+                    verifySubmarineSwapResponse(
+                        response({
+                            expectedAmount: hostAmount + 1,
+                            maxExpectedAmount
+                        })
+                    )
+                ).toEqual({ valid: false, reason: 'expected-amount-high' });
+            });
+        });
+
         it('accepts leaves without a version and uppercase hex', () => {
             expect(
                 verifySubmarineSwapResponse(
@@ -1706,8 +1756,8 @@ describe('SwapUtils', () => {
                 'server-key-encoding'
             ],
             [
-                'the expected amount is above the quoted amount',
-                { expectedAmount: 100401 },
+                'the expected amount is more than one sat above the quoted amount',
+                { expectedAmount: 100402 },
                 'expected-amount-high'
             ],
             [
