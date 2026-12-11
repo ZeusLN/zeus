@@ -22,6 +22,14 @@ class CashuDevKitModule: RCTEventEmitter {
     private var wallets: [String: Wallet] = [:]
     private var preparedSends: [String: PreparedSend] = [:]
     private var isInitialized: Bool = false
+    // Advanced by every initializeWallet call and by every teardown of the
+    // handles above. An initializeWallet publishes its handles only if no
+    // later call has advanced it
+    private var initGeneration: UInt64 = 0
+    // Database file name of the latest initializeWallet call, set with the
+    // generation. closeWalletDatabase advances the generation only for a
+    // call that targets the file it closes
+    private var initFileName: String?
 
     // Serial queue for thread-safe access to the properties above
     private let walletQueue = DispatchQueue(label: "app.zeusln.cashudevkit.wallet")
@@ -598,9 +606,18 @@ class CashuDevKitModule: RCTEventEmitter {
     func initializeWallet(_ mnemonic: String, unit: String,
                           resolve: @escaping RCTPromiseResolveBlock,
                           reject: @escaping RCTPromiseRejectBlock) {
+        // Taken before the Task starts. React Native runs this module's
+        // methods one at a time in the order JS called them, so generations
+        // follow the order the wallets were opened in, while the Tasks
+        // below can finish in any order
+        let dbPath = getDatabasePath(for: mnemonic)
+        let generation: UInt64 = walletQueue.sync {
+            self.initGeneration += 1
+            self.initFileName = (dbPath as NSString).lastPathComponent
+            return self.initGeneration
+        }
         Task {
             do {
-                let dbPath = getDatabasePath(for: mnemonic)
                 // createWalletDb returns a Rust-backed WalletDatabaseImpl,
                 // which WalletStore.custom hands to Rust by cloning its
                 // handle, so CDK's own database calls stay in Rust. A
@@ -636,7 +653,15 @@ class CashuDevKitModule: RCTEventEmitter {
                 // destroy() its uniffi handles by hand - see disposeHandles).
                 // preparedSends is cleared for the same reason: a send
                 // prepared against the previous wallet must not outlive it.
-                walletQueue.sync {
+                //
+                // A later initializeWallet or a teardown advanced the
+                // generation after this call started: publishing would put
+                // this wallet back over the one opened since, or reopen the
+                // one just torn down. The module keeps no other reference to
+                // the handles built here, so ARC releases them when this
+                // Task returns, as it does an outgoing wallet's.
+                let published: Bool = walletQueue.sync {
+                    guard self.initGeneration == generation else { return false }
                     self.db = sqliteDb
                     self.repo = newRepo
                     self.walletUnit = currencyUnit
@@ -649,16 +674,22 @@ class CashuDevKitModule: RCTEventEmitter {
                     // the guard at a database never opened here
                     self.currentDbPath = dbPath
                     self.isInitialized = true
+                    return true
                 }
 
                 // Harden the freshly created proof db at rest (bearer assets):
                 // exclude from backup and set file protection. WAL mode means
                 // the -wal/-shm sidecars exist once migrations have run, so
                 // apply after the database and repository are constructed.
+                // This also runs for a superseded call: its files exist too.
                 for p in [dbPath, dbPath + "-wal", dbPath + "-shm"] {
                     self.secureDatabaseFile(atPath: p)
                 }
 
+                guard published else {
+                    reject("INIT_SUPERSEDED", "Wallet initialization superseded by a later call", nil)
+                    return
+                }
                 resolve(nil)
             } catch let error as FfiError {
                 let (code, message) = mapFfiError(error)
@@ -1892,6 +1923,7 @@ class CashuDevKitModule: RCTEventEmitter {
         // in between, disposing one wallet's handles and unlinking another's
         // files
         let path: String? = walletQueue.sync {
+            self.initGeneration += 1
             let open = self.currentDbPath
             self.repo = nil
             self.db = nil
@@ -1934,6 +1966,13 @@ class CashuDevKitModule: RCTEventEmitter {
                              resolve: @escaping RCTPromiseResolveBlock,
                              reject: @escaping RCTPromiseRejectBlock) {
         let disposed: Bool = walletQueue.sync {
+            // Cancel the latest initializeWallet if it targets this file, so
+            // it cannot reopen the database the caller is about to unlink. A
+            // latest call for another wallet's file is left to publish, and
+            // an older call for this file is already superseded by it
+            if self.initFileName == dbFileName {
+                self.initGeneration += 1
+            }
             guard let open = self.currentDbPath,
                   (open as NSString).lastPathComponent == dbFileName else {
                 return false
@@ -1953,6 +1992,7 @@ class CashuDevKitModule: RCTEventEmitter {
 
     override func invalidate() {
         walletQueue.sync {
+            initGeneration += 1
             repo = nil
             db = nil
             wallets.removeAll()

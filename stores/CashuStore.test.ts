@@ -4604,6 +4604,97 @@ describe('CashuStore reset on a wallet switch', () => {
         expect(store.mintUrls).toEqual([SHARED_MINT]);
         expect(CashuDevKit.getBalances).toHaveBeenCalled();
     });
+
+    // Native initializeWallet builds the wallet off the JS thread, and the
+    // wallet can change before it returns (project-loupe/audit-zeus#30)
+    describe('while native opens the wallet', () => {
+        const untilCalled = async (fn: jest.Mock) => {
+            for (let i = 0; i < 50 && fn.mock.calls.length === 0; i++) {
+                await new Promise((resolve) => setImmediate(resolve));
+            }
+            expect(fn).toHaveBeenCalledTimes(1);
+        };
+
+        const startOpening = async () => {
+            const { store, settingsStore } = switchableStore();
+            store.seedPhrase = words;
+            let finishOpen!: () => void;
+            let failOpen!: (error: unknown) => void;
+            (CashuDevKit.initializeWallet as jest.Mock).mockImplementationOnce(
+                () =>
+                    new Promise<void>((resolve, reject) => {
+                        finishOpen = resolve;
+                        failOpen = reject;
+                    })
+            );
+            const opening = store.initializeCDK();
+            await untilCalled(CashuDevKit.initializeWallet as jest.Mock);
+            return { store, settingsStore, opening, finishOpen, failOpen };
+        };
+
+        it.each([
+            ['its connect starts over', false, true],
+            ['another wallet is selected', true, false],
+            ['another wallet is selected and connects', true, true]
+        ])(
+            'does not mark CDK initialized when %s',
+            async (_label, select, reset) => {
+                const { store, settingsStore, opening, finishOpen } =
+                    await startOpening();
+
+                if (select) settingsStore.lndDir = 'wallet-b';
+                if (reset) store.reset();
+                finishOpen();
+
+                expect(await opening).toBe(false);
+                expect(store.cdkInitialized).toBe(false);
+            }
+        );
+
+        it("leaves the next wallet's CDK initialized when native drops the earlier open", async () => {
+            const { store, settingsStore, opening, failOpen } =
+                await startOpening();
+
+            settingsStore.lndDir = 'wallet-b';
+            store.reset();
+            stored['wallet-b-cashu-seed-phrase'] = JSON.stringify(
+                nextMnemonic.split(' ')
+            );
+            stored['wallet-b-cashu-seed-version'] = 'v2-bip39';
+            await store.initializeWallets();
+            expect(CashuDevKit.initializeWallet).toHaveBeenLastCalledWith(
+                nextMnemonic,
+                'sat'
+            );
+            expect(store.cdkInitialized).toBe(true);
+
+            failOpen({
+                type: 'InitSuperseded',
+                message: 'Wallet initialization superseded by a later call'
+            });
+
+            expect(await opening).toBe(false);
+            expect(store.cdkInitialized).toBe(true);
+            expect(console.error).not.toHaveBeenCalledWith(
+                'CDK: Initialization failed:',
+                expect.anything()
+            );
+        });
+
+        it('still reports other native open failures as errors', async () => {
+            const { store, opening, failOpen } = await startOpening();
+            const error = { type: 'Database', message: 'disk I/O error' };
+
+            failOpen(error);
+
+            expect(await opening).toBe(false);
+            expect(store.cdkInitialized).toBe(false);
+            expect(console.error).toHaveBeenCalledWith(
+                'CDK: Initialization failed:',
+                error
+            );
+        });
+    });
 });
 
 describe('CashuStore NDK teardown with the real NDK', () => {
