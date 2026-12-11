@@ -284,6 +284,22 @@ describe('Android LdkNodeModule storage dir handoff (source scan)', () => {
         expect(buildNode.split('releaseStorageDir(')).toHaveLength(3);
     });
 
+    // An Error from the FFI (not an Exception) used to end the thread
+    // before latch.countDown(), so the orphan cleanup and the release of
+    // the dir never ran
+    it('counts down and runs the orphan cleanup when the FFI throws any Throwable', () => {
+        const thread = between(
+            buildNode,
+            'val dualThread = Thread {',
+            'latch.countDown()'
+        );
+        expect(thread).toContain('} catch (e: Throwable) {');
+        expect(thread).not.toContain('catch (e: Exception)');
+        expect(thread).toContain(
+            'dualBuildError = e as? Exception ?: Exception(e)'
+        );
+    });
+
     it('keeps the dir held after giving up until the previous build is done', () => {
         const release = between(
             source,

@@ -534,9 +534,11 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                             try {
                                 dualNode = dualBuilder.buildWithDualStoreAndFixedHeaders(nodeEntropy, vssUrl, vssStoreId, this@LdkNodeModule.storedVssHeaders)
                                 Log.d("LdkNodeModule", "[timing] FFI buildWithDualStore completed in ${System.currentTimeMillis() - ffiStartMs}ms")
-                            } catch (e: Exception) {
+                            } catch (e: Throwable) {
+                                // Also an Error from the FFI: the latch and the
+                                // orphan cleanup below must still run
                                 Log.e("LdkNodeModule", "[timing] FFI buildWithDualStore failed in ${System.currentTimeMillis() - ffiStartMs}ms: ${e.message}")
-                                dualBuildError = e
+                                dualBuildError = e as? Exception ?: Exception(e)
                             }
                             latch.countDown()
 
