@@ -299,6 +299,72 @@ describe('handleAnything', () => {
         });
     });
 
+    // The real BIP21 parser, so the route gets the amount a scan would give.
+    // amount=0,001 used to open Send with 1 BTC (#6065).
+    describe('bitcoin URI with a comma decimal amount', () => {
+        const address = 'bcrt1qqgdrlt97x4847rf85utak8gre5q7k83uwh3ajj';
+        const invoice =
+            'LNBC10U1P3PJ257PP5YZTKWJCZ5FTL5LAXKAV23ZMZEKAW37ZK6KMV80PK4XAEV5QHTZ7QDPDWD3XGER9WD5KWM36YPRX7U3QD36KUCMGYP282ETNV3SHJCQZPGXQYZ5VQSP5USYC4LK9CHSFP53KVCNVQ456GANH60D89REYKDNGSMTJ6YW3NHVQ9QYYSSQJCEWM5CJWZ4A6RFJX77C490YCED6PEMK0UPKXHY89CMM7SCT66K8GNEANWYKZGDRWRFJE69H9U5U0W57RRCSYSAS7GADWMZXC8C6T0SPJAZUP6';
+
+        beforeEach(() => {
+            mockProcessBIP21Uri.mockImplementation((input: string) =>
+                jest
+                    .requireActual('./AddressUtils')
+                    .default.processBIP21Uri(input)
+            );
+            mockIsValidBitcoinAddress = true;
+        });
+
+        it('opens Send without an amount', async () => {
+            const result = await handleAnything(
+                `bitcoin:${address}?amount=0,001`
+            );
+
+            expect(result).toEqual([
+                'Send',
+                {
+                    destination: address,
+                    satAmount: undefined,
+                    transactionType: 'On-chain',
+                    isValid: true
+                }
+            ]);
+        });
+
+        it('opens ChoosePaymentMethod without an amount', async () => {
+            const result = await handleAnything(
+                `bitcoin:${address}?amount=0,001&lightning=${invoice}`
+            );
+
+            expect(result).toEqual([
+                'ChoosePaymentMethod',
+                {
+                    value: address,
+                    satAmount: undefined,
+                    lightning: invoice,
+                    offer: undefined,
+                    clinkNoffer: undefined
+                }
+            ]);
+        });
+
+        it('still opens Send with a plain decimal amount', async () => {
+            const result = await handleAnything(
+                `bitcoin:${address}?amount=0.001`
+            );
+
+            expect(result).toEqual([
+                'Send',
+                {
+                    destination: address,
+                    satAmount: '100000',
+                    transactionType: 'On-chain',
+                    isValid: true
+                }
+            ]);
+        });
+    });
+
     describe('lightning public key', () => {
         it('should return Send screen if not from clipboard', async () => {
             const data = 'test data';

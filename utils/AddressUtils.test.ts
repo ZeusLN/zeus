@@ -421,6 +421,51 @@ describe('AddressUtils', () => {
             ).toEqual({ value: address, satAmount });
         });
 
+        // A comma decimal separator with three decimals looks like thousands
+        // grouping: 0,001 read as 1 BTC and 1,500 as 1,500 BTC (#6065).
+        // 1,500 is also how old ZEUS wrote 1,500 BTC, so it is ambiguous.
+        it.each(['0,001', '0%2C001', '0,250', '1,500', '12,345'])(
+            'ignores %s, which may use a comma decimal separator',
+            (amount) => {
+                expect(
+                    AddressUtils.processBIP21Uri(
+                        `bitcoin:${address}?amount=${amount}`
+                    )
+                ).toEqual({ value: address, satAmount: undefined });
+            }
+        );
+
+        it('ignores grouping that starts with a 0 group', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?amount=0,001.5`
+                )
+            ).toEqual({ value: address, satAmount: undefined });
+        });
+
+        it.each([
+            ['1,234.56789', '123456789000'],
+            ['1,000,000.5', '100000050000000']
+        ])('reads grouped %s BTC as %s sats', (amount, satAmount) => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?amount=${amount}`
+                )
+            ).toEqual({ value: address, satAmount });
+        });
+
+        it('ignores a comma decimal amount but keeps the lightning param', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?amount=0,001&lightning=${invoice}`
+                )
+            ).toEqual({
+                value: address,
+                satAmount: undefined,
+                lightning: invoice
+            });
+        });
+
         it.each(['21000000.00000001', '21000001', '1000000000'])(
             'ignores %s BTC, above the 21,000,000 BTC supply',
             (amount) => {
