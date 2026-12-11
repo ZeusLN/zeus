@@ -66,7 +66,8 @@ jest.mock('../cashu-cdk', () => ({
     listTransactions: jest.fn().mockResolvedValue([]),
     receive: jest.fn(),
     recoverIncompleteSagas: jest.fn(),
-    recoverOnDemandMint: jest.fn()
+    recoverOnDemandMint: jest.fn(),
+    restoreLostProofs: jest.fn()
 }));
 jest.mock('../storage', () => ({
     setItem: jest.fn().mockResolvedValue(true),
@@ -948,9 +949,13 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 const mintOf = (encoded: string) =>
                     queue.find((t) => t.encodedToken === encoded)!.mint;
                 const down = new Set<string>();
+                // Mints that swap a claim's token, then lose the reply
+                const resetAfterSwap = new Set<string>();
                 const spentAtMint = new Set<string>();
                 const sagas = new Set<string>();
                 const credited: string[] = [];
+                // Tokens whose new proofs only the mint has
+                const lostOutputs = new Set<string>();
                 let inFlight: string | null = null;
                 let duringClaim: (() => Promise<void>) | null = null;
                 const credit = (encoded: string) => {
@@ -969,7 +974,17 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                                 sagas.add(encoded);
                                 throw transportError(mintUrl);
                             }
+                            if (resetAfterSwap.has(mintUrl)) {
+                                spentAtMint.add(encoded);
+                                sagas.add(encoded);
+                                lostOutputs.add(encoded);
+                                throw transportError(mintUrl);
+                            }
                             if (spentAtMint.has(encoded)) {
+                                // CDK moves the token's proofs to this
+                                // claim's saga, and drops the first one
+                                // without restoring its outputs
+                                sagas.delete(encoded);
                                 throw mapCDKError({
                                     message: 'Token already spent'
                                 });
@@ -993,6 +1008,9 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                             if (mintOf(encoded) !== mintUrl) continue;
                             if (down.has(mintUrl)) continue;
                             if (!spentAtMint.has(encoded)) credit(encoded);
+                            else if (lostOutputs.delete(encoded)) {
+                                credited.push(encoded);
+                            }
                             sagas.delete(encoded);
                             recovered++;
                         }
@@ -1003,6 +1021,20 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                             failed: 0
                         };
                     });
+                // Restore from the seed brings back the new proofs the
+                // wallet lost; it adds nothing for proofs it holds
+                (CashuDevKit.restoreLostProofs as jest.Mock)
+                    .mockReset()
+                    .mockImplementation(async (mintUrl: string) => {
+                        let added = 0;
+                        for (const encoded of [...lostOutputs]) {
+                            if (mintOf(encoded) !== mintUrl) continue;
+                            lostOutputs.delete(encoded);
+                            credited.push(encoded);
+                            added += 100;
+                        }
+                        return added;
+                    });
                 store.mintUrls = [deadMint, liveMint];
                 jest.spyOn(
                     store as any,
@@ -1011,8 +1043,10 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 return {
                     store,
                     down,
+                    resetAfterSwap,
                     spentAtMint,
                     credited,
+                    lostOutputs,
                     onNextClaim: (hook: () => Promise<void>) => {
                         duringClaim = hook;
                     }
@@ -1108,6 +1142,138 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 ).toEqual(['cashuBa1']);
                 expect(rig.store.showOfflineSpentAlert).toBe(true);
                 expect(rig.credited).toEqual(['cashuBb1']);
+            });
+
+            describe('when the mint swapped the token before the connection reset', () => {
+                // The first sweep's claim reaches the dead mint, which swaps
+                // the token, but the reply is lost. The mint is reachable
+                // for the next sweep
+                const swappedThenReset = async (
+                    rig: ReturnType<typeof sagaRig>
+                ) => {
+                    rig.resetAfterSwap.add(deadMint);
+                    await rig.store.sweepOfflinePendingTokens();
+                    rig.resetAfterSwap.clear();
+                    const [, stored] = (Storage.setItem as jest.Mock).mock.calls
+                        .filter(([key]) =>
+                            /-cashu-offline-pending-tokens$/.test(key)
+                        )
+                        .pop();
+                    rig.store.offlinePendingTokens = JSON.parse(
+                        JSON.stringify(stored)
+                    ).map((token: any) => new CashuToken(token));
+                    (CashuDevKit.receive as jest.Mock).mockClear();
+                    (Alert.alert as jest.Mock).mockClear();
+                };
+
+                it('restores its new proofs and counts it as claimed', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await swappedThenReset(rig);
+                    expect(rig.credited).toEqual([]);
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(CashuDevKit.restoreLostProofs).toHaveBeenCalledWith(
+                        deadMint
+                    );
+                    expect(rig.credited).toEqual(['cashuBa1']);
+                    expect(rig.lostOutputs.size).toBe(0);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(rig.store.showOfflineSpentAlert).toBe(false);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
+                    expect(claimedCount()).toContain(
+                        '1 cashu.offlinePending.claimedMessage'
+                    );
+                });
+
+                it('credits it once when recovery runs after the sweep', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await swappedThenReset(rig);
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    await rig.store.recoverIncompleteSagas();
+
+                    expect(rig.credited).toEqual(['cashuBa1']);
+                });
+
+                it.each([
+                    ['cannot run', null],
+                    ['cannot read the balance', undefined]
+                ])(
+                    'keeps it queued when the restore %s',
+                    async (_case, result) => {
+                        const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                        await swappedThenReset(rig);
+                        (
+                            CashuDevKit.restoreLostProofs as jest.Mock
+                        ).mockResolvedValueOnce(result);
+
+                        await rig.store.sweepOfflinePendingTokens();
+
+                        expect(
+                            rig.store.offlinePendingTokens.map(
+                                (t) => t.encodedToken
+                            )
+                        ).toEqual(['cashuBa1']);
+                        expect(
+                            rig.store.offlinePendingTokens[0].claimInterrupted
+                        ).toBe(true);
+                        expect(rig.store.offlineSpentTokens).toEqual([]);
+
+                        // and restores it on the next sweep
+                        await rig.store.sweepOfflinePendingTokens();
+
+                        expect(rig.credited).toEqual(['cashuBa1']);
+                        expect(rig.store.offlinePendingTokens).toEqual([]);
+                        expect(rig.store.offlineSpentTokens).toEqual([]);
+                    }
+                );
+
+                it('keeps it queued when the restore fails', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await swappedThenReset(rig);
+                    (
+                        CashuDevKit.restoreLostProofs as jest.Mock
+                    ).mockRejectedValueOnce(transportError(deadMint));
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(
+                        rig.store.offlinePendingTokens.map(
+                            (t) => t.encodedToken
+                        )
+                    ).toEqual(['cashuBa1']);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                });
+            });
+
+            it('files a cut-off token as spent when the restore adds nothing', async () => {
+                const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                await cutOffThenReload(rig);
+                // the sender spent the token while its mint was down
+                rig.spentAtMint.add('cashuBa1');
+
+                await rig.store.sweepOfflinePendingTokens();
+
+                expect(CashuDevKit.restoreLostProofs).toHaveBeenCalledWith(
+                    deadMint
+                );
+                expect(
+                    rig.store.offlineSpentTokens.map((t) => t.encodedToken)
+                ).toEqual(['cashuBa1']);
+                expect(rig.credited).toEqual([]);
+            });
+
+            it('does not restore for a spent token whose claim was never cut off', async () => {
+                const rig = sagaRig([token(liveMint, 'cashuBb1')]);
+                rig.spentAtMint.add('cashuBb1');
+
+                await rig.store.sweepOfflinePendingTokens();
+
+                expect(CashuDevKit.restoreLostProofs).not.toHaveBeenCalled();
+                expect(
+                    rig.store.offlineSpentTokens.map((t) => t.encodedToken)
+                ).toEqual(['cashuBb1']);
             });
 
             it('flags a token whose claim was cut off and keeps the flag in storage', async () => {

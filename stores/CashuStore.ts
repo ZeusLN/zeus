@@ -4244,8 +4244,9 @@ export default class CashuStore {
         // swap and credit the token; the sweep's next claim of the token
         // would then find it spent and report it as spent by the sender.
         // The sweep claims these tokens itself (CDK then finds the old saga
-        // empty and only cleans it up), and the mint is recovered once they
-        // have left the queue
+        // empty and only cleans it up, and if the mint had swapped the
+        // token, the sweep restores its new proofs: restoreCutOffClaim),
+        // and the mint is recovered once they have left the queue
         const sweptMints = new Set(
             this.offlinePendingTokens
                 .filter((token) => token.claimInterrupted && token.mint)
@@ -6999,6 +7000,36 @@ export default class CashuStore {
         });
     };
 
+    /**
+     * For a queued token the mint reports spent after an earlier claim of
+     * it was cut off (claimInterrupted). The mint may have swapped the
+     * token in that claim, with the reply lost on the way back (a reset
+     * connection also maps to Network). Then the token is this wallet's,
+     * but its new proofs are with the mint only: the second claim moved the
+     * token's proofs to its own receive saga, and CDK deletes the first saga
+     * without restoring its outputs once it holds no proofs. Restoring from
+     * the seed brings them back.
+     * @returns 'claimed' when the restore added to the mint's balance,
+     * 'spent' when it added nothing (the sender spent the token), and
+     * 'unknown' when it could not run or the balance could not be read,
+     * which leaves the token queued for the next sweep
+     */
+    private restoreCutOffClaim = async (
+        mintUrl: string
+    ): Promise<'claimed' | 'spent' | 'unknown'> => {
+        try {
+            const restored = await CashuDevKit.restoreLostProofs(mintUrl);
+            if (restored === null || restored === undefined) return 'unknown';
+            return restored > 0 ? 'claimed' : 'spent';
+        } catch (e: any) {
+            console.warn(
+                'sweepOfflinePendingTokens: restore after a cut-off claim failed',
+                e?.message
+            );
+            return 'unknown';
+        }
+    };
+
     private runOfflineSweep = async (
         session: number,
         nodeDir: string,
@@ -7081,6 +7112,20 @@ export default class CashuStore {
                         e.message?.includes('spent') ||
                         e.message?.includes('Spent')
                     ) {
+                        if (token.claimInterrupted && token.mint) {
+                            const restored = await this.restoreCutOffClaim(
+                                token.mint
+                            );
+                            if (restored === 'claimed') {
+                                results.claimed++;
+                                continue;
+                            }
+                            if (restored === 'unknown') {
+                                remaining.push(token);
+                                results.failed++;
+                                continue;
+                            }
+                        }
                         // Token was double-spent by sender
                         spent.push(
                             new CashuToken({
