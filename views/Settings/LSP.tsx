@@ -355,11 +355,11 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                             'general.reset'
                                         )}
                                         onPress={async () => {
-                                            const defaultLsp = isMutinynet
-                                                ? DEFAULT_LSP_MUTINYNET
-                                                : isTestNet
-                                                ? DEFAULT_LSP_TESTNET
-                                                : DEFAULT_LSP_MAINNET;
+                                            // The host the settings below
+                                            // resolve to, as showReset reads
+                                            // it: none on regtest and signet
+                                            const defaultLsp =
+                                                lspConfig.defaultFlowHost;
                                             this.savedAccessKey = '';
                                             this.savedAccessKeyHost =
                                                 defaultLsp;
