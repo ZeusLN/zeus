@@ -95,6 +95,14 @@ const isFixedAmount = (lnurl: any) =>
     Number.isFinite(lnurl.minSendable) &&
     lnurl.minSendable === lnurl.maxSendable;
 
+// The comment length the service accepts, 0 for no comment. LUD-12 makes
+// commentAllowed a number, but the Lightning address paths pass the server's
+// JSON unchanged, and a string maxLength crashes the Android TextInput.
+const allowedCommentLength = (lnurl: any): number =>
+    Number.isInteger(lnurl.commentAllowed) && lnurl.commentAllowed > 0
+        ? lnurl.commentAllowed
+        : 0;
+
 @inject(
     'CashuStore',
     'ContactStore',
@@ -534,6 +542,7 @@ export default class LnurlPay extends React.Component<
         }
 
         const fixed = isFixedAmount(lnurl);
+        const commentLength = allowedCommentLength(lnurl);
 
         // Extract image from LNURL metadata
         let metadataImage: string | null = null;
@@ -715,7 +724,7 @@ export default class LnurlPay extends React.Component<
                             />
                         </View>
 
-                        {lnurl.commentAllowed > 0 ? (
+                        {commentLength ? (
                             <>
                                 <Text
                                     style={{
@@ -726,7 +735,7 @@ export default class LnurlPay extends React.Component<
                                 >
                                     {localeString(
                                         'views.LnurlPay.LnurlPay.commentWithLimit',
-                                        { count: lnurl.commentAllowed }
+                                        { count: commentLength }
                                     )}
                                 </Text>
                                 <TextInput
@@ -737,7 +746,7 @@ export default class LnurlPay extends React.Component<
                                     locked={loading}
                                     // LUD-12: the service refuses a longer
                                     // comment
-                                    maxLength={lnurl.commentAllowed}
+                                    maxLength={commentLength}
                                 />
                             </>
                         ) : null}

@@ -293,6 +293,26 @@ describe('LnurlPay comment', () => {
         await renderView({ lnurlParams: lnurlParams(1, 100000) });
         expect(hostOfType('TextInput')).toBeUndefined();
     });
+
+    // LUD-12 makes commentAllowed a number, but the Lightning address paths
+    // pass the server's JSON unchanged. A string maxLength crashed Android.
+    it.each([
+        ['a string', '255'],
+        ['a fraction', 255.7],
+        ['negative', -1],
+        ['missing', undefined]
+    ])(
+        'shows no comment input when commentAllowed is %s',
+        async (_label, commentAllowed) => {
+            await renderView({
+                lnurlParams: { ...lnurlParams(1, 100000), commentAllowed }
+            });
+            expect(hostOfType('TextInput')).toBeUndefined();
+            expect(
+                screen.queryByText('views.LnurlPay.LnurlPay.commentWithLimit')
+            ).toBeNull();
+        }
+    );
 });
 
 describe('LnurlPay domain', () => {
