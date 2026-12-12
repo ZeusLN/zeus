@@ -40,6 +40,7 @@ jest.mock('../../assets/images/SVG/DragDots.svg', () => 'DragDots');
 
 import * as React from 'react';
 import BackendUtils from '../../utils/BackendUtils';
+import { sleep } from '../../utils/SleepUtils';
 import Wallets from './Wallets';
 
 const OLD = { nickname: 'Old wallet', ldkMnemonic: 'twelve secret words' };
@@ -132,6 +133,59 @@ describe('Wallets', () => {
                 justDeletedWallet: false
             });
             expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
+        });
+
+        it('selects the tapped wallet where it moved during the post-delete wait', async () => {
+            const { tap, navigation, SettingsStore } = makeView([HOME, WORK], {
+                nodes: [HOME, WORK],
+                selectedNode: 0,
+                justDeletedWallet: true
+            });
+            (sleep as jest.Mock).mockImplementationOnce(async () => {
+                SettingsStore.settings = {
+                    ...SettingsStore.settings,
+                    nodes: [WORK]
+                };
+            });
+
+            await tap(1);
+
+            expect(SettingsStore.settings).toEqual({
+                nodes: [WORK],
+                selectedNode: 0,
+                justDeletedWallet: false
+            });
+            expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
+        });
+
+        it('selects nothing when the tapped wallet is deleted during the post-delete wait', async () => {
+            const { tap, view, navigation, SettingsStore } = makeView(
+                [HOME, WORK],
+                {
+                    nodes: [HOME, WORK],
+                    selectedNode: 0,
+                    justDeletedWallet: true
+                }
+            );
+            (sleep as jest.Mock).mockImplementationOnce(async () => {
+                SettingsStore.settings = {
+                    ...SettingsStore.settings,
+                    nodes: [HOME]
+                };
+            });
+
+            await tap(1);
+
+            expect(SettingsStore.settings).toEqual({
+                nodes: [HOME],
+                selectedNode: 0,
+                justDeletedWallet: true
+            });
+            expect(SettingsStore.setConnectingStatus).toHaveBeenLastCalledWith(
+                false
+            );
+            expect(view.state.nodes).toEqual([HOME]);
+            expect(navigation.popTo).not.toHaveBeenCalled();
         });
 
         it('shows the stored list when the deleted wallet is tapped', async () => {

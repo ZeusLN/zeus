@@ -143,32 +143,43 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
         }
     };
 
-    handleJustDeletedWallet = async (nodeIndex: number) => {
+    handleJustDeletedWallet = async (nodeIndex: number, tapped?: Node) => {
         const { SettingsStore } = this.props;
         const { settings, updateSettings, setConnectingStatus } = SettingsStore;
 
         if (!settings?.justDeletedWallet) return;
         setConnectingStatus(true);
         await sleep(2000);
-        const { nodes } = settings;
-        const selectedNode = nodes?.[nodeIndex];
-        if (selectedNode) {
-            try {
-                console.log(
-                    'Wallet deleted - starting selected node:',
-                    nodeIndex
-                );
-                await updateSettings({
+        try {
+            let selectedIndex = -1;
+            await updateSettings((current: Settings) => {
+                const currentNodes = current.nodes || [];
+                selectedIndex = tapped
+                    ? resolveWalletIndex(currentNodes, tapped, nodeIndex)
+                    : currentNodes[nodeIndex]
+                    ? nodeIndex
+                    : -1;
+                if (selectedIndex === -1) {
+                    return tapped ? {} : { justDeletedWallet: false };
+                }
+                return {
                     justDeletedWallet: false,
-                    selectedNode: nodeIndex
-                });
-                this.navigateAfterWalletSelection();
-            } catch (error) {
-                console.error('Error restarting after wallet deletion:', error);
+                    selectedNode: selectedIndex
+                };
+            });
+            if (selectedIndex === -1) {
                 setConnectingStatus(false);
-                await updateSettings({ justDeletedWallet: false });
+                if (tapped) await this.refreshSettings();
+                return;
             }
-        } else {
+            console.log(
+                'Wallet deleted - starting selected node:',
+                selectedIndex
+            );
+            this.navigateAfterWalletSelection();
+        } catch (error) {
+            console.error('Error restarting after wallet deletion:', error);
+            setConnectingStatus(false);
             await updateSettings({ justDeletedWallet: false });
         }
     };
@@ -301,7 +312,7 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                 return;
             }
             if (SettingsStore.settings?.justDeletedWallet) {
-                await this.handleJustDeletedWallet(storedIndex);
+                await this.handleJustDeletedWallet(storedIndex, tapped);
                 return;
             }
             if (initialStart) {

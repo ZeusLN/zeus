@@ -111,6 +111,11 @@ const HOME: any = {
     macaroonHex: 'aa'
 };
 const WORK: any = { ...HOME, nickname: 'Work', host: 'https://work.example' };
+const EMBEDDED: any = {
+    implementation: 'embedded-lnd',
+    nickname: 'ZEUS Wallet',
+    lndDir: 'lnd-1'
+};
 const SPENDING: any = {
     implementation: 'ldk-node',
     nickname: 'Spending',
@@ -136,6 +141,12 @@ describe('WalletIdentityUtils', () => {
             expect(isSameStoredConfig(SPENDING, SAVINGS)).toBe(false);
             expect(
                 isSameStoredConfig(SPENDING, { ...SPENDING, ldkNodeDir: 'x' })
+            ).toBe(false);
+            expect(
+                isSameStoredConfig(EMBEDDED, { ...EMBEDDED, lndDir: 'lnd-2' })
+            ).toBe(false);
+            expect(
+                isSameStoredConfig(HOME, { ...HOME, nickname: 'Home copy' })
             ).toBe(false);
             expect(
                 isSameStoredConfig(HOME, { ...HOME, macaroonHex: 'bb' })

@@ -2035,6 +2035,9 @@ describe('WalletConfiguration', () => {
                     deleteCurrentWalletConnections: jest.fn(() =>
                         Promise.resolve()
                     ),
+                    deleteWalletConfigConnections: jest.fn(() =>
+                        Promise.resolve()
+                    ),
                     deleteAllConnectionData: jest.fn(() => Promise.resolve())
                 }
             };
@@ -2066,6 +2069,62 @@ describe('WalletConfiguration', () => {
             expect(clearCDKDatabaseForNode).not.toHaveBeenCalled();
             expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
             expect(SettingsStore.invalidateConnection).not.toHaveBeenCalled();
+            expect(alert).toHaveBeenCalledWith(
+                'general.error',
+                'views.Settings.WalletConfiguration.walletChanged'
+            );
+        });
+
+        it('does not delete another embedded LND wallet sharing the default nickname', async () => {
+            const FIRST = {
+                implementation: 'embedded-lnd',
+                nickname: 'general.defaultNodeNickname',
+                lndDir: 'lnd-first',
+                seedPhrase: ['first']
+            };
+            const SECOND = {
+                implementation: 'embedded-lnd',
+                nickname: 'general.defaultNodeNickname',
+                lndDir: 'lnd-second',
+                seedPhrase: ['second']
+            };
+            // FIRST was deleted and SECOND moved into index 0
+            const { SettingsStore } = await open([SECOND], {
+                node: FIRST,
+                index: 0,
+                active: true,
+                saved: true
+            });
+
+            await confirmDelete();
+
+            expect(SettingsStore.settings.nodes).toEqual([SECOND]);
+            expect(clearNodeKeychainData).not.toHaveBeenCalled();
+            expect(clearCDKDatabaseForNode).not.toHaveBeenCalled();
+            expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
+            expect(SettingsStore.invalidateConnection).not.toHaveBeenCalled();
+            expect(alert).toHaveBeenCalledWith(
+                'general.error',
+                'views.Settings.WalletConfiguration.walletChanged'
+            );
+        });
+
+        it('does not delete a duplicate sharing the same connection details', async () => {
+            const ORIGINAL = { ...LND_NODE, nickname: 'Home' };
+            const DUPLICATE = { ...LND_NODE, nickname: 'Home copy' };
+            // ORIGINAL was deleted and DUPLICATE moved into index 0
+            const { SettingsStore } = await open([DUPLICATE], {
+                node: ORIGINAL,
+                index: 0,
+                active: false,
+                saved: true
+            });
+
+            await confirmDelete();
+
+            expect(SettingsStore.settings.nodes).toEqual([DUPLICATE]);
+            expect(clearNodeKeychainData).not.toHaveBeenCalled();
+            expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
             expect(alert).toHaveBeenCalledWith(
                 'general.error',
                 'views.Settings.WalletConfiguration.walletChanged'
@@ -2131,10 +2190,13 @@ describe('WalletConfiguration', () => {
         });
 
         it('treats a connection string opened over a stored wallet as a new entry', async () => {
-            const { SettingsStore, props, view } = await open(
+            const { SettingsStore, navigation, props, view } = await open(
                 [SPENDING, SAVINGS],
-                { node: SAVINGS, index: 1, active: false, saved: true }
+                { node: SPENDING, index: 0, active: true, saved: true }
             );
+            expect(
+                screen.container.queryAll((n) => n.type === 'Pill')
+            ).toHaveLength(1);
             const linked = {
                 implementation: 'lnd',
                 host: 'https://linked.example.com',
@@ -2159,6 +2221,9 @@ describe('WalletConfiguration', () => {
             );
 
             expect(
+                screen.container.queryAll((n) => n.type === 'Pill')
+            ).toHaveLength(0);
+            expect(
                 screen.queryByRole('button', {
                     name: 'views.Settings.WalletConfiguration.deleteWallet'
                 })
@@ -2172,6 +2237,9 @@ describe('WalletConfiguration', () => {
             expect(SettingsStore.settings.nodes[2]).toMatchObject({
                 host: 'https://linked.example.com'
             });
+            expect(navigation.navigate).toHaveBeenCalledWith('Wallets');
+            expect(navigation.reset).not.toHaveBeenCalled();
+            expect(SettingsStore.setConnectingStatus).not.toHaveBeenCalled();
         });
 
         // Add and Duplicate open a new entry at the end of the list
