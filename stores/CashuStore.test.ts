@@ -354,6 +354,33 @@ describe('CashuStore synchronizable seed recovery', () => {
         }
     );
 
+    it.each([
+        [
+            'in-memory seed bytes',
+            (store: CashuStore) => {
+                store.seed = new Uint8Array([1]);
+            }
+        ],
+        [
+            'in-memory v1 version',
+            (store: CashuStore) => {
+                store.seedVersion = 'v1';
+            }
+        ]
+    ])(
+        'does not generate a seed over %s when storage is empty',
+        async (_, seedMemory) => {
+            Platform.OS = 'android';
+            const store = newStore();
+            seedMemory(store);
+
+            expect(await store.initializeCDK()).toBe(false);
+            expect(store.seedPhrase).toBeUndefined();
+            expect(Storage.setItem).not.toHaveBeenCalled();
+            expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+        }
+    );
+
     it('still derives a v1 wallet seed from its LND seed', async () => {
         storedV1Seed();
         const store = new CashuStore(
@@ -370,9 +397,36 @@ describe('CashuStore synchronizable seed recovery', () => {
         expect(CashuDevKit.initializeWallet).toHaveBeenCalledTimes(1);
     });
 
-    it('tells the user a stored seed blocks a claim', async () => {
+    it('tells the user a legacy v1 seed blocks a claim', async () => {
         Platform.OS = 'android';
         storedV1Seed();
+        const store = newStore();
+
+        const result = await store.claimToken('cashuA', {
+            mint: 'https://mint.example'
+        } as any);
+
+        expect(result).toEqual({
+            success: false,
+            errorMessage: 'stores.CashuStore.storedLegacySeed'
+        });
+    });
+
+    it('tells the user a legacy v1 seed blocks adding a mint', async () => {
+        Platform.OS = 'android';
+        storedV1Seed();
+        const store = newStore();
+
+        await store.addMint('https://mint.example');
+
+        expect(store.error_msg).toBe('stores.CashuStore.storedLegacySeed');
+    });
+
+    it('tells the user an unreadable stored seed blocks a claim', async () => {
+        Platform.OS = 'android';
+        (Storage.getItem as jest.Mock).mockRejectedValue(
+            new Error('keychain unavailable')
+        );
         const store = newStore();
 
         const result = await store.claimToken('cashuA', {
@@ -385,14 +439,75 @@ describe('CashuStore synchronizable seed recovery', () => {
         });
     });
 
-    it('tells the user a stored seed blocks adding a mint', async () => {
+    it('tells the user an unreadable stored seed blocks adding a mint', async () => {
         Platform.OS = 'android';
-        storedV1Seed();
+        (Storage.getItem as jest.Mock).mockRejectedValue(
+            new Error('keychain unavailable')
+        );
         const store = newStore();
 
         await store.addMint('https://mint.example');
 
         expect(store.error_msg).toBe('stores.CashuStore.storedSeedUnusable');
+    });
+
+    it('reports storedSeedUnusable when reading legacy seed keys fails', async () => {
+        Platform.OS = 'android';
+        (Storage.getItem as jest.Mock).mockImplementation(
+            async (key: string) => {
+                if (key === 'lnd-cashu-seed') {
+                    throw new Error('keychain unavailable');
+                }
+                return false;
+            }
+        );
+        const store = newStore();
+
+        const result = await store.claimToken('cashuA', {
+            mint: 'https://mint.example'
+        } as any);
+
+        expect(result).toEqual({
+            success: false,
+            errorMessage: 'stores.CashuStore.storedSeedUnusable'
+        });
+    });
+
+    it('clears the stored-seed error on a later init failure', async () => {
+        Platform.OS = 'android';
+        (Storage.getItem as jest.Mock).mockRejectedValueOnce(
+            new Error('keychain unavailable')
+        );
+        const store = newStore();
+
+        expect(await store.initializeCDK()).toBe(false);
+
+        (Storage.getItem as jest.Mock).mockResolvedValue(false);
+        (CashuDevKit.initializeWallet as jest.Mock).mockRejectedValueOnce(
+            new Error('database locked')
+        );
+
+        const result = await store.claimToken('cashuA', {
+            mint: 'https://mint.example'
+        } as any);
+
+        expect(result).toEqual({
+            success: false,
+            errorMessage: 'CDK wallet not initialized'
+        });
+    });
+
+    it('clears the stored-seed error on reset', async () => {
+        Platform.OS = 'android';
+        storedV1Seed();
+        const store = newStore();
+
+        expect(await store.initializeCDK()).toBe(false);
+        expect((store as any).storedSeedBlockReason).toBe('legacyV1');
+
+        store.reset();
+
+        expect((store as any).storedSeedBlockReason).toBeUndefined();
     });
 
     it('keeps the generic message when CDK fails to open the wallet', async () => {

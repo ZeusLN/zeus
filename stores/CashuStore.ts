@@ -378,7 +378,7 @@ export default class CashuStore {
     private originalSeedVersion: string | undefined;
     // Set when initializeCDK stopped because a seed is stored for this
     // wallet that it could not read or use, rather than replace it
-    private storedSeedUnusable = false;
+    private storedSeedBlockReason?: 'unusable' | 'legacyV1';
 
     // Offline support
     public get isOffline(): boolean {
@@ -457,6 +457,7 @@ export default class CashuStore {
      */
     @action
     public initializeCDK = async (): Promise<boolean> => {
+        this.storedSeedBlockReason = undefined;
         if (!CashuDevKit.isAvailable()) {
             console.log('CDK: Not available');
             return false;
@@ -467,7 +468,6 @@ export default class CashuStore {
         const session = this.walletSession;
         const sessionNodeDir = this.getNodeDir();
 
-        this.storedSeedUnusable = false;
         try {
             let mnemonic: string | null;
             try {
@@ -508,12 +508,15 @@ export default class CashuStore {
                     // LND seed, which a remote node sharing the namespace
                     // does not have. A generated seed would replace it and
                     // mark it v2-bip39, so the v1 restore would never run.
+                    this.storedSeedBlockReason = 'legacyV1';
                     throw new Error(
                         'Stored v1 cashu seed has no phrase yet, not generating a new one'
                     );
                 }
             } catch (e) {
-                this.storedSeedUnusable = true;
+                if (!this.storedSeedBlockReason) {
+                    this.storedSeedBlockReason = 'unusable';
+                }
                 throw e;
             }
             if (!mnemonic) {
@@ -811,11 +814,19 @@ export default class CashuStore {
         return storedSeedVersion === 'v1' || !!storedSeed;
     };
 
+    private storedSeedErrorMessage = (): string | undefined => {
+        if (this.storedSeedBlockReason === 'legacyV1') {
+            return localeString('stores.CashuStore.storedLegacySeed');
+        }
+        if (this.storedSeedBlockReason === 'unusable') {
+            return localeString('stores.CashuStore.storedSeedUnusable');
+        }
+        return undefined;
+    };
+
     private cdkNotInitializedError = () =>
         new Error(
-            this.storedSeedUnusable
-                ? localeString('stores.CashuStore.storedSeedUnusable')
-                : 'CDK wallet not initialized'
+            this.storedSeedErrorMessage() ?? 'CDK wallet not initialized'
         );
 
     /**
@@ -2386,6 +2397,7 @@ export default class CashuStore {
         this.mintInfos = {};
         this.mintInfoCache.clear();
         this.originalSeedVersion = undefined;
+        this.storedSeedBlockReason = undefined;
         this.nostrMintBackupTimestamp = undefined;
         this.offlinePendingTokens = [];
         this.offlinePendingBalance = 0;
@@ -3462,9 +3474,8 @@ export default class CashuStore {
                 this.errorAddingMint = true;
                 this.error = true;
                 this.error_msg =
-                    !this.cdkInitialized && this.storedSeedUnusable
-                        ? localeString('stores.CashuStore.storedSeedUnusable')
-                        : localeString('stores.CashuStore.errorAddingMint');
+                    (!this.cdkInitialized && this.storedSeedErrorMessage()) ||
+                    localeString('stores.CashuStore.errorAddingMint');
             });
         }
     };
