@@ -427,6 +427,106 @@ describe('CashuDevKit.recoverOnDemandMint', () => {
     );
 });
 
+describe('CashuDevKit.restoreLostProofs', () => {
+    let cdk: CashuDevKit;
+
+    beforeEach(() => {
+        Object.values(mockNative).forEach((fn) => fn.mockReset());
+        cdk = new CashuDevKit();
+    });
+
+    // The balances CDK reports before and after the restore
+    const balancesAround = (before: any, after: any) => {
+        const order: string[] = [];
+        let restored = false;
+        mockNative.getBalances.mockImplementation(async () => {
+            order.push('balances');
+            return JSON.stringify(restored ? after : before);
+        });
+        mockNative.restore.mockImplementation(async () => {
+            order.push('restore');
+            restored = true;
+            // a scan total, which counts proofs the wallet already holds
+            return 900;
+        });
+        return order;
+    };
+
+    it("returns what the restore added to the mint's balance", async () => {
+        const order = balancesAround(
+            { [MINT]: 500, 'https://other.mint': 7 },
+            { 'https://mint.example/': 600, 'https://other.mint': 7 }
+        );
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBe(100);
+        expect(order).toEqual(['balances', 'restore', 'balances']);
+        expect(mockNative.restore).toHaveBeenCalledWith(MINT);
+    });
+
+    it('returns 0 when the restore found nothing new', async () => {
+        balancesAround({ [MINT]: 500 }, { [MINT]: 500 });
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBe(0);
+    });
+
+    it('does not restore when CDK reports no balance for the mint before', async () => {
+        // e.g. the mint was removed meanwhile; the restore would create its
+        // wallet, and what it adds would show as the whole balance
+        const order = balancesAround({}, { [MINT]: 100 });
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBeUndefined();
+        expect(mockNative.restore).not.toHaveBeenCalled();
+        expect(order).toEqual(['balances']);
+    });
+
+    it('returns undefined when CDK reports no balance for the mint after', async () => {
+        balancesAround({ [MINT]: 0 }, {});
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBeUndefined();
+        expect(mockNative.restore).toHaveBeenCalledWith(MINT);
+    });
+
+    it('does not run while an operation is in flight on the mint', async () => {
+        const pending = deferred<string>();
+        mockNative.melt.mockReturnValue(pending.promise);
+        const melting = cdk.melt(MINT, 'q1');
+        await flush();
+
+        await expect(cdk.restoreLostProofs(MINT)).resolves.toBeNull();
+        expect(mockNative.restore).not.toHaveBeenCalled();
+
+        pending.resolve('{}');
+        await melting;
+    });
+
+    it('holds an operation on the mint until it finishes', async () => {
+        const restore = deferred<number>();
+        mockNative.getBalances.mockResolvedValue(JSON.stringify({ [MINT]: 0 }));
+        mockNative.restore.mockReturnValue(restore.promise);
+        mockNative.melt.mockResolvedValue('{"state":"Paid"}');
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+        const melting = cdk.melt(MINT, 'q1');
+        await flush();
+        expect(mockNative.melt).not.toHaveBeenCalled();
+
+        restore.resolve(0);
+        await expect(restoring).resolves.toBe(0);
+        await melting;
+        expect(mockNative.melt).toHaveBeenCalled();
+    });
+
+    it('maps a restore error', async () => {
+        mockNative.getBalances.mockResolvedValue(JSON.stringify({ [MINT]: 0 }));
+        mockNative.restore.mockRejectedValue(new Error('database is locked'));
+
+        await expect(cdk.restoreLostProofs(MINT)).rejects.toMatchObject({
+            type: 'Database'
+        });
+    });
+});
+
 // React Native rejections carry the native error code next to the message
 const nativeRejection = (code: string, message: string) =>
     Object.assign(new Error(message), { code });

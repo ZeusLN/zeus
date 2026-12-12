@@ -872,14 +872,10 @@ class CashuDevKit {
                     return { report, removed: false };
                 }
 
-                const key = normalizeMintKey(mintUrl);
-                const balances = Object.entries(await this.getBalances())
-                    .filter(([url]) => normalizeMintKey(url) === key)
-                    .map(([, amount]) => amount);
                 // Recovery loaded the mint's wallet, so CDK reports a
                 // balance for it. No entry means the balance is unknown
-                if (balances.length === 0) return { report, removed: false };
-                const balance = balances.reduce((sum, n) => sum + n, 0);
+                const balance = await this.mintBalance(mintUrl);
+                if (balance === undefined) return { report, removed: false };
 
                 // Not zero also covers NaN
                 if (
@@ -897,6 +893,58 @@ class CashuDevKit {
         });
         return outcome.ran ? outcome.result : null;
     }
+
+    /**
+     * Restore a mint's proofs from the seed and report how much that added
+     * to the wallet's balance there. Restore leaves proofs the wallet
+     * already stores as they are, so the increase is what the wallet had
+     * lost track of, such as a receive's new proofs when CDK dropped its
+     * saga without restoring them (see CashuStore.runOfflineSweep).
+     *
+     * Runs as a recovery on the gate, so no operation on the mint runs
+     * alongside it unless it outlasts the gate's wait. Such an operation
+     * can change the balance meanwhile; the restored proofs are kept either
+     * way.
+     * @param mintUrl - The mint's URL
+     * @returns null when an operation or a recovery was in flight on the
+     * mint. Otherwise the increase in sats, or undefined when CDK reports
+     * no balance for the mint before or after the restore
+     */
+    async restoreLostProofs(
+        mintUrl: string
+    ): Promise<number | undefined | null> {
+        const outcome = await this.gate.tryRunRecovery(mintUrl, async () => {
+            try {
+                const before = await this.mintBalance(mintUrl);
+                // No entry means the mint's wallet is gone, e.g. the user
+                // removed the mint, and restore would create it. What the
+                // restore adds could not be measured, and a later restore
+                // would find those proofs already stored, so leave it to a
+                // call that has a balance to compare against
+                if (before === undefined) return undefined;
+                await CashuDevKitModule.restore(mintUrl);
+                const after = await this.mintBalance(mintUrl);
+                if (after === undefined) return undefined;
+                return after - before;
+            } catch (error) {
+                throw mapCDKError(error);
+            }
+        });
+        return outcome.ran ? outcome.result : null;
+    }
+
+    // The wallet's balance at a mint, under any spelling of its URL, or
+    // undefined when CDK reports none for it
+    private mintBalance = async (
+        mintUrl: string
+    ): Promise<number | undefined> => {
+        const key = normalizeMintKey(mintUrl);
+        const balances = Object.entries(await this.getBalances())
+            .filter(([url]) => normalizeMintKey(url) === key)
+            .map(([, amount]) => amount);
+        if (balances.length === 0) return undefined;
+        return balances.reduce((sum, n) => sum + n, 0);
+    };
 
     // ========================================================================
     // Proof Management
