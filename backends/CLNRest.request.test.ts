@@ -690,6 +690,66 @@ describe('CLNRest payment timeout race', () => {
     });
 });
 
+// sendinvoice waits for the payer for up to its timeout, 90 s by default.
+// The 30 s backend default ended the request while the payment could
+// still arrive.
+describe('CLNRest.redeemWithdrawalRequest', () => {
+    const INVREQ = 'lnr1qqtestwithdrawal';
+    const SENT = { invreq: INVREQ, label: 'withdrawal-1', timeout: 90 };
+
+    const redeem = () =>
+        cln.redeemWithdrawalRequest({ invreq: INVREQ, label: 'withdrawal-1' });
+
+    it('sends the 90 s timeout to sendinvoice and gives the request 95 s', async () => {
+        mockFetch.mockResolvedValue(blobResponse(200, '{"status":"paid"}'));
+
+        await expect(redeem()).resolves.toEqual({ status: 'paid' });
+
+        const [method, url, , body] = fetchArgs();
+        expect(method).toBe('post');
+        expect(url).toBe('https://node.example.com:3010/v1/sendinvoice');
+        expect(JSON.parse(body)).toEqual(SENT);
+        expect(mockConfig).toHaveBeenCalledWith({
+            trusty: true,
+            followRedirect: false,
+            timeout: 95000
+        });
+    });
+
+    it('is still waiting at 30 s and gives up at 95 s', async () => {
+        mockFetch.mockReturnValue(new Promise(() => {}));
+        let error: Error | undefined;
+        const redeeming = redeem().catch((e: Error) => {
+            error = e;
+        });
+
+        await jest.advanceTimersByTimeAsync(30000);
+        expect(error).toBeUndefined();
+        await jest.advanceTimersByTimeAsync(64999);
+        expect(error).toBeUndefined();
+        await jest.advanceTimersByTimeAsync(1);
+        await redeeming;
+        expect(error).toEqual(new Error('Request timeout'));
+    });
+
+    it('gives the Tor request the same 95 s', async () => {
+        mockSettingsStore.enableTor = true;
+        mockDoTorRequest.mockResolvedValue({ status: 'paid' });
+
+        await redeem();
+
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(mockDoTorRequest).toHaveBeenCalledWith(
+            'https://node.example.com:3010/v1/sendinvoice',
+            'post',
+            JSON.stringify(SENT),
+            { Rune: 'rune-abc', 'Content-Type': 'application/json' },
+            false,
+            95000
+        );
+    });
+});
+
 describe('CLNRest payment request bodies', () => {
     const sentBody = () => ({
         url: fetchArgs()[1],
