@@ -1805,6 +1805,93 @@ describe('TransactionsStore send screens shared by on-chain and Lightning sends'
             expect(store.error).toBe(false);
             expect(store.loading).toBe(false);
         });
+
+        it('does not let a held payment take the screens over while another payment is in flight', async () => {
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newStore();
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            const send = deferred();
+            sendCoins.mockReturnValueOnce(send.promise);
+            store.sendCoins(request());
+
+            (checkGraphSyncBeforePayment as jest.Mock).mockImplementationOnce(
+                (_settings: any, _impl: any, paymentData: any, s: any) => {
+                    s.pendingPaymentData = paymentData;
+                    s.showGraphSyncPrompt = true;
+                    return false;
+                }
+            );
+            store.sendPayment({ payment_request: 'lnbc2' });
+            await store.proceedWithPayment();
+            expect(payLightningInvoice).toHaveBeenCalledTimes(1);
+
+            send.resolve({ txid: 'abc' });
+            await settle();
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('abc');
+            expect(store.loading).toBe(false);
+            expect(store.error).toBe(false);
+
+            payment.reject(new Error('no route'));
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.paymentInFlight).toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+        });
+
+        it('does not let a dismissed graph sync prompt overwrite the on-chain screen after an earlier payment settles', async () => {
+            const payment = deferred();
+            payLightningInvoice.mockReturnValueOnce(payment.promise);
+            const store = newStore();
+            store.sendPayment({ payment_request: 'lnbc1' });
+
+            const send = deferred();
+            sendCoins.mockReturnValueOnce(send.promise);
+            store.sendCoins(request());
+
+            (checkGraphSyncBeforePayment as jest.Mock).mockImplementationOnce(
+                (_settings: any, _impl: any, paymentData: any, s: any) => {
+                    s.pendingPaymentData = paymentData;
+                    s.showGraphSyncPrompt = true;
+                    return false;
+                }
+            );
+            store.sendPayment({ payment_request: 'lnbc2' });
+
+            payment.resolve({ status: 'SUCCEEDED' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.paymentInFlight).toBe(false);
+            expect(store.loading).toBe(true);
+
+            store.hideGraphSyncPrompt();
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(true);
+
+            send.resolve({ txid: 'abc' });
+            await settle();
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('abc');
+            expect(store.loading).toBe(false);
+            expect(store.error).toBe(false);
+        });
+    });
+
+    describe('reset', () => {
+        it('clears the send screen owner on reset', () => {
+            sendCoins.mockReturnValueOnce(new Promise(() => undefined));
+            const store = newStore();
+            store.sendCoins(request());
+
+            store.reset();
+
+            store.handlePayment({ status: 'SUCCEEDED' });
+            expect(store.status).toBe('SUCCEEDED');
+            expect(store.loading).toBe(false);
+        });
     });
 
     describe('a coin control send started after a Lightning payment', () => {

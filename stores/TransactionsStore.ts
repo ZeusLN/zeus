@@ -286,6 +286,7 @@ export default class TransactionsStore {
         this.sendCoinsSeq++;
         this.channelFinalizeSeq++;
         this.dispatchedPaymentSequence = 0;
+        this.sendScreenOwner = null;
         // every earlier payment is now stale, and a stale result doesn't
         // touch `loading`, so an earlier send left in here would keep a
         // later release from clearing it
@@ -1046,7 +1047,7 @@ export default class TransactionsStore {
         this.pendingPaymentSequence = null;
         if (this.pendingPaymentData) {
             this.pendingPaymentData = null;
-            if (!this.paymentInFlight) {
+            if (!this.paymentInFlight && this.paymentOnScreen()) {
                 this.loading = false;
                 this.error = true;
                 this.error_msg = localeString(
@@ -1080,8 +1081,10 @@ export default class TransactionsStore {
             // Nothing is dispatched until the prompt is answered, but callers
             // navigate to the sending screen regardless: don't let it show
             // the previous payment's outcome as the result of this one
-            if (!this.paymentInFlight) this.resetPaymentOutcome();
-            this.sendScreenOwner = 'lightning';
+            if (!this.paymentInFlight) {
+                this.resetPaymentOutcome();
+                this.sendScreenOwner = 'lightning';
+            }
             this.pendingPaymentSequence = ++this.paymentSequence;
             return this.pendingPaymentSequence;
         }
