@@ -446,10 +446,14 @@ export default class CashuStore {
     // wallet switch points getNodeDir() at the next wallet before reset()
     // runs, and the store holds this wallet's queues until then
     private walletNodeDir: string | undefined;
-    // receiveTokenCDK calls that have not settled. Kept across reset(): a
-    // receive started on the previous wallet is still running on its CDK
-    // handles, which the next initializeCDK replaces
-    private receivesInFlight: Set<Promise<number>> = new Set();
+    // receiveTokenCDK and restoreCutOffClaim calls that have not settled.
+    // Kept across reset(): one started on the previous wallet is still
+    // running on its CDK handles, which the next initializeCDK replaces
+    private receivesInFlight: Set<Promise<unknown>> = new Set();
+    // Bumped right before initializeWallet swaps the native CDK handles, so
+    // a restore that outlived the drain wait knows its balance read may
+    // belong to another wallet
+    private cdkWalletGeneration = 0;
 
     settingsStore: SettingsStore;
     invoicesStore: InvoicesStore;
@@ -587,6 +591,7 @@ export default class CashuStore {
                 console.log('CDK: wallet changed during the wait, not opening');
                 return false;
             }
+            this.cdkWalletGeneration++;
             await CashuDevKit.initializeWallet(mnemonic, 'sat');
 
             runInAction(() => {
@@ -2315,8 +2320,8 @@ export default class CashuStore {
     };
 
     /**
-     * Wait, at most RECEIVE_DRAIN_TIMEOUT_MS, until no receiveTokenCDK call
-     * is running
+     * Wait, at most RECEIVE_DRAIN_TIMEOUT_MS, until no receiveTokenCDK or
+     * restoreCutOffClaim call is running
      */
     private waitForReceivesInFlight = async () => {
         const deadline = Date.now() + RECEIVE_DRAIN_TIMEOUT_MS;
@@ -2324,7 +2329,7 @@ export default class CashuStore {
             const remaining = deadline - Date.now();
             if (remaining <= 0) {
                 console.warn(
-                    `CDK: ${this.receivesInFlight.size} receive(s) still in flight, opening the wallet anyway`
+                    `CDK: ${this.receivesInFlight.size} receive/restore(s) still in flight, opening the wallet anyway`
                 );
                 // They run on the handles initializeWallet now replaces, so
                 // waiting for them again at a later init protects nothing.
@@ -4239,10 +4244,33 @@ export default class CashuStore {
         const now = Date.now();
         // addMint takes a mint out of this list before it joins mintUrls
         const onDemand = this.onDemandMintUrls;
+        // Mints where an offline sweep's claim of a queued token was cut
+        // off. That claim left a receive saga, and recovery would replay its
+        // swap and credit the token; the sweep's next claim of the token
+        // would then find it spent and report it as spent by the sender.
+        // The sweep claims these tokens itself (CDK then finds the old saga
+        // empty and only cleans it up, and if the mint had swapped the
+        // token, the sweep restores its new proofs: restoreCutOffClaim),
+        // and the mint is recovered once they have left the queue. A token
+        // waiting only for that restore (restorePending) holds nothing back:
+        // its later claim took its proofs from the old saga and found them
+        // spent, so recovery cannot credit it, and the mint's other sagas
+        // must not wait for a restore that may keep failing
+        const sweptMints = new Set(
+            this.offlinePendingTokens
+                .filter(
+                    (token) =>
+                        token.claimInterrupted &&
+                        !token.restorePending &&
+                        token.mint
+                )
+                .map((token) => this.mintUrlKey(token.mint))
+        );
         const mints = [...this.mintUrls, ...onDemand].filter((url) => {
             const key = this.normalizeMintUrl(url);
             const lastAttempt = this.sagaRecoveryLastAttempt.get(key);
             return (
+                !sweptMints.has(this.mintUrlKey(url)) &&
                 !this.sagaRecoveryDone.has(key) &&
                 (this.sagaRecoveryAttempts.get(key) ?? 0) <
                     SAGA_RECOVERY_MAX_ATTEMPTS &&
@@ -6986,6 +7014,63 @@ export default class CashuStore {
         });
     };
 
+    /**
+     * For a queued token the mint reports spent after an earlier claim of
+     * it was cut off (claimInterrupted). The mint may have swapped the
+     * token in that claim, with the reply lost on the way back (a reset
+     * connection also maps to Network). Then the token is this wallet's,
+     * but its new proofs are with the mint only: the second claim moved the
+     * token's proofs to its own receive saga, and CDK deletes the first saga
+     * without restoring its outputs once it holds no proofs. Restoring from
+     * the seed brings them back.
+     *
+     * Native restore does not return proof ids, so any balance increase at
+     * the mint is attributed to this token (unrelated lost proofs or a
+     * second cut-off token at the same mint can skew the claimed/spent
+     * label, though the balance is right either way).
+     *
+     * Tracked in receivesInFlight so initializeCDK waits before swapping
+     * the native CDK handles. If the drain times out and another wallet is
+     * opened meanwhile, the balance diff is discarded.
+     * @returns 'claimed' when the restore added to the mint's balance,
+     * 'spent' when it added nothing (the sender spent the token), 'busy'
+     * when the mint's gate was busy or a wallet switch replaced the CDK
+     * handles mid-restore, 'network' on a Network error, and 'unknown' when
+     * the balance could not be read or the restore threw another error
+     */
+    private restoreCutOffClaim = async (
+        mintUrl: string
+    ): Promise<'claimed' | 'spent' | 'busy' | 'network' | 'unknown'> => {
+        const generation = this.cdkWalletGeneration;
+        const restore = (async () => {
+            try {
+                const restored = await CashuDevKit.restoreLostProofs(mintUrl);
+                if (this.cdkWalletGeneration !== generation) {
+                    return 'busy' as const;
+                }
+                if (restored === null) return 'busy' as const;
+                if (restored === undefined) return 'unknown' as const;
+                return restored > 0 ? ('claimed' as const) : ('spent' as const);
+            } catch (e: any) {
+                console.warn(
+                    'sweepOfflinePendingTokens: restore after a cut-off claim failed',
+                    e?.message
+                );
+                if (this.cdkWalletGeneration !== generation) {
+                    return 'busy' as const;
+                }
+                return e?.type === 'Network'
+                    ? ('network' as const)
+                    : ('unknown' as const);
+            }
+        })();
+        this.receivesInFlight.add(restore);
+        const settle = () => this.receivesInFlight.delete(restore);
+        restore.then(settle, settle);
+
+        return await restore;
+    };
+
     private runOfflineSweep = async (
         session: number,
         nodeDir: string,
@@ -7002,6 +7087,8 @@ export default class CashuStore {
             const spent: CashuToken[] = [];
 
             const tokensToProcess = [...this.offlinePendingTokens];
+            // Mints (mintUrlKey) that failed with a Network error this sweep
+            const unreachableMints = new Set<string>();
 
             for (let i = 0; i < tokensToProcess.length; i++) {
                 if (session !== this.walletSession) {
@@ -7013,6 +7100,16 @@ export default class CashuStore {
                     remaining.push(token);
                     continue;
                 }
+                if (
+                    token.mint &&
+                    unreachableMints.has(this.mintUrlKey(token.mint))
+                ) {
+                    remaining.push(token);
+                    continue;
+                }
+                // Set once the claim reaches the receive: only a receive
+                // leaves a saga at the mint
+                let receiveStarted = false;
                 try {
                     // Ensure the token's mint is added to CDK before receiving
                     if (token.mint) {
@@ -7023,6 +7120,42 @@ export default class CashuStore {
                         break;
                     }
 
+                    if (token.restorePending && token.mint) {
+                        // A previous sweep already got "spent" for this
+                        // cut-off claim and moved its proofs out of the old
+                        // saga; retry only the restore instead of submitting
+                        // the spent token again
+                        const restored = await this.restoreCutOffClaim(
+                            token.mint
+                        );
+                        if (restored === 'claimed') {
+                            // CDK's restore records no transaction, so the
+                            // balance updates without an Activity entry
+                            results.claimed++;
+                            continue;
+                        }
+                        if (restored === 'spent') {
+                            spent.push(
+                                new CashuToken({
+                                    ...token,
+                                    spent: true,
+                                    pendingClaim: false
+                                })
+                            );
+                            results.alreadySpent++;
+                            continue;
+                        }
+                        if (restored === 'network') {
+                            unreachableMints.add(this.mintUrlKey(token.mint));
+                        }
+                        remaining.push(token);
+                        if (restored === 'unknown') {
+                            results.failed++;
+                        }
+                        continue;
+                    }
+
+                    receiveStarted = true;
                     await this.receiveTokenCDK(token.encodedToken, {
                         mintUrl: token.mint
                     });
@@ -7036,15 +7169,61 @@ export default class CashuStore {
                     );
 
                     if (e.type === 'Network') {
-                        // Abort sweep on network error to avoid failing all tokens
-                        remaining.push(...tokensToProcess.slice(i));
-                        break;
+                        // Keep the token, and skip the rest of its mint's
+                        // tokens for this sweep. CDK reports a mint that
+                        // refuses the connection or fails DNS as "Http
+                        // transport error", which mapCDKError maps to
+                        // Network since #4842, so one dead mint must not
+                        // stop tokens from other mints being claimed. When
+                        // the device is offline every mint fails this way
+                        // and the queue stays as it was
+                        if (token.mint) {
+                            unreachableMints.add(this.mintUrlKey(token.mint));
+                        }
+                        // The cut-off claim left a receive saga, which
+                        // recoverIncompleteSagas must not finish while the
+                        // token is queued. A failure before the receive
+                        // (adding the mint) left none, and flagging it would
+                        // hold back recovery of the mint's other sagas
+                        if (receiveStarted) token.claimInterrupted = true;
+                        remaining.push(token);
+                        continue;
                     }
 
                     if (
                         e.message?.includes('spent') ||
                         e.message?.includes('Spent')
                     ) {
+                        if (token.claimInterrupted && token.mint) {
+                            if (session !== this.walletSession) {
+                                stoppedAt = i;
+                                break;
+                            }
+                            const restored = await this.restoreCutOffClaim(
+                                token.mint
+                            );
+                            if (restored === 'claimed') {
+                                // CDK's restore records no transaction, so the
+                                // balance updates without an Activity entry
+                                results.claimed++;
+                                continue;
+                            }
+                            if (restored !== 'spent') {
+                                // Restored on a later sweep without submitting
+                                // the spent token again
+                                token.restorePending = true;
+                                if (restored === 'network') {
+                                    unreachableMints.add(
+                                        this.mintUrlKey(token.mint)
+                                    );
+                                }
+                                remaining.push(token);
+                                if (restored === 'unknown') {
+                                    results.failed++;
+                                }
+                                continue;
+                            }
+                        }
                         // Token was double-spent by sender
                         spent.push(
                             new CashuToken({
