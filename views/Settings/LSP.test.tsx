@@ -259,3 +259,85 @@ describe('LSP settings on a network with no Flow host (#5681)', () => {
         expect(fields()).toHaveLength(0);
     });
 });
+
+describe('LSP settings reset', () => {
+    const resetButtons = () =>
+        screen.container.queryAll((n: any) => n.type === 'Button');
+
+    // The network rules of SettingsStore: regtest and plain signet have no
+    // Flow LSP, and the stored mainnet default reads as no host there
+    beforeEach(() => {
+        jest.spyOn(
+            jest.requireMock('../../stores/SettingsStore'),
+            'getLspConfigForNetwork'
+        ).mockImplementation((settings: any, nodeInfo: any) => {
+            const noLsp =
+                !nodeInfo?.isMutinynet &&
+                (!!nodeInfo?.isRegTest || !!nodeInfo?.isSigNet);
+            return {
+                flowHost: nodeInfo?.isMutinynet
+                    ? settings.lspMutinynet
+                    : nodeInfo?.isTestNet
+                    ? settings.lspTestnet
+                    : noLsp &&
+                      settings.lspMainnet === 'https://flow.zeuslsp.com'
+                    ? ''
+                    : settings.lspMainnet,
+                defaultFlowHost: nodeInfo?.isMutinynet
+                    ? 'https://flow.mutinynet.zeuslsp.com'
+                    : nodeInfo?.isTestNet
+                    ? 'https://flow.testnet.zeuslsp.com'
+                    : noLsp
+                    ? ''
+                    : 'https://flow.zeuslsp.com'
+            };
+        });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    // On regtest and signet, Reset showed the mainnet host, which the saved
+    // settings resolve to no host, and stayed visible (#6077)
+    it.each([
+        [
+            'regtest',
+            { isRegTest: true },
+            { lspMainnet: 'http://localhost:8080' },
+            ''
+        ],
+        [
+            'signet',
+            { isSigNet: true },
+            { lspMainnet: 'http://localhost:8080' },
+            ''
+        ],
+        [
+            'Mutinynet',
+            { isSigNet: true, isMutinynet: true },
+            { lspMutinynet: 'https://lsp.example' },
+            'https://flow.mutinynet.zeuslsp.com'
+        ],
+        [
+            'testnet',
+            { isTestNet: true },
+            { lspTestnet: 'https://lsp.example' },
+            'https://flow.testnet.zeuslsp.com'
+        ],
+        [
+            'mainnet',
+            {},
+            { lspMainnet: 'https://lsp.example' },
+            'https://flow.zeuslsp.com'
+        ]
+    ])(
+        'resets the host on %s to its default and hides Reset',
+        async (_network, nodeInfo, settings, defaultHost) => {
+            await mount({ lspAccessKey: '', ...settings }, nodeInfo);
+            expect(resetButtons()).toHaveLength(1);
+
+            await act(async () => resetButtons()[0].props.onPress());
+
+            expect(fields()[0].props.value).toBe(defaultHost);
+            expect(resetButtons()).toHaveLength(0);
+        }
+    );
+});
