@@ -52,6 +52,11 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
         console.warn(
             'createOnboardingWallet: existing node detected, skipping creation'
         );
+        // Wallet.tsx marked the session logged in against the lock-less
+        // defaults when a failed launch read sent the user to IntroSplash;
+        // reset it so Wallet enforces any lock or POS setting in the
+        // recovered blob.
+        settingsStore.startNewRootSession();
         onSuccess();
         return;
     }
@@ -139,6 +144,10 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                         onError();
                         return;
                     }
+                    // Wallet marked the session logged in against the defaults
+                    // when the launch read failed; reset it so Wallet enforces
+                    // any lock or POS setting in the recovered blob
+                    settingsStore.startNewRootSession();
                 } else {
                     // Node is already built — tell Wallet.tsx to skip re-init
                     settingsStore.ldkNodeStarted = true;
@@ -195,6 +204,10 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                 try {
                     await stopLnd();
                 } catch (e) {
+                    // stopLnd clears the flag before its shutdown poll, so set
+                    // it again: lnd may still be running and Wallet's next
+                    // connect has to retry the stop
+                    settingsStore.embeddedLndStarted = true;
                     console.error('createOnboardingWallet: stopLnd failed', e);
                 }
                 settingsStore.justCreatedNodeDir = undefined;
@@ -202,6 +215,10 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                     onError();
                     return;
                 }
+                // Wallet marked the session logged in against the defaults
+                // when the launch read failed; reset it so Wallet enforces
+                // any lock or POS setting in the recovered blob
+                settingsStore.startNewRootSession();
             }
 
             setConnectingStatus(true);

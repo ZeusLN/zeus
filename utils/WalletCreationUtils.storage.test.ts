@@ -173,15 +173,20 @@ const newNodes: { [implementation: string]: any } = {
 const persistedSettings = () =>
     JSON.parse(mockKeychain.items.get(SETTINGS_ITEM) as string);
 
-// A launch whose settings read fails: the store holds the defaults, the
-// same state IntroSplash and the onboarding screens run in
-const launchWithFailedRead = async () => {
-    mockKeychain.items.set(SETTINGS_ITEM, JSON.stringify(storedSettings));
+// A launch whose settings read fails: the store holds the defaults, and
+// Wallet.tsx marks the session logged in (loginRequired is false against
+// the lock-less defaults) before resetting to IntroSplash
+const launchWithFailedRead = async (
+    settings: Record<string, any> = storedSettings
+) => {
+    mockKeychain.items.set(SETTINGS_ITEM, JSON.stringify(settings));
     mockKeychain.failSettingsRead = true;
     const store = new SettingsStore();
     await store.getSettings();
     expect(store.settingsLoadFailed).toBe(true);
     expect(store.settings.nodes).toBeUndefined();
+    expect(store.loginRequired()).toBeFalsy();
+    store.setLoginStatus(true);
     return store;
 };
 
@@ -304,6 +309,9 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             // The user's wallet stays selected, so the new node is stopped
             // and nothing marks it for Wallet to reuse
             expect(store.justCreatedNodeDir).toBeUndefined();
+            expect(store.loggedIn).toBe(false);
+            expect(store.posStatus).toBe('unselected');
+            expect(store.loginRequired()).toBeFalsy();
             if (implementation === 'ldk-node') {
                 expect(mockedStopLdkNode).toHaveBeenCalledTimes(1);
                 expect(mockedStopLnd).not.toHaveBeenCalled();
@@ -312,6 +320,62 @@ describe.each(['embedded-lnd', 'ldk-node'])(
                 expect(mockedStopLnd).toHaveBeenCalledTimes(1);
                 expect(mockedStopLdkNode).not.toHaveBeenCalled();
             }
+        });
+
+        it('requires the Lockscreen again when a stored PIN is recovered during creation', async () => {
+            const pinVerifier = {
+                kdf: 'pbkdf2-sha256',
+                salt: 'aa',
+                hash: 'bb'
+            };
+            const store = await launchWithFailedRead({
+                ...storedSettings,
+                pinVerifier
+            });
+            mockCreation(store, () => {
+                mockKeychain.failSettingsRead = false;
+            });
+            const params = makeParams(store, implementation);
+
+            await createOnboardingWallet(params);
+
+            expect(persistedSettings().pinVerifier).toEqual(pinVerifier);
+            expect(params.onSuccess).toHaveBeenCalledTimes(1);
+            expect(params.onError).not.toHaveBeenCalled();
+            expect(store.loggedIn).toBe(false);
+            expect(store.posStatus).toBe('unselected');
+            expect(store.loginRequired()).toBe(true);
+        });
+
+        it('requires the Lockscreen again when a stored PIN is recovered before creation', async () => {
+            const pinVerifier = {
+                kdf: 'pbkdf2-sha256',
+                salt: 'aa',
+                hash: 'bb'
+            };
+            const store = await launchWithFailedRead({
+                ...storedSettings,
+                pinVerifier
+            });
+            // Onboarding screens call getSettings() on focus; if the read
+            // recovers before Create is tapped, nodes and pinVerifier are
+            // already in memory while loggedIn is still true from launch
+            mockKeychain.failSettingsRead = false;
+            await store.getSettings();
+            expect(store.settings.nodes).toEqual([existingNode]);
+            expect(store.loggedIn).toBe(true);
+            mockCreation(store);
+            const params = makeParams(store, implementation);
+
+            await createOnboardingWallet(params);
+
+            expect(params.onSuccess).toHaveBeenCalledTimes(1);
+            expect(params.onError).not.toHaveBeenCalled();
+            expect(mockedCreateLndWallet).not.toHaveBeenCalled();
+            expect(mockedCreateLdkNodeWallet).not.toHaveBeenCalled();
+            expect(store.loggedIn).toBe(false);
+            expect(store.posStatus).toBe('unselected');
+            expect(store.loginRequired()).toBe(true);
         });
 
         it('reports an error and stops the node when the settings write is refused', async () => {
