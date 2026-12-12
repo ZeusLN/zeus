@@ -51,6 +51,7 @@ import UTXOPicker from '../components/UTXOPicker';
 import AddressUtils from '../utils/AddressUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
+import FeeUtils from '../utils/FeeUtils';
 import { scanNfcTag } from '../utils/NFCUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -571,6 +572,13 @@ export default class Send extends React.Component<SendProps, SendState> {
         // flight so a rapid double-tap can't dispatch a second keysend.
         if (TransactionsStore.paymentInFlight) return;
 
+        // An empty fee limit is sent as the default routing fee, as
+        // PaymentRequest does: sent as no limit, the LND backends would
+        // only use zero-fee routes. An entered '0' is still sent as 0.
+        const feeLimit =
+            feeLimitSat ||
+            FeeUtils.calculateDefaultRoutingFee(Number(satAmount));
+
         if (enableAtomicMultiPathPayment) {
             TransactionsStore.sendPayment({
                 amount: satAmount.toString(),
@@ -578,7 +586,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                 message,
                 max_parts: maxParts,
                 max_shard_amt: maxShardAmt,
-                fee_limit_sat: feeLimitSat,
+                fee_limit_sat: feeLimit,
                 timeout_seconds: timeoutSeconds,
                 amp: true
             });
@@ -586,7 +594,7 @@ export default class Send extends React.Component<SendProps, SendState> {
             TransactionsStore.sendPayment({
                 amount: satAmount.toString(),
                 pubkey: destination,
-                fee_limit_sat: feeLimitSat,
+                fee_limit_sat: feeLimit,
                 // CLN takes either a percent cap or the fixed fee_limit_sat
                 // cap, so only send the percent when that mode is selected
                 max_fee_percent:
