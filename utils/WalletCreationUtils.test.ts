@@ -1,10 +1,12 @@
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'new-dir') }));
 jest.mock('./LndMobileUtils', () => ({
     optimizeNeutrinoPeers: jest.fn(),
-    createLndWallet: jest.fn()
+    createLndWallet: jest.fn(),
+    stopLnd: jest.fn()
 }));
 jest.mock('./LdkNodeUtils', () => ({
-    createLdkNodeWallet: jest.fn()
+    createLdkNodeWallet: jest.fn(),
+    stopLdkNode: jest.fn()
 }));
 jest.mock('./LocaleUtils', () => ({
     localeString: (key: string) => key
@@ -12,12 +14,18 @@ jest.mock('./LocaleUtils', () => ({
 jest.mock('../stores/SettingsStore', () => ({}));
 
 import { createOnboardingWallet } from './WalletCreationUtils';
-import { optimizeNeutrinoPeers, createLndWallet } from './LndMobileUtils';
-import { createLdkNodeWallet } from './LdkNodeUtils';
+import {
+    optimizeNeutrinoPeers,
+    createLndWallet,
+    stopLnd
+} from './LndMobileUtils';
+import { createLdkNodeWallet, stopLdkNode } from './LdkNodeUtils';
 
 const mockedOptimizePeers = optimizeNeutrinoPeers as jest.Mock;
 const mockedCreateLndWallet = createLndWallet as jest.Mock;
+const mockedStopLnd = stopLnd as jest.Mock;
 const mockedCreateLdkNodeWallet = createLdkNodeWallet as jest.Mock;
+const mockedStopLdkNode = stopLdkNode as jest.Mock;
 
 // updateSettings applies a functional update to whatever the settings are
 // when the queued write runs, like SettingsStore's queue does
@@ -25,7 +33,9 @@ const makeSettingsStore = (settings: any = {}) => {
     const store: any = {
         settings,
         justCreatedNodeDir: undefined,
+        embeddedLndStarted: false,
         setConnectingStatus: jest.fn(),
+        startNewRootSession: jest.fn(),
         updateSettings: jest.fn(async (update: any) => {
             const resolved =
                 typeof update === 'function' ? update(store.settings) : update;
@@ -62,6 +72,8 @@ beforeEach(() => {
     mockedOptimizePeers.mockResolvedValue(undefined);
     mockedCreateLndWallet.mockResolvedValue(lndResponse);
     mockedCreateLdkNodeWallet.mockResolvedValue({ mnemonic: 'ldk words' });
+    mockedStopLnd.mockResolvedValue(undefined);
+    mockedStopLdkNode.mockResolvedValue(undefined);
 });
 
 describe('createOnboardingWallet', () => {
@@ -74,6 +86,7 @@ describe('createOnboardingWallet', () => {
         await createOnboardingWallet(params);
 
         expect(params.onSuccess).toHaveBeenCalledTimes(1);
+        expect(settingsStore.startNewRootSession).toHaveBeenCalledTimes(1);
         expect(settingsStore.updateSettings).not.toHaveBeenCalled();
         expect(mockedCreateLndWallet).not.toHaveBeenCalled();
         expect(mockedCreateLdkNodeWallet).not.toHaveBeenCalled();
@@ -125,6 +138,7 @@ describe('createOnboardingWallet', () => {
             }
         });
         expect(settingsStore.setConnectingStatus).toHaveBeenCalledWith(true);
+        expect(settingsStore.startNewRootSession).not.toHaveBeenCalled();
         expect(params.onSuccess).toHaveBeenCalledTimes(1);
         expect(params.onError).not.toHaveBeenCalled();
         expect(settingsStore.justCreatedNodeDir).toBeUndefined();
@@ -156,6 +170,7 @@ describe('createOnboardingWallet', () => {
         expect(settingsStore.justCreatedNodeDir).toBe('new-dir');
         expect(settingsStore.ldkNodeStarted).toBe(true);
         expect(settingsStore.setConnectingStatus).toHaveBeenCalledWith(true);
+        expect(settingsStore.startNewRootSession).not.toHaveBeenCalled();
         expect(params.onSuccess).toHaveBeenCalledTimes(1);
     });
 
@@ -314,6 +329,9 @@ describe('createOnboardingWallet', () => {
         );
 
         it('reports an error, not success, when the LDK Node settings write fails', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
             const settingsStore = makeSettingsStore();
             settingsStore.updateSettings.mockRejectedValue(new Error('disk'));
             const params = makeParams(settingsStore, {
@@ -325,6 +343,8 @@ describe('createOnboardingWallet', () => {
             expect(params.onError).toHaveBeenCalledTimes(1);
             expect(params.onSuccess).not.toHaveBeenCalled();
             expect(settingsStore.justCreatedNodeDir).toBeUndefined();
+            expect(mockedStopLdkNode).toHaveBeenCalledTimes(1);
+            consoleError.mockRestore();
         });
 
         // Both onboarding callers await createOnboardingWallet without a
@@ -345,11 +365,97 @@ describe('createOnboardingWallet', () => {
             expect(params.onError).toHaveBeenCalledTimes(1);
             expect(params.onSuccess).not.toHaveBeenCalled();
             expect(settingsStore.setConnectingStatus).not.toHaveBeenCalled();
+            expect(mockedStopLnd).toHaveBeenCalledTimes(1);
             // The banner is generic, so the log is the only record of the cause
             expect(consoleError).toHaveBeenCalledWith(
                 'createOnboardingWallet: settings write failed',
                 writeError
             );
+            consoleError.mockRestore();
+        });
+
+        // The refused and landed cases run against the real SettingsStore
+        // in WalletCreationUtils.storage.test.ts
+        it.each(['embedded-lnd', 'ldk-node'])(
+            'reports an error when the %s settings write resolves without applying the update',
+            async (implementation) => {
+                const settingsStore = makeSettingsStore();
+                settingsStore.updateSettings.mockResolvedValue({});
+                const params = makeParams(settingsStore, { implementation });
+
+                await createOnboardingWallet(params);
+
+                expect(params.onError).toHaveBeenCalledTimes(1);
+                expect(params.onSuccess).not.toHaveBeenCalled();
+                expect(
+                    settingsStore.setConnectingStatus
+                ).not.toHaveBeenCalled();
+            }
+        );
+
+        it('still reports the error and keeps embeddedLndStarted set when lnd fails to stop after a failed write', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            const settingsStore = makeSettingsStore();
+            settingsStore.updateSettings.mockRejectedValue(new Error('disk'));
+            mockedCreateLndWallet.mockImplementation(async () => {
+                settingsStore.embeddedLndStarted = true;
+                settingsStore.justCreatedNodeDir = 'new-dir';
+                return lndResponse;
+            });
+            // stopLnd clears embeddedLndStarted before its shutdown poll
+            mockedStopLnd.mockImplementation(async () => {
+                settingsStore.embeddedLndStarted = false;
+                throw new Error('still running');
+            });
+            const params = makeParams(settingsStore);
+
+            await expect(createOnboardingWallet(params)).resolves.toBe(
+                undefined
+            );
+
+            expect(params.onError).toHaveBeenCalledTimes(1);
+            expect(params.onSuccess).not.toHaveBeenCalled();
+            expect(settingsStore.justCreatedNodeDir).toBeUndefined();
+            expect(settingsStore.embeddedLndStarted).toBe(true);
+            consoleError.mockRestore();
+        });
+
+        it('keeps embeddedLndStarted set when lnd fails to stop after adding to stored wallets', async () => {
+            const consoleError = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            const settingsStore = makeSettingsStore();
+            const apply = settingsStore.updateSettings.getMockImplementation();
+            settingsStore.updateSettings.mockImplementation(
+                async (update: any) => {
+                    settingsStore.settings = {
+                        nodes: [{ implementation: 'lnd', host: 'existing' }]
+                    };
+                    return apply(update);
+                }
+            );
+            mockedCreateLndWallet.mockImplementation(async () => {
+                settingsStore.embeddedLndStarted = true;
+                settingsStore.justCreatedNodeDir = 'new-dir';
+                return lndResponse;
+            });
+            mockedStopLnd.mockImplementation(async () => {
+                settingsStore.embeddedLndStarted = false;
+                throw new Error('still running');
+            });
+            const params = makeParams(settingsStore);
+
+            await expect(createOnboardingWallet(params)).resolves.toBe(
+                undefined
+            );
+
+            expect(params.onSuccess).toHaveBeenCalledTimes(1);
+            expect(params.onError).not.toHaveBeenCalled();
+            expect(settingsStore.justCreatedNodeDir).toBeUndefined();
+            expect(settingsStore.embeddedLndStarted).toBe(true);
+            expect(settingsStore.startNewRootSession).toHaveBeenCalledTimes(1);
             consoleError.mockRestore();
         });
     });
