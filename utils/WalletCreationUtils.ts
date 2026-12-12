@@ -1,10 +1,14 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import { optimizeNeutrinoPeers, createLndWallet } from './LndMobileUtils';
-import { createLdkNodeWallet } from './LdkNodeUtils';
+import { createLdkNodeWallet, DEFAULT_SCORER_URL } from './LdkNodeUtils';
 import { localeString } from './LocaleUtils';
 
-import SettingsStore, { Settings } from '../stores/SettingsStore';
+import SettingsStore, {
+    Settings,
+    getLspConfigForNetwork,
+    getTrustedZeroConfPeers
+} from '../stores/SettingsStore';
 
 interface WalletCreationParams {
     settingsStore: SettingsStore;
@@ -77,9 +81,29 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
         const nodeDir = uuidv4();
 
         try {
+            const lspConfig = getLspConfigForNetwork(
+                settings || ({} as Settings),
+                'mainnet'
+            );
+            const lsps1Token = settings?.lsps1Token;
+
+            const lsps1Config =
+                lspConfig.lsps1Pubkey && lspConfig.lsps1Host
+                    ? {
+                          nodeId: lspConfig.lsps1Pubkey,
+                          address: lspConfig.lsps1Host,
+                          token: lsps1Token || null
+                      }
+                    : undefined;
+
+            const trustedPeers = getTrustedZeroConfPeers(lspConfig);
+
             const response = await createLdkNodeWallet({
                 nodeDir,
-                network: 'mainnet'
+                network: 'mainnet',
+                scorerUrl: DEFAULT_SCORER_URL,
+                lsps1Config,
+                trustedPeers0conf: trustedPeers
             });
 
             if (response && response.mnemonic) {
