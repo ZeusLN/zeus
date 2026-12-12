@@ -7,12 +7,16 @@ jest.mock('./LndMobileUtils', () => ({
 }));
 jest.mock('./LdkNodeUtils', () => ({
     createLdkNodeWallet: jest.fn(),
-    stopLdkNode: jest.fn()
+    stopLdkNode: jest.fn(),
+    DEFAULT_SCORER_URL: 'https://scores.zeusln.com/latest.bin'
 }));
 jest.mock('./LocaleUtils', () => ({
     localeString: (key: string) => key
 }));
-jest.mock('../stores/SettingsStore', () => ({}));
+jest.mock('../stores/SettingsStore', () => ({
+    getLspConfigForNetwork: jest.fn(),
+    getTrustedZeroConfPeers: jest.fn()
+}));
 
 import { createOnboardingWallet } from './WalletCreationUtils';
 import {
@@ -21,7 +25,15 @@ import {
     stopLnd,
     waitForRpcReady
 } from './LndMobileUtils';
-import { createLdkNodeWallet, stopLdkNode } from './LdkNodeUtils';
+import {
+    createLdkNodeWallet,
+    DEFAULT_SCORER_URL,
+    stopLdkNode
+} from './LdkNodeUtils';
+import {
+    getLspConfigForNetwork,
+    getTrustedZeroConfPeers
+} from '../stores/SettingsStore';
 
 const mockedOptimizePeers = optimizeNeutrinoPeers as jest.Mock;
 const mockedCreateLndWallet = createLndWallet as jest.Mock;
@@ -29,6 +41,8 @@ const mockedStopLnd = stopLnd as jest.Mock;
 const mockedWaitForRpcReady = waitForRpcReady as jest.Mock;
 const mockedCreateLdkNodeWallet = createLdkNodeWallet as jest.Mock;
 const mockedStopLdkNode = stopLdkNode as jest.Mock;
+const mockedGetLspConfig = getLspConfigForNetwork as jest.Mock;
+const mockedGetTrustedPeers = getTrustedZeroConfPeers as jest.Mock;
 
 // updateSettings applies a functional update to whatever the settings are
 // when the queued write runs, like SettingsStore's queue does
@@ -69,6 +83,14 @@ const lndResponse = {
     randomBase64: 'password'
 };
 
+const defaultLspConfig = {
+    lsps1Pubkey:
+        '031b301307574bbe9b9ac7b79cbe1700e31e544513eae0b5d7497483083f99e581',
+    lsps1Host: '45.79.192.236:9735',
+    defaultPubkey:
+        '031b301307574bbe9b9ac7b79cbe1700e31e544513eae0b5d7497483083f99e581'
+};
+
 beforeEach(() => {
     jest.clearAllMocks();
     jest.spyOn(console, 'warn').mockImplementation(() => {});
@@ -78,6 +100,8 @@ beforeEach(() => {
     mockedStopLnd.mockResolvedValue(undefined);
     mockedWaitForRpcReady.mockResolvedValue(undefined);
     mockedStopLdkNode.mockResolvedValue(undefined);
+    mockedGetLspConfig.mockReturnValue(defaultLspConfig);
+    mockedGetTrustedPeers.mockReturnValue([defaultLspConfig.defaultPubkey]);
 });
 
 describe('createOnboardingWallet', () => {
@@ -150,7 +174,7 @@ describe('createOnboardingWallet', () => {
         expect(settingsStore.justCreatedNodeDir).toBeUndefined();
     });
 
-    it('creates an LDK Node wallet and tells Wallet to skip re-init', async () => {
+    it('creates an LDK Node wallet with mainnet LSP and scorer config and tells Wallet to skip re-init', async () => {
         const settingsStore = makeSettingsStore();
         const params = makeParams(settingsStore, {
             implementation: 'ldk-node'
@@ -160,9 +184,18 @@ describe('createOnboardingWallet', () => {
 
         expect(params.onChoosingPeers).not.toHaveBeenCalled();
         expect(mockedOptimizePeers).not.toHaveBeenCalled();
+        expect(mockedGetLspConfig).toHaveBeenCalledWith({}, 'mainnet');
+        expect(mockedGetTrustedPeers).toHaveBeenCalledWith(defaultLspConfig);
         expect(mockedCreateLdkNodeWallet).toHaveBeenCalledWith({
             nodeDir: 'new-dir',
-            network: 'mainnet'
+            network: 'mainnet',
+            scorerUrl: DEFAULT_SCORER_URL,
+            lsps1Config: {
+                nodeId: defaultLspConfig.lsps1Pubkey,
+                address: defaultLspConfig.lsps1Host,
+                token: null
+            },
+            trustedPeers0conf: [defaultLspConfig.defaultPubkey]
         });
         expect(settingsStore.settings.nodes).toEqual([
             {
@@ -178,6 +211,49 @@ describe('createOnboardingWallet', () => {
         expect(settingsStore.setConnectingStatus).toHaveBeenCalledWith(true);
         expect(settingsStore.startNewRootSession).not.toHaveBeenCalled();
         expect(params.onSuccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('forwards lsps1Token and omits lsps1Config when pubkey or host is missing', async () => {
+        const settingsStore = makeSettingsStore({ lsps1Token: 'secret-token' });
+
+        await createOnboardingWallet(
+            makeParams(settingsStore, { implementation: 'ldk-node' })
+        );
+
+        expect(mockedCreateLdkNodeWallet).toHaveBeenLastCalledWith({
+            nodeDir: 'new-dir',
+            network: 'mainnet',
+            scorerUrl: DEFAULT_SCORER_URL,
+            lsps1Config: {
+                nodeId: defaultLspConfig.lsps1Pubkey,
+                address: defaultLspConfig.lsps1Host,
+                token: 'secret-token'
+            },
+            trustedPeers0conf: [defaultLspConfig.defaultPubkey]
+        });
+
+        const emptyStore = makeSettingsStore();
+        const partialLspConfig = {
+            lsps1Pubkey: '',
+            lsps1Host: '',
+            defaultPubkey: defaultLspConfig.defaultPubkey
+        };
+        mockedGetLspConfig.mockReturnValueOnce(partialLspConfig);
+        mockedGetTrustedPeers.mockReturnValueOnce([
+            defaultLspConfig.defaultPubkey
+        ]);
+
+        await createOnboardingWallet(
+            makeParams(emptyStore, { implementation: 'ldk-node' })
+        );
+
+        expect(mockedCreateLdkNodeWallet).toHaveBeenLastCalledWith({
+            nodeDir: 'new-dir',
+            network: 'mainnet',
+            scorerUrl: DEFAULT_SCORER_URL,
+            lsps1Config: undefined,
+            trustedPeers0conf: [defaultLspConfig.defaultPubkey]
+        });
     });
 
     it('leaves initialMintUrls unset when none were chosen', async () => {
