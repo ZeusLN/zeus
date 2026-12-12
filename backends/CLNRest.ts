@@ -730,6 +730,10 @@ export default class CLNRest {
             description
         });
     };
+    // sendinvoice waits until the payer pays or its timeout runs out (90 s,
+    // CLN's default, sent so both sides use the same value). The request
+    // gets 5 s past that, as in payWithTimeout, or the backend default of
+    // 30 s ends it while the payment can still arrive.
     redeemWithdrawalRequest = ({
         invreq,
         label
@@ -737,10 +741,16 @@ export default class CLNRest {
         invreq: string;
         label: string;
     }) => {
-        return this.postRequest('/v1/sendinvoice', {
-            invreq,
-            label
-        });
+        const timeoutSeconds = 90;
+        return this.postRequest(
+            '/v1/sendinvoice',
+            {
+                invreq,
+                label,
+                timeout: timeoutSeconds
+            },
+            (timeoutSeconds + 5) * 1000
+        );
     };
     createOffer = ({
         description,
