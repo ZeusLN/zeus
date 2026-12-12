@@ -23,7 +23,7 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsOnchainBatching: jest.fn(() => false),
     supportsCoinControl: () => false,
     supportsKeysend: jest.fn(() => false),
-    supportsAMP: () => false,
+    supportsAMP: jest.fn(() => false),
     supportsOffersDirectPay: jest.fn(() => false),
     decodeOffer: jest.fn(),
     fetchInvoiceFromOffer: jest.fn()
@@ -809,9 +809,10 @@ describe('Send payment in flight notice', () => {
 });
 
 describe('Send keysend fee limit', () => {
-    afterEach(() =>
-        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(false)
-    );
+    afterEach(() => {
+        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(false);
+        (BackendUtils.supportsAMP as jest.Mock).mockReturnValue(false);
+    });
 
     it('sends the default fee percentage when percent mode is picked without retyping it', async () => {
         (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(true);
@@ -844,6 +845,79 @@ describe('Send keysend fee limit', () => {
             })
         );
     });
+
+    const PUBKEY = '02' + 'cd'.repeat(32);
+    // a keysend of `amount` sats, after FeeLimit reports `feeLimit`
+    const sendKeysend = async (
+        amount: number,
+        feeLimit: string,
+        amp = false
+    ) => {
+        (BackendUtils.supportsKeysend as jest.Mock).mockReturnValue(true);
+        (BackendUtils.supportsAMP as jest.Mock).mockReturnValue(amp);
+        const TransactionsStore = {
+            paymentInFlight: false,
+            sendPayment: jest.fn()
+        };
+        await renderView({
+            params: {
+                destination: PUBKEY,
+                transactionType: 'Keysend',
+                isValid: true
+            },
+            TransactionsStore
+        });
+        await enterAmount(String(amount), amount);
+        if (amp) {
+            // the AMP toggle is the last switch of the keysend form
+            const ampSwitch = hosts('Switch').at(-1)!;
+            expect(ampSwitch.props.value).toBe(false);
+            await fireEvent(ampSwitch, 'valueChange', true);
+        }
+        // what FeeLimit reports when its fixed field is cleared or typed in
+        await fireEvent(hosts('FeeLimit')[0], 'feeLimitSatChange', feeLimit);
+        await fireEvent.press(button('general.send'));
+        return TransactionsStore.sendPayment;
+    };
+
+    it.each([
+        // 5% of the amount above 1,000 sats, the whole amount up to it
+        [5000, '250'],
+        [800, '800']
+    ])(
+        'sends the default routing fee for %s sats when the fee limit is cleared',
+        async (amount, defaultFee) => {
+            const sendPayment = await sendKeysend(amount, '');
+
+            expect(sendPayment).toHaveBeenCalledTimes(1);
+            expect(sendPayment).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    amount: String(amount),
+                    pubkey: PUBKEY,
+                    fee_limit_sat: defaultFee
+                })
+            );
+        }
+    );
+
+    it('sends the default routing fee for an AMP keysend with the fee limit cleared', async () => {
+        const sendPayment = await sendKeysend(5000, '', true);
+
+        expect(sendPayment).toHaveBeenCalledWith(
+            expect.objectContaining({ amp: true, fee_limit_sat: '250' })
+        );
+    });
+
+    it.each(['0', '30'])(
+        'sends an entered fee limit of %s as it is',
+        async (feeLimit) => {
+            const sendPayment = await sendKeysend(5000, feeLimit);
+
+            expect(sendPayment).toHaveBeenCalledWith(
+                expect.objectContaining({ fee_limit_sat: feeLimit })
+            );
+        }
+    );
 });
 
 describe('Send keysend slide to pay', () => {
