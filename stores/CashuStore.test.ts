@@ -1196,11 +1196,11 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                 });
 
                 it.each([
-                    ['cannot run', null],
-                    ['cannot read the balance', undefined]
+                    ['cannot run', null, false],
+                    ['cannot read the balance', undefined, true]
                 ])(
                     'keeps it queued when the restore %s',
-                    async (_case, result) => {
+                    async (_case, result, expectsFailedAlert) => {
                         const rig = sagaRig([token(deadMint, 'cashuBa1')]);
                         await swappedThenReset(rig);
                         (
@@ -1217,14 +1217,34 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                         expect(
                             rig.store.offlinePendingTokens[0].claimInterrupted
                         ).toBe(true);
+                        expect(
+                            rig.store.offlinePendingTokens[0].restorePending
+                        ).toBe(true);
                         expect(rig.store.offlineSpentTokens).toEqual([]);
+                        if (expectsFailedAlert) {
+                            expect(Alert.alert).toHaveBeenCalledTimes(1);
+                            const [, message] = (Alert.alert as jest.Mock).mock
+                                .calls[0];
+                            expect(message).toContain(
+                                'cashu.offlinePending.failedMessage'
+                            );
+                        } else {
+                            expect(Alert.alert).not.toHaveBeenCalled();
+                        }
 
-                        // and restores it on the next sweep
+                        // Next sweep retries only the restore without
+                        // submitting the spent token again
+                        (CashuDevKit.receive as jest.Mock).mockClear();
+                        (Alert.alert as jest.Mock).mockClear();
                         await rig.store.sweepOfflinePendingTokens();
 
+                        expect(CashuDevKit.receive).not.toHaveBeenCalled();
                         expect(rig.credited).toEqual(['cashuBa1']);
                         expect(rig.store.offlinePendingTokens).toEqual([]);
                         expect(rig.store.offlineSpentTokens).toEqual([]);
+                        expect(claimedCount()).toContain(
+                            '1 cashu.offlinePending.claimedMessage'
+                        );
                     }
                 );
 
@@ -1247,19 +1267,46 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                     expect(recoveredMints()).toEqual([deadMint, liveMint]);
                     expect(rig.credited).toEqual([]);
 
+                    (CashuDevKit.receive as jest.Mock).mockClear();
                     await rig.store.sweepOfflinePendingTokens();
 
+                    expect(CashuDevKit.receive).not.toHaveBeenCalled();
                     expect(rig.credited).toEqual(['cashuBa1']);
                     expect(rig.store.offlinePendingTokens).toEqual([]);
                     expect(rig.store.offlineSpentTokens).toEqual([]);
                 });
 
-                it('keeps it queued when the restore fails', async () => {
-                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                it('keeps it queued without a failed alert when the restore hits a Network error', async () => {
+                    const rig = sagaRig([
+                        token(deadMint, 'cashuBa1'),
+                        token(deadMint, 'cashuBa2')
+                    ]);
                     await swappedThenReset(rig);
                     (
                         CashuDevKit.restoreLostProofs as jest.Mock
                     ).mockRejectedValueOnce(transportError(deadMint));
+
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    // Marks the mint unreachable for the rest of the sweep
+                    expect(receivedTokens()).toEqual(['cashuBa1']);
+                    expect(
+                        rig.store.offlinePendingTokens.map(
+                            (t) => t.encodedToken
+                        )
+                    ).toEqual(['cashuBa1', 'cashuBa2']);
+                    expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(Alert.alert).not.toHaveBeenCalled();
+                });
+
+                it('keeps it queued and reports failed when the restore throws a non-network error', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await swappedThenReset(rig);
+                    (
+                        CashuDevKit.restoreLostProofs as jest.Mock
+                    ).mockRejectedValueOnce(
+                        mapCDKError({ message: 'Restore not supported' })
+                    );
 
                     await rig.store.sweepOfflinePendingTokens();
 
@@ -1268,7 +1315,41 @@ describe('CashuStore sweepOfflinePendingTokens', () => {
                             (t) => t.encodedToken
                         )
                     ).toEqual(['cashuBa1']);
+                    expect(
+                        rig.store.offlinePendingTokens[0].restorePending
+                    ).toBe(true);
                     expect(rig.store.offlineSpentTokens).toEqual([]);
+                    expect(Alert.alert).toHaveBeenCalledTimes(1);
+                    const [, message] = (Alert.alert as jest.Mock).mock
+                        .calls[0];
+                    expect(message).toContain(
+                        'cashu.offlinePending.failedMessage'
+                    );
+                });
+
+                it('files a restorePending token as spent without re-claiming when restore adds nothing', async () => {
+                    const rig = sagaRig([token(deadMint, 'cashuBa1')]);
+                    await cutOffThenReload(rig);
+                    rig.spentAtMint.add('cashuBa1');
+                    (
+                        CashuDevKit.restoreLostProofs as jest.Mock
+                    ).mockResolvedValueOnce(null);
+
+                    await rig.store.sweepOfflinePendingTokens();
+                    reloadQueue(rig);
+                    expect(
+                        rig.store.offlinePendingTokens[0].restorePending
+                    ).toBe(true);
+
+                    (CashuDevKit.receive as jest.Mock).mockClear();
+                    await rig.store.sweepOfflinePendingTokens();
+
+                    expect(CashuDevKit.receive).not.toHaveBeenCalled();
+                    expect(
+                        rig.store.offlineSpentTokens.map((t) => t.encodedToken)
+                    ).toEqual(['cashuBa1']);
+                    expect(rig.store.showOfflineSpentAlert).toBe(true);
+                    expect(rig.store.offlinePendingTokens).toEqual([]);
                 });
             });
 
