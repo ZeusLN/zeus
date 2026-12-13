@@ -663,6 +663,20 @@ export default class CashuStore {
     }
 
     /**
+     * The part of totalBalanceSats that send and pay flows can draw from:
+     * the balances at mints in mintUrls. Spend checks use it; balance
+     * displays keep totalBalanceSats. It sums mintBalances rather than
+     * subtracting unlistedMintBalances from totalBalanceSats: removeMint
+     * updates totalBalanceSats but not mintBalances, so until the next
+     * sync the removed mint's old balance is still in mintBalances.
+     */
+    public get spendableBalanceSats(): number {
+        return Object.entries(this.mintBalances)
+            .filter(([mintUrl]) => this.isApprovedMint(mintUrl))
+            .reduce((sum, [, balance]) => sum + balance, 0);
+    }
+
+    /**
      * Ensure a mint is added to CDK, using cache to avoid redundant calls.
      * This is an optimization since addMint is called frequently before operations.
      */
