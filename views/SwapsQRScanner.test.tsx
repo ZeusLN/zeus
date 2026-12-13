@@ -83,6 +83,23 @@ describe('SwapsQRScanner', () => {
             expect(params.initialAmountSats).toBe('50000');
         });
 
+        // 0,001 used to prefill the swap with 1 BTC (#6065)
+        it('leaves the amount empty for a comma decimal amount', async () => {
+            const navigation = await scan(
+                { isTestNet: true },
+                `bitcoin:${TESTNET}?amount=0,001`
+            );
+            expect(navigation.navigate).toHaveBeenCalledWith({
+                name: 'Swaps',
+                params: {
+                    initialInvoice: TESTNET,
+                    initialAmountSats: undefined,
+                    initialReverse: true
+                },
+                merge: true
+            });
+        });
+
         it('accepts a signet address on a signet node', async () => {
             const navigation = await scan({ isSigNet: true }, TESTNET);
             expect(navigation.navigate.mock.calls[0][0].params).toMatchObject({
