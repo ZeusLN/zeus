@@ -68,7 +68,8 @@ describe('SwapsQRScanner', () => {
                     initialInvoice: REGTEST,
                     initialAmountSats: undefined,
                     initialReverse: true,
-                    initialFee: undefined
+                    initialFee: undefined,
+                    amountUnreadable: undefined
                 },
                 merge: true
             });
@@ -87,7 +88,7 @@ describe('SwapsQRScanner', () => {
         });
 
         // 0,001 used to prefill the swap with 1 BTC (#6065)
-        it('leaves the amount empty for a comma decimal amount', async () => {
+        it('leaves the amount empty and flags it as unreadable for a comma decimal amount', async () => {
             const navigation = await scan(
                 { isTestNet: true },
                 `bitcoin:${TESTNET}?amount=0,001`
@@ -97,7 +98,9 @@ describe('SwapsQRScanner', () => {
                 params: {
                     initialInvoice: TESTNET,
                     initialAmountSats: undefined,
-                    initialReverse: true
+                    initialReverse: true,
+                    initialFee: undefined,
+                    amountUnreadable: true
                 },
                 merge: true
             });
@@ -151,7 +154,8 @@ describe('SwapsQRScanner', () => {
                     initialInvoice: BOLT11,
                     initialAmountSats: '1000',
                     initialReverse: false,
-                    initialFee: undefined
+                    initialFee: undefined,
+                    amountUnreadable: undefined
                 },
                 merge: true
             });

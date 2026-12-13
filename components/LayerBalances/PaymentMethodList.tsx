@@ -27,6 +27,7 @@ interface PaymentMethodListProps {
     navigation: NativeStackNavigationProp<any, any>;
     value?: string;
     satAmount?: number | string;
+    amountUnreadable?: boolean;
     feeRate?: string;
     lightning?: string;
     lightningAddress?: string;
@@ -198,6 +199,7 @@ const SwipeableRow = ({
     navigation,
     value,
     satAmount,
+    amountUnreadable,
     feeRate,
     lightning,
     lightningAddress,
@@ -210,6 +212,7 @@ const SwipeableRow = ({
     navigation: NativeStackNavigationProp<any, any>;
     value?: string;
     satAmount?: number;
+    amountUnreadable?: boolean;
     feeRate?: string;
     lightning?: string;
     lightningAddress?: string;
@@ -297,6 +300,7 @@ const SwipeableRow = ({
                 navigation={navigation}
                 value={value}
                 satAmount={satAmount}
+                amountUnreadable={amountUnreadable}
                 feeRate={feeRate}
                 locked={true}
                 hidden={item.hidden}
@@ -477,6 +481,7 @@ export default class PaymentMethodList extends Component<
             navigation,
             value,
             satAmount,
+            amountUnreadable,
             feeRate,
             lightning,
             lightningAddress,
@@ -505,6 +510,7 @@ export default class PaymentMethodList extends Component<
                             // select pay method vars
                             value={value}
                             satAmount={satAmountNum}
+                            amountUnreadable={amountUnreadable}
                             feeRate={feeRate}
                             lightning={lightning}
                             lightningAddress={lightningAddress}

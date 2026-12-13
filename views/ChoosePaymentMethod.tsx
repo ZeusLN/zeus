@@ -35,6 +35,7 @@ import Invoice from '../models/Invoice';
 interface RouteParams {
     value: string;
     satAmount: string;
+    amountUnreadable?: boolean;
     lightning: string;
     lightningAddress: string;
     offer: string;
@@ -55,6 +56,7 @@ interface ChoosePaymentMethodProps {
 interface ChoosePaymentMethodState {
     value: string;
     satAmount: string;
+    amountUnreadable: boolean;
     lightning: string;
     lightningAddress: string;
     offer: string;
@@ -93,6 +95,7 @@ export default class ChoosePaymentMethod extends React.Component<
     state: ChoosePaymentMethodState = {
         value: '',
         satAmount: '',
+        amountUnreadable: false,
         lightning: '',
         lightningAddress: '',
         offer: '',
@@ -143,6 +146,7 @@ export default class ChoosePaymentMethod extends React.Component<
         const {
             value,
             satAmount,
+            amountUnreadable,
             lightning,
             lightningAddress,
             offer,
@@ -159,6 +163,7 @@ export default class ChoosePaymentMethod extends React.Component<
             ...(value && { value }),
             ...(resolvedSatAmount &&
                 resolvedSatAmount !== '0' && { satAmount: resolvedSatAmount }),
+            ...(amountUnreadable && { amountUnreadable: true }),
             ...(lightning && { lightning }),
             ...(lightningAddress && { lightningAddress }),
             ...(offer && { offer }),
@@ -349,6 +354,7 @@ export default class ChoosePaymentMethod extends React.Component<
         const {
             value,
             satAmount,
+            amountUnreadable,
             lightning,
             lightningAddress,
             offer,
@@ -387,6 +393,7 @@ export default class ChoosePaymentMethod extends React.Component<
             !!value && BackendUtils.supportsOnchainReceiving();
         const showFees =
             !!satAmount && (hasLightningPayment || hasOnchainPayment);
+        const showAmountUnreadable = amountUnreadable && !satAmount;
         const showOnchainFeeInput =
             hasOnchainPayment &&
             BackendUtils.supportsOnchainSendFeeRate() &&
@@ -435,6 +442,13 @@ export default class ChoosePaymentMethod extends React.Component<
                         />
                     </View>
                 )}
+                {showAmountUnreadable && (
+                    <View style={styles.errorSection}>
+                        <WarningMessage
+                            message={localeString('general.qrAmountUnreadable')}
+                        />
+                    </View>
+                )}
                 {hasInsufficientFunds && (
                     <View style={styles.errorSection}>
                         <ErrorMessage
@@ -459,6 +473,7 @@ export default class ChoosePaymentMethod extends React.Component<
                     // for payment method selection
                     value={value}
                     satAmount={satAmount}
+                    amountUnreadable={showAmountUnreadable}
                     feeRate={this.state.feeRate}
                     lightning={lightning}
                     lightningAddress={lightningAddress}

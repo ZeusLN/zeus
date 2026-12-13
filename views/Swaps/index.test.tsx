@@ -48,7 +48,8 @@ jest.mock('../../components/Switch', () => 'Switch');
 jest.mock('../../components/Text', () => 'Text');
 jest.mock('../../components/SuccessErrorMessage', () => ({
     ErrorMessage: 'ErrorMessage',
-    SuccessMessage: 'SuccessMessage'
+    SuccessMessage: 'SuccessMessage',
+    WarningMessage: 'WarningMessage'
 }));
 jest.mock('../../components/layout/Row', () => ({ Row: 'Row' }));
 jest.mock('../../components/SVG/OnChainSvg', () => 'OnChainSvg');

@@ -22,6 +22,7 @@ interface OnchainSwipeableRowProps {
     navigation: NativeStackNavigationProp<any, any>;
     value?: string;
     satAmount?: number;
+    amountUnreadable?: boolean;
     feeRate?: string;
     locked?: boolean;
     account?: string;
@@ -99,10 +100,12 @@ export default class OnchainSwipeableRow extends Component<
     };
 
     private sendToAddress = () => {
-        const { navigation, value, satAmount, feeRate } = this.props;
+        const { navigation, value, satAmount, amountUnreadable, feeRate } =
+            this.props;
         navigation.navigate('Send', {
             destination: value,
             satAmount,
+            ...(amountUnreadable && { amountUnreadable: true }),
             fee: feeRate,
             transactionType: 'On-chain'
         });

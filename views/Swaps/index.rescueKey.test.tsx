@@ -60,7 +60,8 @@ jest.mock('../../components/LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../../components/Switch', () => 'Switch');
 jest.mock('../../components/SuccessErrorMessage', () => ({
     ErrorMessage: 'ErrorMessage',
-    SuccessMessage: 'SuccessMessage'
+    SuccessMessage: 'SuccessMessage',
+    WarningMessage: 'WarningMessage'
 }));
 jest.mock('../../components/SVG/OnChainSvg', () => 'OnChainSvg');
 jest.mock('../../components/SVG/LightningSvg', () => 'LightningSvg');

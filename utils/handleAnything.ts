@@ -387,8 +387,14 @@ const handleAnything = async (
 ): Promise<any> => {
     data = data.trim();
     const network = getNetworkString();
-    let { value, satAmount, lightning, offer, clinkNoffer }: any =
-        AddressUtils.processBIP21Uri(data);
+    let {
+        value,
+        satAmount,
+        lightning,
+        offer,
+        clinkNoffer,
+        amountUnreadable
+    }: any = AddressUtils.processBIP21Uri(data);
     const hasAt: boolean = value.includes('@');
     const hasMultiple: boolean =
         (value && lightning) ||
@@ -438,7 +444,8 @@ const handleAnything = async (
                 satAmount,
                 lightning,
                 offer,
-                clinkNoffer
+                clinkNoffer,
+                amountUnreadable
             }
         ];
     } else if (clinkNoffer) {
@@ -465,6 +472,7 @@ const handleAnything = async (
             {
                 destination: value,
                 satAmount,
+                amountUnreadable,
                 transactionType: 'On-chain',
                 isValid: true
             }
