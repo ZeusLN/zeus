@@ -216,9 +216,13 @@ export default class CashuInvoice extends BaseModel {
             this.originalTimeUntilExpiryInSeconds;
 
         if (originalTimeUntilExpiryInSeconds == null) {
-            this.formattedOriginalTimeUntilExpiry = localeString(
-                'models.Invoice.never'
-            );
+            // an undecodable quote with a mint expiry has no original
+            // duration (no decoded timestamp), so hide the row instead of
+            // showing "Never" above a live countdown
+            this.formattedOriginalTimeUntilExpiry =
+                this.getExpiryUnixTimestamp() != null
+                    ? ''
+                    : localeString('models.Invoice.never');
             return;
         }
 

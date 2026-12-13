@@ -58,3 +58,83 @@ describe('CashuInvoice.isExpired with an undecodable request', () => {
         expect(quote(undefined).isExpired).toBe(false);
     });
 });
+
+describe('CashuInvoice expiry with a decodable request', () => {
+    // paymentRequest: timestamp 1700074718, expiry 3600 => expires at 1700078318
+    const decodable = (expiry?: number) =>
+        new CashuInvoice({
+            quote: 'quote-id',
+            request: paymentRequest,
+            mintUrl: 'https://mint.example.com',
+            expiry
+        });
+    let nowSpy: jest.SpyInstance;
+
+    afterEach(() => nowSpy.mockRestore());
+
+    it('is not expired when the mint expiry has passed but the invoice has not', () => {
+        nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1700074838 * 1000);
+        expect(decodable(1700074778).isExpired).toBe(false);
+    });
+
+    it('is expired when the invoice has expired but the mint expiry has not', () => {
+        nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1700078319 * 1000);
+        expect(decodable(1700081918).isExpired).toBe(true);
+    });
+});
+
+describe('CashuInvoice expiry display with an undecodable request', () => {
+    const now = 1700074718;
+    const quote = (expiry?: number) =>
+        new CashuInvoice({
+            quote: 'quote-id',
+            request: 'not-a-bolt11-request',
+            mintUrl: 'https://mint.example.com',
+            expiry
+        });
+    let nowSpy: jest.SpyInstance;
+    let localeSpy: jest.SpyInstance;
+
+    beforeEach(() => {
+        nowSpy = jest.spyOn(Date, 'now').mockReturnValue(now * 1000);
+        localeSpy = jest
+            .spyOn(LocaleUtils, 'localeString')
+            .mockImplementation((key: string) => key);
+    });
+    afterEach(() => {
+        nowSpy.mockRestore();
+        localeSpy.mockRestore();
+    });
+
+    it('counts down to the mint expiry', () => {
+        const invoice = quote(now + 3600);
+        invoice.determineFormattedRemainingTimeUntilExpiry('en');
+        expect(invoice.formattedTimeUntilExpiry).toBe('1\u00a0hour');
+    });
+
+    it('shows expired once the mint expiry has passed', () => {
+        const invoice = quote(now - 60);
+        invoice.determineFormattedRemainingTimeUntilExpiry('en');
+        expect(invoice.formattedTimeUntilExpiry).toBe('views.Activity.expired');
+    });
+
+    it('shows never when the mint set no expiry', () => {
+        const invoice = quote(0);
+        invoice.determineFormattedRemainingTimeUntilExpiry('en');
+        expect(invoice.formattedTimeUntilExpiry).toBe('models.Invoice.never');
+    });
+
+    it('hides the original expiration when only the mint expiry is known', () => {
+        const invoice = quote(now + 3600);
+        invoice.determineFormattedOriginalTimeUntilExpiry('en');
+        expect(invoice.formattedOriginalTimeUntilExpiry).toBe('');
+    });
+
+    it('keeps "Never" as the original expiration when there is no expiry at all', () => {
+        const invoice = quote(0);
+        invoice.determineFormattedOriginalTimeUntilExpiry('en');
+        expect(invoice.formattedOriginalTimeUntilExpiry).toBe(
+            'models.Invoice.never'
+        );
+    });
+});
