@@ -273,12 +273,14 @@ export default class SeedQRExport extends React.PureComponent<
                                 <CollapsedQR
                                     value={nodeBase58Segwit}
                                     expanded
+                                    sensitive
                                 />
                             )}
                             {tab === 1 && nodeBase58NativeSegwit && (
                                 <CollapsedQR
                                     value={nodeBase58NativeSegwit}
                                     expanded
+                                    sensitive
                                 />
                             )}
                         </View>

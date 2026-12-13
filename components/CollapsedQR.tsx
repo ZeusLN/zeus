@@ -117,6 +117,8 @@ interface CollapsedQRProps {
     collapseText?: string;
     copyText?: string;
     copyValue?: string;
+    // A secret: the copy button marks it sensitive and clears it after 60 s
+    sensitive?: boolean;
     showSpeed?: boolean;
     hideText?: boolean;
     expanded?: boolean;
@@ -199,6 +201,7 @@ export default class CollapsedQR extends React.Component<
             showText,
             copyText,
             copyValue,
+            sensitive,
             collapseText,
             hideText,
             expanded,
@@ -483,6 +486,7 @@ export default class CollapsedQR extends React.Component<
                         copyValue={copyValue || value}
                         title={copyText}
                         iconOnly
+                        sensitive={sensitive}
                     />
                     <ShareButton
                         value={copyValue || value}

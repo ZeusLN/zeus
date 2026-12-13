@@ -2572,6 +2572,7 @@ export default class WalletConfiguration extends React.Component<
                                                         `@${lndhubUrl}`
                                                     }
                                                     hideText
+                                                    sensitive
                                                 />
                                             )}
                                         </>
