@@ -50,7 +50,8 @@ jest.mock('../../components/ModalBox', () => 'ModalBox');
 jest.mock('../../components/Switch', () => 'Switch');
 jest.mock('../../components/SuccessErrorMessage', () => ({
     ErrorMessage: 'ErrorMessage',
-    SuccessMessage: 'SuccessMessage'
+    SuccessMessage: 'SuccessMessage',
+    WarningMessage: 'WarningMessage'
 }));
 jest.mock('../../components/SVG/OnChainSvg', () => 'OnChainSvg');
 jest.mock('../../components/SVG/LightningSvg', () => 'LightningSvg');
@@ -405,6 +406,60 @@ describe('Swaps address after a QR scan', () => {
         await scan(TYPED);
 
         expect(address()).toBe(TYPED);
+    });
+
+    it('shows the unreadable amount warning and clears it on edit, valid scan, or reset', async () => {
+        const warningMessages = () =>
+            byType('WarningMessage').map((n: any) => n.props.message);
+
+        await renderView(mempool(1), 300, scanOf(SCANNED, '50000'));
+        expect(receiveInput().props.amount).toBe('50000');
+        expect(warningMessages()).toEqual([]);
+
+        // Scanning a QR with an unreadable amount shows the warning and clears
+        // the previously scanned amount
+        await act(async () =>
+            screen.rerender(
+                <Swaps
+                    {...viewProps}
+                    route={{
+                        params: {
+                            initialInvoice: SCANNED,
+                            initialAmountSats: undefined,
+                            initialReverse: true,
+                            amountUnreadable: true
+                        }
+                    }}
+                />
+            )
+        );
+        expect(warningMessages()).toEqual(['general.qrAmountUnreadable']);
+        expect(receiveInput().props.amount).toBe('');
+
+        // Manually editing the address clears the warning
+        await enterAddress(TYPED);
+        expect(warningMessages()).toEqual([]);
+
+        // Scanning another unreadable QR brings it back, and leaving resets it
+        await act(async () =>
+            screen.rerender(
+                <Swaps
+                    {...viewProps}
+                    route={{
+                        params: {
+                            initialInvoice: SCANNED,
+                            initialAmountSats: undefined,
+                            initialReverse: true,
+                            amountUnreadable: true
+                        }
+                    }}
+                />
+            )
+        );
+        expect(warningMessages()).toEqual(['general.qrAmountUnreadable']);
+
+        await leave();
+        expect(warningMessages()).toEqual([]);
     });
 });
 

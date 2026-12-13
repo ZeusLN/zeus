@@ -164,12 +164,24 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         creq = result.creq || result.CREQ;
     }
 
-    return [value, satAmount, lightning, offer, clinkNoffer, creq];
+    const amountUnreadable =
+        amountParams >= 1 && satAmount === undefined ? true : undefined;
+
+    return [
+        value,
+        satAmount,
+        lightning,
+        offer,
+        clinkNoffer,
+        creq,
+        amountUnreadable
+    ] as const;
 };
 
 class AddressUtils {
     processBIP21Uri = (input: string) => {
         let value, satAmount, lightning, offer, clinkNoffer, creq;
+        let amountUnreadable: boolean | undefined;
 
         // handle addresses prefixed with 'bitcoin:' and
         // payment requests prefixed with 'lightning:'
@@ -189,7 +201,8 @@ class AddressUtils {
                 parsedLightning,
                 parsedOffer,
                 parsedClinkNoffer,
-                parsedCreq
+                parsedCreq,
+                parsedAmountUnreadable
             ] = bitcoinQrParser(trimmed, scheme);
             value = parsedValue;
 
@@ -212,6 +225,10 @@ class AddressUtils {
             if (parsedCreq) {
                 creq = parsedCreq;
             }
+
+            if (parsedAmountUnreadable) {
+                amountUnreadable = true;
+            }
         } else if (input.includes('lightning:')) {
             value = input.split('lightning:')[1];
         } else if (input.includes('LIGHTNING:')) {
@@ -222,7 +239,15 @@ class AddressUtils {
             value = input;
         }
 
-        return { value, satAmount, lightning, offer, clinkNoffer, creq };
+        return {
+            value,
+            satAmount,
+            lightning,
+            offer,
+            clinkNoffer,
+            creq,
+            amountUnreadable
+        };
     };
 
     // Returns the BOLT 12 offer from a bare lno1... or a Bitcoin URI

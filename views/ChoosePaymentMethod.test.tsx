@@ -11,8 +11,8 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsOnchainReceiving: () => false,
     supportsCashuWallet: jest.fn(() => false)
 }));
-jest.mock('../utils/Bolt11Utils', () => ({}));
-jest.mock('../models/Invoice', () => ({}));
+jest.mock('../utils/Bolt11Utils', () => ({ decode: jest.fn() }));
+jest.mock('../models/Invoice', () => jest.fn());
 jest.mock('../utils/LocaleUtils');
 jest.mock('../utils/ThemeUtils', () => ({
     themeColor: () => '#000000'
@@ -43,6 +43,8 @@ import * as React from 'react';
 import { act, render, screen } from '@testing-library/react-native';
 import ChoosePaymentMethod from './ChoosePaymentMethod';
 import BackendUtils from '../utils/BackendUtils';
+import Bolt11Utils from '../utils/Bolt11Utils';
+import Invoice from '../models/Invoice';
 
 const NOT_ENOUGH = 'stores.CashuStore.notEnoughFunds';
 const OFFLINE = 'views.ChoosePaymentMethod.channelsOffline';
@@ -687,5 +689,79 @@ describe('ChoosePaymentMethod CREQ', () => {
 
         expect(list().creqParams).toBeUndefined();
         expect(list().creqString).toBeUndefined();
+    });
+});
+
+describe('ChoosePaymentMethod unreadable QR amount warning', () => {
+    const WARNING = 'general.qrAmountUnreadable';
+
+    beforeEach(() => {
+        balances = { lightningBalance: 50000, totalBlockchainBalance: 50000 };
+        channels = undefined;
+        jest.mocked(BackendUtils.supportsChannelManagement).mockReturnValue(
+            false
+        );
+        jest.mocked(Bolt11Utils.decode).mockReset();
+        (Invoice as unknown as jest.Mock).mockReset();
+    });
+
+    it('shows the warning and forwards it when no Lightning invoice amount is present', async () => {
+        await renderView({
+            value: 'bc1qexample',
+            satAmount: undefined,
+            lightning: undefined,
+            offer: 'lno1example',
+            amountUnreadable: true
+        });
+
+        expect(screen.queryByText(WARNING)).toBeTruthy();
+        expect(list().amountUnreadable).toBe(true);
+    });
+
+    it('shows the warning when the Lightning invoice is amountless', async () => {
+        jest.mocked(Bolt11Utils.decode).mockReturnValue({} as any);
+        (Invoice as unknown as jest.Mock).mockImplementation(() => ({
+            getRequestAmount: 0
+        }));
+
+        await renderView({
+            value: 'bc1qexample',
+            satAmount: undefined,
+            lightning: 'lnbc1amountless',
+            amountUnreadable: true
+        });
+
+        expect(screen.queryByText(WARNING)).toBeTruthy();
+        expect(list().amountUnreadable).toBe(true);
+    });
+
+    it('hides the warning when a valid BOLT11 amount is decoded', async () => {
+        jest.mocked(Bolt11Utils.decode).mockReturnValue({} as any);
+        (Invoice as unknown as jest.Mock).mockImplementation(() => ({
+            getRequestAmount: 100000
+        }));
+
+        await renderView({
+            value: 'bc1qexample',
+            satAmount: undefined,
+            lightning: 'lnbc1m1valid',
+            amountUnreadable: true
+        });
+
+        expect(screen.queryByText(WARNING)).toBeNull();
+        expect(list().amountUnreadable).toBe(false);
+        expect(list().satAmount).toBe('100000');
+    });
+
+    it('does not show the warning when amountUnreadable is not set', async () => {
+        await renderView({
+            value: 'bc1qexample',
+            satAmount: undefined,
+            lightning: undefined,
+            offer: 'lno1example'
+        });
+
+        expect(screen.queryByText(WARNING)).toBeNull();
+        expect(list().amountUnreadable).toBe(false);
     });
 });

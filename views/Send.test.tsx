@@ -1423,3 +1423,156 @@ describe('Send NFC modal', () => {
         expect(ModalStore.toggleAndroidNfcModal).toHaveBeenCalledWith(false);
     });
 });
+
+describe('Send unreadable QR amount warning', () => {
+    const WARNING = 'general.qrAmountUnreadable';
+    const warningMessages = () =>
+        hosts('WarningMessage').map((n) => n.props.message);
+
+    it('shows a warning when mounted with an unreadable BIP21 amount', async () => {
+        await renderView({
+            params: {
+                destination: 'bcrt1qexample',
+                transactionType: 'On-chain',
+                isValid: true,
+                amountUnreadable: true
+            }
+        });
+
+        expect(warningMessages()).toContain(WARNING);
+    });
+
+    it('does not show the warning when the amount was not flagged as unreadable', async () => {
+        await renderView();
+
+        expect(warningMessages()).not.toContain(WARNING);
+    });
+
+    it('keeps the warning when the same destination is validated again without an amount', async () => {
+        const { navigation, BalanceStore, SwapStore } = await renderView({
+            params: {
+                destination: 'bcrt1qexample',
+                transactionType: 'On-chain',
+                isValid: true,
+                amountUnreadable: true
+            }
+        });
+        const props = {
+            navigation,
+            BalanceStore,
+            ContactStore: { contacts: [] },
+            InvoicesStore: {},
+            ModalStore: {},
+            NodeInfoStore: { supportsOffers: true },
+            SettingsStore: {
+                implementation: 'lnd',
+                settings: {},
+                getSettings: jest.fn(async () => ({}))
+            },
+            SwapStore,
+            TransactionsStore: {},
+            UTXOsStore: {}
+        };
+
+        await screen.rerender(
+            <Send
+                {...({
+                    ...props,
+                    route: {
+                        params: {
+                            destination: 'bcrt1qexample',
+                            transactionType: 'On-chain',
+                            isValid: true
+                        }
+                    }
+                } as any)}
+            />
+        );
+
+        expect(warningMessages()).toContain(WARNING);
+    });
+
+    it('clears the warning when a valid amount or a new destination arrives', async () => {
+        (getRawAmountFromSats as jest.Mock).mockImplementation((sats) => ({
+            amount: String(sats)
+        }));
+        const { navigation, BalanceStore, SwapStore } = await renderView({
+            params: {
+                destination: 'bcrt1qexample',
+                transactionType: 'On-chain',
+                isValid: true,
+                amountUnreadable: true
+            }
+        });
+        const props = {
+            navigation,
+            BalanceStore,
+            ContactStore: { contacts: [] },
+            InvoicesStore: {},
+            ModalStore: {},
+            NodeInfoStore: { supportsOffers: true },
+            SettingsStore: {
+                implementation: 'lnd',
+                settings: {},
+                getSettings: jest.fn(async () => ({}))
+            },
+            SwapStore,
+            TransactionsStore: {},
+            UTXOsStore: {}
+        };
+
+        await screen.rerender(
+            <Send
+                {...({
+                    ...props,
+                    route: {
+                        params: {
+                            destination: 'bcrt1qexample',
+                            satAmount: '50000',
+                            transactionType: 'On-chain',
+                            isValid: true
+                        }
+                    }
+                } as any)}
+            />
+        );
+        expect(warningMessages()).not.toContain(WARNING);
+
+        // Scanning an unreadable amount for the same destination shows the
+        // warning again and clears the previous amount
+        await screen.rerender(
+            <Send
+                {...({
+                    ...props,
+                    route: {
+                        params: {
+                            destination: 'bcrt1qexample',
+                            amountUnreadable: true,
+                            transactionType: 'On-chain',
+                            isValid: true
+                        }
+                    }
+                } as any)}
+            />
+        );
+        expect(warningMessages()).toContain(WARNING);
+        expect(amountInput().props.amount).toBe('');
+
+        // A different destination without an unreadable amount clears it
+        await screen.rerender(
+            <Send
+                {...({
+                    ...props,
+                    route: {
+                        params: {
+                            destination: 'bcrt1qother',
+                            transactionType: 'On-chain',
+                            isValid: true
+                        }
+                    }
+                } as any)}
+            />
+        );
+        expect(warningMessages()).not.toContain(WARNING);
+    });
+});

@@ -429,6 +429,16 @@ describe('PaymentMethodList CLINK offers', () => {
             props: { disabled: false }
         });
     });
+
+    it('forwards amountUnreadable to the on-chain row', async () => {
+        await renderList({
+            value: 'bc1qexample',
+            onchainBalance: 50000,
+            amountUnreadable: true
+        });
+
+        expect(row('general.onchain').props.amountUnreadable).toBe(true);
+    });
 });
 
 describe('PaymentMethodList CREQ', () => {
