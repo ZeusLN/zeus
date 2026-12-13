@@ -6314,6 +6314,103 @@ describe('NostrWalletConnectStore make_invoice from Cashu', () => {
     });
 });
 
+// CDK can hold a balance at a mint that is not in mintUrls (#6085). No send
+// or pay flow draws from it, so NWC does not offer it.
+describe('NostrWalletConnectStore Cashu balance at unlisted mints', () => {
+    const MINT = 'https://mint.example';
+    const UNLISTED = 'https://unlisted.mint';
+    const invoice = 'lnbc1cashuunlistedmint';
+
+    const setup = (permissions: string[]) => {
+        const cashuStore = new CashuStore(
+            { implementation: 'lnd', lndDir: 'node1', settings: {} } as any,
+            {} as any,
+            {} as any,
+            {} as any
+        );
+        cashuStore.mintUrls = [MINT];
+        cashuStore.selectedMintUrl = MINT;
+        cashuStore.cashuWallets = {
+            [MINT]: { walletId: MINT, pubkey: '', errorConnecting: false }
+        } as any;
+        cashuStore.mintBalances = { [MINT]: 1000, [UNLISTED]: 5000 };
+        cashuStore.totalBalanceSats = 6000;
+        const { store } = createStore({ cashuStore });
+        // isCashuConfigured is a computed, so satisfy its inputs rather
+        // than trying to redefine it
+        store.cashuEnabled = true;
+        const connection = addConnection(store, { permissions });
+        return { store, connection, cashuStore };
+    };
+
+    it('leaves it out of get_balance', async () => {
+        const { store, connection } = setup(['get_balance']);
+
+        const response = await (store as any).handleGetBalance(connection);
+
+        expect(response.result.balance).toBe(1_000_000);
+    });
+
+    // getPayReq plans from listed mints only and refuses this amount first,
+    // so the plan here has no error to reach the balance pre-check
+    it('refuses a pay_invoice only that balance could cover, before the melt', async () => {
+        const { store, connection, cashuStore } = setup(['pay_invoice']);
+        jest.spyOn(
+            NostrConnectUtils,
+            'getPayInvoiceAmountSats'
+        ).mockResolvedValue(3000);
+        jest.spyOn(NostrConnectUtils, 'decodeInvoiceTags').mockResolvedValue({
+            paymentRequest: invoice,
+            paymentHash: hex64('6'),
+            descriptionHash: '',
+            description: '',
+            amount: 3000,
+            expiryTime: 0,
+            createdAt: 0,
+            isExpired: false,
+            network: 'bitcoin'
+        });
+        jest.spyOn(cashuStore, 'getPayReq').mockResolvedValue({
+            paymentRequest: invoice,
+            payReq: new Invoice({
+                payment_request: invoice,
+                num_satoshis: '3000'
+            } as any),
+            meltQuote: { quote: 'quote-1', amount: 3000, fee_reserve: 2 },
+            meltQuotes: [],
+            plannerSkips: [],
+            feeEstimate: 2,
+            mintBalance: 1000,
+            amount: 3000
+        } as any);
+        const pay = jest
+            .spyOn(cashuStore, 'payLnInvoiceFromEcash')
+            .mockResolvedValue(undefined as any);
+
+        const response = await (store as any).handleCashuPayInvoice(
+            connection,
+            { invoice },
+            () => true
+        );
+
+        expect(response.error).toEqual({
+            code: Nip47ErrorCode.INSUFFICIENT_BALANCE,
+            message:
+                'stores.NostrWalletConnectStore.error.cashuInsufficientBalance'
+        });
+        expect(pay).not.toHaveBeenCalled();
+    });
+
+    it('leaves it out of the max budget', async () => {
+        const { store } = setup([]);
+
+        await store.loadMaxBudget();
+
+        expect(store.maxBudgetSource).toBe('cashu');
+        expect(store.maxBudgetLimit).toBe(1000);
+    });
+});
+
 describe('NostrWalletConnectStore activity prune', () => {
     it('never prunes unresolved pay_invoice entries when trimming the activity log', () => {
         const { store } = createStore();
@@ -9617,7 +9714,7 @@ describe('NostrWalletConnectStore pay_invoice across a wallet switch', () => {
             cashuStore: {
                 selectedMintUrl: 'https://mint.example',
                 isProperlyConfigured: () => true,
-                totalBalanceSats: 100_000,
+                spendableBalanceSats: 100_000,
                 getPayReq: jest.fn(),
                 payLnInvoiceFromEcash
             }
@@ -10890,7 +10987,7 @@ describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
         const { store } = createStore({
             cashuStore: {
                 selectedMintUrl: 'https://mint.example',
-                totalBalanceSats: 100_000,
+                spendableBalanceSats: 100_000,
                 paymentError: false,
                 paymentErrorMsg: '',
                 getPayReq: jest.fn().mockResolvedValue(plan),
@@ -11192,7 +11289,7 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         };
         const cashuStore: any = {
             selectedMintUrl: 'https://mint.example',
-            totalBalanceSats: 100_000,
+            spendableBalanceSats: 100_000,
             paymentError: true,
             paymentErrorMsg: 'stores.CashuStore.paymentInFlight',
             inFlightPayment: recorded,
