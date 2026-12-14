@@ -322,5 +322,29 @@ describe('Wallets', () => {
                 selectedNode: 1
             });
         });
+
+        it('keeps a queued selection change when reordering', async () => {
+            const { reorder, view, SettingsStore } = makeView([HOME, WORK], {
+                nodes: [HOME, WORK],
+                selectedNode: 0
+            });
+            // A queued write selects WORK before the reorder updater runs
+            const apply = SettingsStore.updateSettings;
+            SettingsStore.updateSettings = jest.fn(async (update: any) => {
+                SettingsStore.settings = {
+                    ...SettingsStore.settings,
+                    selectedNode: 1
+                };
+                return apply(update);
+            });
+
+            await reorder(1, 0);
+
+            expect(SettingsStore.settings).toEqual({
+                nodes: [WORK, HOME],
+                selectedNode: 0
+            });
+            expect(view.state.selectedNode).toBe(0);
+        });
     });
 });

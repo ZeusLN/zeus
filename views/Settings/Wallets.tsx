@@ -75,6 +75,28 @@ interface NodesState {
 
 const TypedDragList = DragList as unknown as React.ComponentType<Props<Node>>;
 
+const reorderedSelectedNode = (
+    currentSelected: number,
+    fromIndex: number,
+    toIndex: number
+): number => {
+    let next = currentSelected;
+
+    if (currentSelected >= fromIndex && currentSelected <= toIndex) {
+        next--;
+    }
+
+    if (currentSelected <= fromIndex && currentSelected >= toIndex) {
+        next++;
+    }
+
+    if (fromIndex === currentSelected) {
+        next = toIndex;
+    }
+
+    return next;
+};
+
 @inject('SettingsStore')
 @observer
 export default class Nodes extends React.Component<NodesProps, NodesState> {
@@ -255,19 +277,11 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
         const onReordered = async (fromIndex: number, toIndex: number) => {
             const oldSelectedNode =
                 this.props.SettingsStore?.settings?.selectedNode || 0;
-            let selectedNode = oldSelectedNode;
-
-            if (oldSelectedNode >= fromIndex && oldSelectedNode <= toIndex) {
-                selectedNode--;
-            }
-
-            if (oldSelectedNode <= fromIndex && oldSelectedNode >= toIndex) {
-                selectedNode++;
-            }
-
-            if (fromIndex === oldSelectedNode) {
-                selectedNode = toIndex;
-            }
+            const optimisticSelectedNode = reorderedSelectedNode(
+                oldSelectedNode,
+                fromIndex,
+                toIndex
+            );
 
             const copy = [...nodes]; // Don't modify react data in-place
             const removed = copy.splice(fromIndex, 1);
@@ -275,12 +289,15 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
             copy.splice(toIndex, 0, removed[0]); // Now insert at the new pos
             this.setState({
                 nodes: copy,
-                selectedNode
+                selectedNode: optimisticSelectedNode
             });
             // Reorder the stored list, and only while it still matches the
             // list on screen. Writing the screen's copy would bring back a
-            // wallet deleted since the list was loaded.
+            // wallet deleted since the list was loaded. Compute the new
+            // selectedNode from current.selectedNode inside the updater so a
+            // queued selection change is not undone.
             let listChanged = false;
+            let savedSelectedNode = -1;
             await updateSettings((current: Settings) => {
                 const stored = current.nodes || [];
                 listChanged =
@@ -292,9 +309,22 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                 const reordered = [...stored];
                 const [moved] = reordered.splice(fromIndex, 1);
                 reordered.splice(toIndex, 0, moved);
-                return { nodes: reordered, selectedNode };
+                savedSelectedNode = reorderedSelectedNode(
+                    current.selectedNode || 0,
+                    fromIndex,
+                    toIndex
+                );
+                return { nodes: reordered, selectedNode: savedSelectedNode };
             });
-            if (listChanged) await this.refreshSettings();
+            if (listChanged) {
+                await this.refreshSettings();
+            } else if (
+                savedSelectedNode !== -1 &&
+                !this.state.fromStartup &&
+                savedSelectedNode !== this.state.selectedNode
+            ) {
+                this.setState({ selectedNode: savedSelectedNode });
+            }
         };
 
         const selectWallet = async (nodeIndex: number, nodeActive: boolean) => {
