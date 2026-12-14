@@ -635,6 +635,80 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         );
     });
 
+    it('aborts send, remove and melt if the wallet switches during the restore retry', async () => {
+        seedPendingMints(mintUrl);
+        const restore = deferred<number>();
+        (CashuDevKit.restore as jest.Mock).mockReturnValueOnce(restore.promise);
+        (CashuDevKit.send as jest.Mock).mockResolvedValue({ encoded: 'token' });
+        (CashuDevKit.melt as jest.Mock).mockResolvedValue({ state: 'PAID' });
+
+        const store = createStore();
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+
+        const send = store.sendTokenCDK(mintUrl, 10);
+        const removal = store.removeMint(mintUrl);
+        const melt = (store as any).trackAndMelt({ mintUrl, quote: 'q1' });
+        expect(await settlesWithin(send)).toBe(false);
+
+        store.reset();
+        (store as any).settingsStore.lndDir = 'lnd-other';
+        mockStorage.set('lnd-other-cashu-mintUrls', JSON.stringify([mintUrl]));
+        cacheMintInfos(store);
+        await store.initializeWallets();
+
+        restore.resolve(0);
+        await expect(send).rejects.toThrow('Wallet changed');
+        await expect(removal).rejects.toThrow('Wallet changed');
+        await expect(melt).rejects.toThrow('Wallet changed');
+        await retryOf(store);
+
+        expect(CashuDevKit.send).not.toHaveBeenCalled();
+        expect(CashuDevKit.removeMint).not.toHaveBeenCalled();
+        expect(CashuDevKit.melt).not.toHaveBeenCalled();
+        expect(mockStorage.get('lnd-other-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+    });
+
+    it('aborts a waiting send when reset runs before the restore retry finishes', async () => {
+        seedPendingMints(mintUrl);
+        const restore = deferred<number>();
+        (CashuDevKit.restore as jest.Mock).mockReturnValueOnce(restore.promise);
+        (CashuDevKit.send as jest.Mock).mockResolvedValue({ encoded: 'token' });
+
+        const store = createStore();
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+
+        const send = store.sendTokenCDK(mintUrl, 10);
+        expect(await settlesWithin(send)).toBe(false);
+
+        store.reset();
+        restore.resolve(0);
+        await expect(send).rejects.toThrow('Wallet changed');
+        expect(CashuDevKit.send).not.toHaveBeenCalled();
+    });
+
+    it('aborts a waiting send when the selected wallet dir changes before reset', async () => {
+        seedPendingMints(mintUrl);
+        const restore = deferred<number>();
+        (CashuDevKit.restore as jest.Mock).mockReturnValueOnce(restore.promise);
+        (CashuDevKit.send as jest.Mock).mockResolvedValue({ encoded: 'token' });
+
+        const store = createStore();
+        expect(await settlesWithin(store.initializeWallets())).toBe(true);
+        await flush();
+
+        const send = store.sendTokenCDK(mintUrl, 10);
+        expect(await settlesWithin(send)).toBe(false);
+
+        (store as any).settingsStore.lndDir = 'lnd-other';
+        restore.resolve(0);
+        await expect(send).rejects.toThrow('Wallet changed');
+        expect(CashuDevKit.send).not.toHaveBeenCalled();
+    });
+
     it('keeps every entry when pending list updates overlap', async () => {
         const store = createStore();
         const setRestorePending = (url: string, pending: boolean) =>
@@ -655,6 +729,34 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(mockStorage.has(pendingKey)).toBe(false);
     });
 
+    it('keeps the existing pending list when a read fails during an update', async () => {
+        mockStorage.set(pendingKey, JSON.stringify([mintUrl]));
+        const store = createStore();
+        const setRestorePending = (url: string, pending: boolean) =>
+            (store as any).setRestorePending(url, pending, 'lnd');
+        const Storage = jest.requireMock('../storage');
+        Storage.getItem.mockRejectedValueOnce(new Error('keychain locked'));
+
+        await expect(setRestorePending(otherMintUrl, true)).rejects.toThrow(
+            'keychain locked'
+        );
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        // A later update still runs and preserves the original entry
+        await setRestorePending(otherMintUrl, true);
+        expect(mockStorage.get(pendingKey)).toBe(
+            JSON.stringify([mintUrl, otherMintUrl])
+        );
+    });
+
+    it('overwrites a corrupt pending list on update', async () => {
+        mockStorage.set(pendingKey, 'not json');
+        const store = createStore();
+        await (store as any).setRestorePending(mintUrl, true, 'lnd');
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+    });
+
     it('applies later pending list updates after a failed write', async () => {
         const store = createStore();
         const setRestorePending = (url: string, pending: boolean) =>
@@ -671,12 +773,30 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         );
     });
 
-    it('treats an unreadable pending list as empty', async () => {
+    it('treats an unreadable pending list as empty at startup', async () => {
         mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
         mockStorage.set(pendingKey, 'not json');
         mockCdkMints.push(mintUrl);
 
         await startApp();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+
+        const Storage = jest.requireMock('../storage');
+        const originalGetItem = Storage.getItem.getMockImplementation();
+        let pendingReads = 0;
+        Storage.getItem.mockImplementation(async (key: string) => {
+            if (key === pendingKey) {
+                pendingReads += 1;
+                throw new Error('keychain locked');
+            }
+            return mockStorage.get(key) ?? false;
+        });
+        try {
+            await startApp();
+        } finally {
+            Storage.getItem.mockImplementation(originalGetItem);
+        }
+        expect(pendingReads).toBe(1);
         expect(CashuDevKit.restore).not.toHaveBeenCalled();
     });
 });

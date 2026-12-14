@@ -1022,6 +1022,27 @@ export default class CashuStore {
     };
 
     /**
+     * Reads the persisted list of mints whose seed restore has not completed.
+     * Storage read errors propagate so update callers do not overwrite an
+     * existing list with an empty fallback on a transient keychain failure.
+     */
+    private readPendingRestoreMints = async (
+        nodeDir: string
+    ): Promise<string[]> => {
+        const stored = await Storage.getItem(
+            `${nodeDir}-cashu-pendingRestoreMints`
+        );
+        if (!stored) return [];
+        try {
+            const parsed = JSON.parse(stored);
+            return Array.isArray(parsed) ? parsed : [];
+        } catch (e) {
+            console.warn('CDK: Failed to parse pending mint restores:', e);
+            return [];
+        }
+    };
+
+    /**
      * Mints whose seed restore has not completed yet. CDK stores a mint
      * partway through its first restore, so being listed by CDK does not
      * mean the restore finished; initializeWallets retries these in the
@@ -1031,11 +1052,7 @@ export default class CashuStore {
         nodeDir: string = this.getNodeDir()
     ): Promise<string[]> => {
         try {
-            const stored = await Storage.getItem(
-                `${nodeDir}-cashu-pendingRestoreMints`
-            );
-            const parsed = stored ? JSON.parse(stored) : [];
-            return Array.isArray(parsed) ? parsed : [];
+            return await this.readPendingRestoreMints(nodeDir);
         } catch (e) {
             console.warn('CDK: Failed to read pending mint restores:', e);
             return [];
@@ -1066,7 +1083,7 @@ export default class CashuStore {
         nodeDir: string
     ) => {
         const normalizedUrl = this.normalizeMintUrl(mintUrl);
-        const current = await this.getPendingRestoreMints(nodeDir);
+        const current = await this.readPendingRestoreMints(nodeDir);
         if (current.includes(normalizedUrl) === pending) return;
         const updated = pending
             ? [...current, normalizedUrl]
@@ -1240,10 +1257,21 @@ export default class CashuStore {
      * be added back to CDK. CDK (0.18.5 and later) does not restore over
      * proofs it already stores, but it checks the store before it writes
      * each restored batch, so a proof that a send or melt on the same mint
-     * stores in between would be written back as unspent.
+     * stores in between would be written back as unspent. Aborts if the
+     * wallet changes while waiting so the caller does not reach CDK on the
+     * next wallet.
      */
     private waitForRestoreRetry = async (mintUrl: string) => {
-        await this.pendingRestoreRetryMints.get(this.normalizeMintUrl(mintUrl));
+        const wait = this.pendingRestoreRetryMints.get(
+            this.normalizeMintUrl(mintUrl)
+        );
+        if (!wait) return;
+        const session = this.walletSession;
+        const nodeDir = this.getNodeDir();
+        await wait;
+        if (this.walletChangedSince(session, nodeDir)) {
+            throw new Error('Wallet changed while waiting for mint restore');
+        }
     };
 
     /**
