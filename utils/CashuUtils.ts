@@ -119,6 +119,171 @@ export const resolveLockTarget = (
     return { pubkey, contactName };
 };
 
+export type CashuLockDurationUnit =
+    | 'hours'
+    | 'days'
+    | 'weeks'
+    | 'months'
+    | 'years';
+
+export type CashuLockPreset = '1d' | '1w' | 'forever';
+
+export interface CashuLockDurationUnitMeta {
+    unit: CashuLockDurationUnit;
+    seconds: number;
+    singularKey: string;
+    pluralKey: string;
+}
+
+export interface CashuLockPresetMeta {
+    id: CashuLockPreset;
+    labelKey: string;
+    seconds: number | undefined;
+}
+
+export type ParsedCashuLockDuration =
+    | { kind: 'preset'; preset: CashuLockPreset }
+    | { kind: 'custom'; value: number; unit: CashuLockDurationUnit };
+
+export const CASHU_LOCK_DURATION_UNITS: ReadonlyArray<CashuLockDurationUnitMeta> =
+    [
+        {
+            unit: 'hours',
+            seconds: 3600,
+            singularKey: 'time.hour',
+            pluralKey: 'time.hours'
+        },
+        {
+            unit: 'days',
+            seconds: 86400,
+            singularKey: 'time.day',
+            pluralKey: 'time.days'
+        },
+        {
+            unit: 'weeks',
+            seconds: 604800,
+            singularKey: 'time.week',
+            pluralKey: 'time.weeks'
+        },
+        {
+            unit: 'months',
+            seconds: 2592000,
+            singularKey: 'time.month',
+            pluralKey: 'time.months'
+        },
+        {
+            unit: 'years',
+            seconds: 31536000,
+            singularKey: 'time.year',
+            pluralKey: 'time.years'
+        }
+    ];
+
+export const CASHU_LOCK_PRESETS: ReadonlyArray<CashuLockPresetMeta> = [
+    { id: '1d', labelKey: 'cashu.duration.1Day', seconds: 86400 },
+    { id: '1w', labelKey: 'cashu.duration.1Week', seconds: 604800 },
+    { id: 'forever', labelKey: 'cashu.duration.forever', seconds: undefined }
+];
+
+const CUSTOM_LOCK_DURATION_RE =
+    /^custom:([1-9]\d*):(hours|days|weeks|months|years)$/;
+
+export const isCashuLockDurationUnit = (
+    value: string | undefined
+): value is CashuLockDurationUnit =>
+    CASHU_LOCK_DURATION_UNITS.some((item) => item.unit === value);
+
+/**
+ * Encodes a custom P2PK lock duration as a locale-independent string so
+ * SendEcash can compute seconds and re-format the label in any locale.
+ */
+export const encodeCustomLockDuration = (
+    value: string | number,
+    unit: CashuLockDurationUnit
+): string => {
+    const numValue = typeof value === 'number' ? value : Number(value.trim());
+    if (!Number.isInteger(numValue) || numValue <= 0) return '';
+    return `custom:${numValue}:${unit}`;
+};
+
+export const parseCashuLockDuration = (
+    duration: string | undefined
+): ParsedCashuLockDuration | null => {
+    if (!duration) return null;
+    const preset = CASHU_LOCK_PRESETS.find((item) => item.id === duration);
+    if (preset) return { kind: 'preset', preset: preset.id };
+
+    const match = CUSTOM_LOCK_DURATION_RE.exec(duration);
+    if (!match) return null;
+    const value = parseInt(match[1], 10);
+    const unit = match[2] as CashuLockDurationUnit;
+    if (!Number.isFinite(value) || value <= 0) return null;
+    return { kind: 'custom', value, unit };
+};
+
+/**
+ * Converts a canonical Cashu P2PK lock duration to seconds. Returns undefined
+ * when no expiry applies (empty or `forever`) so NUT-11 omits the locktime tag.
+ */
+export const cashuLockDurationToSeconds = (
+    duration: string | undefined
+): number | undefined => {
+    const parsed = parseCashuLockDuration(duration);
+    if (!parsed) return undefined;
+    if (parsed.kind === 'preset') {
+        return CASHU_LOCK_PRESETS.find((item) => item.id === parsed.preset)
+            ?.seconds;
+    }
+    const unitMeta = CASHU_LOCK_DURATION_UNITS.find(
+        (item) => item.unit === parsed.unit
+    );
+    return unitMeta ? parsed.value * unitMeta.seconds : undefined;
+};
+
+/**
+ * Formats a canonical Cashu P2PK lock duration for display using the active
+ * locale, so changing language updates labels without affecting locktime math.
+ */
+export const formatCashuLockDuration = (
+    duration: string | undefined,
+    translate: (key: string) => string
+): string => {
+    const parsed = parseCashuLockDuration(duration);
+    if (!parsed) return translate('cashu.noDuration');
+    if (parsed.kind === 'preset') {
+        const preset = CASHU_LOCK_PRESETS.find(
+            (item) => item.id === parsed.preset
+        );
+        return preset
+            ? translate(preset.labelKey)
+            : translate('cashu.noDuration');
+    }
+    const unitMeta = CASHU_LOCK_DURATION_UNITS.find(
+        (item) => item.unit === parsed.unit
+    );
+    if (!unitMeta) return translate('cashu.noDuration');
+    const unitLabel = translate(
+        parsed.value === 1 ? unitMeta.singularKey : unitMeta.pluralKey
+    );
+    return `${parsed.value} ${unitLabel}`;
+};
+
+/**
+ * Maps a canonical Cashu P2PK lock duration to the ButtonGroup index in
+ * CashuLockSettings (0..presets-1 for presets, presets.length for custom).
+ */
+export const cashuLockDurationIndex = (
+    duration: string | undefined
+): number => {
+    const parsed = parseCashuLockDuration(duration);
+    if (!parsed) return 0;
+    if (parsed.kind === 'custom') return CASHU_LOCK_PRESETS.length;
+    const index = CASHU_LOCK_PRESETS.findIndex(
+        (item) => item.id === parsed.preset
+    );
+    return index >= 0 ? index : 0;
+};
+
 /**
  * Normalizes the lifecycle state CDK reports for a melt. Candidates are read
  * in order and the first non-empty one wins, so a caller can fall back from

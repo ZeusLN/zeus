@@ -8,17 +8,27 @@ jest.mock('../cashu-cdk', () => ({
     }
 }));
 
+import * as fs from 'fs';
+import * as path from 'path';
 import CashuDevKit from '../cashu-cdk';
 import type { CDKTransaction } from '../cashu-cdk';
 import CashuUtils, {
+    CASHU_LOCK_DURATION_UNITS,
+    CASHU_LOCK_PRESETS,
+    cashuLockDurationIndex,
+    cashuLockDurationToSeconds,
     cashuTokenPrefixes,
     CashuSeedOrigin,
     classifyCashuSeedOrigin,
+    encodeCustomLockDuration,
+    formatCashuLockDuration,
+    isCashuLockDurationUnit,
     isMeltPaid,
     isMeltSettledUnpaid,
     meltOutcome,
     meltQuoteOutcome,
     normalizeMeltState,
+    parseCashuLockDuration,
     resolveLockTarget,
     isCdkMeltTrackedLocally,
     selectUntrackedCdkMelts
@@ -805,5 +815,144 @@ describe('selectUntrackedCdkMelts', () => {
                 selectUntrackedCdkMelts([offer, noRequest], [], invoicePayee)
             ).toEqual([offer, noRequest]);
         });
+    });
+});
+
+describe('Cashu P2PK lock duration helpers', () => {
+    const localesDir = path.join(__dirname, '../locales');
+    const enLocale: Record<string, string> = JSON.parse(
+        fs.readFileSync(path.join(localesDir, 'en.json'), 'utf8')
+    );
+
+    const makeTranslator = (localeFile: string) => {
+        const table: Record<string, string> = JSON.parse(
+            fs.readFileSync(path.join(localesDir, localeFile), 'utf8')
+        );
+        return (key: string) => table[key] || enLocale[key];
+    };
+
+    it('every preset and unit translation key exists in locales/en.json', () => {
+        for (const preset of CASHU_LOCK_PRESETS) {
+            expect(enLocale[preset.labelKey]).toBeTruthy();
+        }
+        for (const unit of CASHU_LOCK_DURATION_UNITS) {
+            expect(enLocale[unit.singularKey]).toBeTruthy();
+            expect(enLocale[unit.pluralKey]).toBeTruthy();
+        }
+    });
+
+    it('validates canonical duration units', () => {
+        expect(isCashuLockDurationUnit('hours')).toBe(true);
+        expect(isCashuLockDurationUnit('days')).toBe(true);
+        expect(isCashuLockDurationUnit('weeks')).toBe(true);
+        expect(isCashuLockDurationUnit('months')).toBe(true);
+        expect(isCashuLockDurationUnit('years')).toBe(true);
+        expect(isCashuLockDurationUnit('Hours')).toBe(false);
+        expect(isCashuLockDurationUnit('Semanas')).toBe(false);
+        expect(isCashuLockDurationUnit('')).toBe(false);
+        expect(isCashuLockDurationUnit(undefined)).toBe(false);
+    });
+
+    it('encodes and parses canonical custom durations', () => {
+        expect(encodeCustomLockDuration('1', 'days')).toBe('custom:1:days');
+        expect(encodeCustomLockDuration(5, 'weeks')).toBe('custom:5:weeks');
+        expect(encodeCustomLockDuration('0', 'hours')).toBe('');
+        expect(encodeCustomLockDuration('-2', 'hours')).toBe('');
+        expect(encodeCustomLockDuration('1.5', 'hours')).toBe('');
+        expect(encodeCustomLockDuration('abc', 'hours')).toBe('');
+
+        expect(parseCashuLockDuration('1d')).toEqual({
+            kind: 'preset',
+            preset: '1d'
+        });
+        expect(parseCashuLockDuration('1w')).toEqual({
+            kind: 'preset',
+            preset: '1w'
+        });
+        expect(parseCashuLockDuration('forever')).toEqual({
+            kind: 'preset',
+            preset: 'forever'
+        });
+        expect(parseCashuLockDuration('custom:12:hours')).toEqual({
+            kind: 'custom',
+            value: 12,
+            unit: 'hours'
+        });
+        expect(parseCashuLockDuration('')).toBeNull();
+        expect(parseCashuLockDuration(undefined)).toBeNull();
+        expect(parseCashuLockDuration('1 semana')).toBeNull();
+        expect(parseCashuLockDuration('1 Day')).toBeNull();
+        expect(parseCashuLockDuration('custom:0:days')).toBeNull();
+    });
+
+    it('converts presets and custom durations to exact seconds', () => {
+        expect(cashuLockDurationToSeconds('1d')).toBe(86400);
+        expect(cashuLockDurationToSeconds('1w')).toBe(604800);
+        expect(cashuLockDurationToSeconds('forever')).toBeUndefined();
+        expect(cashuLockDurationToSeconds('')).toBeUndefined();
+        expect(cashuLockDurationToSeconds(undefined)).toBeUndefined();
+
+        expect(cashuLockDurationToSeconds('custom:1:hours')).toBe(3600);
+        expect(cashuLockDurationToSeconds('custom:2:days')).toBe(172800);
+        expect(cashuLockDurationToSeconds('custom:3:weeks')).toBe(1814400);
+        expect(cashuLockDurationToSeconds('custom:4:months')).toBe(10368000);
+        expect(cashuLockDurationToSeconds('custom:1:years')).toBe(31536000);
+    });
+
+    it('maps canonical durations to ButtonGroup indices', () => {
+        expect(cashuLockDurationIndex('1d')).toBe(0);
+        expect(cashuLockDurationIndex('1w')).toBe(1);
+        expect(cashuLockDurationIndex('forever')).toBe(2);
+        expect(cashuLockDurationIndex('custom:5:days')).toBe(3);
+        expect(cashuLockDurationIndex(undefined)).toBe(0);
+        expect(cashuLockDurationIndex('unknown')).toBe(0);
+    });
+
+    it('formats presets and singular/plural custom durations across locales', () => {
+        const pt = makeTranslator('pt_BR.json');
+        const de = makeTranslator('de.json');
+        const en = makeTranslator('en.json');
+
+        expect(formatCashuLockDuration('1w', pt)).toBe('1 semana');
+        expect(formatCashuLockDuration('forever', pt)).toBe('Para sempre');
+        expect(formatCashuLockDuration('custom:1:months', pt)).toBe('1 Mês');
+        expect(formatCashuLockDuration('custom:2:months', pt)).toBe('2 Meses');
+
+        expect(formatCashuLockDuration('1w', de)).toBe('1 Woche');
+        expect(formatCashuLockDuration('custom:1:hours', de)).toBe('1 Stunde');
+        expect(formatCashuLockDuration('custom:2:hours', de)).toBe('2 Stunden');
+
+        expect(formatCashuLockDuration('1d', en)).toBe('1 Day');
+        expect(formatCashuLockDuration('custom:1:years', en)).toBe('1 Year');
+        expect(formatCashuLockDuration('custom:3:years', en)).toBe('3 Years');
+        expect(formatCashuLockDuration('', en)).toBe(
+            enLocale['cashu.noDuration']
+        );
+    });
+
+    it('preserves exact locktime seconds and non-empty labels for every shipped locale', () => {
+        const localeFiles = fs
+            .readdirSync(localesDir)
+            .filter((file) => file.endsWith('.json'));
+        expect(localeFiles.length).toBeGreaterThanOrEqual(33);
+
+        for (const file of localeFiles) {
+            const t = makeTranslator(file);
+            for (const preset of CASHU_LOCK_PRESETS) {
+                expect(cashuLockDurationToSeconds(preset.id)).toBe(
+                    preset.seconds
+                );
+                expect(formatCashuLockDuration(preset.id, t)).toBeTruthy();
+            }
+            for (const unit of CASHU_LOCK_DURATION_UNITS) {
+                for (const count of [1, 2]) {
+                    const encoded = encodeCustomLockDuration(count, unit.unit);
+                    expect(cashuLockDurationToSeconds(encoded)).toBe(
+                        count * unit.seconds
+                    );
+                    expect(formatCashuLockDuration(encoded, t)).toBeTruthy();
+                }
+            }
+        }
     });
 });

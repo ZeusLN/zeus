@@ -19,6 +19,14 @@ import SettingsStore from '../../stores/SettingsStore';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import AddressUtils from '../../utils/AddressUtils';
+import {
+    CASHU_LOCK_DURATION_UNITS,
+    CASHU_LOCK_PRESETS,
+    CashuLockDurationUnit,
+    cashuLockDurationIndex,
+    encodeCustomLockDuration,
+    isCashuLockDurationUnit
+} from '../../utils/CashuUtils';
 import Scan from '../../assets/images/SVG/Scan.svg';
 import ContactIcon from '../../assets/images/SVG/PeersContact.svg';
 import { SendEcashParams } from './SendEcash';
@@ -48,7 +56,7 @@ interface CashuLockSettingsState {
     duration: string;
     showCustomDuration: boolean;
     customDurationValue: string;
-    customDurationUnit: string;
+    customDurationUnit: CashuLockDurationUnit;
     showUnitDropdown: boolean;
     memo: string;
     value: string;
@@ -60,20 +68,10 @@ interface CashuLockSettingsState {
     hasExistingLock: boolean;
 }
 
-const TIME_UNITS: string[] = [
-    localeString('time.hours'),
-    localeString('time.days'),
-    localeString('time.weeks'),
-    localeString('time.months'),
-    localeString('time.years')
-];
+const DEFAULT_DURATION_UNIT: CashuLockDurationUnit =
+    CASHU_LOCK_DURATION_UNITS[0].unit;
 
-const DURATION_OPTIONS: string[] = [
-    localeString('cashu.duration.1Day'),
-    localeString('cashu.duration.1Week'),
-    localeString('cashu.duration.forever'),
-    localeString('general.custom')
-];
+const DEFAULT_DURATION_PRESET = CASHU_LOCK_PRESETS[0].id;
 
 @inject('ContactStore', 'SettingsStore')
 @observer
@@ -102,10 +100,12 @@ export default class CashuLockSettings extends React.Component<
         this.state = {
             pubkey: currentLockPubkey || '',
             contactName: contactName || '',
-            duration: duration || currentDuration || DURATION_OPTIONS[0],
+            duration: duration || currentDuration || DEFAULT_DURATION_PRESET,
             showCustomDuration: showCustomDuration || false,
             customDurationValue: customDurationValue || '',
-            customDurationUnit: customDurationUnit || TIME_UNITS[0],
+            customDurationUnit: isCashuLockDurationUnit(customDurationUnit)
+                ? customDurationUnit
+                : DEFAULT_DURATION_UNIT,
             showUnitDropdown: false,
             memo: memo || '',
             value: value || '',
@@ -118,8 +118,10 @@ export default class CashuLockSettings extends React.Component<
             selectedDurationIndex:
                 selectedDurationIndex !== undefined
                     ? selectedDurationIndex
+                    : showCustomDuration
+                    ? CASHU_LOCK_PRESETS.length
                     : currentDuration
-                    ? DURATION_OPTIONS.indexOf(currentDuration)
+                    ? cashuLockDurationIndex(currentDuration)
                     : 0,
             // A lock exists either if this instance was opened with one
             // directly (currentLockPubkey) or if the contact-picker round
@@ -137,9 +139,11 @@ export default class CashuLockSettings extends React.Component<
         if (showCustomDuration) {
             this.setState({
                 showCustomDuration: true,
-                selectedDurationIndex: 3,
+                selectedDurationIndex: CASHU_LOCK_PRESETS.length,
                 customDurationValue: customDurationValue || '',
-                customDurationUnit: customDurationUnit || TIME_UNITS[0]
+                customDurationUnit: isCashuLockDurationUnit(customDurationUnit)
+                    ? customDurationUnit
+                    : DEFAULT_DURATION_UNIT
             });
         }
     }
@@ -161,8 +165,11 @@ export default class CashuLockSettings extends React.Component<
                 customDurationValue:
                     params.customDurationValue ||
                     this.state.customDurationValue,
-                customDurationUnit:
-                    params.customDurationUnit || this.state.customDurationUnit,
+                customDurationUnit: isCashuLockDurationUnit(
+                    params.customDurationUnit
+                )
+                    ? params.customDurationUnit
+                    : this.state.customDurationUnit,
                 selectedDurationIndex:
                     params.selectedDurationIndex ??
                     this.state.selectedDurationIndex,
@@ -261,20 +268,6 @@ export default class CashuLockSettings extends React.Component<
         });
     };
 
-    getCustomDurationString = () => {
-        const { customDurationValue, customDurationUnit } = this.state;
-        if (!customDurationValue) return '';
-        const value = parseInt(customDurationValue, 10);
-        const baseUnit = customDurationUnit.endsWith('s')
-            ? customDurationUnit.slice(0, -1)
-            : customDurationUnit;
-        const finalUnit = value === 1 ? baseUnit : baseUnit + 's';
-        const capitalizedUnit =
-            finalUnit.charAt(0).toUpperCase() + finalUnit.slice(1);
-
-        return `${value} ${capitalizedUnit}`;
-    };
-
     handleSave = () => {
         const {
             pubkey,
@@ -294,9 +287,12 @@ export default class CashuLockSettings extends React.Component<
             return;
         }
 
+        const preset = CASHU_LOCK_PRESETS[selectedDurationIndex];
         const finalDuration = showCustomDuration
-            ? this.getCustomDurationString()
-            : DURATION_OPTIONS[selectedDurationIndex];
+            ? encodeCustomLockDuration(customDurationValue, customDurationUnit)
+            : preset
+            ? preset.id
+            : DEFAULT_DURATION_PRESET;
 
         const params: SendEcashParams = {
             pubkey,
@@ -307,10 +303,8 @@ export default class CashuLockSettings extends React.Component<
             satAmount,
             contactName,
             showCustomDuration,
-            ...(showCustomDuration && {
-                customDurationValue,
-                customDurationUnit
-            })
+            customDurationValue: showCustomDuration ? customDurationValue : '',
+            customDurationUnit: showCustomDuration ? customDurationUnit : ''
         };
         this.props.navigation.popTo('SendEcash', params);
     };
@@ -422,6 +416,12 @@ export default class CashuLockSettings extends React.Component<
             hasExistingLock
         } = this.state;
         const isFormValid = this.isFormValid();
+        const durationOptions = [
+            ...CASHU_LOCK_PRESETS.map((preset) =>
+                localeString(preset.labelKey)
+            ),
+            localeString('general.custom')
+        ];
 
         return (
             <Screen>
@@ -641,15 +641,19 @@ export default class CashuLockSettings extends React.Component<
 
                     <ButtonGroup
                         onPress={(selectedIndex: number) => {
-                            if (selectedIndex === 3) {
+                            if (selectedIndex === CASHU_LOCK_PRESETS.length) {
                                 this.setState({
                                     showCustomDuration: true,
                                     duration: '',
                                     selectedDurationIndex: selectedIndex
                                 });
                             } else {
+                                const preset =
+                                    CASHU_LOCK_PRESETS[selectedIndex];
                                 this.setState({
-                                    duration: DURATION_OPTIONS[selectedIndex],
+                                    duration: preset
+                                        ? preset.id
+                                        : DEFAULT_DURATION_PRESET,
                                     showCustomDuration: false,
                                     customDurationValue: '',
                                     error: '',
@@ -658,7 +662,7 @@ export default class CashuLockSettings extends React.Component<
                             }
                         }}
                         selectedIndex={selectedDurationIndex}
-                        buttons={DURATION_OPTIONS}
+                        buttons={durationOptions}
                         textStyle={{
                             color: themeColor('text')
                         }}
@@ -704,16 +708,29 @@ export default class CashuLockSettings extends React.Component<
                                     <View style={{ flex: 1 }}>
                                         <DropdownSetting
                                             selectedValue={customDurationUnit}
-                                            values={TIME_UNITS.map((unit) => ({
-                                                key: unit,
-                                                value: unit,
-                                                description: unit
-                                            }))}
+                                            values={CASHU_LOCK_DURATION_UNITS.map(
+                                                (item) => ({
+                                                    key: item.unit,
+                                                    value: item.unit,
+                                                    translateKey:
+                                                        item.pluralKey,
+                                                    description: localeString(
+                                                        item.pluralKey
+                                                    )
+                                                })
+                                            )}
                                             onValueChange={(value) => {
-                                                this.setState({
-                                                    customDurationUnit: value,
-                                                    showUnitDropdown: false
-                                                });
+                                                if (
+                                                    isCashuLockDurationUnit(
+                                                        value
+                                                    )
+                                                ) {
+                                                    this.setState({
+                                                        customDurationUnit:
+                                                            value,
+                                                        showUnitDropdown: false
+                                                    });
+                                                }
                                             }}
                                         />
                                     </View>
