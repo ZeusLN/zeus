@@ -276,6 +276,7 @@ describe('activityCsvUtils', () => {
 
         beforeEach(() => {
             jest.clearAllMocks();
+            (Platform.OS as any) = 'android';
             (RNFS.exists as jest.Mock).mockResolvedValue(false);
             (RNFS.readDir as jest.Mock).mockResolvedValue([]);
             (RNFS.writeFile as jest.Mock).mockResolvedValue(undefined);
@@ -356,6 +357,53 @@ describe('activityCsvUtils', () => {
             // the receiving app may still be streaming the FileProvider URI
             // when the promise resolves; a later share sweeps it once stale,
             // and clearAllData sweeps it on wipe
+            await shareCsvFiles([{ fileName: 'a.csv', csvData: 'a,data' }]);
+
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+        });
+
+        it('removes only its own staging subdir when the iOS share sheet is dismissed', async () => {
+            (Platform.OS as any) = 'ios';
+            const now = Date.now();
+            (RNFS.readDir as jest.Mock).mockResolvedValue([
+                {
+                    name: `${now - 1000}-1`,
+                    path: `${stagingRoot}/${now - 1000}-1`,
+                    isDirectory: () => true
+                }
+            ]);
+            (Share.open as jest.Mock).mockResolvedValue({
+                success: false,
+                dismissedAction: true,
+                message: ''
+            });
+
+            await shareCsvFiles([{ fileName: 'a.csv', csvData: 'a,data' }]);
+
+            expect(unlinkPaths()).toEqual([mkdirPaths()[0]]);
+            expect(unlinkPaths()).not.toContain(stagingRoot);
+        });
+
+        it('leaves its staged files in place after a completed iOS share', async () => {
+            (Platform.OS as any) = 'ios';
+            (Share.open as jest.Mock).mockResolvedValue({
+                success: true,
+                message: 'com.apple.UIKit.activity.Mail'
+            });
+
+            await shareCsvFiles([{ fileName: 'a.csv', csvData: 'a,data' }]);
+
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+        });
+
+        it('leaves its staged files in place on Android even when Share.open reports dismissal', async () => {
+            (Platform.OS as any) = 'android';
+            (Share.open as jest.Mock).mockResolvedValue({
+                success: false,
+                dismissedAction: true,
+                message: 'CANCELED'
+            });
+
             await shareCsvFiles([{ fileName: 'a.csv', csvData: 'a,data' }]);
 
             expect(RNFS.unlink).not.toHaveBeenCalled();

@@ -198,11 +198,22 @@ export const shareCsvFiles = async (
             stagedPaths.push(path);
         }
 
-        await Share.open({
+        const result = await Share.open({
             urls: stagedPaths.map((path) => `file://${path}`),
             type: 'text/csv',
             failOnCancel: false
         });
+        // On iOS, cancelling the share sheet resolves with success: false and
+        // dismissedAction: true, so nothing was handed off and this share's
+        // subdir can go right away. On Android, onActivityResult(RESULT_CANCELED)
+        // can race TargetChosenReceiver and report dismissal even after a
+        // target app was launched, so leave Android cleanup to the TTL sweep.
+        if (
+            Platform.OS === 'ios' &&
+            (result?.dismissedAction || result?.success === false)
+        ) {
+            await removeShareStagingDir(dir);
+        }
     } catch (err) {
         // Share.open only rejects before any handoff, so nothing can be
         // reading this share's files yet; don't leave partials behind
