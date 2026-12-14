@@ -1,7 +1,21 @@
 jest.mock('../stores/Stores', () => ({}));
 jest.mock('react-native-blob-util', () => ({ fetch: jest.fn() }));
 jest.mock('bitcoinjs-lib', () => ({
-    Transaction: { fromHex: () => ({ getId: () => 'batchtxid' }) }
+    Transaction: {
+        fromHex: (hex: string) => ({
+            getId: () => (hex === '0200' ? 'batchtxid' : `txid-${hex}`)
+        })
+    },
+    Psbt: {
+        fromBase64: (b64: string) => ({
+            data: { inputs: [] },
+            finalizeInput: jest.fn(),
+            extractTransaction: () => ({
+                toHex: () => (b64 === 'cHNidP8B' ? '0200' : b64),
+                getId: () => (b64 === 'cHNidP8B' ? 'batchtxid' : `txid-${b64}`)
+            })
+        })
+    }
 }));
 jest.mock('react-native-randombytes', () => ({
     randomBytes: (n: number) => jest.requireActual('crypto').randomBytes(n)
@@ -2163,6 +2177,229 @@ describe('TransactionsStore send screens shared by on-chain and Lightning sends'
                 (store.channelsStore.resetFinalizedChannels as jest.Mock).mock
                     .calls
             ).toHaveLength(1);
+        });
+    });
+
+    describe('screen ownership generation across foreground operations', () => {
+        const newChannelStore = () =>
+            new TransactionsStore(
+                { implementation: 'lnd', settings: {} } as any,
+                { nodeInfo: { currentBlockHeight: 800000 } } as any,
+                {
+                    resetOpenChannel: jest.fn(),
+                    resetFinalizedChannels: jest.fn(),
+                    pending_chan_ids: ['chan']
+                } as any,
+                { getCombinedBalance: jest.fn() } as any,
+                { checkAndTriggerRatingModal: jest.fn() } as any
+            );
+
+        it('drops a superseded standalone broadcast after Lightning and a newer standalone broadcast', async () => {
+            const pubA = deferred();
+            publishTransaction.mockReturnValueOnce(pubA.promise);
+            const store = newStore();
+            const broadcastA = store.broadcast('0201');
+            expect(store.loading).toBe(true);
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('SUCCEEDED');
+
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(store.broadcast('0202')).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+
+            pubA.resolve({ publish_error: 'bad-txns-inputs-missingorspent' });
+            await expect(broadcastA).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded standalone broadcast when a newer standalone broadcast succeeds directly', async () => {
+            const pubA = deferred();
+            publishTransaction.mockReturnValueOnce(pubA.promise);
+            const store = newStore();
+            const broadcastA = store.broadcast('0201');
+
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(store.broadcast('0202')).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            pubA.resolve({});
+            await expect(broadcastA).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded standalone PSBT finalize (defaultAccount) error after Lightning and a newer PSBT finalize', async () => {
+            const finalizeA = deferred();
+            finalizePsbt.mockReturnValueOnce(finalizeA.promise);
+            const store = newStore();
+            const psbtA = store.finalizePsbtAndBroadcast('psbtA', true);
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('SUCCEEDED');
+
+            finalizePsbt.mockResolvedValueOnce({ raw_final_tx: '0202' });
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(
+                store.finalizePsbtAndBroadcast('psbtB', true)
+            ).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            finalizeA.reject(new Error('finalize failed'));
+            await psbtA;
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded standalone PSBT finalize (defaultAccount) broadcast after Lightning and a newer PSBT finalize', async () => {
+            const finalizeA = deferred();
+            finalizePsbt.mockReturnValueOnce(finalizeA.promise);
+            const store = newStore();
+            const psbtA = store.finalizePsbtAndBroadcast('psbtA', true);
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('SUCCEEDED');
+
+            finalizePsbt.mockResolvedValueOnce({ raw_final_tx: '0202' });
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(
+                store.finalizePsbtAndBroadcast('psbtB', true)
+            ).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            publishTransaction.mockResolvedValueOnce({
+                publish_error: 'bad-txns-inputs-missingorspent'
+            });
+            finalizeA.resolve({ raw_final_tx: '0201' });
+            await expect(psbtA).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded standalone PSBT finalize (PSBT screen path) after Lightning and a newer PSBT finalize', async () => {
+            const pubA = deferred();
+            publishTransaction.mockReturnValueOnce(pubA.promise);
+            const store = newStore();
+            await store.finalizePsbtAndBroadcast('psbtA');
+            expect(store.loading).toBe(true);
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+            expect(store.status).toBe('SUCCEEDED');
+
+            publishTransaction.mockResolvedValueOnce({});
+            await store.finalizePsbtAndBroadcast('psbtB');
+            await settle();
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-psbtB');
+            expect(store.error).toBe(false);
+            expect(store.loading).toBe(false);
+
+            pubA.resolve({ publish_error: 'bad-txns-inputs-missingorspent' });
+            await settle();
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-psbtB');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('does not let an earlier sendCoins overwrite a later standalone broadcast', async () => {
+            const send = deferred();
+            sendCoins.mockReturnValueOnce(send.promise);
+            const store = newStore();
+            store.sendCoins(request());
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(store.broadcast('0202')).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            send.reject(lndError(nodeRefusal));
+            await settle();
+            expect(store.onchainSendInFlight).toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded channel funding finalize after Lightning and a standalone broadcast', async () => {
+            const step = deferred();
+            fundingStateStep.mockReturnValueOnce(step.promise);
+            const store = newChannelStore();
+            const finalized = store.finalizeTxHexAndBroadcastChannel('0201', [
+                'chan'
+            ]);
+
+            payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+            store.sendPayment({ payment_request: 'lnbc1' });
+            await jest.advanceTimersByTimeAsync(0);
+
+            publishTransaction.mockResolvedValueOnce({});
+            await expect(store.broadcast('0202')).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            step.resolve({ publish_error: 'bad-txns-inputs-missingorspent' });
+            await expect(finalized).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
+        });
+
+        it('drops a superseded standalone broadcast after a channel funding finalize takes over', async () => {
+            const pubA = deferred();
+            publishTransaction.mockReturnValueOnce(pubA.promise);
+            const store = newChannelStore();
+            const broadcastA = store.broadcast('0201');
+
+            fundingStateStep.mockResolvedValueOnce({});
+            await expect(
+                store.finalizeTxHexAndBroadcastChannel('0202', ['chan'])
+            ).resolves.toBe(true);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+
+            pubA.resolve({ publish_error: 'bad-txns-inputs-missingorspent' });
+            await expect(broadcastA).resolves.toBe(false);
+            expect(store.publishSuccess).toBe(true);
+            expect(store.txid).toBe('txid-0202');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe(null);
+            expect(store.loading).toBe(false);
         });
     });
 });

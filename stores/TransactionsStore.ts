@@ -260,6 +260,12 @@ export default class TransactionsStore {
     // a Lightning payment must not stop an on-chain send that is still
     // funding from finalizing and publishing (#5940)
     private sendScreenOwner: 'onchain' | 'lightning' | null = null;
+    // monotonic generation bumped each time a foreground operation takes
+    // ownership of the send screens (or on reset()), so a superseded
+    // operation cannot write its late result even if another operation of
+    // the same kind later takes ownership back (e.g. standalone broadcasts
+    // reusing sendCoinsSeq, or channel finalize vs on-chain sends)
+    private sendScreenGen = 0;
 
     settingsStore: SettingsStore;
     nodeInfoStore: NodeInfoStore;
@@ -287,6 +293,7 @@ export default class TransactionsStore {
         this.channelFinalizeSeq++;
         this.dispatchedPaymentSequence = 0;
         this.sendScreenOwner = null;
+        this.sendScreenGen++;
         // every earlier payment is now stale, and a stale result doesn't
         // touch `loading`, so an earlier send left in here would keep a
         // later release from clearing it
@@ -344,19 +351,28 @@ export default class TransactionsStore {
             });
     };
 
-    // whether the latest on-chain send's result may go on the send screens:
-    // not once a Lightning payment has taken them over
-    private onchainOnScreen = () => this.sendScreenOwner !== 'lightning';
+    // Claims the shared send screens for a new foreground operation and
+    // returns its generation.
+    private takeSendScreen = (owner: 'onchain' | 'lightning'): number => {
+        this.sendScreenOwner = owner;
+        return ++this.sendScreenGen;
+    };
+    // whether an on-chain/channel operation's result may go on the send
+    // screens: only while its generation still owns them
+    private onchainOnScreen = (screenGen: number) =>
+        this.sendScreenOwner !== 'lightning' &&
+        screenGen === this.sendScreenGen;
     // whether the dispatched payment's result may go on the send screens:
     // not once an on-chain send has taken them over
     private paymentOnScreen = () => this.sendScreenOwner !== 'onchain';
 
     // Clears the previous send's screen state when a standalone on-chain
     // broadcast or PSBT finalize takes the send screens over, matching
-    // dispatchSendCoins and startChannelFinalize
+    // dispatchSendCoins and startChannelFinalize, and returns the new
+    // screen generation.
     @action
-    private resetOnchainOutcome = () => {
-        this.sendScreenOwner = 'onchain';
+    private resetOnchainOutcome = (): number => {
+        const screenGen = this.takeSendScreen('onchain');
         this.funded_psbt = '';
         this.error = false;
         this.sendOutcomeUnknown = false;
@@ -364,6 +380,7 @@ export default class TransactionsStore {
         this.txid = null;
         this.publishSuccess = false;
         this.crafting = false;
+        return screenGen;
     };
 
     @action
@@ -373,12 +390,17 @@ export default class TransactionsStore {
     // whether the result was written to the store (false when superseded).
     public broadcast = async (
         raw_final_tx: string,
-        sendSeq?: number
+        sendSeq?: number,
+        sendScreenGen?: number
     ): Promise<boolean> => {
-        if (sendSeq === undefined) this.resetOnchainOutcome();
+        const screenGen =
+            sendSeq === undefined
+                ? this.resetOnchainOutcome()
+                : sendScreenGen ?? this.sendScreenGen;
         const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
-        const showsResult = () => isCurrent() && this.onchainOnScreen();
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
         if (!isCurrent()) return false;
         // the backend this publish goes to, for classifying its failure
         const { implementation } = this.settingsStore;
@@ -523,12 +545,17 @@ export default class TransactionsStore {
     public finalizePsbtAndBroadcast = (
         funded_psbt: string,
         defaultAccount?: boolean,
-        sendSeq?: number
+        sendSeq?: number,
+        sendScreenGen?: number
     ) => {
-        if (sendSeq === undefined) this.resetOnchainOutcome();
+        const screenGen =
+            sendSeq === undefined
+                ? this.resetOnchainOutcome()
+                : sendScreenGen ?? this.sendScreenGen;
         const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
-        const showsResult = () => isCurrent() && this.onchainOnScreen();
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
         if (showsResult()) {
             this.funded_psbt = '';
             this.loading = true;
@@ -536,7 +563,9 @@ export default class TransactionsStore {
 
         if (defaultAccount) {
             return BackendUtils.finalizePsbt({ funded_psbt })
-                .then((data: any) => this.broadcast(data.raw_final_tx, seq))
+                .then((data: any) =>
+                    this.broadcast(data.raw_final_tx, seq, screenGen)
+                )
                 .catch((error: any) => {
                     const errorMsg = errorToUserFriendly(error.message);
                     runInAction(() => {
@@ -564,7 +593,7 @@ export default class TransactionsStore {
                     // Step 3: Extract the transaction
                     const txHex = psbt.extractTransaction().toHex();
 
-                    this.broadcast(txHex, seq);
+                    this.broadcast(txHex, seq, screenGen);
 
                     resolve(true);
                 } catch (error: any) {
@@ -588,28 +617,29 @@ export default class TransactionsStore {
     // finalize is cleared, since SendingOnChain would show it next to this
     // one's.
     @action
-    private startChannelFinalize = (): number => {
-        this.sendScreenOwner = 'onchain';
+    private startChannelFinalize = (): { seq: number; screenGen: number } => {
+        const screenGen = this.takeSendScreen('onchain');
         this.error = false;
         this.sendOutcomeUnknown = false;
         this.error_msg = null;
         this.txid = null;
         this.publishSuccess = false;
         this.loading = true;
-        return ++this.channelFinalizeSeq;
+        return { seq: ++this.channelFinalizeSeq, screenGen };
     };
 
     // Whether a channel funding finalize may write its result. It may not
     // once a later finalize or reset() has superseded it, once another
-    // open has replaced the channels it finalized, or once a Lightning
-    // payment has taken the send screens over: the result would show up as
-    // that flow's. A dropped result is only logged. The spinner is cleared
-    // for the latest finalize alone, and only while it has the screens, so
-    // that a dropped call neither leaves its own spinner running nor stops
-    // a later call's.
+    // open has replaced the channels it finalized, or once another send
+    // or broadcast has taken the send screens over: the result would show
+    // up as that flow's. A dropped result is only logged. The spinner is
+    // cleared for the latest finalize alone, and only while it has the
+    // screens, so that a dropped call neither leaves its own spinner
+    // running nor stops a later call's.
     @action
     private channelFinalizeApplies = (
         seq: number,
+        screenGen: number,
         pending_chan_ids: Array<string>,
         outcome: string
     ): boolean => {
@@ -617,7 +647,7 @@ export default class TransactionsStore {
         const isCurrentOpen =
             pending_chan_ids.join() ===
             this.channelsStore.pending_chan_ids.join();
-        const onScreen = this.onchainOnScreen();
+        const onScreen = this.onchainOnScreen(screenGen);
         if (isLatest && isCurrentOpen && onScreen) return true;
         console.warn(
             `Dropped the result of a superseded channel funding finalize: ${outcome}`
@@ -632,9 +662,14 @@ export default class TransactionsStore {
         signed_psbt: string,
         pending_chan_ids: Array<string>
     ): Promise<boolean> => {
-        const seq = this.startChannelFinalize();
+        const { seq, screenGen } = this.startChannelFinalize();
         const applies = (outcome: string) =>
-            this.channelFinalizeApplies(seq, pending_chan_ids, outcome);
+            this.channelFinalizeApplies(
+                seq,
+                screenGen,
+                pending_chan_ids,
+                outcome
+            );
 
         return BackendUtils.fundingStateStep({
             psbt_finalize: {
@@ -699,9 +734,14 @@ export default class TransactionsStore {
         tx_hex: string,
         pending_chan_ids: Array<string>
     ): Promise<boolean> => {
-        const seq = this.startChannelFinalize();
+        const { seq, screenGen } = this.startChannelFinalize();
         const applies = (outcome: string) =>
-            this.channelFinalizeApplies(seq, pending_chan_ids, outcome);
+            this.channelFinalizeApplies(
+                seq,
+                screenGen,
+                pending_chan_ids,
+                outcome
+            );
 
         return BackendUtils.fundingStateStep({
             psbt_finalize: {
@@ -760,10 +800,12 @@ export default class TransactionsStore {
     private sendCoinsLNDCoinControl = (
         transactionRequest: TransactionRequest,
         defaultAccount: boolean,
-        seq: number
+        seq: number,
+        screenGen: number
     ) => {
         const isCurrent = () => seq === this.sendCoinsSeq;
-        const showsResult = () => isCurrent() && this.onchainOnScreen();
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
         const {
             utxos,
             addr,
@@ -828,7 +870,8 @@ export default class TransactionsStore {
                         return this.finalizePsbtAndBroadcast(
                             funded_psbt,
                             defaultAccount,
-                            seq
+                            seq,
+                            screenGen
                         );
                     }
                 })
@@ -858,11 +901,12 @@ export default class TransactionsStore {
         // coin control path carries seq through funding, finalizing and
         // broadcasting
         const seq = ++this.sendCoinsSeq;
+        const screenGen = this.takeSendScreen('onchain');
 
         this.onchainSendInFlight = true;
         this.onchainSendOwnerSeq = seq;
         const backstop = setTimeout(
-            () => this.backstopOnchainSend(seq),
+            () => this.backstopOnchainSend(seq, screenGen),
             ONCHAIN_SEND_BACKSTOP_MS
         );
         const releaseGuard = () => {
@@ -875,9 +919,11 @@ export default class TransactionsStore {
         // and `.then` on that throws here too. The error's own text (a JS
         // TypeError) would mean nothing to the user.
         try {
-            return this.dispatchSendCoins(transactionRequest, seq).finally(
-                releaseGuard
-            );
+            return this.dispatchSendCoins(
+                transactionRequest,
+                seq,
+                screenGen
+            ).finally(releaseGuard);
         } catch {
             this.error_msg = localeString('error.sendingPayment');
             this.error = true;
@@ -904,11 +950,11 @@ export default class TransactionsStore {
     // the error would hide that payment's outcome. Only runs while the send
     // holds the guard: settling clears its timer.
     @action
-    private backstopOnchainSend = (seq: number) => {
+    private backstopOnchainSend = (seq: number, screenGen: number) => {
         if (seq === this.sendCoinsSeq) {
             this.sendCoinsSeq++;
             this.crafting = false;
-            if (this.onchainOnScreen()) {
+            if (this.onchainOnScreen(screenGen)) {
                 this.error_msg = localeString(
                     'stores.TransactionsStore.sendNoAnswer'
                 );
@@ -923,12 +969,13 @@ export default class TransactionsStore {
     @action
     private dispatchSendCoins = (
         transactionRequest: TransactionRequest,
-        seq: number
+        seq: number,
+        screenGen: number
     ) => {
         const isCurrent = () => seq === this.sendCoinsSeq;
-        const showsResult = () => isCurrent() && this.onchainOnScreen();
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
 
-        this.sendScreenOwner = 'onchain';
         this.funded_psbt = '';
         this.error = false;
         this.sendOutcomeUnknown = false;
@@ -971,7 +1018,8 @@ export default class TransactionsStore {
             return this.sendCoinsLNDCoinControl(
                 transactionRequest,
                 transactionRequest.account === 'default',
-                seq
+                seq,
+                screenGen
             );
         }
 
@@ -1109,7 +1157,7 @@ export default class TransactionsStore {
             // the previous payment's outcome as the result of this one
             if (!this.paymentInFlight) {
                 this.resetPaymentOutcome();
-                this.sendScreenOwner = 'lightning';
+                this.takeSendScreen('lightning');
             }
             this.pendingPaymentSequence = ++this.paymentSequence;
             return this.pendingPaymentSequence;
@@ -1166,7 +1214,7 @@ export default class TransactionsStore {
         }
 
         const seq = reservedSeq ?? ++this.paymentSequence;
-        this.sendScreenOwner = 'lightning';
+        this.takeSendScreen('lightning');
         this.dispatchedPaymentSequence = seq;
         this.pendingSendSeqs.add(seq);
         this.paymentInFlight = true;
