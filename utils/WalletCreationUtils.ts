@@ -4,7 +4,8 @@ import isEqual from 'lodash/isEqual';
 import {
     optimizeNeutrinoPeers,
     createLndWallet,
-    stopLnd
+    stopLnd,
+    waitForRpcReady
 } from './LndMobileUtils';
 import { createLdkNodeWallet, stopLdkNode } from './LdkNodeUtils';
 import { localeString } from './LocaleUtils';
@@ -26,7 +27,23 @@ interface WalletCreationParams {
     onSuccess: () => void;
 }
 
+// Guards createOnboardingWallet synchronously against concurrent calls
+// (e.g., double-tap on Create before React re-renders the loading view).
+// Because saveNode appends to stored nodes, two concurrent calls would
+// otherwise both get past the initial check and save two wallets.
+let creationInProgress = false;
+
 export async function createOnboardingWallet(params: WalletCreationParams) {
+    if (creationInProgress) return;
+    creationInProgress = true;
+    try {
+        await createOnboardingWalletCore(params);
+    } finally {
+        creationInProgress = false;
+    }
+}
+
+async function createOnboardingWalletCore(params: WalletCreationParams) {
     const {
         settingsStore,
         enableCashu,
@@ -185,6 +202,35 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
             return;
         }
 
+        // createLndWallet marks lnd started and sets justCreatedNodeDir
+        // before returning, even if admin_macaroon is missing. Right after
+        // initWallet succeeds, Go lnd's RPC server may still be starting up,
+        // and stopLnd treats RPC_NOT_READY as already stopped without
+        // stopping the daemon; waiting for RPC ready lets StopDaemon take
+        // effect.
+        const stopCreatedLnd = async (waitForRpc: boolean) => {
+            if (waitForRpc) {
+                try {
+                    await waitForRpcReady();
+                } catch (e) {
+                    console.error(
+                        'createOnboardingWallet: waitForRpcReady failed',
+                        e
+                    );
+                }
+            }
+            try {
+                await stopLnd();
+            } catch (e) {
+                // stopLnd clears the flag before its shutdown poll, so set
+                // it again: lnd may still be running and Wallet's next
+                // connect has to retry the stop
+                settingsStore.embeddedLndStarted = true;
+                console.error('createOnboardingWallet: stopLnd failed', e);
+            }
+            settingsStore.justCreatedNodeDir = undefined;
+        };
+
         const { wallet, seed, randomBase64 }: any = response;
         if (wallet && wallet.admin_macaroon) {
             const saved = await saveNode({
@@ -201,16 +247,7 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
                 // createLndWallet left lnd running for a wallet that is
                 // not stored, or not the selected one, and marked it for
                 // Wallet to reuse
-                try {
-                    await stopLnd();
-                } catch (e) {
-                    // stopLnd clears the flag before its shutdown poll, so set
-                    // it again: lnd may still be running and Wallet's next
-                    // connect has to retry the stop
-                    settingsStore.embeddedLndStarted = true;
-                    console.error('createOnboardingWallet: stopLnd failed', e);
-                }
-                settingsStore.justCreatedNodeDir = undefined;
+                await stopCreatedLnd(true);
                 if (!saved) {
                     onError();
                     return;
@@ -224,6 +261,7 @@ export async function createOnboardingWallet(params: WalletCreationParams) {
             setConnectingStatus(true);
             onSuccess();
         } else {
+            await stopCreatedLnd(false);
             onError();
         }
     }

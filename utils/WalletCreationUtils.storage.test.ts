@@ -49,7 +49,8 @@ jest.mock('uuid', () => ({ v4: jest.fn(() => 'new-dir') }));
 jest.mock('./LndMobileUtils', () => ({
     optimizeNeutrinoPeers: jest.fn(),
     createLndWallet: jest.fn(),
-    stopLnd: jest.fn()
+    stopLnd: jest.fn(),
+    waitForRpcReady: jest.fn()
 }));
 jest.mock('./LdkNodeUtils', () => ({
     DEFAULT_SCORER_URL: 'https://scorer.default',
@@ -121,11 +122,12 @@ jest.mock('../stores/Stores', () => ({
 
 import SettingsStore, { STORAGE_KEY } from '../stores/SettingsStore';
 import { createOnboardingWallet } from './WalletCreationUtils';
-import { createLndWallet, stopLnd } from './LndMobileUtils';
+import { createLndWallet, stopLnd, waitForRpcReady } from './LndMobileUtils';
 import { createLdkNodeWallet, stopLdkNode } from './LdkNodeUtils';
 
 const mockedCreateLndWallet = createLndWallet as jest.Mock;
 const mockedStopLnd = stopLnd as jest.Mock;
+const mockedWaitForRpcReady = waitForRpcReady as jest.Mock;
 const mockedCreateLdkNodeWallet = createLdkNodeWallet as jest.Mock;
 const mockedStopLdkNode = stopLdkNode as jest.Mock;
 
@@ -231,6 +233,7 @@ beforeEach(() => {
     jest.clearAllMocks();
     mockKeychain.items.clear();
     mockKeychain.failSettingsRead = false;
+    mockedWaitForRpcReady.mockResolvedValue(undefined);
     jest.spyOn(console, 'log').mockImplementation(() => {});
     jest.spyOn(console, 'warn').mockImplementation(() => {});
     errorSpy = jest.spyOn(console, 'error').mockImplementation(() => {});
@@ -272,6 +275,7 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             // Wallet connects to the new wallet and reuses its node
             expect(mockedStopLdkNode).not.toHaveBeenCalled();
             expect(mockedStopLnd).not.toHaveBeenCalled();
+            expect(mockedWaitForRpcReady).not.toHaveBeenCalled();
             expect(store.justCreatedNodeDir).toBeDefined();
             if (implementation === 'ldk-node') {
                 expect(store.ldkNodeStarted).toBe(true);
@@ -315,9 +319,14 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             if (implementation === 'ldk-node') {
                 expect(mockedStopLdkNode).toHaveBeenCalledTimes(1);
                 expect(mockedStopLnd).not.toHaveBeenCalled();
+                expect(mockedWaitForRpcReady).not.toHaveBeenCalled();
                 expect(store.ldkNodeStarted).toBe(false);
             } else {
+                expect(mockedWaitForRpcReady).toHaveBeenCalledTimes(1);
                 expect(mockedStopLnd).toHaveBeenCalledTimes(1);
+                expect(
+                    mockedWaitForRpcReady.mock.invocationCallOrder[0]
+                ).toBeLessThan(mockedStopLnd.mock.invocationCallOrder[0]);
                 expect(mockedStopLdkNode).not.toHaveBeenCalled();
             }
         });
@@ -396,9 +405,14 @@ describe.each(['embedded-lnd', 'ldk-node'])(
             if (implementation === 'ldk-node') {
                 expect(mockedStopLdkNode).toHaveBeenCalledTimes(1);
                 expect(mockedStopLnd).not.toHaveBeenCalled();
+                expect(mockedWaitForRpcReady).not.toHaveBeenCalled();
                 expect(store.ldkNodeStarted).toBe(false);
             } else {
+                expect(mockedWaitForRpcReady).toHaveBeenCalledTimes(1);
                 expect(mockedStopLnd).toHaveBeenCalledTimes(1);
+                expect(
+                    mockedWaitForRpcReady.mock.invocationCallOrder[0]
+                ).toBeLessThan(mockedStopLnd.mock.invocationCallOrder[0]);
                 expect(mockedStopLdkNode).not.toHaveBeenCalled();
             }
             // Wallet must not take the stopped node for a running one
