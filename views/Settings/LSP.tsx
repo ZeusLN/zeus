@@ -51,10 +51,12 @@ interface LSPState {
     lsps2Token: string;
 }
 
+// The keys getLspConfigForNetwork reads: regtest and plain signet have no LSP
+// of their own and use the mainnet keys
 const lsps2NetworkKeys = (network: string) =>
     network === 'mutinynet'
         ? { pubkey: 'lsps2PubkeyMutinynet', host: 'lsps2HostMutinynet' }
-        : network === 'testnet' || network === 'signet'
+        : network === 'testnet'
         ? { pubkey: 'lsps2PubkeyTestnet', host: 'lsps2HostTestnet' }
         : { pubkey: 'lsps2PubkeyMainnet', host: 'lsps2HostMainnet' };
 

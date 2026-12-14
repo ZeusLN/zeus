@@ -1618,7 +1618,7 @@ export interface LdkNodeLspConfig {
 
 export function getLdkNodeLspConfig(
     settings: Settings,
-    network: string | { isMutinynet: boolean; isTestNet: boolean }
+    network: LspNetwork
 ): LdkNodeLspConfig {
     const lspConfig = getLspConfigForNetwork(settings, network);
 

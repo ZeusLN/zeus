@@ -113,7 +113,8 @@ const nodeRunsLsps2 = () => {
 
 const renderView = async (
     settings: any = {},
-    nodeInfo: any = { isMutinynet: true }
+    nodeInfo: any = { isMutinynet: true },
+    ldkNetwork = 'mutinynet'
 ) => {
     const updateSettings = jest.fn(async () => {});
     await render(
@@ -130,7 +131,7 @@ const renderView = async (
             SettingsStore={
                 {
                     settings: { enableLSP: true, ...settings },
-                    ldkNetwork: 'mutinynet',
+                    ldkNetwork,
                     updateSettings
                 } as any
             }
@@ -248,6 +249,34 @@ describe('LSP (just-in-time channels)', () => {
                 lsps2HostMutinynet: '127.0.0.1:9735'
             });
         });
+
+        // the keys getLspConfigForNetwork reads, see SettingsStore.test.ts
+        it.each([
+            ['mainnet', 'Mainnet'],
+            ['testnet', 'Testnet'],
+            ['mutinynet', 'Mutinynet'],
+            ['signet', 'Mainnet'],
+            ['regtest', 'Mainnet']
+        ])(
+            'saves the pubkey and host on %s to the %s keys',
+            async (network, keys) => {
+                const updateSettings = await renderView(
+                    pickedLsps2,
+                    {},
+                    network
+                );
+
+                await fireEvent.changeText(pubkeyInput(), pubkey);
+                await fireEvent.changeText(hostInput(), '127.0.0.1:9735');
+
+                expect(updateSettings).toHaveBeenCalledWith({
+                    [`lsps2Pubkey${keys}`]: pubkey
+                });
+                expect(updateSettings).toHaveBeenCalledWith({
+                    [`lsps2Host${keys}`]: '127.0.0.1:9735'
+                });
+            }
+        );
 
         it('saves for the wallet network while the node info is loading', async () => {
             const updateSettings = await renderView(pickedLsps2, {});
