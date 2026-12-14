@@ -747,7 +747,12 @@ describe('InvoicesStore.createInvoice LSP decision', () => {
             { settings: { enableLSP } } as any,
             lspStore as any,
             {} as any,
-            { flowLspNotConfigured: () => ({ flowLspNotConfigured }) } as any
+            {
+                flowLspNotConfigured: () => ({
+                    flowLspNotConfigured,
+                    lspNotConfigured: flowLspNotConfigured
+                })
+            } as any
         );
         (BackendUtils.supportsFlowLSP as jest.Mock).mockReturnValue(true);
         // stop right after the LSP fee step
@@ -837,7 +842,10 @@ describe('InvoicesStore.createInvoice LSP decision', () => {
             lspStore as any,
             {} as any,
             {
-                flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
+                flowLspNotConfigured: () => ({
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                })
             } as any
         );
         (BackendUtils.supportsFlowLSP as jest.Mock).mockReturnValue(true);
@@ -868,7 +876,10 @@ describe('InvoicesStore description hash', () => {
             { resetFee: jest.fn(), clearFee: jest.fn() } as any,
             {} as any,
             {
-                flowLspNotConfigured: () => ({ flowLspNotConfigured: true })
+                flowLspNotConfigured: () => ({
+                    flowLspNotConfigured: true,
+                    lspNotConfigured: true
+                })
             } as any
         );
         (BackendUtils.createInvoice as jest.Mock).mockReset();
@@ -944,7 +955,10 @@ describe('InvoicesStore.createInvoice LSP fee quote', () => {
             lspStore,
             {} as any,
             {
-                flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
+                flowLspNotConfigured: () => ({
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                })
             } as any
         );
         (BackendUtils.supportsFlowLSP as jest.Mock).mockReturnValue(true);
@@ -2099,7 +2113,8 @@ describe('InvoicesStore superseded invoice requests', () => {
                 {} as any,
                 {
                     flowLspNotConfigured: () => ({
-                        flowLspNotConfigured: false
+                        flowLspNotConfigured: false,
+                        lspNotConfigured: false
                     })
                 } as any
             );
@@ -2433,15 +2448,17 @@ describe('InvoicesStore.createInvoice with an LSPS2 LSP', () => {
         maxWithdrawable: 1_000_000_000
     };
 
-    const create = async (params: any, backendResult: any = {}) => {
+    const create = async (
+        params: any,
+        backendResult: any = {},
+        lspFlags: any = { flowLspNotConfigured: false, lspNotConfigured: false }
+    ) => {
         const lspStore = lspStoreMock();
         const store = new InvoicesStore(
             { settings: { enableLSP: true } } as any,
             lspStore as any,
             {} as any,
-            {
-                flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
-            } as any
+            { flowLspNotConfigured: () => lspFlags } as any
         );
         (BackendUtils.createInvoice as jest.Mock).mockResolvedValue({
             payment_request: 'lnbc-ldk',
@@ -2512,6 +2529,33 @@ describe('InvoicesStore.createInvoice with an LSPS2 LSP', () => {
 
         expect(request().lsps2_jit).toBeUndefined();
         expect(lspStore.getZeroConfFee).toHaveBeenCalled();
+    });
+
+    // regtest and plain signet have no Flow host (#5681), but an LSPS2 LSP
+    // set there still serves the switch
+    describe('on a network with no Flow host', () => {
+        const noFlowHost = {
+            flowLspNotConfigured: true,
+            lspNotConfigured: false
+        };
+
+        it('buys a JIT channel when the caller does not decide', async () => {
+            const { lspStore } = await create({}, {}, noFlowHost);
+
+            expect(request().lsps2_jit).toBe(true);
+            expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
+        });
+
+        it("asks no LSP for Flow's own wrapped invoice button", async () => {
+            const { lspStore } = await create(
+                { forceLsp: true },
+                {},
+                noFlowHost
+            );
+
+            expect(request().lsps2_jit).toBeUndefined();
+            expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
+        });
     });
 
     it('uses Flow when the node has no LSPS2 LSP', async () => {

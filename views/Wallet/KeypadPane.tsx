@@ -67,7 +67,7 @@ interface KeypadPaneState {
     needInbound: boolean;
     belowMinAmount: boolean;
     overrideBelowMinAmount: boolean;
-    flowLspNotConfigured: boolean;
+    lspNotConfigured: boolean;
     ecashMode: boolean;
 }
 
@@ -118,7 +118,7 @@ export default class KeypadPane extends React.PureComponent<
             needInbound: false,
             belowMinAmount: false,
             overrideBelowMinAmount: false,
-            flowLspNotConfigured: true,
+            lspNotConfigured: true,
             ecashMode: initialEcashMode
         };
     }
@@ -167,11 +167,11 @@ export default class KeypadPane extends React.PureComponent<
     }
 
     async handleLsp() {
-        const { flowLspNotConfigured } =
+        const { lspNotConfigured } =
             this.props.NodeInfoStore!.flowLspNotConfigured();
 
         this.setState({
-            flowLspNotConfigured
+            lspNotConfigured
         });
     }
 
@@ -201,7 +201,7 @@ export default class KeypadPane extends React.PureComponent<
         if (
             BackendUtils.supportsFlowLSP() &&
             this.props.SettingsStore!.settings?.enableLSP &&
-            !this.state.flowLspNotConfigured &&
+            !this.state.lspNotConfigured &&
             newAmount !== '0' &&
             new BigNumber(getSatAmount(newAmount)).gt(
                 this.props.ChannelsStore!.inboundForReceive
@@ -261,7 +261,7 @@ export default class KeypadPane extends React.PureComponent<
         if (
             BackendUtils.supportsFlowLSP() &&
             this.props.SettingsStore!.settings?.enableLSP &&
-            !this.state.flowLspNotConfigured &&
+            !this.state.lspNotConfigured &&
             newAmount !== '0' &&
             new BigNumber(getSatAmount(newAmount)).gt(
                 this.props.ChannelsStore!.inboundForReceive

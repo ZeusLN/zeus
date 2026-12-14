@@ -137,7 +137,11 @@ describe('Swaps: Generate invoice LSP decision', () => {
     it('uses the Flow LSP when the LSP switch is shown and on', async () => {
         expect(
             await generate(
-                { enableLSP: true, flowLspNotConfigured: false },
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                },
                 'views.Swaps.generateInvoice'
             )
         ).toMatchObject(lsp(true));
@@ -146,7 +150,11 @@ describe('Swaps: Generate invoice LSP decision', () => {
     it('skips the LSP when the LSP switch has been turned off', async () => {
         expect(
             await generate(
-                { enableLSP: false, flowLspNotConfigured: false },
+                {
+                    enableLSP: false,
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                },
                 'views.Swaps.generateInvoice'
             )
         ).toMatchObject(lsp(false));
@@ -155,7 +163,11 @@ describe('Swaps: Generate invoice LSP decision', () => {
     it('skips the LSP on a wallet where the LSP switch and fee are not shown', async () => {
         expect(
             await generate(
-                { enableLSP: true, flowLspNotConfigured: true },
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: true,
+                    lspNotConfigured: true
+                },
                 'views.Swaps.generateInvoice'
             )
         ).toMatchObject(lsp(false));
@@ -166,14 +178,22 @@ describe('Swaps: Generate invoice LSP decision', () => {
         mockIsLsps2Active.mockReturnValue(true);
         expect(
             await generate(
-                { enableLSP: true, flowLspNotConfigured: false },
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                },
                 'views.Swaps.generateInvoice'
             )
         ).toMatchObject(lsp(false));
     });
 
     describe('when the node gets JIT channels over LSPS2', () => {
-        const flowOn = { enableLSP: true, flowLspNotConfigured: false };
+        const flowOn = {
+            enableLSP: true,
+            flowLspNotConfigured: false,
+            lspNotConfigured: false
+        };
 
         beforeEach(() => mockIsLsps2Active.mockReturnValue(true));
 
@@ -181,6 +201,25 @@ describe('Swaps: Generate invoice LSP decision', () => {
         it('refuses a swap the wallet cannot receive, and says how much it can', async () => {
             const request = await generate(
                 flowOn,
+                'views.Swaps.generateInvoice',
+                43650
+            );
+
+            expect(request).toBeUndefined();
+            expect(swapSetState).toHaveBeenCalledWith({
+                error: 'views.Swaps.notEnoughInbound',
+                fetchingInvoice: false
+            });
+        });
+
+        // regtest and plain signet have no Flow host (#5681)
+        it('refuses it on a network with no Flow host too', async () => {
+            const request = await generate(
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: true,
+                    lspNotConfigured: false
+                },
                 'views.Swaps.generateInvoice',
                 43650
             );
@@ -201,7 +240,11 @@ describe('Swaps: Generate invoice LSP decision', () => {
         it('leaves the check out with the LSP switch off', async () => {
             expect(
                 await generate(
-                    { enableLSP: false, flowLspNotConfigured: false },
+                    {
+                        enableLSP: false,
+                        flowLspNotConfigured: false,
+                        lspNotConfigured: false
+                    },
                     'views.Swaps.generateInvoice',
                     0
                 )
@@ -212,7 +255,11 @@ describe('Swaps: Generate invoice LSP decision', () => {
     it('does not check inbound for Flow, which opens the channel', async () => {
         expect(
             await generate(
-                { enableLSP: true, flowLspNotConfigured: false },
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false
+                },
                 'views.Swaps.generateInvoice',
                 0
             )
@@ -222,7 +269,12 @@ describe('Swaps: Generate invoice LSP decision', () => {
     it('skips the LSP when only the on-chain address is used', async () => {
         expect(
             await generate(
-                { enableLSP: true, flowLspNotConfigured: false, reverse: true },
+                {
+                    enableLSP: true,
+                    flowLspNotConfigured: false,
+                    lspNotConfigured: false,
+                    reverse: true
+                },
                 'views.Swaps.generateOnchainAddress'
             )
         ).toMatchObject(lsp(false));
@@ -617,6 +669,7 @@ describe('Swaps: the Flow fee under LSPS2', () => {
             ...SUBMARINE_AMOUNTS,
             enableLSP: true,
             flowLspNotConfigured: false,
+            lspNotConfigured: false,
             reverse: false
         };
         return { view, LSPStore };

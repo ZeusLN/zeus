@@ -114,6 +114,7 @@ interface SwapState {
     rescueKeyReplaced: boolean;
     enableLSP: boolean;
     flowLspNotConfigured: boolean;
+    lspNotConfigured: boolean;
     // the amount field the user set last, kept when the network fee changes
     lastEditedAmount: 'input' | 'output';
     // a mempool rate lookup has finished, so an empty rate is now missing
@@ -162,6 +163,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         rescueKeyReplaced: false,
         enableLSP: true,
         flowLspNotConfigured: true,
+        lspNotConfigured: true,
         lastEditedAmount: 'input' as 'input' | 'output',
         feeRateLookupDone: false
     };
@@ -407,12 +409,14 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
 
-        const { flowLspNotConfigured } = NodeInfoStore.flowLspNotConfigured();
+        const { flowLspNotConfigured, lspNotConfigured } =
+            NodeInfoStore.flowLspNotConfigured();
 
         this.props.SwapStore.getSwapFees();
         this.setState({
             enableLSP: settings?.enableLSP,
-            flowLspNotConfigured
+            flowLspNotConfigured,
+            lspNotConfigured
         });
 
         const checkAndShowModal = async () => {
@@ -1024,6 +1028,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
             showRescueKeyBtn,
             enableLSP,
             flowLspNotConfigured,
+            lspNotConfigured,
             feeRateLookupDone
         } = this.state;
         const { subInfo, reverseInfo, loading, apiError, clearError } =
@@ -2399,7 +2404,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                         if (
                                                             !!enableLSP &&
                                                             BackendUtils.supportsFlowLSP() &&
-                                                            !flowLspNotConfigured &&
+                                                            !lspNotConfigured &&
                                                             !reverse &&
                                                             BackendUtils.isLsps2Active() &&
                                                             new BigNumber(

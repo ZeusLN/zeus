@@ -385,12 +385,14 @@ export default class InvoicesStore {
         // settings.enableLSP can still hold the old value when the user
         // taps Create invoice right after flipping the switch. A caller
         // that does not decide only gets the LSP where the screens show
-        // the LSP switch and fee.
+        // the LSP switch and fee. forceLsp asks for Flow, so it needs a Flow
+        // host even when LSPS2 doesn't.
         const lspRequested =
             useLsp ??
             ((!!this.settingsStore.settings?.enableLSP || !!forceLsp) &&
-                !this.nodeInfoStore.flowLspNotConfigured()
-                    .flowLspNotConfigured);
+                !this.nodeInfoStore.flowLspNotConfigured()[
+                    forceLsp ? 'flowLspNotConfigured' : 'lspNotConfigured'
+                ]);
         // An LDK node with a dedicated LSPS2 LSP gets JIT channels from it
         // instead of Flow. forceLsp comes from Flow's own settings screen.
         const lsps2 =

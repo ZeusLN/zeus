@@ -1692,7 +1692,7 @@ describe('Receive LSP fee shown with the invoice', () => {
                     ...view.state,
                     enableLSP: true,
                     lspIsActive: true,
-                    flowLspNotConfigured: false,
+                    lspNotConfigured: false,
                     needInbound: true
                 };
                 return { view, clearUnified };
@@ -2066,41 +2066,55 @@ describe('Receive under LSPS2', () => {
         });
     });
 
-    it('compares an LNURL withdrawal with the inbound a JIT channel is bought against', async () => {
-        backend.isLsps2Active = () => true;
-        backend.supportsFlowLSP = () => true;
-        const view = new Receive({
-            navigation: { navigate: jest.fn(), addListener: jest.fn() },
-            route: {
-                params: {
-                    lnurlParams: {
-                        ...withdrawParams,
-                        maxWithdrawable: 45_000_000
+    // regtest and plain signet have no Flow host (#5681)
+    it.each([
+        ['with a Flow host', { flowLspNotConfigured: false }],
+        ['on a network with no Flow host', { flowLspNotConfigured: true }]
+    ])(
+        'compares an LNURL withdrawal with the inbound a JIT channel is bought against, %s',
+        async (_, flowFlag) => {
+            backend.isLsps2Active = () => true;
+            backend.supportsFlowLSP = () => true;
+            const view = new Receive({
+                navigation: { navigate: jest.fn(), addListener: jest.fn() },
+                route: {
+                    params: {
+                        lnurlParams: {
+                            ...withdrawParams,
+                            maxWithdrawable: 45_000_000
+                        }
                     }
-                }
-            },
-            InvoicesStore: { reset: jest.fn() },
-            SettingsStore: {
-                settings: {},
-                getSettings: jest.fn(async () => ({ enableLSP: true }))
-            },
-            LightningAddressStore: { status: jest.fn() },
-            LSPStore: { info: { pubkey: 'lsp' } },
-            NodeInfoStore: {
-                nodeInfo: {},
-                flowLspNotConfigured: () => ({ flowLspNotConfigured: false })
-            },
-            // 47,650 of inbound, 43,650 after the per-channel margin
-            ChannelsStore: { totalInbound: 47650, inboundForReceive: 43650 },
-            UnitsStore: { resetUnits: jest.fn() }
-        } as unknown as React.ComponentProps<typeof Receive>);
-        jest.spyOn(view, 'setState').mockImplementation((update: any) => {
-            view.state = { ...view.state, ...update };
-        });
+                },
+                InvoicesStore: { reset: jest.fn() },
+                SettingsStore: {
+                    settings: {},
+                    getSettings: jest.fn(async () => ({ enableLSP: true }))
+                },
+                LightningAddressStore: { status: jest.fn() },
+                LSPStore: { info: { pubkey: 'lsp' } },
+                NodeInfoStore: {
+                    nodeInfo: {},
+                    flowLspNotConfigured: () => ({
+                        ...flowFlag,
+                        lspNotConfigured: false
+                    })
+                },
+                // 47,650 of inbound, 43,650 after the per-channel margin
+                ChannelsStore: {
+                    totalInbound: 47650,
+                    inboundForReceive: 43650
+                },
+                UnitsStore: { resetUnits: jest.fn() }
+            } as unknown as React.ComponentProps<typeof Receive>);
+            jest.spyOn(view, 'setState').mockImplementation((update: any) => {
+                view.state = { ...view.state, ...update };
+            });
 
-        await view.componentDidMount();
+            await view.componentDidMount();
 
-        expect(view.state.satAmount).toEqual(45000);
-        expect(view.state.needInbound).toBe(true);
-    });
+            expect(view.state.satAmount).toEqual(45000);
+            expect(view.state.lspIsActive).toBe(true);
+            expect(view.state.needInbound).toBe(true);
+        }
+    );
 });

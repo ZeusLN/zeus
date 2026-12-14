@@ -176,7 +176,7 @@ interface ReceiveState {
     needInbound: boolean;
     enableLSP: boolean;
     lspIsActive: boolean;
-    flowLspNotConfigured: boolean;
+    lspNotConfigured: boolean;
     routeHintMode: RouteHintMode;
     selectedRouteHintChannels?: Channel[];
     hideRightHeaderComponent?: boolean;
@@ -243,7 +243,7 @@ export default class Receive extends React.Component<
             needInbound: false,
             enableLSP: true,
             lspIsActive: false,
-            flowLspNotConfigured: true,
+            lspNotConfigured: true,
             routeHintMode: RouteHintMode.Automatic,
             selectedRouteHintChannels: undefined,
             showAdvanced: false
@@ -348,7 +348,7 @@ export default class Receive extends React.Component<
             );
         }
 
-        const { flowLspNotConfigured } = NodeInfoStore.flowLspNotConfigured();
+        const { lspNotConfigured } = NodeInfoStore.flowLspNotConfigured();
 
         const newExpirySeconds =
             Number(settings?.invoices?.expirySeconds) > 0
@@ -366,7 +366,7 @@ export default class Receive extends React.Component<
         const lspIsActive =
             (settings?.enableLSP || forceLsp) &&
             BackendUtils.supportsFlowLSP() &&
-            !flowLspNotConfigured &&
+            !lspNotConfigured &&
             !onChainOnly;
 
         // Calculate invoice options once to avoid duplication
@@ -398,7 +398,7 @@ export default class Receive extends React.Component<
             blindedPaths,
             enableLSP: settings?.enableLSP || forceLsp,
             lspIsActive,
-            flowLspNotConfigured
+            lspNotConfigured
         });
 
         // Wallet only fetches LSP info (and peers with the LSP) when the
@@ -1191,7 +1191,7 @@ export default class Receive extends React.Component<
             needInbound,
             enableLSP,
             lspIsActive,
-            flowLspNotConfigured,
+            lspNotConfigured,
             routeHintMode,
             selectedRouteHintChannels,
             blindedPaths,
@@ -2300,7 +2300,7 @@ export default class Receive extends React.Component<
                                         <>
                                             {!onChainOnly &&
                                                 BackendUtils.supportsFlowLSP() &&
-                                                !flowLspNotConfigured && (
+                                                !lspNotConfigured && (
                                                     <View
                                                         style={{
                                                             flexDirection:
@@ -2389,7 +2389,7 @@ export default class Receive extends React.Component<
                                                                     const nextLspIsActive =
                                                                         !enableLSP &&
                                                                         BackendUtils.supportsFlowLSP() &&
-                                                                        !flowLspNotConfigured;
+                                                                        !lspNotConfigured;
                                                                     this.setState(
                                                                         {
                                                                             enableLSP:
@@ -2419,7 +2419,7 @@ export default class Receive extends React.Component<
                                                 )}
 
                                             {(!enableLSP ||
-                                                flowLspNotConfigured ||
+                                                lspNotConfigured ||
                                                 (lspIsActive &&
                                                     !flowWraps)) && (
                                                 <>

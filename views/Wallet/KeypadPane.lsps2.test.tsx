@@ -69,7 +69,9 @@ const collect = (node: any, out: any[] = []): any[] => {
 };
 
 // 47,650 of inbound, of which 43,650 is left after the per-channel margin
-const makeKeypad = () => {
+const makeKeypad = (
+    lspFlags = { flowLspNotConfigured: false, lspNotConfigured: false }
+) => {
     const view = new KeypadPane({
         navigation: { navigate: jest.fn(), addListener: jest.fn() },
         ChannelsStore: {
@@ -78,14 +80,15 @@ const makeKeypad = () => {
             inboundForReceive: 43650
         },
         SettingsStore: { settings: { enableLSP: true } },
+        NodeInfoStore: { flowLspNotConfigured: () => lspFlags },
         CashuStore: { mintUrls: [] },
         SyncStore: { isSyncing: false },
         UnitsStore: { units: 'sats' }
     } as unknown as React.ComponentProps<typeof KeypadPane>);
-    view.state = { ...view.state, flowLspNotConfigured: false };
     view.setState = jest.fn((update: any) => {
         view.state = { ...view.state, ...update };
     });
+    view.handleLsp();
     return view;
 };
 
@@ -120,6 +123,17 @@ describe('KeypadPane inbound hint', () => {
 
         enter(view, '40000');
         expect(view.state.needInbound).toBe(false);
+    });
+
+    // regtest and plain signet have no Flow host (#5681)
+    it('compares it on a network with no Flow host too', () => {
+        const view = makeKeypad({
+            flowLspNotConfigured: true,
+            lspNotConfigured: false
+        });
+
+        enter(view, '45000');
+        expect(view.state.needInbound).toBe(true);
     });
 
     it("skips Flow's 50,000 sat prompt under LSPS2", () => {

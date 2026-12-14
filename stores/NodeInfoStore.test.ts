@@ -21,7 +21,8 @@ jest.mock('../utils/BackendUtils', () => ({
         getNetworkInfo: jest.fn(),
         supportsOffers: jest.fn(() => false),
         supportsListingOffers: jest.fn(() => false),
-        isLocalWallet: jest.fn(() => false)
+        isLocalWallet: jest.fn(() => false),
+        isLsps2Active: jest.fn(() => false)
     }
 }));
 
@@ -167,6 +168,7 @@ describe('NodeInfoStore.getNetworkInfo', () => {
 
 describe('NodeInfoStore.flowLspNotConfigured', () => {
     const isLocalWallet = (BackendUtils as any).isLocalWallet as jest.Mock;
+    const isLsps2Active = (BackendUtils as any).isLsps2Active as jest.Mock;
     const makeStore = (settingsStore: any, features: any = {}) => {
         const store = new NodeInfoStore({} as any, settingsStore);
         store.nodeInfo = { features, isRegTest: true };
@@ -177,6 +179,7 @@ describe('NodeInfoStore.flowLspNotConfigured', () => {
     beforeEach(() => {
         mockLspConfig.flowHost = 'https://flow.test';
         isLocalWallet.mockReturnValue(false);
+        isLsps2Active.mockReturnValue(false);
     });
 
     it('reads the Flow host for the wallet settings and the node network', () => {
@@ -208,7 +211,21 @@ describe('NodeInfoStore.flowLspNotConfigured', () => {
         // the node itself is ready; only the host is missing
         expect(store.flowLspNotConfigured()).toMatchObject({
             flowLspNotConfigured: true,
+            lspNotConfigured: true,
             nodeNotConfigured: false
+        });
+    });
+
+    it('leaves the LSP on without a Flow host while the node runs an LSPS2 LSP', () => {
+        mockLspConfig.flowHost = '';
+        isLocalWallet.mockReturnValue(true);
+        isLsps2Active.mockReturnValue(true);
+        const store = makeStore({ implementation: 'ldk-node', settings: {} });
+
+        // only what is Flow's own stays off
+        expect(store.flowLspNotConfigured()).toMatchObject({
+            flowLspNotConfigured: true,
+            lspNotConfigured: false
         });
     });
 
@@ -242,6 +259,7 @@ describe('NodeInfoStore.flowLspNotConfigured', () => {
 
         expect(store.flowLspNotConfigured()).toMatchObject({
             flowLspNotConfigured: true,
+            lspNotConfigured: true,
             nodeNotConfigured: true
         });
     });
