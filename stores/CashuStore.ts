@@ -7263,7 +7263,11 @@ export default class CashuStore {
                             !remaining.includes(token) &&
                             !(takenOver && spentTokens.has(token.encodedToken))
                     ),
-                    takenOver ? [] : spent
+                    takenOver ? [] : spent,
+                    remaining.filter(
+                        (token) =>
+                            token.claimInterrupted || token.restorePending
+                    )
                 );
                 return;
             }
@@ -7337,23 +7341,42 @@ export default class CashuStore {
     /**
      * Record what a sweep stopped by reset() got done in the stored queues
      * of the wallet it was started for: claimed and spent tokens leave the
-     * pending queue, spent ones join the spent list
+     * pending queue, spent ones join the spent list, and cut-off / restore
+     * flags are written onto matching queued tokens
      */
     private saveStoppedSweep = async (
         nodeDir: string,
         settled: CashuToken[],
-        spent: CashuToken[]
+        spent: CashuToken[],
+        flagged: CashuToken[] = []
     ) => {
-        if (settled.length === 0) return;
+        if (settled.length === 0 && flagged.length === 0) return;
         const settledTokens = new Set(
             settled.map((token) => token.encodedToken)
+        );
+        const flaggedByEncoded = new Map(
+            flagged.map((token) => [token.encodedToken, token])
         );
         const pendingKey = `${nodeDir}-cashu-offline-pending-tokens`;
         const storedPending = await Storage.getItem(pendingKey);
         const pending: any[] = storedPending ? JSON.parse(storedPending) : [];
         await Storage.setItem(
             pendingKey,
-            pending.filter((token) => !settledTokens.has(token.encodedToken))
+            pending
+                .filter((token) => !settledTokens.has(token.encodedToken))
+                .map((token) => {
+                    const updated = flaggedByEncoded.get(token.encodedToken);
+                    if (!updated) return token;
+                    return {
+                        ...token,
+                        ...(updated.claimInterrupted
+                            ? { claimInterrupted: true }
+                            : {}),
+                        ...(updated.restorePending
+                            ? { restorePending: true }
+                            : {})
+                    };
+                })
         );
         if (spent.length > 0) {
             const spentKey = `${nodeDir}-cashu-offline-spent-tokens`;

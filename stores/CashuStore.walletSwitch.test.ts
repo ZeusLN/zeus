@@ -39,6 +39,8 @@ const mockCdk = {
     // Claims of these tokens fail with a mint error that is neither
     // already spent nor a network error
     failTokens: [] as string[],
+    // Claims of these tokens fail with a Network error
+    networkErrorTokens: [] as string[],
     // The first claim of each of these tokens waits until the test answers
     // it through heldClaims
     holdTokens: [] as string[],
@@ -99,6 +101,12 @@ jest.mock('../cashu-cdk', () => ({
             mockCdk.redeemed.includes(encodedToken)
         ) {
             throw new Error('Token already spent');
+        }
+        if (mockCdk.networkErrorTokens.includes(encodedToken)) {
+            throw Object.assign(
+                new Error('Http transport error None: connection reset'),
+                { type: 'Network' }
+            );
         }
         if (mockCdk.failTokens.includes(encodedToken)) {
             throw new Error('Mint returned an unknown error');
@@ -220,6 +228,7 @@ const startOnWalletA = async (
     mockCdk.answerFirstClaim = undefined;
     mockCdk.spentTokens = [];
     mockCdk.failTokens = [];
+    mockCdk.networkErrorTokens = [];
     mockCdk.holdTokens = [];
     mockCdk.heldClaims = {};
     mockCdk.holdMint = newMint ?? '';
@@ -1049,7 +1058,7 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
 
             switchToWalletB();
             const openB = store.initializeWallets();
-            await flush();
+            await new Promise(setImmediate);
             expect(mockCdk.openMnemonic).toBe(SEED_A);
 
             // Receive rejects as spent; switch already happened so restore
@@ -1081,7 +1090,7 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
             // must keep wallet A open until restore settles
             switchToWalletB();
             const openB = store.initializeWallets();
-            await flush();
+            await new Promise(setImmediate);
             expect(mockCdk.openMnemonic).toBe(SEED_A);
 
             // Restore succeeds on wallet A's still-open DB
@@ -1105,7 +1114,7 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
 
             switchToWalletB();
             const openB = store.initializeWallets();
-            await flush();
+            await new Promise(setImmediate);
             expect(mockCdk.openMnemonic).toBe(SEED_A);
 
             // Restore added nothing on wallet A's untouched DB
@@ -1116,6 +1125,116 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
 
             expect(storedTokens(PENDING_A)).toEqual(['token-2-for-wallet-A']);
             expect(storedTokens(SPENT_A)).toEqual(['token-1-for-wallet-A']);
+        });
+
+        it('persists claimInterrupted when the wallet switches during a cut-off claim', async () => {
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            mockCdk.answerFirstClaim!();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[1].claimInterrupted).toBeUndefined();
+        });
+
+        it('persists claimInterrupted alongside a settled token when the wallet switches mid-sweep', async () => {
+            await startOnWalletA(
+                ['token-1-for-wallet-A', 'token-2-for-wallet-A'],
+                undefined,
+                {
+                    'token-1-for-wallet-A': 'https://mint-a.example',
+                    'token-2-for-wallet-A': 'https://mint-a2.example'
+                }
+            );
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+            mockCdk.holdTokens = ['token-2-for-wallet-A'];
+
+            // token-1 fails with Network (sets claimInterrupted), then
+            // token-2 starts on another mint and hangs while we switch
+            mockCdk.answerFirstClaim!();
+            await new Promise(setImmediate);
+            expect(mockCdk.heldClaims['token-2-for-wallet-A']).toBeDefined();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            mockCdk.heldClaims['token-2-for-wallet-A']();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+        });
+
+        it('persists restorePending when the wallet switches during an unsettled restore', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            flagTokenAAsInterrupted();
+
+            mockCdk.answerFirstClaim!();
+            await flush();
+            expect(mockCdk.answerRestore).toBeDefined();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            // Gate busy -> token-1 becomes restorePending while switched away
+            mockCdk.answerRestore!(null);
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[0].restorePending).toBe(true);
+            expect(stored[1].claimInterrupted).toBeUndefined();
+            expect(stored[1].restorePending).toBeUndefined();
+        });
+
+        it('does not clear an existing restorePending flag when saving a late stopped sweep', async () => {
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+
+            // Simulate a newer sweep having already marked token-1 restorePending
+            const existing = JSON.parse(mockKeychain[PENDING_A]);
+            existing[0].claimInterrupted = true;
+            existing[0].restorePending = true;
+            mockKeychain[PENDING_A] = JSON.stringify(existing);
+
+            mockCdk.answerFirstClaim!();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[0].restorePending).toBe(true);
         });
 
         it.each([
