@@ -860,6 +860,11 @@ describe('Cashu P2PK lock duration helpers', () => {
         expect(encodeCustomLockDuration('-2', 'hours')).toBe('');
         expect(encodeCustomLockDuration('1.5', 'hours')).toBe('');
         expect(encodeCustomLockDuration('abc', 'hours')).toBe('');
+        expect(encodeCustomLockDuration('1e2', 'days')).toBe('');
+        expect(encodeCustomLockDuration(1e21, 'days')).toBe('');
+        expect(encodeCustomLockDuration(Number.MAX_SAFE_INTEGER, 'hours')).toBe(
+            ''
+        );
 
         expect(parseCashuLockDuration('1d')).toEqual({
             kind: 'preset',
@@ -883,6 +888,23 @@ describe('Cashu P2PK lock duration helpers', () => {
         expect(parseCashuLockDuration('1 semana')).toBeNull();
         expect(parseCashuLockDuration('1 Day')).toBeNull();
         expect(parseCashuLockDuration('custom:0:days')).toBeNull();
+        expect(
+            parseCashuLockDuration(`custom:${'9'.repeat(308)}:hours`)
+        ).toBeNull();
+        expect(
+            parseCashuLockDuration(`custom:${Number.MAX_SAFE_INTEGER}:hours`)
+        ).toBeNull();
+    });
+
+    it('rejects overflowing custom durations instead of returning Infinity', () => {
+        expect(
+            cashuLockDurationToSeconds(`custom:${'9'.repeat(308)}:hours`)
+        ).toBeUndefined();
+        expect(
+            cashuLockDurationToSeconds(
+                `custom:${Number.MAX_SAFE_INTEGER}:hours`
+            )
+        ).toBeUndefined();
     });
 
     it('converts presets and custom durations to exact seconds', () => {

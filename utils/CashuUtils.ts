@@ -185,6 +185,8 @@ export const CASHU_LOCK_PRESETS: ReadonlyArray<CashuLockPresetMeta> = [
     { id: 'forever', labelKey: 'cashu.duration.forever', seconds: undefined }
 ];
 
+const POSITIVE_INT_RE = /^[1-9]\d*$/;
+
 const CUSTOM_LOCK_DURATION_RE =
     /^custom:([1-9]\d*):(hours|days|weeks|months|years)$/;
 
@@ -192,6 +194,21 @@ export const isCashuLockDurationUnit = (
     value: string | undefined
 ): value is CashuLockDurationUnit =>
     CASHU_LOCK_DURATION_UNITS.some((item) => item.unit === value);
+
+const isValidCustomLockDuration = (
+    value: number,
+    unit: CashuLockDurationUnit
+): boolean => {
+    if (!Number.isSafeInteger(value) || value <= 0) return false;
+    const unitMeta = CASHU_LOCK_DURATION_UNITS.find(
+        (item) => item.unit === unit
+    );
+    if (!unitMeta) return false;
+    return (
+        value <= Math.floor(Number.MAX_SAFE_INTEGER / unitMeta.seconds) &&
+        Number.isSafeInteger(value * unitMeta.seconds)
+    );
+};
 
 /**
  * Encodes a custom P2PK lock duration as a locale-independent string so
@@ -201,8 +218,15 @@ export const encodeCustomLockDuration = (
     value: string | number,
     unit: CashuLockDurationUnit
 ): string => {
-    const numValue = typeof value === 'number' ? value : Number(value.trim());
-    if (!Number.isInteger(numValue) || numValue <= 0) return '';
+    let numValue: number;
+    if (typeof value === 'number') {
+        numValue = value;
+    } else {
+        const trimmed = value.trim();
+        if (!POSITIVE_INT_RE.test(trimmed)) return '';
+        numValue = Number(trimmed);
+    }
+    if (!isValidCustomLockDuration(numValue, unit)) return '';
     return `custom:${numValue}:${unit}`;
 };
 
@@ -215,9 +239,9 @@ export const parseCashuLockDuration = (
 
     const match = CUSTOM_LOCK_DURATION_RE.exec(duration);
     if (!match) return null;
-    const value = parseInt(match[1], 10);
+    const value = Number(match[1]);
     const unit = match[2] as CashuLockDurationUnit;
-    if (!Number.isFinite(value) || value <= 0) return null;
+    if (!isValidCustomLockDuration(value, unit)) return null;
     return { kind: 'custom', value, unit };
 };
 
@@ -237,7 +261,9 @@ export const cashuLockDurationToSeconds = (
     const unitMeta = CASHU_LOCK_DURATION_UNITS.find(
         (item) => item.unit === parsed.unit
     );
-    return unitMeta ? parsed.value * unitMeta.seconds : undefined;
+    if (!unitMeta) return undefined;
+    const seconds = parsed.value * unitMeta.seconds;
+    return Number.isSafeInteger(seconds) && seconds > 0 ? seconds : undefined;
 };
 
 /**
