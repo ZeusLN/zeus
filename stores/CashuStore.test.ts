@@ -529,6 +529,199 @@ describe('CashuStore synchronizable seed recovery', () => {
         expect(getRawItem).not.toHaveBeenCalled();
         expect(CashuDevKit.initializeWallet).toHaveBeenCalledTimes(1);
     });
+
+    it('does not apply a delayed loadStoredSeed after reset', async () => {
+        Platform.OS = 'android';
+        let resolvePhrase!: (value: string | false) => void;
+        (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+            if (key === 'lnd-cashu-seed-version') {
+                return Promise.resolve('v2-bip39');
+            }
+            if (key === 'lnd-cashu-seed-phrase') {
+                return new Promise((resolve) => {
+                    resolvePhrase = resolve;
+                });
+            }
+            return Promise.resolve(false);
+        });
+        const store = newStore();
+
+        const init = store.initializeCDK();
+        store.reset();
+        resolvePhrase(JSON.stringify(words));
+
+        expect(await init).toBe(false);
+        expect(store.seedPhrase).toBeUndefined();
+        expect(store.seedVersion).toBeUndefined();
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+    });
+
+    it('does not continue after a loadStoredSeed miss if the wallet changed', async () => {
+        Platform.OS = 'android';
+        let resolvePhrase!: (value: string | false) => void;
+        (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+            if (key === 'walletA-cashu-seed-phrase') {
+                return new Promise((resolve) => {
+                    resolvePhrase = resolve;
+                });
+            }
+            return Promise.resolve(false);
+        });
+        const settingsStore: any = {
+            implementation: 'lnd',
+            lndDir: 'walletA'
+        };
+        const store = new CashuStore(
+            settingsStore,
+            {} as any,
+            {} as any,
+            {} as any
+        );
+
+        const init = store.initializeCDK();
+        settingsStore.lndDir = 'walletB';
+        resolvePhrase(false);
+
+        expect(await init).toBe(false);
+        expect(store.seedPhrase).toBeUndefined();
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+    });
+
+    it('does not generate a seed under the next wallet if switched during hasLegacySeed', async () => {
+        Platform.OS = 'android';
+        let resolveLegacy!: (value: string | false) => void;
+        const legacyRequested = new Promise<void>((resolve) => {
+            (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+                if (key === 'walletA-cashu-seed') {
+                    resolve();
+                    return new Promise((res) => {
+                        resolveLegacy = res;
+                    });
+                }
+                return Promise.resolve(false);
+            });
+        });
+        const settingsStore: any = {
+            implementation: 'lnd',
+            lndDir: 'walletA'
+        };
+        const store = new CashuStore(
+            settingsStore,
+            {} as any,
+            {} as any,
+            {} as any
+        );
+
+        const init = store.initializeCDK();
+        await legacyRequested;
+        settingsStore.lndDir = 'walletB';
+        resolveLegacy(false);
+
+        expect(await init).toBe(false);
+        expect(store.seedPhrase).toBeUndefined();
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+    });
+
+    it('does not set storedSeedBlockReason when a stale read fails after reset', async () => {
+        Platform.OS = 'android';
+        let rejectPhrase!: (err: Error) => void;
+        (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+            if (key === 'lnd-cashu-seed-phrase') {
+                return new Promise((_, reject) => {
+                    rejectPhrase = reject;
+                });
+            }
+            return Promise.resolve(false);
+        });
+        const store = newStore();
+
+        const init = store.initializeCDK();
+        store.reset();
+        rejectPhrase(new Error('keychain unavailable'));
+
+        expect(await init).toBe(false);
+        expect((store as any).storedSeedBlockReason).toBeUndefined();
+    });
+
+    it('does not set storedSeedBlockReason when a stale legacy check resolves after reset', async () => {
+        Platform.OS = 'android';
+        let resolveLegacy!: (value: string | false) => void;
+        const legacyRequested = new Promise<void>((resolve) => {
+            (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+                if (key === 'lnd-cashu-seed') {
+                    resolve();
+                    return new Promise((res) => {
+                        resolveLegacy = res;
+                    });
+                }
+                return Promise.resolve(false);
+            });
+        });
+        const store = newStore();
+
+        const init = store.initializeCDK();
+        await legacyRequested;
+        store.reset();
+        resolveLegacy('AAAA');
+
+        expect(await init).toBe(false);
+        expect((store as any).storedSeedBlockReason).toBeUndefined();
+    });
+
+    it('does not apply a delayed sync-partition recovery after reset', async () => {
+        Platform.OS = 'ios';
+        let resolveSync!: (value: string | null) => void;
+        const syncRequested = new Promise<void>((resolve) => {
+            (getRawItem as jest.Mock).mockImplementation(() => {
+                resolve();
+                return new Promise((res) => {
+                    resolveSync = res;
+                });
+            });
+        });
+        const store = newStore();
+
+        const init = store.initializeCDK();
+        await syncRequested;
+        store.reset();
+        resolveSync(JSON.stringify(words));
+
+        expect(await init).toBe(false);
+        expect(store.seedPhrase).toBeUndefined();
+        expect(store.seedVersion).toBeUndefined();
+        expect(Storage.setItem).not.toHaveBeenCalled();
+        expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+    });
+
+    it('does not repopulate seedPhrase if reset runs while persisting a generated seed', async () => {
+        Platform.OS = 'android';
+        let resolveWrite!: (value: boolean) => void;
+        const writeStarted = new Promise<void>((resolve) => {
+            (Storage.setItem as jest.Mock).mockImplementation((key: string) => {
+                if (key === 'lnd-cashu-seed-phrase') {
+                    resolve();
+                    return new Promise((res) => {
+                        resolveWrite = res;
+                    });
+                }
+                return Promise.resolve(true);
+            });
+        });
+        const store = newStore();
+
+        const init = store.initializeCDK();
+        await writeStarted;
+        store.reset();
+        resolveWrite(true);
+
+        expect(await init).toBe(false);
+        expect(store.seedPhrase).toBeUndefined();
+        expect(store.seedVersion).toBeUndefined();
+        expect(CashuDevKit.initializeWallet).not.toHaveBeenCalled();
+    });
 });
 
 describe('CashuStore pending item checks before init', () => {

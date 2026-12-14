@@ -463,8 +463,9 @@ export default class CashuStore {
             return false;
         }
 
-        // Read before the wait for receives below, which a wallet switch
-        // can outlast
+        // Read before any awaits (storage reads, seed persistence, wait for
+        // receives) so a wallet switch or reset stops this run from mutating
+        // or writing under the next wallet
         const session = this.walletSession;
         const sessionNodeDir = this.getNodeDir();
 
@@ -477,7 +478,13 @@ export default class CashuStore {
                 // it is used rather than replaced: remote nodes share the
                 // 'lnd' namespace with embedded LND wallets created without
                 // an lndDir.
-                await this.loadStoredSeed();
+                await this.loadStoredSeed(session, sessionNodeDir);
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    console.log(
+                        'CDK: wallet changed during seed load, not opening'
+                    );
+                    return false;
+                }
 
                 // Get mnemonic from seed derivation
                 mnemonic = this.getCDKMnemonic();
@@ -500,20 +507,41 @@ export default class CashuStore {
                     // synchronizable partition; generating a new one here
                     // would permanently shadow it under copy-if-missing.
                     // Check there before generating.
-                    mnemonic = await this.recoverSeedFromSyncPartition();
-                }
-                if (!mnemonic && (await this.hasLegacySeed())) {
-                    // A v1 wallet keeps only its seed bytes and version
-                    // until its first CDK start derives a phrase from its
-                    // LND seed, which a remote node sharing the namespace
-                    // does not have. A generated seed would replace it and
-                    // mark it v2-bip39, so the v1 restore would never run.
-                    this.storedSeedBlockReason = 'legacyV1';
-                    throw new Error(
-                        'Stored v1 cashu seed has no phrase yet, not generating a new one'
+                    mnemonic = await this.recoverSeedFromSyncPartition(
+                        session,
+                        sessionNodeDir
                     );
+                    if (this.walletChangedSince(session, sessionNodeDir)) {
+                        console.log(
+                            'CDK: wallet changed during seed recovery, not opening'
+                        );
+                        return false;
+                    }
+                }
+                if (!mnemonic) {
+                    const legacySeed = await this.hasLegacySeed(sessionNodeDir);
+                    if (this.walletChangedSince(session, sessionNodeDir)) {
+                        console.log(
+                            'CDK: wallet changed during legacy seed check, not opening'
+                        );
+                        return false;
+                    }
+                    if (legacySeed) {
+                        // A v1 wallet keeps only its seed bytes and version
+                        // until its first CDK start derives a phrase from its
+                        // LND seed, which a remote node sharing the namespace
+                        // does not have. A generated seed would replace it and
+                        // mark it v2-bip39, so the v1 restore would never run.
+                        this.storedSeedBlockReason = 'legacyV1';
+                        throw new Error(
+                            'Stored v1 cashu seed has no phrase yet, not generating a new one'
+                        );
+                    }
                 }
             } catch (e) {
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    return false;
+                }
                 if (!this.storedSeedBlockReason) {
                     this.storedSeedBlockReason = 'unusable';
                 }
@@ -524,20 +552,19 @@ export default class CashuStore {
                 // and recover funds if a flow is interrupted.
                 mnemonic = bip39scure.generateMnemonic(BIP39_WORD_LIST, 128);
                 const derivedSeedPhrase = mnemonic.split(' ');
-                const nodeDir = this.getNodeDir();
 
                 // Do not initialize with a seed that is not persisted: ecash
                 // received under it would be unrecoverable after a restart
                 try {
                     const seedStored = await Storage.setItem(
-                        nodeDir + '-cashu-seed-phrase',
+                        sessionNodeDir + '-cashu-seed-phrase',
                         derivedSeedPhrase
                     );
                     if (!seedStored) {
                         throw new Error('Seed phrase write returned false');
                     }
                     const versionStored = await Storage.setItem(
-                        nodeDir + '-cashu-seed-version',
+                        sessionNodeDir + '-cashu-seed-version',
                         'v2-bip39'
                     );
                     if (!versionStored) {
@@ -547,6 +574,13 @@ export default class CashuStore {
                     console.error(
                         'CDK: Failed to persist generated mnemonic, not initializing:',
                         storageErr
+                    );
+                    return false;
+                }
+
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    console.log(
+                        'CDK: wallet changed while persisting generated seed, not opening'
                     );
                     return false;
                 }
@@ -804,9 +838,8 @@ export default class CashuStore {
      * Whether this wallet has a v1 cashu seed: seed bytes, or the v1
      * version, stored without a seed phrase.
      */
-    private hasLegacySeed = async (): Promise<boolean> => {
+    private hasLegacySeed = async (nodeDir: string): Promise<boolean> => {
         if (this.seed || this.seedVersion === 'v1') return true;
-        const nodeDir = this.getNodeDir();
         const [storedSeedVersion, storedSeed] = await Promise.all([
             Storage.getItem(`${nodeDir}-cashu-seed-version`),
             Storage.getItem(`${nodeDir}-cashu-seed`)
@@ -835,13 +868,16 @@ export default class CashuStore {
      * or malformed read throws, since the entry may be the wallet's only
      * seed.
      */
-    private loadStoredSeed = async (): Promise<void> => {
+    private loadStoredSeed = async (
+        session: number,
+        nodeDir: string
+    ): Promise<void> => {
         if (this.seedPhrase && this.seedPhrase.length > 0) return;
-        const nodeDir = this.getNodeDir();
         const [storedSeedVersion, storedSeedPhrase] = await Promise.all([
             Storage.getItem(`${nodeDir}-cashu-seed-version`),
             Storage.getItem(`${nodeDir}-cashu-seed-phrase`)
         ]);
+        if (this.walletChangedSince(session, nodeDir)) return;
         if (!storedSeedPhrase) return;
         const words = JSON.parse(storedSeedPhrase);
         if (
@@ -864,14 +900,17 @@ export default class CashuStore {
      * persists the recovered seed device-locally so subsequent boots read it
      * through Storage.
      */
-    private recoverSeedFromSyncPartition = async (): Promise<string | null> => {
+    private recoverSeedFromSyncPartition = async (
+        session: number,
+        nodeDir: string
+    ): Promise<string | null> => {
         if (Platform.OS !== 'ios') return null;
-        const nodeDir = this.getNodeDir();
         try {
             const syncJson = await getRawItem(
                 `${KEY_PREFIX}${nodeDir}-cashu-seed-phrase`,
                 true
             );
+            if (this.walletChangedSince(session, nodeDir)) return null;
             // Only a confirmed miss permits initializeCDK to generate a seed.
             // An unreadable or malformed entry may be the wallet's only seed.
             if (syncJson === null) return null;
