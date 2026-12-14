@@ -30,8 +30,18 @@ interface NWCAddressSettingsProps {
     LightningAddressStore: LightningAddressStore;
 }
 
+const remoteFields = {
+    allowComments: 'allow_comments',
+    zapReceiptsEnabled: 'zap_receipts_enabled',
+    notifications: 'notifications'
+} as const;
+
+type Preference = keyof typeof remoteFields;
+
 interface NWCAddressSettingsState {
-    allowComments: boolean | undefined;
+    saving: boolean;
+    unsaved: Preference[];
+    allowComments: boolean;
     zapReceiptsEnabled: boolean;
     notifications: number;
 }
@@ -49,6 +59,8 @@ export default class NWCAddressSettings extends React.Component<
         const { settings } = SettingsStore;
 
         this.state = {
+            saving: false,
+            unsaved: [],
             allowComments: settings.lightningAddress?.allowComments
                 ? true
                 : false,
@@ -60,6 +72,51 @@ export default class NWCAddressSettings extends React.Component<
                     : 1
         };
     }
+
+    private savePreference = async <K extends Preference>(
+        key: K,
+        value: NWCAddressSettingsState[K]
+    ) => {
+        const { LightningAddressStore, SettingsStore } = this.props;
+        const previous = this.state[key];
+        this.setState({ [key]: value, saving: true } as Pick<
+            NWCAddressSettingsState,
+            K | 'saving'
+        >);
+        try {
+            await LightningAddressStore.update({ [remoteFields[key]]: value });
+        } catch {
+            this.setState({ [key]: previous, saving: false } as Pick<
+                NWCAddressSettingsState,
+                K | 'saving'
+            >);
+            return;
+        }
+
+        // The server accepted this value. A refused local write can also
+        // resolve with the old settings instead of rejecting.
+        let saved = false;
+        try {
+            const settings = await SettingsStore.updateSettingsGroup(
+                'lightningAddress',
+                { [key]: value }
+            );
+            saved = Object.is(settings.lightningAddress?.[key], value);
+        } catch {
+            // Keep the acknowledged value and warn below.
+        }
+        this.setState(({ unsaved }) => {
+            const remaining = unsaved.filter((field) => field !== key);
+            if (!saved) remaining.push(key);
+            return { saving: false, unsaved: remaining };
+        });
+
+        if (key === 'notifications' && value === 1) {
+            LightningAddressStore.updatePushCredentials().catch((e) =>
+                console.log('Failed to update push credentials', e)
+            );
+        }
+    };
 
     confirmDelete = () => {
         Alert.alert(
@@ -96,8 +153,9 @@ export default class NWCAddressSettings extends React.Component<
     render() {
         const { navigation, SettingsStore, LightningAddressStore } = this.props;
         const { allowComments, zapReceiptsEnabled, notifications } = this.state;
-        const { settings, updateSettingsGroup } = SettingsStore;
-        const { loading, update, error_msg } = LightningAddressStore;
+        const { settings } = SettingsStore;
+        const { loading, error_msg } = LightningAddressStore;
+        const disabled = loading || this.state.saving;
 
         return (
             <Screen>
@@ -123,6 +181,13 @@ export default class NWCAddressSettings extends React.Component<
                         navigation={navigation}
                     />
                     <ScrollView style={{ paddingHorizontal: 15, marginTop: 5 }}>
+                        {this.state.unsaved.length > 0 && (
+                            <ErrorMessage
+                                message={localeString(
+                                    'views.Settings.LightningAddressSettings.localSaveFailed'
+                                )}
+                            />
+                        )}
                         {error_msg && (
                             <ErrorMessage message={error_msg} dismissable />
                         )}
@@ -149,29 +214,14 @@ export default class NWCAddressSettings extends React.Component<
                                 style={{ alignSelf: 'center', marginLeft: 5 }}
                             >
                                 <Switch
-                                    value={allowComments ?? true}
-                                    disabled={loading}
-                                    onValueChange={async (value: boolean) => {
-                                        const next = value;
-                                        this.setState({
-                                            allowComments: next
-                                        });
-                                        try {
-                                            await update({
-                                                allow_comments: next
-                                            });
-                                            await updateSettingsGroup(
-                                                'lightningAddress',
-                                                {
-                                                    allowComments: next
-                                                }
-                                            );
-                                        } catch (e) {
-                                            this.setState({
-                                                allowComments: !next
-                                            });
-                                        }
-                                    }}
+                                    value={allowComments}
+                                    disabled={disabled}
+                                    onValueChange={(value: boolean) =>
+                                        this.savePreference(
+                                            'allowComments',
+                                            value
+                                        )
+                                    }
                                 />
                             </View>
                         </View>
@@ -207,28 +257,13 @@ export default class NWCAddressSettings extends React.Component<
                             >
                                 <Switch
                                     value={zapReceiptsEnabled}
-                                    disabled={loading}
-                                    onValueChange={async (value: boolean) => {
-                                        const next = value;
-                                        this.setState({
-                                            zapReceiptsEnabled: next
-                                        });
-                                        try {
-                                            await update({
-                                                zap_receipts_enabled: next
-                                            });
-                                            await updateSettingsGroup(
-                                                'lightningAddress',
-                                                {
-                                                    zapReceiptsEnabled: next
-                                                }
-                                            );
-                                        } catch (e) {
-                                            this.setState({
-                                                zapReceiptsEnabled: !next
-                                            });
-                                        }
-                                    }}
+                                    disabled={disabled}
+                                    onValueChange={(value: boolean) =>
+                                        this.savePreference(
+                                            'zapReceiptsEnabled',
+                                            value
+                                        )
+                                    }
                                 />
                             </View>
                         </View>
@@ -239,34 +274,11 @@ export default class NWCAddressSettings extends React.Component<
                                 )}
                                 titleColor={themeColor('text')}
                                 selectedValue={notifications}
-                                onValueChange={async (value: number) => {
-                                    const prev = notifications;
-                                    this.setState({ notifications: value });
-                                    try {
-                                        await update({
-                                            notifications: value
-                                        });
-                                        await updateSettingsGroup(
-                                            'lightningAddress',
-                                            {
-                                                notifications: value
-                                            }
-                                        );
-                                        if (value === 1) {
-                                            LightningAddressStore.updatePushCredentials().catch(
-                                                (e) =>
-                                                    console.log(
-                                                        'Failed to update push credentials',
-                                                        e
-                                                    )
-                                            );
-                                        }
-                                    } catch (e) {
-                                        this.setState({ notifications: prev });
-                                    }
-                                }}
+                                onValueChange={(value: number) =>
+                                    this.savePreference('notifications', value)
+                                }
                                 values={NOTIFICATIONS_PREF_KEYS}
-                                disabled={loading}
+                                disabled={disabled}
                             />
                         </View>
                         <ListItem

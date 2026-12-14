@@ -2017,6 +2017,7 @@
     "views.Settings.LightningAddress.viewPlusPerks": "View perks",
     "views.Settings.LightningAddressSettings.title": "Lightning address settings",
     "views.Settings.LightningAddressSettings.automaticallyAccept": "Automatically accept payments on startup",
+    "views.Settings.LightningAddressSettings.localSaveFailed": "ZEUS Pay accepted your changes, but this device could not save them. You may see older settings when you reopen this screen.",
     "views.Settings.LightningAddressSettings.allowComments": "Allow comments",
     "views.Settings.LightningAddressSettings.zapReceiptsEnabled": "Publish zap receipts",
     "views.Settings.LightningAddressSettings.zapReceiptsExplainer1": "When enabled, ZEUS Pay publishes a NIP-57 zap receipt to Nostr each time you are zapped, so the zap is visible in Nostr clients.",
