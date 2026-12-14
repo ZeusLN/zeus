@@ -56,6 +56,7 @@ export default class CreateNWCLightningAddress extends React.Component<
     focusListener: any = null;
     leaveOnFocus = false;
     private unmounted = false;
+    private testing = false;
 
     state = {
         nwcConnectionString: '',
@@ -296,29 +297,38 @@ export default class CreateNWCLightningAddress extends React.Component<
                                         }
                                         onPress={async () => {
                                             if (!tested) {
-                                                if (
-                                                    !(await this.checkScope(
-                                                        nwcConnectionString
-                                                    ))
-                                                ) {
-                                                    return;
-                                                }
-                                                testNWCConnectionString(
-                                                    nwcConnectionString
-                                                )
-                                                    .then((response) => {
-                                                        if (response.success) {
+                                                if (this.testing) return;
+                                                this.testing = true;
+                                                try {
+                                                    if (
+                                                        !(await this.checkScope(
+                                                            nwcConnectionString
+                                                        ))
+                                                    ) {
+                                                        return;
+                                                    }
+                                                    try {
+                                                        const response =
+                                                            await testNWCConnectionString(
+                                                                nwcConnectionString
+                                                            );
+                                                        if (
+                                                            !this.unmounted &&
+                                                            response.success
+                                                        ) {
                                                             this.setState({
                                                                 tested: true
                                                             });
                                                         }
-                                                    })
-                                                    .catch((e) =>
+                                                    } catch (e) {
                                                         console.log(
                                                             'Error testing NWC connection string',
                                                             e
-                                                        )
-                                                    );
+                                                        );
+                                                    }
+                                                } finally {
+                                                    this.testing = false;
+                                                }
                                             } else {
                                                 if (
                                                     switchTo ||

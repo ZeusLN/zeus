@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+    act,
     fireEvent,
     render,
     screen,
@@ -8,11 +9,15 @@ import {
 
 const mockGetInfo = jest.fn();
 const mockClose = jest.fn();
+const mockConstructor = jest.fn();
 jest.mock('@getalby/sdk', () => ({
-    NWCClient: jest.fn().mockImplementation(() => ({
-        getInfo: mockGetInfo,
-        close: mockClose
-    }))
+    NWCClient: jest.fn().mockImplementation((options: any) => {
+        mockConstructor(options);
+        return {
+            getInfo: mockGetInfo,
+            close: mockClose
+        };
+    })
 }));
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -27,13 +32,17 @@ jest.mock('../../components/Screen', () => {
 });
 jest.mock('../../components/Header', () => () => null);
 jest.mock('../../components/layout/Row', () => ({ Row: () => null }));
+let latestButtonOnPress: (() => Promise<void>) | undefined;
 jest.mock('../../components/Button', () => {
     const { Pressable, Text } = require('react-native');
-    return ({ title, onPress, disabled }: any) => (
-        <Pressable role="button" onPress={onPress} disabled={disabled}>
-            <Text>{title}</Text>
-        </Pressable>
-    );
+    return ({ title, onPress, disabled }: any) => {
+        latestButtonOnPress = onPress;
+        return (
+            <Pressable role="button" onPress={onPress} disabled={disabled}>
+                <Text>{title}</Text>
+            </Pressable>
+        );
+    };
 });
 jest.mock('../../components/TextInput', () => {
     const { TextInput } = require('react-native');
@@ -126,6 +135,7 @@ describe('CreateNWCLightningAddress connection permission check', () => {
     beforeEach(() => {
         mockGetInfo.mockReset();
         mockClose.mockReset();
+        mockConstructor.mockReset();
         jest.spyOn(console, 'log').mockImplementation(() => {});
     });
 
@@ -312,5 +322,79 @@ describe('CreateNWCLightningAddress connection permission check', () => {
             address_type: 'nwc'
         });
         expect(store.createNWC).not.toHaveBeenCalled();
+    });
+
+    it('ignores a second press in the same batch while testing the connection', async () => {
+        let resolveGetInfo: (info: any) => void = () => {};
+        mockGetInfo.mockReturnValue(
+            new Promise((resolve) => {
+                resolveGetInfo = resolve;
+            })
+        );
+        const store = makeStore();
+        await renderView(store);
+
+        expect(screen.getByRole('button', { name: TEST_TITLE })).toBeTruthy();
+        let firstPress: Promise<void> | undefined;
+        let secondPress: Promise<void> | undefined;
+        await act(async () => {
+            firstPress = latestButtonOnPress!();
+            secondPress = latestButtonOnPress!();
+        });
+
+        expect(mockConstructor).toHaveBeenCalledTimes(1);
+        expect(mockGetInfo).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            resolveGetInfo({ methods: ['get_info', 'make_invoice'] });
+            await Promise.all([firstPress, secondPress]);
+        });
+
+        expect(mockClose).toHaveBeenCalledTimes(1);
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(1);
+    });
+
+    it('guards the server test on continue-without-checking and allows retry after failure', async () => {
+        mockGetInfo.mockRejectedValue(new Error('RESTRICTED'));
+        let rejectServerTest: (err: Error) => void = () => {};
+        const store = makeStore();
+        store.testNWCConnectionString
+            .mockImplementationOnce(
+                () =>
+                    new Promise((_, reject) => {
+                        rejectServerTest = reject;
+                    })
+            )
+            .mockResolvedValueOnce({ success: true });
+
+        await renderView(store);
+        await press(TEST_TITLE);
+
+        expect(
+            screen.getByRole('button', { name: CONTINUE_TITLE })
+        ).toBeTruthy();
+        let firstPress: Promise<void> | undefined;
+        let secondPress: Promise<void> | undefined;
+        await act(async () => {
+            firstPress = latestButtonOnPress!();
+            secondPress = latestButtonOnPress!();
+        });
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(1);
+
+        // pressing again while the server test is still in flight is also ignored
+        await act(async () => {
+            await latestButtonOnPress!();
+        });
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(1);
+
+        await act(async () => {
+            rejectServerTest(new Error('server error'));
+            await Promise.all([firstPress, secondPress]);
+        });
+
+        // after the failed test settles, the guard is released for a retry
+        await press(CONTINUE_TITLE);
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(2);
+        expect(await screen.findByText(TEST_SUCCESS)).toBeTruthy();
     });
 });
