@@ -323,4 +323,49 @@ describe('SwapStatusPoller', () => {
 
         expect(mockNetworkFetch).not.toHaveBeenCalled();
     });
+
+    it('retries the same status when the message handler rejects', async () => {
+        mockNetworkFetch.mockResolvedValue(
+            reply(200, { status: 'transaction.claim.pending' })
+        );
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        start();
+        onmessage
+            .mockRejectedValueOnce(new Error('claim details fetch failed'))
+            .mockResolvedValue(undefined);
+
+        await tick();
+        await tick(INTERVAL);
+        await tick(INTERVAL);
+
+        expect(onmessage).toHaveBeenCalledTimes(2);
+        expect(messages(onmessage)).toEqual([
+            {
+                event: 'update',
+                args: [{ id: 'swap1', status: 'transaction.claim.pending' }]
+            },
+            {
+                event: 'update',
+                args: [{ id: 'swap1', status: 'transaction.claim.pending' }]
+            }
+        ]);
+    });
+
+    it('does not deliver a response that arrives after closing', async () => {
+        let resolveFetch: (res: any) => void = () => {};
+        mockNetworkFetch.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFetch = resolve;
+            })
+        );
+        start();
+
+        await tick();
+        poller.close();
+        resolveFetch(reply(200, { status: 'transaction.claim.pending' }));
+        await tick(INTERVAL * 5);
+
+        expect(onmessage).not.toHaveBeenCalled();
+        expect(mockNetworkFetch).toHaveBeenCalledTimes(1);
+    });
 });

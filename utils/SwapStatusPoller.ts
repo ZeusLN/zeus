@@ -69,6 +69,7 @@ export default class SwapStatusPoller {
                 headers: this.headers,
                 enableTor: true
             });
+            if (this.closed) return;
             const status = response.info().status;
             const result = response.json();
 
@@ -80,8 +81,8 @@ export default class SwapStatusPoller {
             } else if (status < 300) {
                 responded = true;
                 if (result?.status && result.status !== this.lastStatus) {
-                    this.lastStatus = result.status;
                     await this.emit({ id: this.swapId, ...result });
+                    this.lastStatus = result.status;
                 }
             }
         } catch (err) {
