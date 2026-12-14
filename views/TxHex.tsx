@@ -121,9 +121,10 @@ export default class TxHex extends React.Component<TxHexProps, TxHexState> {
                 }
             }
 
-            await TransactionsStore.broadcast(txHex);
+            const applied = await TransactionsStore.broadcast(txHex);
 
-            if (!TransactionsStore.error) {
+            // a result dropped as superseded is not on SendingOnChain
+            if (applied && !TransactionsStore.error) {
                 navigation.navigate('SendingOnChain');
             }
         } catch (error: any) {

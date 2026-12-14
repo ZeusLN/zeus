@@ -351,16 +351,35 @@ export default class TransactionsStore {
     // not once an on-chain send has taken them over
     private paymentOnScreen = () => this.sendScreenOwner !== 'onchain';
 
+    // Clears the previous send's screen state when a standalone on-chain
+    // broadcast or PSBT finalize takes the send screens over, matching
+    // dispatchSendCoins and startChannelFinalize
+    @action
+    private resetOnchainOutcome = () => {
+        this.sendScreenOwner = 'onchain';
+        this.funded_psbt = '';
+        this.error = false;
+        this.sendOutcomeUnknown = false;
+        this.error_msg = null;
+        this.txid = null;
+        this.publishSuccess = false;
+        this.crafting = false;
+    };
+
     @action
     // sendSeq is the sequence of the send that started this broadcast.
     // Without it the broadcast was started from TxHex or PSBT: it goes with
-    // the current sequence and takes the send screens over
-    public broadcast = async (raw_final_tx: string, sendSeq?: number) => {
-        if (sendSeq === undefined) this.sendScreenOwner = 'onchain';
+    // the current sequence and takes the send screens over. Resolves to
+    // whether the result was written to the store (false when superseded).
+    public broadcast = async (
+        raw_final_tx: string,
+        sendSeq?: number
+    ): Promise<boolean> => {
+        if (sendSeq === undefined) this.resetOnchainOutcome();
         const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
         const showsResult = () => isCurrent() && this.onchainOnScreen();
-        if (!isCurrent()) return;
+        if (!isCurrent()) return false;
         // the backend this publish goes to, for classifying its failure
         const { implementation } = this.settingsStore;
         if (showsResult()) this.loading = true;
@@ -393,23 +412,25 @@ export default class TransactionsStore {
                     const status = response.info().status;
                     const data = response.data;
                     if (status == 200) {
-                        runInAction(() => {
-                            if (!isCurrent()) return;
-                            if (showsResult()) {
+                        return runInAction(() => {
+                            if (!isCurrent()) return false;
+                            const applied = showsResult();
+                            if (applied) {
                                 this.txid = data || txid;
                                 this.publishSuccess = true;
                                 this.loading = false;
                             }
                             this.channelsStore.resetOpenChannel();
+                            return applied;
                         });
-                        return data;
                     } else {
                         const errorMsg = errorToUserFriendly(data);
-                        runInAction(() => {
-                            if (!showsResult()) return;
+                        return runInAction(() => {
+                            if (!showsResult()) return false;
                             this.error_msg = errorMsg;
                             this.error = true;
                             this.loading = false;
+                            return true;
                         });
                     }
                 })
@@ -417,11 +438,12 @@ export default class TransactionsStore {
                     const errorMsg = errorToUserFriendly(
                         err?.error || err?.message || err?.toString()
                     );
-                    runInAction(() => {
-                        if (!showsResult()) return;
+                    return runInAction(() => {
+                        if (!showsResult()) return false;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
+                        return true;
                     });
                 });
         }
@@ -432,21 +454,24 @@ export default class TransactionsStore {
             .then((data: any) => {
                 if (data.publish_error) {
                     const errorMsg = errorToUserFriendly(data.publish_error);
-                    runInAction(() => {
-                        if (!showsResult()) return;
+                    return runInAction(() => {
+                        if (!showsResult()) return false;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
+                        return true;
                     });
                 } else {
-                    runInAction(() => {
-                        if (!isCurrent()) return;
-                        if (showsResult()) {
+                    return runInAction(() => {
+                        if (!isCurrent()) return false;
+                        const applied = showsResult();
+                        if (applied) {
                             this.txid = txid;
                             this.publishSuccess = true;
                             this.loading = false;
                         }
                         this.channelsStore.resetOpenChannel();
+                        return applied;
                     });
                 }
             })
@@ -461,10 +486,10 @@ export default class TransactionsStore {
                                   (tx: any) => tx.tx_hash === txid
                               )
                             : undefined;
-                    runInAction(() => {
-                        if (!isCurrent()) return;
+                    return runInAction(() => {
+                        if (!isCurrent()) return false;
                         if (found) this.channelsStore.resetOpenChannel();
-                        if (!showsResult()) return;
+                        if (!showsResult()) return false;
                         if (found) {
                             this.txid = found;
                             this.publishSuccess = true;
@@ -476,17 +501,18 @@ export default class TransactionsStore {
                             this.sendOutcomeUnknown = true;
                         }
                         this.loading = false;
+                        return true;
                     });
-                    return;
                 }
                 const errorMsg = errorToUserFriendly(
                     error.publish_error || error.message
                 );
-                runInAction(() => {
-                    if (!showsResult()) return;
+                return runInAction(() => {
+                    if (!showsResult()) return false;
                     this.error_msg = errorMsg;
                     this.error = true;
                     this.loading = false;
+                    return true;
                 });
             });
     };
@@ -499,7 +525,7 @@ export default class TransactionsStore {
         defaultAccount?: boolean,
         sendSeq?: number
     ) => {
-        if (sendSeq === undefined) this.sendScreenOwner = 'onchain';
+        if (sendSeq === undefined) this.resetOnchainOutcome();
         const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
         const showsResult = () => isCurrent() && this.onchainOnScreen();
@@ -546,7 +572,7 @@ export default class TransactionsStore {
                         error?.message || error
                     );
                     runInAction(() => {
-                        if (!isCurrent()) return;
+                        if (!showsResult()) return;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
@@ -1341,10 +1367,12 @@ export default class TransactionsStore {
         // the released payment's send request may still be open (a hung
         // LNC stream or Tor request). Its late result is ignored, so it
         // would otherwise leave `loading` set for other screens that read
-        // it. Another payment still waiting on its request owns the flag,
-        // so leave it to that payment's result.
+        // it. Leave `loading` alone when another payment is still waiting
+        // on its request or an on-chain send owns the send screens.
         this.pendingSendSeqs.delete(seq);
-        if (this.pendingSendSeqs.size === 0) this.loading = false;
+        if (this.pendingSendSeqs.size === 0 && this.paymentOnScreen()) {
+            this.loading = false;
+        }
         return true;
     };
 
