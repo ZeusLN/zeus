@@ -909,7 +909,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
                 console.log('[LDK startup] startLdkNodeWallet returned');
                 SettingsStore.ldkNodeSyncing = false;
-                if (!isCurrent()) return;
+                if (!isCurrent() || ldkResult?.superseded) return;
                 if (ldkResult?.vssError) {
                     AlertStore.setVssError(ldkResult.vssError);
                 }

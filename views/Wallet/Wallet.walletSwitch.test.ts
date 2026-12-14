@@ -215,6 +215,8 @@ function setup(
         view.props[name] = { reset: jest.fn() };
     const { AlertStore, NodeInfoStore, BalanceStore, ChannelsStore } =
         view.props;
+    AlertStore.setVssError = jest.fn();
+    AlertStore.setEsploraError = jest.fn();
     AlertStore.setRgsError = jest.fn();
     AlertStore.checkNeutrinoPeers = jest.fn();
     NodeInfoStore.getNodeInfo = jest.fn(async () => {});
@@ -1718,5 +1720,23 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
         expect(settings.ldkNodeStarted).toBe(false);
         expect(settings.error).toBe(true);
+    });
+
+    it('exits without polling waitForLdkNodeReady or showing alerts when startLdkNodeWallet returns superseded', async () => {
+        const { settings, view, runner, refresh, ldk } = setup(0);
+        ldk.startLdkNodeWallet.mockResolvedValueOnce({
+            superseded: true,
+            esploraError: 'stale esplora error'
+        });
+
+        await runner.run(refresh);
+
+        expect(settings.ldkNodeSyncing).toBe(false);
+        expect(settings.fetchLock).toBe(false);
+        expect(settings.connecting).toBe(true);
+        expect(ldk.waitForLdkNodeReady).not.toHaveBeenCalled();
+        expect(view.props.AlertStore.setEsploraError).not.toHaveBeenCalled();
+        expect(view.props.AlertStore.setVssError).not.toHaveBeenCalled();
+        expect(view.props.AlertStore.setRgsError).not.toHaveBeenCalled();
     });
 });

@@ -232,8 +232,12 @@ describe('LdkNodeUtils', () => {
             expect(events).toEqual(['native-start-begin']);
 
             resolveStart();
-            await Promise.all([startPromise, stopPromise]);
+            const [startResult] = await Promise.all([
+                startPromise,
+                stopPromise
+            ]);
 
+            expect(startResult).toEqual({ superseded: true });
             expect(events).toEqual([
                 'native-start-begin',
                 'native-start-end',
@@ -292,9 +296,55 @@ describe('LdkNodeUtils', () => {
 
             // When the stale sync finally resolves, status() is skipped
             resolveSync();
-            await startPromise;
+            expect(await startPromise).toEqual({ superseded: true });
             expect(mockStatus).not.toHaveBeenCalled();
             logSpy.mockRestore();
+        });
+
+        it('returns superseded without stale sync errors when syncWallets rejects after stopLdkNode', async () => {
+            const logSpy = jest
+                .spyOn(console, 'log')
+                .mockImplementation(() => {});
+            const warnSpy = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            let rejectSync!: (err: Error) => void;
+            let signalSyncEntered!: () => void;
+            const syncEntered = new Promise<void>((resolve) => {
+                signalSyncEntered = resolve;
+            });
+
+            mockMkdir.mockResolvedValue(undefined);
+            mockStart.mockResolvedValue(undefined);
+            mockSyncWallets.mockImplementation(
+                () =>
+                    new Promise<void>((_resolve, reject) => {
+                        signalSyncEntered();
+                        rejectSync = reject;
+                    })
+            );
+            mockStop.mockResolvedValue(undefined);
+
+            const startPromise = startLdkNodeWallet({
+                nodeDir: 'wallet-a',
+                seedMnemonic: 'test seed',
+                network: 'mainnet',
+                skipInit: true
+            });
+
+            await syncEntered;
+            await stopLdkNode();
+
+            rejectSync(new Error('Esplora sync failed after stop'));
+            const result = await startPromise;
+
+            expect(result).toEqual({ superseded: true });
+            expect(result.esploraError).toBeUndefined();
+            expect(result.vssError).toBeUndefined();
+            expect(result.rgsError).toBeUndefined();
+            expect(mockStatus).not.toHaveBeenCalled();
+            logSpy.mockRestore();
+            warnSpy.mockRestore();
         });
 
         it('cleans up partial wallet dir on createLdkNodeWallet failure without deadlocking the queue', async () => {
@@ -355,10 +405,12 @@ describe('LdkNodeUtils', () => {
     describe('superseded builds', () => {
         const deferred = <T = any>() => {
             let resolve!: (value: T) => void;
-            const promise = new Promise<T>((res) => {
+            let reject!: (reason?: any) => void;
+            const promise = new Promise<T>((res, rej) => {
                 resolve = res;
+                reject = rej;
             });
-            return { promise, resolve };
+            return { promise, resolve, reject };
         };
         const flush = async () => {
             for (let i = 0; i < 50; i++) await Promise.resolve();
@@ -554,6 +606,181 @@ describe('LdkNodeUtils', () => {
             expect(mockUnlink).toHaveBeenCalledWith(
                 '/mock/documents/ldk-node/wallet-new'
             );
+        });
+
+        it('skips directory cleanup when a cancelled wallet creation build later rejects with vss_error', async () => {
+            const build = deferred();
+            mockInitializeNode.mockImplementation(
+                initializeWith(build.promise, events, 'new')
+            );
+
+            const create = codeOf(
+                createLdkNodeWallet({
+                    nodeDir: 'wallet-new',
+                    seedMnemonic: 'test seed',
+                    network: 'mainnet',
+                    failOnVssError: true
+                })
+            );
+            await flush();
+            await stopLdkNode();
+            expect(await create).toBe('build_cancelled');
+            await flush();
+            expect(mockUnlink).not.toHaveBeenCalled();
+
+            build.reject(
+                Object.assign(new Error('VSS server timed out'), {
+                    code: 'vss_error'
+                })
+            );
+            await flush();
+            expect(mockUnlink).not.toHaveBeenCalled();
+        });
+
+        it('skips directory cleanup when a cancelled creation build rejects with vss_error during native stop', async () => {
+            const build = deferred();
+            const nativeStop = deferred<void>();
+            mockStop.mockImplementationOnce(() => nativeStop.promise);
+            mockInitializeNode.mockImplementation(
+                initializeWith(build.promise, events, 'new')
+            );
+
+            const create = codeOf(
+                createLdkNodeWallet({
+                    nodeDir: 'wallet-new',
+                    seedMnemonic: 'test seed',
+                    network: 'mainnet',
+                    failOnVssError: true
+                })
+            );
+            await flush();
+            const stop = stopLdkNode();
+            await flush();
+
+            // Build rejects with vss_error while initNode is still awaiting
+            // LdkNode.node.stop(), removing the entry from nodeBuilds before
+            // createLdkNodeWallet's catch block runs
+            build.reject(
+                Object.assign(new Error('VSS server timed out'), {
+                    code: 'vss_error'
+                })
+            );
+            await flush();
+
+            nativeStop.resolve();
+            await stop;
+            expect(await create).toBe('build_cancelled');
+            await flush();
+            expect(mockUnlink).not.toHaveBeenCalled();
+        });
+
+        it('deleteLdkNodeWallet waits for a cancelled creation cleanup instead of unlinking concurrently', async () => {
+            const build = deferred();
+            const unlinkGate = deferred<void>();
+            const dirPath = '/mock/documents/ldk-node/wallet-new';
+            let dirExists = true;
+            let activeUnlinks = 0;
+            let maxConcurrentUnlinks = 0;
+
+            mockExists.mockImplementation(async (path: string) => {
+                if (path === dirPath) return dirExists;
+                return false;
+            });
+            mockUnlink.mockImplementation(async (path: string) => {
+                if (path !== dirPath) return;
+                activeUnlinks++;
+                maxConcurrentUnlinks = Math.max(
+                    maxConcurrentUnlinks,
+                    activeUnlinks
+                );
+                events.push(`unlink-begin ${path}`);
+                await unlinkGate.promise;
+                dirExists = false;
+                activeUnlinks--;
+                events.push(`unlink-end ${path}`);
+            });
+            mockInitializeNode.mockImplementation(
+                initializeWith(build.promise, events, 'new')
+            );
+
+            const create = codeOf(
+                createLdkNodeWallet({
+                    nodeDir: 'wallet-new',
+                    seedMnemonic: 'test seed',
+                    network: 'mainnet'
+                })
+            );
+            await flush();
+            await stopLdkNode();
+            expect(await create).toBe('build_cancelled');
+
+            // Simulates Clear Data's orphan sweep targeting the unsaved dir
+            const deletion = deleteLdkNodeWallet('wallet-new');
+            await flush();
+            expect(mockUnlink).not.toHaveBeenCalled();
+
+            build.resolve({});
+            await flush();
+            expect(mockUnlink).toHaveBeenCalledTimes(1);
+
+            unlinkGate.resolve();
+            await deletion;
+            expect(maxConcurrentUnlinks).toBe(1);
+            expect(mockUnlink).toHaveBeenCalledTimes(1);
+        });
+
+        it('deleteLdkNodeWallet waits when a cancelled creation cleanup is already mid-unlink', async () => {
+            const build = deferred();
+            const unlinkGate = deferred<void>();
+            const dirPath = '/mock/documents/ldk-node/wallet-new';
+            let dirExists = true;
+            let activeUnlinks = 0;
+            let maxConcurrentUnlinks = 0;
+
+            mockExists.mockImplementation(async (path: string) => {
+                if (path === dirPath) return dirExists;
+                return false;
+            });
+            mockUnlink.mockImplementation(async (path: string) => {
+                if (path !== dirPath) return;
+                activeUnlinks++;
+                maxConcurrentUnlinks = Math.max(
+                    maxConcurrentUnlinks,
+                    activeUnlinks
+                );
+                await unlinkGate.promise;
+                dirExists = false;
+                activeUnlinks--;
+            });
+            mockInitializeNode.mockImplementation(
+                initializeWith(build.promise, events, 'new')
+            );
+
+            const create = codeOf(
+                createLdkNodeWallet({
+                    nodeDir: 'wallet-new',
+                    seedMnemonic: 'test seed',
+                    network: 'mainnet'
+                })
+            );
+            await flush();
+            await stopLdkNode();
+            expect(await create).toBe('build_cancelled');
+
+            // Build finishes first, so nodeBuilds is empty and deferred
+            // cleanup is now mid-unlink when Clear Data calls deleteLdkNodeWallet
+            build.resolve({});
+            await flush();
+            expect(mockUnlink).toHaveBeenCalledTimes(1);
+
+            const deletion = deleteLdkNodeWallet('wallet-new');
+            await flush();
+            expect(mockUnlink).toHaveBeenCalledTimes(1);
+
+            unlinkGate.resolve();
+            await deletion;
+            expect(maxConcurrentUnlinks).toBe(1);
+            expect(mockUnlink).toHaveBeenCalledTimes(1);
         });
 
         it('skips a wallet creation superseded before it ran', async () => {

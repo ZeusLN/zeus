@@ -26,20 +26,38 @@ const buildCancelledError = (): Error =>
         code: LDK_NODE_BUILD_CANCELLED
     });
 
+const isNativeOwnedCleanup = (e: any): boolean =>
+    e?.code === 'vss_error' || e?.code === 'build_in_progress';
+
 // Native builds that may still be running, by wallet dir. This includes
 // builds a superseded start or create stopped waiting for: those keep
 // writing the wallet's storage dir until VSS answers or the build times out.
-const nodeBuilds = new Map<string, Promise<void>>();
+// Each promise resolves to the build's rejection reason (or undefined on
+// fulfillment) so deferred cleanup can tell when native still owns cleanup.
+const nodeBuilds = new Map<string, Promise<unknown>>();
 
-const trackNodeBuild = (nodeDir: string, build: Promise<unknown>) => {
+// Deferred directory cleanups scheduled after a cancelled createLdkNodeWallet,
+// tracked per wallet dir so deleteLdkNodeWallet (e.g. Clear Data's orphan
+// sweep) waits for them instead of issuing concurrent RNFS.unlink calls.
+const nodeCleanups = new Map<string, Promise<void>>();
+
+const trackNodeBuild = (
+    nodeDir: string,
+    build: Promise<unknown>
+): Promise<unknown> => {
     const settled = build.then(
         () => undefined,
-        () => undefined
+        (err) => err
     );
     nodeBuilds.set(nodeDir, settled);
     // A later build of the same dir only starts once this one has settled
     // (see waitForNodeBuild), so the entry is still this build's
-    settled.then(() => nodeBuilds.delete(nodeDir));
+    settled.then(() => {
+        if (nodeBuilds.get(nodeDir) === settled) {
+            nodeBuilds.delete(nodeDir);
+        }
+    });
+    return settled;
 };
 
 /**
@@ -49,11 +67,17 @@ const trackNodeBuild = (nodeDir: string, build: Promise<unknown>) => {
 const waitForNodeBuild = async (
     nodeDir: string,
     cancelled?: Promise<never>
-): Promise<void> => {
+): Promise<unknown> => {
     const pending = nodeBuilds.get(nodeDir);
-    if (!pending) return;
+    if (!pending) return undefined;
     console.log('LDK Node: waiting for an earlier build of this wallet');
-    await (cancelled ? Promise.race([pending, cancelled]) : pending);
+    return cancelled ? Promise.race([pending, cancelled]) : pending;
+};
+
+const waitForNodeCleanup = async (nodeDir: string): Promise<void> => {
+    const pending = nodeCleanups.get(nodeDir);
+    if (!pending) return;
+    await pending;
 };
 
 /**
@@ -64,7 +88,11 @@ const waitForNodeBuild = async (
 const buildControlFor = (
     nodeDir: string,
     generation: number
-): NodeBuildControl => {
+): {
+    buildControl: NodeBuildControl;
+    waitForStartedBuild: () => Promise<unknown>;
+} => {
+    let startedBuild: Promise<unknown> | undefined;
     const cancelled: Promise<never> = ldkNodeLifecycle
         .whenSuperseded(generation)
         .then(() => {
@@ -73,13 +101,18 @@ const buildControlFor = (
     // Rejects for every superseded transition, raced or not
     cancelled.catch(() => undefined);
     return {
-        throwIfCancelled: () => {
-            if (!ldkNodeLifecycle.isCurrentGeneration(generation)) {
-                throw buildCancelledError();
+        buildControl: {
+            throwIfCancelled: () => {
+                if (!ldkNodeLifecycle.isCurrentGeneration(generation)) {
+                    throw buildCancelledError();
+                }
+            },
+            cancelled,
+            onBuildStarted: (build) => {
+                startedBuild = trackNodeBuild(nodeDir, build);
             }
         },
-        cancelled,
-        onBuildStarted: (build) => trackNodeBuild(nodeDir, build)
+        waitForStartedBuild: () => startedBuild ?? Promise.resolve(undefined)
     };
 };
 
@@ -441,7 +474,10 @@ export async function createLdkNodeWallet({
     vssError?: string;
 }> {
     return ldkNodeLifecycle.create(nodeDir, async (gen) => {
-        const buildControl = buildControlFor(nodeDir, gen);
+        const { buildControl, waitForStartedBuild } = buildControlFor(
+            nodeDir,
+            gen
+        );
         // A newer transition was requested before this one ran
         buildControl.throwIfCancelled();
 
@@ -479,20 +515,31 @@ export async function createLdkNodeWallet({
             // starts clean. On vss_error/build_in_progress the native side
             // owns the cleanup: a timed-out build may still be running in
             // there, and unlinking under it could leave partial state behind.
-            const nativeOwnsCleanup =
-                e?.code === 'vss_error' || e?.code === 'build_in_progress';
+            const nativeOwnsCleanup = isNativeOwnedCleanup(e);
             if (e?.code === LDK_NODE_BUILD_CANCELLED) {
-                // An abandoned build may still be writing the directory:
-                // remove it once that build is done. The wallet was never
-                // saved, so no later transition targets this directory
-                waitForNodeBuild(nodeDir)
-                    .then(() => deleteLdkNodeWalletFiles(nodeDir))
+                // An abandoned build may still be writing the directory: wait
+                // for it before removing the dir, skip JS unlink if native
+                // rejected with vss_error/build_in_progress (native owns
+                // cleanup), and track the cleanup so deleteLdkNodeWallet (e.g.
+                // Clear Data's orphan sweep) waits for it.
+                const cleanup = waitForStartedBuild()
+                    .then((buildError) => {
+                        if (!isNativeOwnedCleanup(buildError)) {
+                            return deleteLdkNodeWalletFiles(nodeDir);
+                        }
+                    })
                     .catch((cleanupError) =>
                         console.warn(
                             'LDK Node: failed to clean up wallet dir after cancelled init:',
                             cleanupError
                         )
-                    );
+                    )
+                    .finally(() => {
+                        if (nodeCleanups.get(nodeDir) === cleanup) {
+                            nodeCleanups.delete(nodeDir);
+                        }
+                    });
+                nodeCleanups.set(nodeDir, cleanup);
             } else if (!nativeOwnsCleanup) {
                 try {
                     await deleteLdkNodeWalletFiles(nodeDir);
@@ -549,12 +596,17 @@ export async function startLdkNodeWallet({
     vssServerUrl?: string;
     skipInit?: boolean;
     onSyncStart?: () => void;
-}): Promise<{ vssError?: string; esploraError?: string; rgsError?: string }> {
+}): Promise<{
+    vssError?: string;
+    esploraError?: string;
+    rgsError?: string;
+    superseded?: boolean;
+}> {
     const {
         result: { vssError, esploraError: startEsploraError, nodeStarted },
         generation
     } = await ldkNodeLifecycle.start(nodeDir, async (gen) => {
-        const buildControl = buildControlFor(nodeDir, gen);
+        const { buildControl } = buildControlFor(nodeDir, gen);
         // A newer transition was requested before this one ran
         buildControl.throwIfCancelled();
 
@@ -682,23 +734,25 @@ export async function startLdkNodeWallet({
             await LdkNode.node.syncWallets();
             console.log('LDK Node: Sync complete');
         } catch (e: any) {
-            const errorMsg = e?.message || e?.toString?.() || String(e);
-            console.warn('LDK Node: Sync error:', errorMsg);
+            if (ldkNodeLifecycle.isCurrentGeneration(generation)) {
+                const errorMsg = e?.message || e?.toString?.() || String(e);
+                console.warn('LDK Node: Sync error:', errorMsg);
 
-            if (
-                errorMsg.includes('FeerateEstimation') ||
-                errorMsg.includes('Esplora') ||
-                errorMsg.includes('fee rate')
-            ) {
-                esploraError = errorMsg;
-            } else if (
-                errorMsg.includes('RapidGossipSync') ||
-                errorMsg.includes('Rgs') ||
-                errorMsg.includes('gossip')
-            ) {
-                rgsError = errorMsg;
-            } else if (!errorMsg.includes('NotRunning')) {
-                esploraError = errorMsg;
+                if (
+                    errorMsg.includes('FeerateEstimation') ||
+                    errorMsg.includes('Esplora') ||
+                    errorMsg.includes('fee rate')
+                ) {
+                    esploraError = errorMsg;
+                } else if (
+                    errorMsg.includes('RapidGossipSync') ||
+                    errorMsg.includes('Rgs') ||
+                    errorMsg.includes('gossip')
+                ) {
+                    rgsError = errorMsg;
+                } else if (!errorMsg.includes('NotRunning')) {
+                    esploraError = errorMsg;
+                }
             }
         }
 
@@ -716,6 +770,10 @@ export async function startLdkNodeWallet({
                 console.log('LDK Node: Could not fetch node status:', e);
             }
         }
+    }
+
+    if (!ldkNodeLifecycle.isCurrentGeneration(generation)) {
+        return { superseded: true };
     }
 
     return { vssError, esploraError, rgsError };
@@ -782,10 +840,11 @@ async function deleteLdkNodeWalletFiles(nodeDir: string): Promise<void> {
  */
 export async function deleteLdkNodeWallet(nodeDir: string): Promise<void> {
     await ldkNodeLifecycle.delete(nodeDir, async () => {
-        // A superseded start or create may have left its build running in
-        // the directory. Unlinking under it can leave a partial DB behind,
-        // so this waits for it, up to the VSS build timeout
+        // A superseded start or create may have left its build or deferred
+        // cleanup running in the directory. Wait for both before unlinking so
+        // this never deletes under a running build or races a pending cleanup.
         await waitForNodeBuild(nodeDir);
+        await waitForNodeCleanup(nodeDir);
         await deleteLdkNodeWalletFiles(nodeDir);
     });
 }
