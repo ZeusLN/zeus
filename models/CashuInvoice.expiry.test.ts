@@ -68,9 +68,9 @@ describe('CashuInvoice expiry with a decodable request', () => {
             mintUrl: 'https://mint.example.com',
             expiry
         });
-    let nowSpy: jest.SpyInstance;
+    let nowSpy: jest.SpyInstance | undefined;
 
-    afterEach(() => nowSpy.mockRestore());
+    afterEach(() => nowSpy?.mockRestore());
 
     it('is not expired when the mint expiry has passed but the invoice has not', () => {
         nowSpy = jest.spyOn(Date, 'now').mockReturnValue(1700074838 * 1000);
