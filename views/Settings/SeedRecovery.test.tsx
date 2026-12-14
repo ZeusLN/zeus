@@ -81,8 +81,9 @@ jest.mock('../../assets/images/SVG/eye_closed.svg', () => 'EyeClosed');
 jest.mock('../../assets/images/SVG/eye_opened.svg', () => 'EyeOpened');
 
 import * as React from 'react';
+import { AppState } from 'react-native';
 import Clipboard from '@react-native-clipboard/clipboard';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import SeedRecovery from './SeedRecovery';
 import { createLdkNodeWallet } from '../../utils/LdkNodeUtils';
 
@@ -160,6 +161,45 @@ describe('SeedRecovery clipboard prompt', () => {
 
         expect(screen.queryAllByText(MASK)).toHaveLength(0);
         expect(screen.getByText(WORDS[23])).toBeOnTheScreen();
+    });
+
+    it.each(['inactive', 'background'] as const)(
+        'masks the accepted words when the app becomes %s',
+        async (nextAppState) => {
+            const addEventListener = jest.spyOn(AppState, 'addEventListener');
+            await renderView(SEED_24);
+            await fireEvent.press(screen.getByText('general.yes'));
+            expect(screen.queryAllByText(MASK)).toHaveLength(0);
+
+            await act(async () => {
+                addEventListener.mock.calls
+                    .filter(([type]) => type === 'change')
+                    .forEach(([, handler]) => handler(nextAppState));
+            });
+
+            expect(screen.getAllByText(MASK)).toHaveLength(24);
+            WORDS.forEach((word) => {
+                expect(screen.queryByText(word)).not.toBeOnTheScreen();
+            });
+            expect(screen.getByText('general.show')).toBeOnTheScreen();
+            addEventListener.mockRestore();
+        }
+    );
+
+    it('keeps the accepted words visible when the app becomes active', async () => {
+        const addEventListener = jest.spyOn(AppState, 'addEventListener');
+        await renderView(SEED_24);
+        await fireEvent.press(screen.getByText('general.yes'));
+
+        await act(async () => {
+            addEventListener.mock.calls
+                .filter(([type]) => type === 'change')
+                .forEach(([, handler]) => handler('active'));
+        });
+
+        expect(screen.queryAllByText(MASK)).toHaveLength(0);
+        expect(screen.getByText('general.hide')).toBeOnTheScreen();
+        addEventListener.mockRestore();
     });
 
     it('leaves the grid empty when the prompt is cancelled', async () => {
