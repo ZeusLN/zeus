@@ -193,7 +193,7 @@ export class LnurlChannelView extends React.Component<
             });
     }
 
-    sendValues(): Promise<boolean> {
+    async sendValues(): Promise<boolean> {
         const { route, NodeInfoStore } = this.props;
         const { domain, k1 } = this.state;
         const lnurl = route.params?.lnurlParams;
@@ -209,43 +209,73 @@ export class LnurlChannelView extends React.Component<
         u.search = querystring.stringify(qs);
         u.query = querystring.stringify(qs);
 
-        return fetchLnurlUrl(url.format(u))
-            .then((response: any) => {
-                try {
-                    const data = response.json();
-                    return data;
-                } catch (err) {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ errorMsgPeer: response.text() });
-                    return { status: 'ERROR', reason: response.text() };
-                }
-            })
-            .catch((err: any) => ({
-                status: 'ERROR',
-                reason: err.message
-            }))
-            .then((data: any) => {
-                if (data.status === 'ERROR') {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ errorMsgPeer: data.reason });
-                    Alert.alert(
-                        `[error] ${domain} says:`,
-                        data.reason,
-                        [
-                            {
-                                text: localeString('general.ok'),
-                                onPress: () => void 0
-                            }
-                        ],
-                        { cancelable: false }
-                    );
-                    return false;
-                } else {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ lnurlChannelSuccess: true });
+        let reason: string;
+        try {
+            const response = await fetchLnurlUrl(url.format(u));
+            const httpStatus = response?.info?.()?.status;
+            const httpOk =
+                typeof httpStatus === 'number' &&
+                httpStatus >= 200 &&
+                httpStatus < 300;
+            const fallbackReason =
+                !httpOk && typeof httpStatus === 'number'
+                    ? `HTTP ${httpStatus}`
+                    : localeString('error.unexpectedResponse');
+
+            let data: any;
+            let parsed = false;
+            try {
+                data = response.json();
+                parsed = true;
+            } catch {
+                // fall back to text body below
+            }
+
+            if (parsed) {
+                // LUD-02 requires a 2xx response with {"status": "OK"}
+                if (httpOk && data?.status === 'OK') {
+                    this.setState({
+                        peerSuccess: false,
+                        lnurlChannelSuccess: true
+                    });
                     return true;
                 }
-            });
+
+                const serviceReason = [
+                    data?.reason,
+                    data?.detail,
+                    data?.error,
+                    data?.message
+                ].find(
+                    (v: any) => typeof v === 'string' && v.trim().length > 0
+                );
+                reason = serviceReason ? serviceReason.trim() : fallbackReason;
+            } else {
+                const text =
+                    typeof response?.text === 'function' ? response.text() : '';
+                reason =
+                    (typeof text === 'string' && text.trim()) || fallbackReason;
+            }
+        } catch (err: any) {
+            reason =
+                err?.message ||
+                err?.toString?.() ||
+                localeString('error.unexpectedResponse');
+        }
+
+        this.setState({ peerSuccess: false, errorMsgPeer: reason });
+        Alert.alert(
+            `[error] ${domain} says:`,
+            reason,
+            [
+                {
+                    text: localeString('general.ok'),
+                    onPress: () => void 0
+                }
+            ],
+            { cancelable: false }
+        );
+        return false;
     }
 
     render() {

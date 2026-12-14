@@ -87,12 +87,18 @@ const callbackQuery = () => {
     return new URL(url).searchParams;
 };
 
+const jsonResponse = (body: any, status = 200) => ({
+    info: () => ({ status }),
+    text: () => JSON.stringify(body),
+    json: () => body
+});
+
 describe('LnurlChannel', () => {
     beforeEach(() => {
         connectPeer.mockReset().mockResolvedValue(undefined);
         lnurlFetch
             .mockReset()
-            .mockResolvedValue({ json: () => ({ status: 'OK' }) });
+            .mockResolvedValue(jsonResponse({ status: 'OK' }));
         jest.spyOn(Alert, 'alert').mockImplementation(() => undefined);
     });
 
@@ -296,14 +302,122 @@ describe('LnurlChannel', () => {
         });
 
         it('does not persist the peer when the service rejects the callback', async () => {
-            lnurlFetch.mockResolvedValueOnce({
-                json: () => ({ status: 'ERROR', reason: 'no' })
-            });
+            lnurlFetch.mockResolvedValueOnce(
+                jsonResponse({ status: 'ERROR', reason: 'no' })
+            );
             await renderView();
             await pressConnect();
 
             expect(connectPeer).toHaveBeenCalledTimes(1);
             expect(Alert.alert).toHaveBeenCalled();
+            expect(connectButton()).toBeEnabled();
+        });
+
+        it('rejects a non-2xx JSON response without status ERROR and allows retry', async () => {
+            lnurlFetch.mockResolvedValueOnce(
+                jsonResponse({ error: 'unavailable' }, 503)
+            );
+            await renderView();
+            await pressConnect();
+
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('views.LnurlChannel.success')).toBeNull();
+            expect(screen.getByText('unavailable')).toBeOnTheScreen();
+            expect(Alert.alert).toHaveBeenCalledWith(
+                '[error] lnurl.example.com says:',
+                'unavailable',
+                expect.anything(),
+                expect.anything()
+            );
+            expect(connectButton()).toBeEnabled();
+
+            await pressConnect();
+            expect(connectPeer.mock.calls.map(([args]) => args.perm)).toEqual([
+                false,
+                false,
+                true
+            ]);
+            expect(
+                screen.getByText('views.LnurlChannel.success')
+            ).toBeOnTheScreen();
+            expect(connectButton()).toBeDisabled();
+        });
+
+        it('rejects a non-2xx response even when the JSON body has status OK', async () => {
+            lnurlFetch.mockResolvedValueOnce(
+                jsonResponse({ status: 'OK' }, 503)
+            );
+            await renderView();
+            await pressConnect();
+
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('views.LnurlChannel.success')).toBeNull();
+            expect(screen.getByText('HTTP 503')).toBeOnTheScreen();
+            expect(Alert.alert).toHaveBeenCalledWith(
+                '[error] lnurl.example.com says:',
+                'HTTP 503',
+                expect.anything(),
+                expect.anything()
+            );
+            expect(connectButton()).toBeEnabled();
+        });
+
+        it('rejects a 2xx JSON response without status OK', async () => {
+            lnurlFetch.mockResolvedValueOnce(jsonResponse({}));
+            await renderView();
+            await pressConnect();
+
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('views.LnurlChannel.success')).toBeNull();
+            expect(
+                screen.getByText('error.unexpectedResponse')
+            ).toBeOnTheScreen();
+            expect(Alert.alert).toHaveBeenCalledWith(
+                '[error] lnurl.example.com says:',
+                'error.unexpectedResponse',
+                expect.anything(),
+                expect.anything()
+            );
+            expect(connectButton()).toBeEnabled();
+        });
+
+        it('rejects a 2xx null JSON response', async () => {
+            lnurlFetch.mockResolvedValueOnce(jsonResponse(null));
+            await renderView();
+            await pressConnect();
+
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(
+                screen.getByText('error.unexpectedResponse')
+            ).toBeOnTheScreen();
+            expect(Alert.alert).toHaveBeenCalledWith(
+                '[error] lnurl.example.com says:',
+                'error.unexpectedResponse',
+                expect.anything(),
+                expect.anything()
+            );
+            expect(connectButton()).toBeEnabled();
+        });
+
+        it('falls back to HTTP status when a non-2xx non-JSON body is empty', async () => {
+            lnurlFetch.mockResolvedValueOnce({
+                info: () => ({ status: 503 }),
+                text: () => '',
+                json: () => {
+                    throw new SyntaxError('Unexpected end of JSON input');
+                }
+            });
+            await renderView();
+            await pressConnect();
+
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(screen.getByText('HTTP 503')).toBeOnTheScreen();
+            expect(Alert.alert).toHaveBeenCalledWith(
+                '[error] lnurl.example.com says:',
+                'HTTP 503',
+                expect.anything(),
+                expect.anything()
+            );
             expect(connectButton()).toBeEnabled();
         });
 
