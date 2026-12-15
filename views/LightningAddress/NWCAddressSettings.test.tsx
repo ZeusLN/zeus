@@ -86,12 +86,32 @@ const setup = async () => {
     const SettingsStore = createSettingsStore();
     const LightningAddressStore = {
         loading: false,
+        generation: 0,
         preferenceSaves: 0,
+        unsavedPreferences: {} as { [key: string]: any },
         beginPreferenceSave() {
             this.preferenceSaves++;
+            return this.generation;
         },
-        endPreferenceSave() {
-            this.preferenceSaves--;
+        endPreferenceSave(generation: number) {
+            if (generation === this.generation) this.preferenceSaves--;
+        },
+        setPreferenceUnsaved(
+            generation: number,
+            key: string,
+            unsaved: boolean,
+            value?: any
+        ) {
+            if (generation !== this.generation) return;
+            const { [key]: _removed, ...rest } = this.unsavedPreferences;
+            this.unsavedPreferences = unsaved
+                ? { ...rest, [key]: value }
+                : rest;
+        },
+        reset() {
+            this.generation++;
+            this.preferenceSaves = 0;
+            this.unsavedPreferences = {};
         },
         update,
         deleteAddress,
@@ -291,4 +311,55 @@ it('keeps the last accepted notification setting when the next change is rejecte
     update.mockRejectedValueOnce(new Error('offline'));
     await fireEvent(dropdown(), 'valueChange', 2);
     expect(dropdown().props.selectedValue).toBe(1);
+});
+
+describe('screen reopened during a pending save', () => {
+    const pending = async () => {
+        const ctx = await setup();
+        let settle!: (result: 'fail' | 'ok') => void;
+        const stored = ctx.updateSettingsGroup.getMockImplementation()!;
+        ctx.updateSettingsGroup.mockImplementationOnce(
+            (group: string, values: any) =>
+                new Promise((resolve, reject) => {
+                    settle = (result) =>
+                        result === 'ok'
+                            ? resolve(stored(group, values))
+                            : reject(new Error('storage'));
+                })
+        );
+        await act(async () => {
+            comments().props.onValueChange(true);
+        });
+        const reopened = await render(
+            element(ctx.SettingsStore, ctx.LightningAddressStore)
+        );
+        return {
+            ...ctx,
+            reopened,
+            settle: (result: 'fail' | 'ok') => act(async () => settle(result))
+        };
+    };
+
+    it('shows the accepted value and warning when the local save fails', async () => {
+        const { reopened, settle, SettingsStore, LightningAddressStore } =
+            await pending();
+        await settle('fail');
+        await reopened.rerender(element(SettingsStore, LightningAddressStore));
+        expect(reopened.getAllByTestId('toggle')[0].props.value).toBe(true);
+        expect(reopened.getByText(warning)).toBeOnTheScreen();
+    });
+
+    it('does not carry a pending save or a failure into the next wallet', async () => {
+        const { reopened, settle, SettingsStore, LightningAddressStore } =
+            await pending();
+        LightningAddressStore.reset();
+        await reopened.rerender(element(SettingsStore, LightningAddressStore));
+        expect(reopened.getByTestId('deleteButton').props.disabled).toBe(false);
+        await settle('fail');
+        await reopened.rerender(element(SettingsStore, LightningAddressStore));
+        expect(LightningAddressStore.preferenceSaves).toBe(0);
+        expect(LightningAddressStore.unsavedPreferences).toEqual({});
+        expect(reopened.queryByText(warning)).toBeNull();
+        expect(reopened.getByTestId('deleteButton').props.disabled).toBe(false);
+    });
 });
