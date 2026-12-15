@@ -2465,6 +2465,8 @@
     "stores.CashuStore.alreadySpent": "Tokenul a fost deja cheltuit.",
     "stores.CashuStore.pending": "Plata este în așteptare.",
     "stores.CashuStore.claimError": "Eroare la revendicarea tokenului",
+    "stores.CashuStore.storedSeedUnusable": "This wallet has an ecash seed stored that ZEUS could not load. ZEUS will not create a new seed over it, so ecash cannot be used in this wallet until the stored seed can be read.",
+    "stores.CashuStore.storedLegacySeed": "This wallet shares a legacy ecash seed with an on-device wallet that has not upgraded it yet. ZEUS will not create a new seed over it. Open your on-device wallet with ecash enabled once to upgrade the seed, then try again.",
     "stores.CashuStore.claimError.keyMismatch": "Nepotrivire cheie portofel",
     "stores.CashuStore.claimError.lockedToWallet": "Acest token este blocat într-un alt portofel, nu poate fi valorificat.",
     "stores.CashuStore.claimError.inconsistentLocking": "Tokenul este blocat în mai multe portofele diferite",
