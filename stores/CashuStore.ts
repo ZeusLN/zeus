@@ -414,6 +414,9 @@ export default class CashuStore {
     private addedMintsCache: Set<string> = new Set();
     // Original seed version before CDK migration (preserved for v1 P2PK derivation)
     private originalSeedVersion: string | undefined;
+    // Set when initializeCDK stopped because a seed is stored for this
+    // wallet that it could not read or use, rather than replace it
+    private storedSeedBlockReason?: 'unusable' | 'legacyV1';
 
     // Offline support
     public get isOffline(): boolean {
@@ -505,48 +508,114 @@ export default class CashuStore {
      */
     @action
     public initializeCDK = async (): Promise<boolean> => {
+        this.storedSeedBlockReason = undefined;
         if (!CashuDevKit.isAvailable()) {
             console.log('CDK: Not available');
             return false;
         }
 
-        // Read before the wait for receives below, which a wallet switch
-        // can outlast
+        // Read before any awaits (storage reads, seed persistence, wait for
+        // receives) so a wallet switch or reset stops this run from mutating
+        // or writing under the next wallet
         const session = this.walletSession;
         const sessionNodeDir = this.getNodeDir();
 
         try {
-            // Get mnemonic from seed derivation
-            let mnemonic = this.getCDKMnemonic();
-            if (!mnemonic) {
-                // Remote nodes have no wallet seed to derive from, so a
-                // missing stored seed normally means a fresh wallet. But on
-                // iOS it can also mean keychainDesyncMigration failed for
-                // this key and the real seed still sits in the
-                // synchronizable partition; generating a new one here would
-                // permanently shadow it under copy-if-missing. Check there
-                // before generating.
-                mnemonic = await this.recoverSeedFromSyncPartition();
+            let mnemonic: string | null;
+            try {
+                // initializeWallets is the only other reader of the stored
+                // seed and does not run for remote nodes, so claimToken can
+                // get here with the stored seed not loaded. Load it first so
+                // it is used rather than replaced: remote nodes share the
+                // 'lnd' namespace with embedded LND wallets created without
+                // an lndDir.
+                await this.loadStoredSeed(session, sessionNodeDir);
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    console.log(
+                        'CDK: wallet changed during seed load, not opening'
+                    );
+                    return false;
+                }
+
+                // Get mnemonic from seed derivation
+                mnemonic = this.getCDKMnemonic();
+                if (
+                    !mnemonic &&
+                    this.seedPhrase &&
+                    this.seedPhrase.length > 0
+                ) {
+                    // A seed is stored for this wallet but CDK can't use
+                    // it. Never write a generated seed over it.
+                    throw new Error(
+                        'Stored cashu seed is not usable, not generating a new one'
+                    );
+                }
+                if (!mnemonic) {
+                    // Remote nodes have no wallet seed to derive from, so a
+                    // missing stored seed normally means a fresh wallet. But
+                    // on iOS it can also mean keychainDesyncMigration failed
+                    // for this key and the real seed still sits in the
+                    // synchronizable partition; generating a new one here
+                    // would permanently shadow it under copy-if-missing.
+                    // Check there before generating.
+                    mnemonic = await this.recoverSeedFromSyncPartition(
+                        session,
+                        sessionNodeDir
+                    );
+                    if (this.walletChangedSince(session, sessionNodeDir)) {
+                        console.log(
+                            'CDK: wallet changed during seed recovery, not opening'
+                        );
+                        return false;
+                    }
+                }
+                if (!mnemonic) {
+                    const legacySeed = await this.hasLegacySeed(sessionNodeDir);
+                    if (this.walletChangedSince(session, sessionNodeDir)) {
+                        console.log(
+                            'CDK: wallet changed during legacy seed check, not opening'
+                        );
+                        return false;
+                    }
+                    if (legacySeed) {
+                        // A v1 wallet keeps only its seed bytes and version
+                        // until its first CDK start derives a phrase from its
+                        // LND seed, which a remote node sharing the namespace
+                        // does not have. A generated seed would replace it and
+                        // mark it v2-bip39, so the v1 restore would never run.
+                        this.storedSeedBlockReason = 'legacyV1';
+                        throw new Error(
+                            'Stored v1 cashu seed has no phrase yet, not generating a new one'
+                        );
+                    }
+                }
+            } catch (e) {
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    return false;
+                }
+                if (!this.storedSeedBlockReason) {
+                    this.storedSeedBlockReason = 'unusable';
+                }
+                throw e;
             }
             if (!mnemonic) {
                 // Generate and persist a mnemonic so CDK can operate
                 // and recover funds if a flow is interrupted.
                 mnemonic = bip39scure.generateMnemonic(BIP39_WORD_LIST, 128);
                 const derivedSeedPhrase = mnemonic.split(' ');
-                const nodeDir = this.getNodeDir();
 
                 // Do not initialize with a seed that is not persisted: ecash
                 // received under it would be unrecoverable after a restart
                 try {
                     const seedStored = await Storage.setItem(
-                        nodeDir + '-cashu-seed-phrase',
+                        sessionNodeDir + '-cashu-seed-phrase',
                         derivedSeedPhrase
                     );
                     if (!seedStored) {
                         throw new Error('Seed phrase write returned false');
                     }
                     const versionStored = await Storage.setItem(
-                        nodeDir + '-cashu-seed-version',
+                        sessionNodeDir + '-cashu-seed-version',
                         'v2-bip39'
                     );
                     if (!versionStored) {
@@ -556,6 +625,13 @@ export default class CashuStore {
                     console.error(
                         'CDK: Failed to persist generated mnemonic, not initializing:',
                         storageErr
+                    );
+                    return false;
+                }
+
+                if (this.walletChangedSince(session, sessionNodeDir)) {
+                    console.log(
+                        'CDK: wallet changed while persisting generated seed, not opening'
                     );
                     return false;
                 }
@@ -810,20 +886,82 @@ export default class CashuStore {
     };
 
     /**
+     * Whether this wallet has a v1 cashu seed: seed bytes, or the v1
+     * version, stored without a seed phrase.
+     */
+    private hasLegacySeed = async (nodeDir: string): Promise<boolean> => {
+        if (this.seed || this.seedVersion === 'v1') return true;
+        const [storedSeedVersion, storedSeed] = await Promise.all([
+            Storage.getItem(`${nodeDir}-cashu-seed-version`),
+            Storage.getItem(`${nodeDir}-cashu-seed`)
+        ]);
+        return storedSeedVersion === 'v1' || !!storedSeed;
+    };
+
+    private storedSeedErrorMessage = (): string | undefined => {
+        if (this.storedSeedBlockReason === 'legacyV1') {
+            return localeString('stores.CashuStore.storedLegacySeed');
+        }
+        if (this.storedSeedBlockReason === 'unusable') {
+            return localeString('stores.CashuStore.storedSeedUnusable');
+        }
+        return undefined;
+    };
+
+    private cdkNotInitializedError = () =>
+        new Error(
+            this.storedSeedErrorMessage() ?? 'CDK wallet not initialized'
+        );
+
+    /**
+     * Loads the cashu seed from Storage when none is in memory, so that
+     * initializeCDK only generates a seed after a confirmed miss. A failed
+     * or malformed read throws, since the entry may be the wallet's only
+     * seed.
+     */
+    private loadStoredSeed = async (
+        session: number,
+        nodeDir: string
+    ): Promise<void> => {
+        if (this.seedPhrase && this.seedPhrase.length > 0) return;
+        const [storedSeedVersion, storedSeedPhrase] = await Promise.all([
+            Storage.getItem(`${nodeDir}-cashu-seed-version`),
+            Storage.getItem(`${nodeDir}-cashu-seed-phrase`)
+        ]);
+        if (this.walletChangedSince(session, nodeDir)) return;
+        if (!storedSeedPhrase) return;
+        const words = JSON.parse(storedSeedPhrase);
+        if (
+            !Array.isArray(words) ||
+            words.length === 0 ||
+            !words.every((word) => typeof word === 'string')
+        ) {
+            throw new Error('Invalid stored cashu seed');
+        }
+        runInAction(() => {
+            this.seedPhrase = words;
+            this.seedVersion = storedSeedVersion || undefined;
+        });
+    };
+
+    /**
      * Last-resort read of the cashu seed from the synchronizable keychain
      * partition, for the case where keychainDesyncMigration failed for this
      * key (oblador/react-native-keychain#800; ZeusLN/zeus#4403). Adopts and
      * persists the recovered seed device-locally so subsequent boots read it
      * through Storage.
      */
-    private recoverSeedFromSyncPartition = async (): Promise<string | null> => {
+    private recoverSeedFromSyncPartition = async (
+        session: number,
+        nodeDir: string
+    ): Promise<string | null> => {
         if (Platform.OS !== 'ios') return null;
-        const nodeDir = this.getNodeDir();
         try {
             const syncJson = await getRawItem(
                 `${KEY_PREFIX}${nodeDir}-cashu-seed-phrase`,
                 true
             );
+            if (this.walletChangedSince(session, nodeDir)) return null;
             // Only a confirmed miss permits initializeCDK to generate a seed.
             // An unreadable or malformed entry may be the wallet's only seed.
             if (syncJson === null) return null;
@@ -2427,6 +2565,7 @@ export default class CashuStore {
         this.mintInfos = {};
         this.mintInfoCache.clear();
         this.originalSeedVersion = undefined;
+        this.storedSeedBlockReason = undefined;
         this.nostrMintBackupTimestamp = undefined;
         this.offlinePendingTokens = [];
         this.offlinePendingBalance = 0;
@@ -3421,7 +3560,7 @@ export default class CashuStore {
             if (!this.cdkInitialized) {
                 const initialized = await this.initializeCDK();
                 if (!initialized) {
-                    throw new Error('CDK wallet not initialized');
+                    throw this.cdkNotInitializedError();
                 }
             }
             if (this.mintUrls.length === 0 && this.seedVersion !== 'v1') {
@@ -3501,9 +3640,9 @@ export default class CashuStore {
                 this.loading = false;
                 this.errorAddingMint = true;
                 this.error = true;
-                this.error_msg = localeString(
-                    'stores.CashuStore.errorAddingMint'
-                );
+                this.error_msg =
+                    (!this.cdkInitialized && this.storedSeedErrorMessage()) ||
+                    localeString('stores.CashuStore.errorAddingMint');
             });
         }
     };
@@ -7210,7 +7349,7 @@ export default class CashuStore {
             if (!this.cdkInitialized) {
                 const initialized = await this.initializeCDK();
                 if (!initialized) {
-                    throw new Error('CDK wallet not initialized');
+                    throw this.cdkNotInitializedError();
                 }
             }
 
