@@ -93,7 +93,7 @@ describe('AddWatchtower', () => {
 
         await fireEvent.press(screen.getByLabelText('general.scan'));
 
-        expect(navigation.navigate).toHaveBeenCalledWith('NodeQRScanner', {
+        expect(navigation.navigate).toHaveBeenCalledWith('NodeQRCodeScanner', {
             mode: 'watchtower'
         });
     });
@@ -153,5 +153,21 @@ describe('AddWatchtower', () => {
             )
         ).toBeTruthy();
         expect(navigation.goBack).not.toHaveBeenCalled();
+    });
+});
+
+// The tests above mock navigation, so check the screen names the
+// watchtower flow navigates to against the stack registered in App.tsx
+describe('watchtower scan routes', () => {
+    const appSource = require('fs').readFileSync(
+        require('path').resolve(__dirname, '../../../App.tsx'),
+        'utf8'
+    );
+    const registered = (name: string) =>
+        new RegExp(`name="${name}"`).test(appSource);
+
+    it('registers the scanner and the form it returns to', () => {
+        expect(registered('NodeQRCodeScanner')).toBe(true);
+        expect(registered('AddWatchtower')).toBe(true);
     });
 });

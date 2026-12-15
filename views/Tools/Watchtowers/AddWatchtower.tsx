@@ -85,7 +85,7 @@ export default class AddWatchtower extends React.Component<
     };
 
     handleScan = () => {
-        this.props.navigation.navigate('NodeQRScanner', {
+        this.props.navigation.navigate('NodeQRCodeScanner', {
             mode: 'watchtower'
         });
     };
@@ -189,8 +189,8 @@ export default class AddWatchtower extends React.Component<
                             >
                                 <Scan
                                     fill={themeColor('text')}
-                                    width={24}
-                                    height={24}
+                                    width={30}
+                                    height={30}
                                 />
                             </TouchableOpacity>
                         </View>

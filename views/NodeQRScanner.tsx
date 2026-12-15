@@ -11,8 +11,8 @@ import { localeString } from './../utils/LocaleUtils';
 interface NodeQRProps {
     navigation: NativeStackNavigationProp<any, any>;
     route?: RouteProp<
-        { NodeQRScanner: { mode?: 'watchtower' } | undefined },
-        'NodeQRScanner'
+        { NodeQRCodeScanner: { mode?: 'watchtower' } | undefined },
+        'NodeQRCodeScanner'
     >;
 }
 
