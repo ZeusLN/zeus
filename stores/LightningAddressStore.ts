@@ -923,27 +923,36 @@ export default class LightningAddressStore {
         }
     };
 
+    private cashuSocketConnectHandler?: () => Promise<void>;
+
     private subscribeUpdatesCashu = async () => {
         const generation = this.generation;
-        let auth: Auth;
         try {
-            auth = await this.getAuthData();
+            await this.getAuthData();
         } finally {
             if (generation === this.generation) this.socketPending = false;
         }
         if (generation !== this.generation) return;
-        const { verification, signature } = auth;
 
-        this.socket = io(LNURL_HOST, {
-            path: LNURL_SOCKET_PATH
-        }).connect();
-        this.socket.emit('auth', {
-            pubkey: this.nodeInfoStore.nodeInfo.identity_pubkey,
-            message: verification,
-            signature
+        // If an earlier socket is still around (the server ended the
+        // session), tear down its listeners before replacing it.
+        // prepareToAutomaticallyAcceptCashu guards on socket.active and
+        // socketPending; this is defensive for direct re-entry.
+        if (this.socket) {
+            if (this.cashuSocketConnectHandler) {
+                this.socket.off('connect', this.cashuSocketConnectHandler);
+            }
+            this.socket.disconnect();
+        }
+        this.cashuSocketConnectHandler = undefined;
+
+        const socket = io(LNURL_HOST, {
+            path: LNURL_SOCKET_PATH,
+            autoConnect: false
         });
+        this.socket = socket;
 
-        this.socket.on('paid', (data: any) => {
+        socket.on('paid', (data: any) => {
             if (generation !== this.generation) return;
             if (!isOpenCashuPayment(data)) return;
             const { quote_id, mint_url, amount_msat } = data;
@@ -957,6 +966,69 @@ export default class LightningAddressStore {
                 console.log('Error redeeming Lightning address payment', e)
             );
         });
+
+        let latestConnect = 0;
+        const retryDelays = [2000, 5000, 10000];
+        let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+        const clearRetry = () => {
+            if (retryTimer) {
+                clearTimeout(retryTimer);
+                retryTimer = undefined;
+            }
+        };
+
+        const authenticate = async (
+            connect: number,
+            attempt: number
+        ): Promise<void> => {
+            if (generation !== this.generation) return;
+            if (connect !== latestConnect) return;
+            if (!socket.connected) return;
+
+            try {
+                const { verification, signature } = await this.getAuthData();
+
+                if (generation !== this.generation) return;
+                if (connect !== latestConnect) return;
+                // The socket may have dropped during the fetch; do not buffer
+                // a stale auth emit for the next connect.
+                if (!socket.connected) return;
+
+                socket.emit('auth', {
+                    pubkey: this.nodeInfoStore.nodeInfo.identity_pubkey,
+                    message: verification,
+                    signature
+                });
+            } catch (e) {
+                console.warn('ZEUS Pay: Cashu socket auth failed', e);
+                if (generation !== this.generation) return;
+                if (connect !== latestConnect) return;
+                if (!socket.connected) return;
+
+                const delay = retryDelays[attempt];
+                if (delay === undefined) return;
+
+                clearRetry();
+                retryTimer = setTimeout(() => {
+                    retryTimer = undefined;
+                    void authenticate(connect, attempt + 1);
+                }, delay);
+            }
+        };
+
+        const handler = async () => {
+            if (generation !== this.generation) return;
+            clearRetry();
+            const connect = ++latestConnect;
+            await authenticate(connect, 0);
+        };
+
+        socket.on('disconnect', clearRetry);
+        this.cashuSocketConnectHandler = handler;
+        socket.on('connect', handler);
+
+        socket.connect();
     };
 
     public prepareToAutomaticallyAcceptCashu = () => {
@@ -991,6 +1063,10 @@ export default class LightningAddressStore {
         // the next one does not wait for it
         this.redeemingQuotes.clear();
         this.redeemingAll = false;
+        if (this.socket && this.cashuSocketConnectHandler) {
+            this.socket.off('connect', this.cashuSocketConnectHandler);
+        }
+        this.cashuSocketConnectHandler = undefined;
         if (this.socket) this.socket.disconnect();
         this.socket = undefined;
         this.lightningAddress = '';

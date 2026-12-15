@@ -1191,17 +1191,21 @@ describe('LightningAddressStore flows', () => {
         // socket.io's `active` stays true while the socket connects or
         // reconnects and turns false once the server ends the session
         const newSocket = (connected = false, active = true) => {
-            const handlers: { [event: string]: (data: any) => void } = {};
+            const handlers: { [event: string]: (data?: any) => any } = {};
             const socket: any = {
                 connected,
                 active,
                 emit: jest.fn(),
+                off: jest.fn(),
                 disconnect: jest.fn(),
                 on: jest.fn((event: string, handler: any) => {
                     handlers[event] = handler;
                 })
             };
-            socket.connect = jest.fn(() => socket);
+            socket.connect = jest.fn(() => {
+                socket.connected = true;
+                return socket;
+            });
             return { socket, handlers };
         };
 
@@ -1221,7 +1225,12 @@ describe('LightningAddressStore flows', () => {
             await flushPromises();
 
             expect(redeemAll).toHaveBeenCalledWith(true);
-            expect(ioMock).toHaveBeenCalledWith(HOST, { path: '/stream' });
+            expect(ioMock).toHaveBeenCalledWith(HOST, {
+                path: '/stream',
+                autoConnect: false
+            });
+            // auth now fires on connect, not during subscribe
+            await handlers.connect();
             expect(socket.emit).toHaveBeenCalledWith('auth', {
                 pubkey: NODE_PUBKEY,
                 message: V,

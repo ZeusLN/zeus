@@ -21,6 +21,7 @@ jest.mock('../storage', () => ({
 import ReactNativeBlobUtil from 'react-native-blob-util';
 import { Notifications } from 'react-native-notifications';
 import Storage from '../storage';
+import { io } from 'socket.io-client';
 import LightningAddressStore, {
     HASHES_STORAGE_STRING
 } from './LightningAddressStore';
@@ -659,6 +660,262 @@ const makeStore = (configuredMintUrl?: string, localMintUrls?: string[]) => {
     );
     return { store, checkInvoicePaid, cashuStore };
 };
+
+describe('subscribeUpdatesCashu', () => {
+    afterEach(() => jest.restoreAllMocks());
+    class FakeSocket {
+        connected = false;
+        private listeners: Record<string, Array<(...a: any[]) => any>> = {};
+        on = jest.fn((evt: string, fn: any) => {
+            (this.listeners[evt] = this.listeners[evt] || []).push(fn);
+        });
+        off = jest.fn((evt: string, fn: any) => {
+            this.listeners[evt] = (this.listeners[evt] || []).filter(
+                (f) => f !== fn
+            );
+        });
+        emit = jest.fn();
+        connect = jest.fn(() => this);
+        // socket.io's connect() returns the socket; master chains .connect()
+        disconnect = jest.fn();
+        fire = async (evt: string) => {
+            if (evt === 'connect') this.connected = true;
+            await Promise.all((this.listeners[evt] || []).map((f) => f()));
+        };
+    }
+
+    it('authenticates on every connect, refetching the challenge each time', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        let n = 0;
+        const authSpy = jest
+            .spyOn(store as any, 'getAuthData')
+            .mockImplementation(async () => {
+                n += 1;
+                return {
+                    verification: `challenge-${n}`,
+                    signature: `sig-${n}`
+                };
+            });
+
+        await (store as any).subscribeUpdatesCashu();
+        expect(socket.connect).toHaveBeenCalledTimes(1);
+        // no one-shot emit: the handler is the only emit site
+        expect(socket.emit).not.toHaveBeenCalled();
+
+        // the fail-fast fetch above consumed challenge-1; start the handler's
+        // numbering at 1 so the assertions read as before
+        n = 0;
+        authSpy.mockClear();
+
+        await socket.fire('connect');
+        expect(socket.emit).toHaveBeenCalledTimes(1);
+        expect(socket.emit).toHaveBeenNthCalledWith(1, 'auth', {
+            pubkey: '03cd',
+            message: 'challenge-1',
+            signature: 'sig-1'
+        });
+
+        await socket.fire('connect');
+        expect(socket.emit).toHaveBeenCalledTimes(2);
+
+        const first = socket.emit.mock.calls[0][1];
+        const second = socket.emit.mock.calls[1][1];
+        expect(second.message).not.toBe(first.message);
+    });
+
+    it('registers the paid handler and one connect handler per socket', async () => {
+        const first = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(first);
+
+        const store = newStore();
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        const second = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(second);
+        await (store as any).subscribeUpdatesCashu();
+
+        expect(first.off).toHaveBeenCalledWith('connect', expect.any(Function));
+        expect(first.disconnect).toHaveBeenCalledTimes(1);
+
+        expect(
+            second.on.mock.calls.filter(([e]) => e === 'connect')
+        ).toHaveLength(1);
+        expect(second.on.mock.calls.filter(([e]) => e === 'paid')).toHaveLength(
+            1
+        );
+    });
+
+    it('does not authenticate when the wallet generation changes during the connect auth fetch', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        let authCalls = 0;
+        const authSpy = jest
+            .spyOn(store as any, 'getAuthData')
+            .mockImplementation(async () => {
+                authCalls += 1;
+                // first call: fail-fast fetch in subscribeUpdatesCashu
+                // second call: handler fetch on connect — simulate reset()
+                if (authCalls === 2) {
+                    (store as any).generation += 1;
+                }
+                return { verification: 'c', signature: 's' };
+            });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        const callsBefore = authSpy.mock.calls.length;
+        await socket.fire('connect');
+
+        // the handler reached the fetch ...
+        expect(authSpy.mock.calls.length).toBe(callsBefore + 1);
+        // ... and the generation guard stopped it from emitting
+        expect(socket.emit).not.toHaveBeenCalled();
+    });
+
+    it('authenticates the latest connect when an earlier connect fetch fails', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        let calls = 0;
+        let rejectFirstConnect!: (e: Error) => void;
+        const firstConnectFetch = new Promise<never>((_, reject) => {
+            rejectFirstConnect = reject;
+        });
+
+        jest.spyOn(store as any, 'getAuthData').mockImplementation(async () => {
+            calls += 1;
+            if (calls === 1) {
+                // fail-fast fetch in subscribeUpdatesCashu
+                return { verification: 'init', signature: 'init' };
+            }
+            if (calls === 2) {
+                return firstConnectFetch;
+            }
+            return { verification: 'latest', signature: 'latest' };
+        });
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+        await (store as any).subscribeUpdatesCashu();
+
+        const first = socket.fire('connect');
+        const second = socket.fire('connect');
+        await second;
+
+        expect(socket.emit).toHaveBeenCalledTimes(1);
+        expect(socket.emit).toHaveBeenCalledWith('auth', {
+            pubkey: '03cd',
+            message: 'latest',
+            signature: 'latest'
+        });
+
+        rejectFirstConnect(new Error('offline'));
+        await first;
+
+        expect(socket.emit).toHaveBeenCalledTimes(1);
+    });
+
+    it('retries auth on failure and emits on the retry', async () => {
+        jest.useFakeTimers();
+        try {
+            const socket = new FakeSocket();
+            (io as jest.Mock).mockReturnValue(socket);
+
+            const store = newStore();
+            let calls = 0;
+            jest.spyOn(store as any, 'getAuthData').mockImplementation(
+                async () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        // fail-fast fetch in subscribeUpdatesCashu
+                        return { verification: 'init', signature: 'init' };
+                    }
+                    if (calls === 2) {
+                        throw new Error('offline');
+                    }
+                    return {
+                        verification: 'retry-ok',
+                        signature: 'retry-sig'
+                    };
+                }
+            );
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            await (store as any).subscribeUpdatesCashu();
+
+            await socket.fire('connect');
+            expect(socket.emit).not.toHaveBeenCalled();
+
+            await jest.advanceTimersByTimeAsync(2000);
+            await Promise.resolve();
+
+            expect(socket.emit).toHaveBeenCalledTimes(1);
+            expect(socket.emit).toHaveBeenCalledWith('auth', {
+                pubkey: '03cd',
+                message: 'retry-ok',
+                signature: 'retry-sig'
+            });
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('cancels the auth retry when the socket disconnects before it fires', async () => {
+        jest.useFakeTimers();
+        try {
+            const socket = new FakeSocket();
+            (io as jest.Mock).mockReturnValue(socket);
+
+            const store = newStore();
+            let calls = 0;
+            jest.spyOn(store as any, 'getAuthData').mockImplementation(
+                async () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        return { verification: 'init', signature: 'init' };
+                    }
+                    if (calls === 2) {
+                        throw new Error('offline');
+                    }
+                    // A retry that runs would emit; used to catch a missing
+                    // disconnect handler.
+                    return {
+                        verification: 'retry-ok',
+                        signature: 'retry-sig'
+                    };
+                }
+            );
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            await (store as any).subscribeUpdatesCashu();
+
+            await socket.fire('connect');
+            expect(socket.emit).not.toHaveBeenCalled();
+
+            // fire('disconnect') invokes the registered clearRetry handler;
+            // it does not set connected = false, so the test isolates
+            // clearRetry rather than the !socket.connected guard.
+            await socket.fire('disconnect');
+
+            await jest.advanceTimersByTimeAsync(20000);
+            await Promise.resolve();
+
+            expect(socket.emit).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});
 
 describe('LightningAddressStore.redeemCashu mint binding', () => {
     it('refuses to redeem against a mint that is not approved', async () => {
