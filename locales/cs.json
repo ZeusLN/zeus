@@ -2465,6 +2465,8 @@
     "stores.CashuStore.alreadySpent": "Token již byl utracen.",
     "stores.CashuStore.pending": "Probíhá platba.",
     "stores.CashuStore.claimError": "Chyba při nárokování tokenu",
+    "stores.CashuStore.storedSeedUnusable": "This wallet has an ecash seed stored that ZEUS could not load. ZEUS will not create a new seed over it, so ecash cannot be used in this wallet until the stored seed can be read.",
+    "stores.CashuStore.storedLegacySeed": "This wallet shares a legacy ecash seed with an on-device wallet that has not upgraded it yet. ZEUS will not create a new seed over it. Open your on-device wallet with ecash enabled once to upgrade the seed, then try again.",
     "stores.CashuStore.claimError.keyMismatch": "Neshoda klíčů peněženky",
     "stores.CashuStore.claimError.lockedToWallet": "Tento token je uzamčen k jiné peněžence. Nelze jej vybrat",
     "stores.CashuStore.claimError.inconsistentLocking": "Token je uzamčen k vícero jiným peněženkám",
