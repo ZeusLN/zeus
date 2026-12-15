@@ -226,6 +226,20 @@ export default class AddWatchtower extends React.Component<
                             }}
                             value={pubkey}
                             onChangeText={(text: string) => {
+                                // A pasted pubkey@host:port fills both fields
+                                if (text.includes('@')) {
+                                    const parsed = parseWatchtowerUri(text);
+                                    if (parsed) {
+                                        this.setState({
+                                            pubkey: parsed.pubkey,
+                                            address: parsed.address,
+                                            error: '',
+                                            isPubkeyValid: true,
+                                            isAddressValid: true
+                                        });
+                                        return;
+                                    }
+                                }
                                 const isValid =
                                     ValidationUtils.validateNodePubkey(
                                         text.trim()

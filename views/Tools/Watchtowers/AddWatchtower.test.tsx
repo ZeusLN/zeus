@@ -71,6 +71,7 @@ const renderAdd = async () => {
     const view = await render(
         <AddWatchtower navigation={navigation as any} route={{} as any} />
     );
+    await act(async () => undefined);
     const returnScan = async (scannedUri: string) => {
         await view.rerender(
             <AddWatchtower
@@ -86,6 +87,18 @@ const renderAdd = async () => {
 describe('AddWatchtower', () => {
     beforeEach(() => {
         addWatchtower.mockReset();
+    });
+
+    it('splits a URI pasted into the pubkey field', async () => {
+        await renderAdd();
+
+        await fireEvent.changeText(
+            pubkeyInput(),
+            `${PUBKEY}@tower.example.com:9911`
+        );
+
+        expect(pubkeyInput().props.value).toBe(PUBKEY);
+        expect(hostInput().props.value).toBe('tower.example.com:9911');
     });
 
     it('opens the watchtower scan mode instead of the generic scanner', async () => {
