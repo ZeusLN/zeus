@@ -48,7 +48,6 @@ interface PreferenceValues {
 }
 
 interface NWCAddressSettingsState {
-    saving: boolean;
     // Preferences ZEUS Pay accepted that this device has not saved
     unsaved: Preference[];
     // Values shown instead of the stored ones: a change that is still being
@@ -72,7 +71,6 @@ export default class NWCAddressSettings extends React.Component<
     NWCAddressSettingsState
 > {
     state: NWCAddressSettingsState = {
-        saving: false,
         unsaved: [],
         overrides: {}
     };
@@ -106,19 +104,34 @@ export default class NWCAddressSettings extends React.Component<
         key: K,
         value: PreferenceValues[K]
     ) => {
+        const { LightningAddressStore } = this.props;
+        // What is shown now: the last value ZEUS Pay accepted, even when
+        // this device did not save it
+        const previous = this.values()[key];
+        LightningAddressStore.beginPreferenceSave();
+        try {
+            await this.saveAcceptedPreference(key, value, previous);
+        } finally {
+            LightningAddressStore.endPreferenceSave();
+        }
+    };
+
+    private saveAcceptedPreference = async <K extends Preference>(
+        key: K,
+        value: PreferenceValues[K],
+        previous: PreferenceValues[K]
+    ) => {
         const { LightningAddressStore, SettingsStore } = this.props;
         this.setState(({ overrides }) => ({
-            saving: true,
             overrides: { ...overrides, [key]: value }
         }));
         try {
             await LightningAddressStore.update({ [remoteFields[key]]: value });
         } catch {
-            // ZEUS Pay refused it: show what is stored again
+            // ZEUS Pay refused it: show the value from before this change
             this.setState(({ overrides, unsaved }) => ({
-                saving: false,
                 overrides: unsaved.includes(key)
-                    ? overrides
+                    ? { ...overrides, [key]: previous }
                     : this.withoutOverride(overrides, key)
             }));
             return;
@@ -140,7 +153,6 @@ export default class NWCAddressSettings extends React.Component<
             const remaining = unsaved.filter((field) => field !== key);
             if (!saved) remaining.push(key);
             return {
-                saving: false,
                 unsaved: remaining,
                 overrides: saved
                     ? this.withoutOverride(overrides, key)
@@ -171,7 +183,10 @@ export default class NWCAddressSettings extends React.Component<
                     onPress: () => {
                         // a preference save finishing after the delete would
                         // register push credentials for a deleted address
-                        if (this.state.saving) return;
+                        if (
+                            this.props.LightningAddressStore.preferenceSaves > 0
+                        )
+                            return;
                         const { LightningAddressStore } = this.props;
                         LightningAddressStore.deleteAddress()
                             .then(() => {
@@ -195,8 +210,8 @@ export default class NWCAddressSettings extends React.Component<
         const { allowComments, zapReceiptsEnabled, notifications } =
             this.values();
         const { settings } = SettingsStore;
-        const { loading, error_msg } = LightningAddressStore;
-        const disabled = loading || this.state.saving;
+        const { loading, error_msg, preferenceSaves } = LightningAddressStore;
+        const disabled = loading || preferenceSaves > 0;
 
         return (
             <Screen>

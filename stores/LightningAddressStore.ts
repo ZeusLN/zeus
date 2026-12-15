@@ -85,6 +85,9 @@ export default class LightningAddressStore {
     @observable public image: string | null = null;
     @observable public bio: string | null = null;
     @observable public loading: boolean = false;
+    // Preference updates still being saved. Kept here rather than in the
+    // settings screen so it survives leaving and reopening the screen.
+    @observable public preferenceSaves: number = 0;
     @observable public redeeming: boolean = false;
     @observable public redeemingAll: boolean = false;
     @observable public error: boolean = false;
@@ -1078,5 +1081,15 @@ export default class LightningAddressStore {
             });
             throw error;
         }
+    };
+
+    @action
+    public beginPreferenceSave = () => {
+        this.preferenceSaves++;
+    };
+
+    @action
+    public endPreferenceSave = () => {
+        this.preferenceSaves = Math.max(0, this.preferenceSaves - 1);
     };
 }

@@ -86,6 +86,13 @@ const setup = async () => {
     const SettingsStore = createSettingsStore();
     const LightningAddressStore = {
         loading: false,
+        preferenceSaves: 0,
+        beginPreferenceSave() {
+            this.preferenceSaves++;
+        },
+        endPreferenceSave() {
+            this.preferenceSaves--;
+        },
         update,
         deleteAddress,
         updatePushCredentials
@@ -256,9 +263,32 @@ describe('while a preference is being saved', () => {
         );
         const value = () => reopened.getAllByTestId('toggle')[0].props.value;
         expect(value()).toBe(false);
+        // the pending save still blocks address actions on this copy
+        expect(reopened.getByTestId('deleteButton').props.disabled).toBe(true);
         await finishLocalWrite();
         // the store changed, so the observer re-renders the screen
         await reopened.rerender(element(SettingsStore, LightningAddressStore));
         expect(value()).toBe(true);
+        expect(reopened.getByTestId('deleteButton').props.disabled).toBe(false);
     });
+});
+
+it('keeps the last accepted value when the next change is rejected', async () => {
+    const { update, updateSettingsGroup } = await setup();
+    updateSettingsGroup.mockRejectedValueOnce(new Error('storage'));
+    await fireEvent(comments(), 'valueChange', true);
+    update.mockRejectedValueOnce(new Error('offline'));
+    await fireEvent(comments(), 'valueChange', false);
+    expect(comments().props.value).toBe(true);
+    expect(screen.getByText(warning)).toBeOnTheScreen();
+});
+
+it('keeps the last accepted notification setting when the next change is rejected', async () => {
+    const { update, updateSettingsGroup } = await setup();
+    const dropdown = () => screen.getByTestId('notifications');
+    updateSettingsGroup.mockRejectedValueOnce(new Error('storage'));
+    await fireEvent(dropdown(), 'valueChange', 1);
+    update.mockRejectedValueOnce(new Error('offline'));
+    await fireEvent(dropdown(), 'valueChange', 2);
+    expect(dropdown().props.selectedValue).toBe(1);
 });
