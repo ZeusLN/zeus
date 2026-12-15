@@ -16,6 +16,14 @@ import BackendUtils from '../../../utils/BackendUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
 import Base64Utils from '../../../utils/Base64Utils';
+import {
+    canDeactivateWatchtower,
+    canReactivateWatchtower,
+    normalizeWatchtower,
+    requireWatchtowerResult,
+    watchtowerErrorMessage,
+    WatchtowerStatus
+} from '../../../utils/WatchtowerUtils';
 import { Watchtower } from './WatchtowerList';
 
 interface WatchtowerDetailsProps {
@@ -36,67 +44,93 @@ interface WatchtowerDetailsState {
     watchtowerInfo: Watchtower | null;
 }
 
+const statusLabel = (status: WatchtowerStatus) =>
+    status === 'active'
+        ? localeString('general.active')
+        : status === 'mixed'
+        ? localeString('views.Tools.watchtowers.status.mixed')
+        : localeString('general.inactive');
+
+const statusColor = (status: WatchtowerStatus) =>
+    status === 'active'
+        ? themeColor('success')
+        : status === 'mixed'
+        ? themeColor('bitcoin')
+        : themeColor('error');
+
 @observer
 export default class WatchtowerDetails extends React.Component<
     WatchtowerDetailsProps,
     WatchtowerDetailsState
 > {
-    state = {
+    state: WatchtowerDetailsState = {
         loading: false,
         error: null,
         watchtowerInfo: null
     };
 
-    async componentDidMount() {
-        await this.loadWatchtowerInfo();
+    private unmounted = false;
+
+    componentDidMount() {
+        this.loadWatchtowerInfo();
     }
 
+    componentWillUnmount() {
+        this.unmounted = true;
+    }
+
+    // The fresh getWatchtowerInfo response when available, else the tower
+    // passed from the list. Display and actions both read from this.
+    getDisplayData = (): Watchtower =>
+        this.state.watchtowerInfo || this.props.route.params.watchtower;
+
     loadWatchtowerInfo = async () => {
-        const { route } = this.props;
-        const { watchtower } = route.params;
+        const { watchtower } = this.props.route.params;
         this.setState({ loading: true, error: null });
         try {
-            const info = await BackendUtils.getWatchtowerInfo(
-                watchtower.pubkey
+            const info = requireWatchtowerResult(
+                await BackendUtils.getWatchtowerInfo(watchtower.pubkey)
             );
+            if (this.unmounted) return;
             this.setState({
                 watchtowerInfo: info,
                 loading: false
             });
         } catch (error: any) {
+            if (this.unmounted) return;
             this.setState({
-                watchtowerInfo: watchtower,
                 loading: false,
-                error: error.message || 'Failed to load watchtower details'
+                error: watchtowerErrorMessage(error)
+            });
+        }
+    };
+
+    runAction = async (action: () => Promise<any> | any) => {
+        this.setState({ loading: true, error: null });
+        try {
+            requireWatchtowerResult(await action());
+            this.props.navigation.goBack();
+        } catch (error: any) {
+            if (this.unmounted) return;
+            this.setState({
+                loading: false,
+                error: watchtowerErrorMessage(error)
             });
         }
     };
 
     deactivateWatchtower = () => {
-        const { route, navigation } = this.props;
-        const { watchtower } = route.params;
+        const { watchtower } = this.props.route.params;
 
         confirmAction(
             localeString('general.deactivate'),
             localeString('views.Tools.watchtowers.deactivate.confirm'),
             {
                 text: localeString('general.deactivate'),
-                onPress: async () => {
-                    this.setState({ loading: true, error: null });
-                    try {
-                        await BackendUtils.deactivateWatchtower(
-                            watchtower.pubkey
-                        );
-                        navigation.goBack();
-                    } catch (error: any) {
-                        this.setState({
-                            loading: false,
-                            error:
-                                error.message ||
-                                'Failed to deactivate watchtower'
-                        });
-                    }
-                }
+                onPress: () =>
+                    this.runAction(() =>
+                        BackendUtils.deactivateWatchtower(watchtower.pubkey)
+                    )
             },
             {
                 text: localeString('general.cancel'),
@@ -107,29 +141,26 @@ export default class WatchtowerDetails extends React.Component<
     };
 
     activateWatchtower = () => {
-        const { route, navigation } = this.props;
-        const { watchtower } = route.params;
+        const { watchtower } = this.props.route.params;
 
         confirmAction(
             localeString('general.activate'),
             localeString('views.Tools.watchtowers.activate.confirm'),
             {
                 text: localeString('general.activate'),
-                onPress: async () => {
-                    this.setState({ loading: true, error: null });
-                    try {
-                        await BackendUtils.addWatchtower({
+                onPress: () => {
+                    // Read the address at confirmation time, from the data
+                    // currently on screen
+                    const [address] = normalizeWatchtower(
+                        this.getDisplayData()
+                    ).addresses;
+                    if (!address) return;
+                    return this.runAction(() =>
+                        BackendUtils.addWatchtower({
                             pubkey: Base64Utils.base64ToHex(watchtower.pubkey),
-                            address: watchtower.addresses[0]
-                        });
-                        navigation.goBack();
-                    } catch (error: any) {
-                        this.setState({
-                            loading: false,
-                            error:
-                                error.message || 'Failed to activate watchtower'
-                        });
-                    }
+                            address
+                        })
+                    );
                 }
             },
             {
@@ -141,8 +172,7 @@ export default class WatchtowerDetails extends React.Component<
     };
 
     deleteWatchtower = () => {
-        const { route, navigation } = this.props;
-        const { watchtower } = route.params;
+        const { watchtower } = this.props.route.params;
 
         confirmAction(
             localeString('general.delete'),
@@ -150,19 +180,10 @@ export default class WatchtowerDetails extends React.Component<
             {
                 text: localeString('general.delete'),
                 style: 'destructive',
-                onPress: async () => {
-                    this.setState({ loading: true, error: null });
-                    try {
-                        await BackendUtils.removeWatchtower(watchtower.pubkey);
-                        navigation.goBack();
-                    } catch (error: any) {
-                        this.setState({
-                            loading: false,
-                            error:
-                                error.message || 'Failed to delete watchtower'
-                        });
-                    }
-                }
+                onPress: () =>
+                    this.runAction(() =>
+                        BackendUtils.removeWatchtower(watchtower.pubkey)
+                    )
             },
             {
                 text: localeString('general.cancel'),
@@ -173,11 +194,11 @@ export default class WatchtowerDetails extends React.Component<
     };
 
     render() {
-        const { navigation, route } = this.props;
-        const { loading, watchtowerInfo, error } = this.state;
-        const { watchtower } = route.params;
-        const displayData = watchtowerInfo || watchtower;
-        const isActive = displayData.active_session_candidate;
+        const { navigation } = this.props;
+        const { loading, error } = this.state;
+        const displayData = this.getDisplayData();
+        const { addresses, policies, sessionCount, status } =
+            normalizeWatchtower(displayData);
 
         return (
             <Screen>
@@ -205,16 +226,8 @@ export default class WatchtowerDetails extends React.Component<
                         <View style={styles.infoSection}>
                             <KeyValue
                                 keyValue={localeString('general.status')}
-                                value={
-                                    displayData.active_session_candidate
-                                        ? localeString('general.active')
-                                        : localeString('general.inactive')
-                                }
-                                valueIndicatorColor={
-                                    displayData.active_session_candidate
-                                        ? themeColor('success')
-                                        : themeColor('error')
-                                }
+                                value={statusLabel(status)}
+                                valueIndicatorColor={statusColor(status)}
                                 sensitive
                             />
                             <KeyValue
@@ -232,106 +245,110 @@ export default class WatchtowerDetails extends React.Component<
                                 keyValue={localeString(
                                     'views.Tools.watchtowers.sessions'
                                 )}
-                                value={`${displayData.num_sessions || 0}`}
+                                value={`${sessionCount}`}
                                 color={
-                                    displayData.num_sessions > 0
+                                    sessionCount > 0
                                         ? themeColor('success')
                                         : themeColor('secondaryText')
                                 }
                             />
 
-                            <KeyValue
-                                keyValue={localeString(
-                                    'views.Tools.watchtowers.addresses'
-                                )}
-                                value={displayData.addresses.join('\n')}
-                                sensitive
-                                showCopyIcon
-                            />
-
-                            <KeyValue
-                                keyValue={localeString(
-                                    'views.Tools.watchtowers.activeCandidate'
-                                )}
-                                value={
-                                    displayData.active_session_candidate
-                                        ? localeString('general.true')
-                                        : localeString('general.false')
-                                }
-                                color={
-                                    displayData.active_session_candidate
-                                        ? themeColor('success')
-                                        : themeColor('error')
-                                }
-                            />
+                            {addresses.length > 0 ? (
+                                <KeyValue
+                                    keyValue={localeString(
+                                        'views.Tools.watchtowers.addresses'
+                                    )}
+                                    value={addresses.join('\n')}
+                                    sensitive
+                                    showCopyIcon
+                                />
+                            ) : (
+                                <KeyValue
+                                    keyValue={localeString(
+                                        'views.Tools.watchtowers.addresses'
+                                    )}
+                                    value={localeString(
+                                        'views.Tools.watchtowers.noAddress'
+                                    )}
+                                    color={themeColor('secondaryText')}
+                                />
+                            )}
                         </View>
 
-                        {/* Session Info - Only show if there are sessions */}
-                        {displayData.session_info &&
-                            Array.isArray(displayData.session_info) &&
-                            displayData.session_info.length > 0 &&
-                            displayData.num_sessions > 0 && (
-                                <View style={styles.sessionSection}>
-                                    <Text
-                                        style={[
-                                            styles.sectionTitle,
-                                            { color: themeColor('text') }
-                                        ]}
-                                    >
-                                        {localeString(
-                                            'views.Tools.watchtowers.sessionInfo'
-                                        )}
-                                    </Text>
-                                    {displayData.session_info.map(
-                                        (session: any, index: number) => (
-                                            <View
-                                                key={index}
-                                                style={{
-                                                    marginBottom: 10,
-                                                    backgroundColor:
-                                                        themeColor('secondary'),
-                                                    padding: 16,
-                                                    borderRadius: 8
-                                                }}
-                                            >
-                                                <KeyValue
-                                                    keyValue={localeString(
-                                                        'views.Tools.watchtowers.policyType'
-                                                    )}
-                                                    value={
-                                                        session.policy_type ||
-                                                        'N/A'
-                                                    }
-                                                />
-                                                <KeyValue
-                                                    keyValue={localeString(
-                                                        'views.Tools.watchtowers.numSessions'
-                                                    )}
-                                                    value={`${
-                                                        session.num_sessions ||
-                                                        0
-                                                    }`}
-                                                />
-                                            </View>
-                                        )
+                        {policies.length > 0 && (
+                            <View style={styles.sessionSection}>
+                                <Text
+                                    style={[
+                                        styles.sectionTitle,
+                                        { color: themeColor('text') }
+                                    ]}
+                                >
+                                    {localeString(
+                                        'views.Tools.watchtowers.sessionInfo'
                                     )}
-                                </View>
-                            )}
+                                </Text>
+                                {policies.map((policy, index) => (
+                                    <View
+                                        key={`${policy.policyType}-${index}`}
+                                        style={{
+                                            marginBottom: 10,
+                                            backgroundColor:
+                                                themeColor('secondary'),
+                                            padding: 16,
+                                            borderRadius: 8
+                                        }}
+                                    >
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Tools.watchtowers.policyType'
+                                            )}
+                                            value={policy.policyType || 'N/A'}
+                                        />
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Tools.watchtowers.activeCandidate'
+                                            )}
+                                            value={
+                                                policy.activeSessionCandidate
+                                                    ? localeString(
+                                                          'general.true'
+                                                      )
+                                                    : localeString(
+                                                          'general.false'
+                                                      )
+                                            }
+                                            color={
+                                                policy.activeSessionCandidate
+                                                    ? themeColor('success')
+                                                    : themeColor('error')
+                                            }
+                                        />
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Tools.watchtowers.numSessions'
+                                            )}
+                                            value={`${policy.numSessions}`}
+                                        />
+                                    </View>
+                                ))}
+                            </View>
+                        )}
                     </ScrollView>
 
                     <View style={styles.buttonContainer}>
-                        {isActive ? (
+                        {canDeactivateWatchtower(status) && (
                             <Button
                                 title={localeString('general.deactivate')}
                                 onPress={this.deactivateWatchtower}
                                 disabled={loading}
                                 secondary
                             />
-                        ) : (
+                        )}
+                        {canReactivateWatchtower(status) && (
                             <Button
                                 title={localeString('general.activate')}
                                 onPress={this.activateWatchtower}
-                                disabled={loading}
+                                disabled={loading || addresses.length === 0}
                                 secondary
                             />
                         )}
