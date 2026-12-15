@@ -112,6 +112,7 @@ function ValueText({ value, truncateLongValue, valueStyle }: ValueTextProps) {
 
 interface CollapsedQRProps {
     value: string;
+    displayValue?: string;
     valueStyle?: any;
     showText?: string;
     collapseText?: string;
@@ -136,6 +137,7 @@ interface CollapsedQRProps {
     qrAnimationSpeed?: QRAnimationSpeed;
     onQRAnimationSpeedChange?: (speed: QRAnimationSpeed) => void;
     onShareGiftLink?: () => void;
+    hideShareQR?: boolean;
 }
 
 interface CollapsedQRState {
@@ -201,6 +203,7 @@ export default class CollapsedQR extends React.Component<
             this.state;
         const {
             value,
+            displayValue,
             valueStyle,
             showText,
             copyText,
@@ -217,7 +220,8 @@ export default class CollapsedQR extends React.Component<
             qrAnimationSpeed,
             onQRAnimationSpeedChange,
             showSpeed,
-            onShareGiftLink
+            onShareGiftLink,
+            hideShareQR
         } = this.props;
 
         const { width, height } = Dimensions.get('window');
@@ -264,6 +268,8 @@ export default class CollapsedQR extends React.Component<
             (option) => option.value === qrAnimationSpeed
         );
 
+        const textValue = displayValue ?? value;
+
         return (
             <React.Fragment>
                 {/* Temporary QR for sharing — positioned off-screen so Fabric
@@ -299,7 +305,7 @@ export default class CollapsedQR extends React.Component<
 
                 {!hideText && !textBottom && (
                     <ValueText
-                        value={value}
+                        value={textValue}
                         truncateLongValue={truncateLongValue}
                         valueStyle={valueStyle}
                     />
@@ -449,7 +455,7 @@ export default class CollapsedQR extends React.Component<
                 )}
                 {!hideText && textBottom && (
                     <ValueText
-                        value={value}
+                        value={textValue}
                         truncateLongValue={truncateLongValue}
                         valueStyle={valueStyle}
                     />
@@ -501,6 +507,7 @@ export default class CollapsedQR extends React.Component<
                             this.setState({ tempQRRef: null })
                         }
                         onShareGiftLink={onShareGiftLink}
+                        hideShareQR={hideShareQR || qrError}
                     />
                     {supportsNFC && (
                         <NFCButton

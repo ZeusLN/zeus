@@ -86,3 +86,37 @@ describe('CollapsedQR copy button', () => {
         expect(copyButton().props.sensitive).toBeFalsy();
     });
 });
+
+describe('CollapsedQR displayValue', () => {
+    it('shows displayValue as text while encoding value in the QR code', async () => {
+        await render(
+            <CollapsedQR
+                value="B$2P0200ENCODEDFRAME"
+                displayValue="cHNidP8BAOriginalPsbt"
+                expanded
+            />
+        );
+        expect(screen.getByText('cHNidP8BAOriginalPsbt')).toBeTruthy();
+        // QRCode mock renders its value prop as text
+        expect(screen.getByText('B$2P0200ENCODEDFRAME')).toBeTruthy();
+    });
+
+    it('shows displayValue when textBottom is set', async () => {
+        await render(
+            <CollapsedQR
+                value="UR:CRYPTO-PSBT/1-2/ENCODED"
+                displayValue="cHNidP8BAOriginalPsbt"
+                expanded
+                textBottom
+            />
+        );
+        expect(screen.getByText('cHNidP8BAOriginalPsbt')).toBeTruthy();
+        expect(screen.getByText('UR:CRYPTO-PSBT/1-2/ENCODED')).toBeTruthy();
+    });
+
+    it('falls back to value when displayValue is omitted', async () => {
+        await render(<CollapsedQR value="bc1qaddress" expanded />);
+        // rendered once in ValueText and once in the mocked QRCode
+        expect(screen.queryAllByText('bc1qaddress')).toHaveLength(2);
+    });
+});
