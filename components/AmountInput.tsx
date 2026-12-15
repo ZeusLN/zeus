@@ -102,7 +102,13 @@ export default class AmountInput extends React.Component<
     // no fiat rate: their 0 sats are reported, but the amount they were
     // converted from is kept here so a change back does not lose it. Any
     // edit to the digits replaces it, even when they convert to 0 sats.
+    // An outside unit change does not replace it either: fiat digits are
+    // rounded to cents, and their sats would drift on every pass.
     private unitChangeSats: string | number;
+    // The digits the last outside unit change reported, until the parent
+    // passes them back as `amount`: that is the report, not an edit. Any
+    // later amount from the parent, even the same digits, is a new one.
+    private convertedAmount?: string;
 
     constructor(props: any) {
         super(props);
@@ -146,7 +152,11 @@ export default class AmountInput extends React.Component<
                 onAmountChange(currentSatAmount.toString(), currentSatAmount);
             } else {
                 const satAmount = getSatAmount(amount || '', forceUnit);
-                this.unitChangeSats = satAmount;
+                if (amount === this.convertedAmount) {
+                    this.convertedAmount = undefined;
+                } else {
+                    this.unitChangeSats = satAmount;
+                }
                 if (satAmount !== this.state.satAmount) {
                     this.setState({ satAmount });
                 }
@@ -171,8 +181,9 @@ export default class AmountInput extends React.Component<
                 return;
             }
             const satAmount = getSatAmount(converted.amount, forceUnit);
+            this.convertedAmount = converted.amount;
             onAmountChange(converted.amount, satAmount);
-            this.setSatAmount(satAmount);
+            this.setState({ satAmount });
         }
     }
 
