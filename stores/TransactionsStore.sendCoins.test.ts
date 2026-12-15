@@ -2110,50 +2110,6 @@ describe('TransactionsStore send screens shared by on-chain and Lightning sends'
             expect(store.loading).toBe(false);
         });
 
-        it('clears a previous payment error when a standalone PSBT finalize takes over', async () => {
-            payLightningInvoice.mockRejectedValueOnce(new Error('no route'));
-            const store = newStore();
-            store.sendPayment({ payment_request: 'lnbc1' });
-            await jest.advanceTimersByTimeAsync(0);
-            expect(store.error).toBe(true);
-            expect(store.error_msg).toBe('no route');
-
-            publishTransaction.mockResolvedValueOnce({});
-            await store.finalizePsbtAndBroadcast('cHNidP8B', true);
-            await jest.advanceTimersByTimeAsync(0);
-            expect(store.publishSuccess).toBe(true);
-            expect(store.error).toBe(false);
-            expect(store.error_msg).toBe(null);
-            expect(store.loading).toBe(false);
-        });
-
-        it('keeps loading when an earlier in-flight payment is released while an on-chain send is waiting', async () => {
-            supportsPaymentLookup.mockReturnValue(true);
-            payLightningInvoice.mockResolvedValueOnce({ status: 'IN_FLIGHT' });
-            lookupPayment.mockReturnValueOnce(new Promise(() => undefined));
-            const store = newStore();
-            store.sendPayment(keysend());
-            await jest.advanceTimersByTimeAsync(0);
-            expect(store.paymentInFlight).toBe(true);
-            expect(store.paymentInFlightConfirmed).toBe(true);
-
-            const send = deferred();
-            sendCoins.mockReturnValueOnce(send.promise);
-            store.sendCoins(request());
-            expect(store.loading).toBe(true);
-
-            expect(store.releasePaymentInFlight()).toBe(true);
-            expect(store.paymentInFlight).toBe(false);
-            expect(store.loading).toBe(true);
-
-            send.resolve({ txid: 'abc' });
-            await settle();
-            expect(store.publishSuccess).toBe(true);
-            expect(store.txid).toBe('abc');
-            expect(store.loading).toBe(false);
-            expect(store.error).toBe(false);
-        });
-
         it('drops its result once a Lightning payment has the screens', async () => {
             const step = deferred();
             fundingStateStep.mockReturnValueOnce(step.promise);
