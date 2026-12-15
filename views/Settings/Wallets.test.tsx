@@ -115,6 +115,43 @@ describe('Wallets', () => {
             expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
         });
 
+        it('switches to a row rendered active when another wallet is selected in storage', async () => {
+            // Rendered list still shows HOME (index 0) as active, while
+            // storage has moved selectedNode to WORK (index 1)
+            const { tap, navigation, SettingsStore } = makeView([HOME, WORK], {
+                nodes: [HOME, WORK],
+                selectedNode: 1
+            });
+
+            await tap(0);
+
+            expect(SettingsStore.settings).toEqual({
+                nodes: [HOME, WORK],
+                selectedNode: 0
+            });
+            expect(SettingsStore.updateSettings).toHaveBeenCalledTimes(1);
+            expect(SettingsStore.setConnectingStatus).toHaveBeenCalledWith(
+                true
+            );
+            expect(SettingsStore.triggerSettingsRefresh).toBe(true);
+            expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
+        });
+
+        it('skips reconnecting when the active wallet shifted index but is still selected', async () => {
+            // OLD (inactive) was deleted, shifting active HOME from 1 to 0
+            const { tap, view, navigation, SettingsStore } = makeView(
+                [OLD, HOME, WORK],
+                { nodes: [HOME, WORK], selectedNode: 0 }
+            );
+            view.state.selectedNode = 1;
+
+            await tap(1);
+
+            expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
+            expect(SettingsStore.setConnectingStatus).not.toHaveBeenCalled();
+            expect(navigation.popTo).toHaveBeenCalledWith('Wallet');
+        });
+
         it('selects the tapped wallet after the active one was deleted', async () => {
             const { tap, navigation, SettingsStore } = makeView(
                 [OLD, HOME, WORK],

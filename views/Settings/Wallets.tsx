@@ -348,7 +348,9 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
             if (initialStart) {
                 setInitialStart(false);
             }
-            if (nodeActive) {
+            const storedSelectedNode =
+                SettingsStore.settings?.selectedNode || 0;
+            if (nodeActive && storedIndex === storedSelectedNode) {
                 // if already on selected node, just pop to
                 // the Wallet view, skip connecting procedures
                 this.navigateAfterWalletSelection();
