@@ -48,7 +48,8 @@ describe('AnimatedQRDisplay', () => {
             bcurPart: 'UR:CRYPTO-PSBT/1-2/ENCODED',
             qrAnimationSpeed: 'medium',
             setQRAnimationSpeed: jest.fn(),
-            isMultiFrame: true
+            isMultiFrame: true,
+            isBcurMultiFrame: true
         });
     });
 
@@ -85,14 +86,15 @@ describe('AnimatedQRDisplay', () => {
         expect(latest().hideShareQR).toBe(true);
     });
 
-    it('keeps Share QR enabled for single-frame BBQr payloads', async () => {
+    it('keeps Share QR enabled for single-frame BC-ur and BBQr payloads', async () => {
         mockUseQRAnimation.mockReturnValue({
             frameIndex: 0,
             bbqrParts: ['B$2P0100SINGLE'],
             bcurPart: 'UR:CRYPTO-PSBT/SINGLE',
             qrAnimationSpeed: 'medium',
             setQRAnimationSpeed: jest.fn(),
-            isMultiFrame: false
+            isMultiFrame: false,
+            isBcurMultiFrame: false
         });
 
         await render(
@@ -104,11 +106,19 @@ describe('AnimatedQRDisplay', () => {
             />
         );
 
+        await fireEvent.press(screen.getByText('BC-ur'));
+        let latest = collapsedQRProps[collapsedQRProps.length - 1];
+        expect(latest.value).toBe('UR:CRYPTO-PSBT/SINGLE');
+        expect(latest.displayValue).toBe('cHNidP8BAShort');
+        expect(latest.hideShareQR).toBe(false);
+        expect(latest.showSpeed).toBe(false);
+
         await fireEvent.press(screen.getByText('BBQr'));
-        const latest = collapsedQRProps[collapsedQRProps.length - 1];
+        latest = collapsedQRProps[collapsedQRProps.length - 1];
         expect(latest.value).toBe('B$2P0100SINGLE');
         expect(latest.displayValue).toBe('cHNidP8BAShort');
         expect(latest.hideShareQR).toBe(false);
+        expect(latest.showSpeed).toBe(false);
     });
 
     it('passes the prefixed original string when single frame is hidden', async () => {

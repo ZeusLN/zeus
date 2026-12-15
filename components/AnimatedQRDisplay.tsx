@@ -42,7 +42,8 @@ const AnimatedQRDisplay: React.FC<AnimatedQRDisplayProps> = ({
         bcurPart,
         qrAnimationSpeed,
         setQRAnimationSpeed,
-        isMultiFrame
+        isMultiFrame,
+        isBcurMultiFrame
     } = useQRAnimation({
         data,
         encoderType,
@@ -73,7 +74,8 @@ const AnimatedQRDisplay: React.FC<AnimatedQRDisplayProps> = ({
 
     const originalValue = getCopyValue();
     const isAnimatedMultiFrame =
-        isBcurSelected || (isBbqrSelected && isMultiFrame);
+        (isBcurSelected && isBcurMultiFrame) ||
+        (isBbqrSelected && isMultiFrame);
 
     return (
         <>
