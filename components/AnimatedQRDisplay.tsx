@@ -56,7 +56,7 @@ const AnimatedQRDisplay: React.FC<AnimatedQRDisplayProps> = ({
     const isBcurSelected = selectedIndex === bcurIndex;
     const isBbqrSelected = selectedIndex === bbqrIndex;
 
-    const getDisplayValue = (): string => {
+    const getQRValue = (): string => {
         if (isSingleFrameSelected) {
             return valuePrefix ? `${valuePrefix}${data}` : data;
         }
@@ -71,6 +71,10 @@ const AnimatedQRDisplay: React.FC<AnimatedQRDisplayProps> = ({
         return valuePrefix ? `${valuePrefix}${data}` : data;
     };
 
+    const originalValue = getCopyValue();
+    const isAnimatedMultiFrame =
+        isBcurSelected || (isBbqrSelected && isMultiFrame);
+
     return (
         <>
             <QRFormatSelector
@@ -80,11 +84,11 @@ const AnimatedQRDisplay: React.FC<AnimatedQRDisplayProps> = ({
             />
             <View style={{ margin: 10 }}>
                 <CollapsedQR
-                    value={getDisplayValue()}
-                    copyValue={getCopyValue()}
-                    showSpeed={
-                        isBcurSelected || (isBbqrSelected && isMultiFrame)
-                    }
+                    value={getQRValue()}
+                    displayValue={originalValue}
+                    copyValue={originalValue}
+                    showSpeed={isAnimatedMultiFrame}
+                    hideShareQR={isAnimatedMultiFrame}
                     truncateLongValue
                     expanded
                     qrAnimationSpeed={qrAnimationSpeed}

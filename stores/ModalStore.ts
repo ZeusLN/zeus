@@ -96,7 +96,9 @@ export default class ModalStore {
         onShareText?: () => void;
         onShareGiftLink?: () => void;
     }) => {
-        this.showShareModal = onShareQR && onShareText ? true : false;
+        this.showShareModal = Boolean(
+            onShareQR || onShareText || onShareGiftLink
+        );
         this.onShareQR = onShareQR;
         this.onShareText = onShareText;
         this.onShareGiftLink = onShareGiftLink;
