@@ -59,6 +59,7 @@ jest.mock('../storage', () => ({
     KEY_PREFIX: 'zeus:'
 }));
 
+import { autorun } from 'mobx';
 import CashuStore from './CashuStore';
 import CashuDevKit from '../cashu-cdk';
 import Storage from '../storage';
@@ -447,5 +448,19 @@ describe('CashuStore mints that are in CDK but not in the mint list', () => {
 
         expect(store.totalBalanceSats).toBe(1000);
         expect(store.spendableBalanceSats).toBe(1000);
+    });
+
+    // A sync replaces mintBalances with a new object
+    it('does not run observers again when only an unlisted mint balance changes', async () => {
+        await load();
+        store.mintBalances = { [APPROVED]: 1000, [SWEEP]: 5000 };
+        const seen: number[] = [];
+        const dispose = autorun(() => seen.push(store.spendableBalanceSats));
+
+        store.mintBalances = { [APPROVED]: 1000, [SWEEP]: 3000 };
+        store.mintBalances = { [APPROVED]: 1200, [SWEEP]: 3000 };
+        dispose();
+
+        expect(seen).toEqual([1000, 1200]);
     });
 });

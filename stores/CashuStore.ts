@@ -669,8 +669,10 @@ export default class CashuStore {
      * subtracting unlistedMintBalances from totalBalanceSats: removeMint
      * updates totalBalanceSats but not mintBalances, so until the next
      * sync the removed mint's old balance is still in mintBalances.
+     * Computed, so observers run again only when the sum changes, not on
+     * every sync that replaces mintBalances.
      */
-    public get spendableBalanceSats(): number {
+    @computed public get spendableBalanceSats(): number {
         return Object.entries(this.mintBalances)
             .filter(([mintUrl]) => this.isApprovedMint(mintUrl))
             .reduce((sum, [, balance]) => sum + balance, 0);
