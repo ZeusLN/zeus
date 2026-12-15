@@ -50,6 +50,13 @@ target 'zeus' do
     :app_path => "#{Pod::Config.instance.installation_root}/.."
   )
 
+  # RN 0.89.1 added React-FabricImage to install_modules_dependencies, so Swift
+  # pods (lottie-react-native, react-native-document-picker) now depend on it,
+  # but React-FabricImage.podspec omits DEFINES_MODULE => YES (unlike
+  # React-Fabric.podspec). Enable modular headers for it so static Swift pods
+  # integrate without enabling use_modular_headers! globally.
+  pod 'React-FabricImage', :path => "#{config[:reactNativePath]}/ReactCommon", :modular_headers => true
+
   # proto
   pod 'SwiftProtobuf', '~> 1.0'
 
