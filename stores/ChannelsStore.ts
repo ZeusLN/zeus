@@ -315,6 +315,9 @@ export default class ChannelsStore {
     // it to decide if the totals above are meaningful; it says nothing about
     // whether there is any capacity.
     @observable public hasChannelData = false;
+    // The same for the pending channels, which are fetched separately: either
+    // fetch can fail or still be out when the other has succeeded.
+    @observable public hasPendingChannelData = false;
     @observable public totalInbound = 0;
     @observable public totalOffline = 0;
     @observable public chanInfo: ChannelInfoIndex = {};
@@ -473,6 +476,7 @@ export default class ChannelsStore {
         this.resetOpenChannel();
         this.resetPendingChannels();
         this.hasChannelData = false;
+        this.hasPendingChannelData = false;
         this.haveAnnouncedChannels = false;
         this.nodes = {};
         this.channels = [];
@@ -769,6 +773,7 @@ export default class ChannelsStore {
     @action
     private getChannelsError = () => {
         this.hasChannelData = false;
+        this.hasPendingChannelData = false;
         this.channels = [];
         this.largestChannelSats = 0;
         this.totalOutbound = 0;
@@ -890,6 +895,7 @@ export default class ChannelsStore {
                         .concat(pendingCloseChannels)
                         .concat(forceCloseChannels)
                         .concat(waitCloseChannels);
+                    this.hasPendingChannelData = true;
                     // Push close-side limbo (cooperative close + force-close
                     // timelocks + waiting-close confirmations) to BalanceStore
                     // so BalancePane can render it next to pendingOpenBalance.

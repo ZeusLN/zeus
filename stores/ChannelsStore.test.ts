@@ -183,6 +183,80 @@ describe('ChannelsStore.getChannels', () => {
     });
 });
 
+describe('ChannelsStore pending channel data flag', () => {
+    const NO_PENDING = {
+        pending_open_channels: [],
+        pending_closing_channels: [],
+        pending_force_closing_channels: [],
+        waiting_close_channels: []
+    };
+    const getChannels = jest.mocked(BackendUtils.getChannels);
+    const getPendingChannels = jest.mocked(BackendUtils.getPendingChannels);
+    const supportsPendingChannels =
+        BackendUtils.supportsPendingChannels as jest.Mock;
+    const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        supportsPendingChannels.mockReturnValue(true);
+        getChannels.mockResolvedValue({ channels: [] } as any);
+        getPendingChannels.mockResolvedValue(NO_PENDING as any);
+    });
+
+    afterEach(() => supportsPendingChannels.mockReturnValue(false));
+
+    it('is set by a fetch and cleared by a reset', async () => {
+        const store = makeStore();
+        expect(store.hasPendingChannelData).toBe(false);
+
+        await store.getChannels();
+        expect(store.hasPendingChannelData).toBe(true);
+
+        store.reset();
+        expect(store.hasPendingChannelData).toBe(false);
+    });
+
+    it('stays unset while only the open channels have loaded', async () => {
+        getPendingChannels.mockReturnValue(new Promise(() => {}) as any);
+        const store = makeStore();
+
+        store.getChannels();
+        await tick();
+
+        expect(store.hasChannelData).toBe(true);
+        expect(store.hasPendingChannelData).toBe(false);
+    });
+
+    it('stays unset when the pending fetch fails before the open channels load', async () => {
+        let release: (value: any) => void = () => {};
+        getChannels.mockReturnValue(
+            new Promise((resolve) => {
+                release = resolve;
+            }) as any
+        );
+        getPendingChannels.mockRejectedValue(new Error('offline'));
+        const store = makeStore();
+
+        await store.getChannels();
+        release({ channels: [] });
+        await tick();
+
+        // the late channel list sets its own flag again
+        expect(store.hasChannelData).toBe(true);
+        expect(store.hasPendingChannelData).toBe(false);
+    });
+
+    it('is cleared when a refresh fails', async () => {
+        const store = makeStore();
+        await store.getChannels();
+
+        getPendingChannels.mockRejectedValue(new Error('offline'));
+        await store.getChannels();
+
+        expect(store.hasPendingChannelData).toBe(false);
+    });
+});
+
 describe('ChannelsStore pending close balance', () => {
     afterEach(() => {
         jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(

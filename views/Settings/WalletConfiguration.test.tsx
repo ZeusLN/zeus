@@ -1727,7 +1727,11 @@ describe('WalletConfiguration', () => {
                 pendingChannels = [],
                 confirmedBlockchainBalance = 0,
                 unconfirmedBlockchainBalance = 0,
-                vssError = null
+                vssError = null,
+                connecting = false,
+                hasChannelData = true,
+                hasPendingChannelData = true,
+                hasBlockchainBalanceData = true
             }: {
                 active?: boolean;
                 channels?: any[];
@@ -1735,6 +1739,10 @@ describe('WalletConfiguration', () => {
                 confirmedBlockchainBalance?: number;
                 unconfirmedBlockchainBalance?: number;
                 vssError?: string | null;
+                connecting?: boolean;
+                hasChannelData?: boolean;
+                hasPendingChannelData?: boolean;
+                hasBlockchainBalanceData?: boolean;
             } = {}
         ) => {
             const nodes = [node, LND_NODE];
@@ -1749,6 +1757,7 @@ describe('WalletConfiguration', () => {
                 })),
                 setConnectingStatus: jest.fn(),
                 invalidateConnection: jest.fn(),
+                connecting,
                 ldkNodeStarted: active && node.implementation === 'ldk-node'
             };
             await render(
@@ -1765,10 +1774,16 @@ describe('WalletConfiguration', () => {
                         },
                         SettingsStore,
                         AlertStore: { vssError },
-                        ChannelsStore: { channels, pendingChannels },
+                        ChannelsStore: {
+                            channels,
+                            pendingChannels,
+                            hasChannelData,
+                            hasPendingChannelData
+                        },
                         BalanceStore: {
                             confirmedBlockchainBalance,
-                            unconfirmedBlockchainBalance
+                            unconfirmedBlockchainBalance,
+                            hasBlockchainBalanceData
                         },
                         NostrWalletConnectStore: {
                             deleteCurrentWalletConnections: jest.fn(() =>
@@ -1895,6 +1910,93 @@ describe('WalletConfiguration', () => {
             expect(SettingsStore.updateSettings).toHaveBeenCalled();
             expect(stopLdkNode).toHaveBeenCalledTimes(1);
             expect(SettingsStore.ldkNodeStarted).toBe(false);
+        });
+
+        const NOT_LOADED =
+            'views.Settings.WalletConfiguration.deleteWallet.notLoadedWarning';
+
+        // what the stores hold after a connect that failed to start the node
+        const NEVER_LOADED = {
+            hasChannelData: false,
+            hasPendingChannelData: false,
+            hasBlockchainBalanceData: false
+        };
+
+        describe.each([
+            ['LDK Node', LDK_NODE],
+            ['embedded LND', EMBEDDED_NODE]
+        ])('%s wallet whose data is not loaded', (_, node) => {
+            it.each([
+                ['its node did not start', NEVER_LOADED],
+                ['it is still connecting', { connecting: true }],
+                ['its channels did not load', { hasChannelData: false }],
+                [
+                    'its pending channels did not load',
+                    { hasPendingChannelData: false }
+                ],
+                [
+                    'its on-chain balance did not load',
+                    { hasBlockchainBalanceData: false }
+                ]
+            ])(
+                'warns instead of deleting it when %s',
+                async (_reason, state) => {
+                    const SettingsStore = await confirmDelete(node, state);
+
+                    expect(alertSpy).toHaveBeenCalledTimes(1);
+                    expect(alertMessage()).toBe(NOT_LOADED);
+                    expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
+                }
+            );
+
+            it('deletes it once the warning is accepted', async () => {
+                const SettingsStore = await confirmDelete(node, NEVER_LOADED);
+
+                const [proceed] = alertSpy.mock.calls[0][2];
+                await act(async () => proceed.onPress());
+                expect(SettingsStore.updateSettings).toHaveBeenCalled();
+            });
+
+            it('offers the seed backup', async () => {
+                (reAuthNavigation as jest.Mock).mockClear();
+                await confirmDelete(node, NEVER_LOADED);
+
+                const backup = alertSpy.mock.calls[0][2].find(
+                    (b: any) => b.text === 'views.Settings.Seed.title'
+                );
+                backup.onPress();
+                expect(reAuthNavigation).toHaveBeenCalledWith(
+                    expect.anything(),
+                    'Seed',
+                    {
+                        skipWarning: true,
+                        ...(node === LDK_NODE && { implementation: 'ldk-node' })
+                    }
+                );
+            });
+
+            it('keeps the channels warning when a channel is known', async () => {
+                await confirmDelete(node, {
+                    ...NEVER_LOADED,
+                    pendingChannels: [{ channelId: 'a' }]
+                });
+
+                expect(alertMessage()).toContain('channelsWarning');
+            });
+        });
+
+        it('does not warn about unloaded data for a remote wallet', async () => {
+            const SettingsStore = await confirmDelete(LND_NODE, NEVER_LOADED);
+
+            expect(alertSpy).not.toHaveBeenCalled();
+            expect(SettingsStore.updateSettings).toHaveBeenCalled();
+        });
+
+        it('deletes an empty active embedded LND wallet without a warning', async () => {
+            const SettingsStore = await confirmDelete(EMBEDDED_NODE);
+
+            expect(alertSpy).not.toHaveBeenCalled();
+            expect(SettingsStore.updateSettings).toHaveBeenCalled();
         });
 
         it('keeps the embedded LND inactive and channels messages', async () => {
@@ -2205,13 +2307,19 @@ describe('WalletConfiguration', () => {
                 navigation,
                 route: { params },
                 SettingsStore,
-                // no channels or on-chain funds, so deleting the active
-                // wallet asks no further questions
+                // loaded, with no channels or on-chain funds, so deleting the
+                // active wallet asks no further questions
                 AlertStore: {},
-                ChannelsStore: { channels: [], pendingChannels: [] },
+                ChannelsStore: {
+                    channels: [],
+                    pendingChannels: [],
+                    hasChannelData: true,
+                    hasPendingChannelData: true
+                },
                 BalanceStore: {
                     confirmedBlockchainBalance: 0,
-                    unconfirmedBlockchainBalance: 0
+                    unconfirmedBlockchainBalance: 0,
+                    hasBlockchainBalanceData: true
                 },
                 SyncStore: { reset: jest.fn() },
                 NostrWalletConnectStore: {

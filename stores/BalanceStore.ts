@@ -17,6 +17,9 @@ export default class BalanceStore {
     @observable public totalBlockchainBalanceAccounts: number | string;
     @observable public confirmedBlockchainBalance: number | string;
     @observable public unconfirmedBlockchainBalance: number | string;
+    // Whether the on-chain balance above was ever fetched for this node, to
+    // tell an empty wallet from one whose balance is not known
+    @observable public hasBlockchainBalanceData = false;
     // portion of unconfirmedBlockchainBalance that came from transactions
     // the wallet did not create itself (external deposits). Change from the
     // wallet's own spends (e.g. channel funding change) is excluded so it
@@ -62,6 +65,7 @@ export default class BalanceStore {
 
     @action
     public resetBlockchainBalance = () => {
+        this.hasBlockchainBalanceData = false;
         this.unconfirmedBlockchainBalance = 0;
         this.externalUnconfirmedBalance = 0;
         this.externalUnconfirmedTxids = [];
@@ -215,6 +219,7 @@ export default class BalanceStore {
                     this.totalBlockchainBalance = totalBlockchainBalance;
                     this.totalBlockchainBalanceAccounts =
                         totalBlockchainBalanceAccounts;
+                    this.hasBlockchainBalanceData = true;
                 }
                 this.blockchainError = false;
                 this.loadingBlockchainBalance = false;
@@ -295,6 +300,7 @@ export default class BalanceStore {
                     onChain?.confirmedBlockchainBalance || 0;
                 this.totalBlockchainBalance =
                     onChain?.totalBlockchainBalance || 0;
+                this.hasBlockchainBalanceData = !!onChain;
             }
         });
 
