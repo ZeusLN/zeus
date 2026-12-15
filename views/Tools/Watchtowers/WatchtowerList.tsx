@@ -11,6 +11,7 @@ import { observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { SearchBar, Icon, Divider } from '@rneui/themed';
 
+import Button from '../../../components/Button';
 import Header from '../../../components/Header';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import Screen from '../../../components/Screen';
@@ -20,6 +21,12 @@ import BackendUtils from '../../../utils/BackendUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import { placeholderColor, themeColor } from '../../../utils/ThemeUtils';
 import Base64Utils from '../../../utils/Base64Utils';
+import {
+    normalizeWatchtower,
+    requireWatchtowerResult,
+    watchtowerErrorMessage,
+    WatchtowerStatus
+} from '../../../utils/WatchtowerUtils';
 
 import Add from '../../../assets/images/SVG/Add.svg';
 interface WatchtowersProps {
@@ -28,23 +35,31 @@ interface WatchtowersProps {
 
 export interface Watchtower {
     pubkey: string;
-    addresses: string[];
-    active_session_candidate: boolean;
-    num_sessions: number;
+    addresses?: string[];
+    active_session_candidate?: boolean;
+    num_sessions?: number;
     session_info?: any[];
 }
 
 interface WatchtowerListResponse {
-    towers: Watchtower[];
+    towers?: Watchtower[];
 }
 
 interface WatchtowersState {
     loading: boolean;
+    loaded: boolean;
     watchtowers: Watchtower[];
     searchQuery: string;
     refreshing: boolean;
     error: string;
 }
+
+export const watchtowerStatusColor = (status: WatchtowerStatus) =>
+    status === 'active'
+        ? themeColor('highlight')
+        : status === 'mixed'
+        ? themeColor('bitcoin')
+        : themeColor('secondaryText');
 
 @observer
 export default class Watchtowers extends React.Component<
@@ -52,62 +67,70 @@ export default class Watchtowers extends React.Component<
     WatchtowersState
 > {
     state = {
-        loading: false,
+        loading: true,
+        loaded: false,
         watchtowers: [] as Watchtower[],
         searchQuery: '',
         refreshing: false,
         error: ''
     };
 
-    private focusListener: any;
+    private focusListener?: () => void;
+    // Only the most recent request may update the screen
+    private requestId = 0;
+    private unmounted = false;
 
-    async componentDidMount() {
-        await this.loadWatchtowers();
+    componentDidMount() {
+        // Subscribe before the first load so a focus event during it is
+        // not missed and the listener exists before any unmount
         this.focusListener = this.props.navigation.addListener('focus', () => {
             this.loadWatchtowers();
         });
+        this.loadWatchtowers();
     }
 
     componentWillUnmount() {
+        this.unmounted = true;
+        this.requestId++;
         if (this.focusListener) {
             this.focusListener();
+            this.focusListener = undefined;
         }
     }
 
-    loadWatchtowers = async () => {
-        this.setState({ loading: true, error: '' });
+    private isCurrent = (requestId: number) =>
+        !this.unmounted && requestId === this.requestId;
+
+    loadWatchtowers = async (refreshing = false) => {
+        const requestId = ++this.requestId;
+        this.setState({ loading: true, refreshing, error: '' });
 
         try {
-            const response: WatchtowerListResponse =
-                await BackendUtils.listWatchtowers();
+            const response: WatchtowerListResponse = requireWatchtowerResult(
+                await BackendUtils.listWatchtowers()
+            );
+            if (!this.isCurrent(requestId)) return;
             this.setState({
-                watchtowers: response.towers || [],
-                loading: false
+                watchtowers: Array.isArray(response?.towers)
+                    ? response.towers
+                    : [],
+                loading: false,
+                loaded: true,
+                refreshing: false
             });
         } catch (error: any) {
-            let errorMessage = error.message || 'Failed to load watchtowers';
-            if (
-                errorMessage.includes('watchtower client not active') ||
-                (error.code === 2 &&
-                    errorMessage.includes('watchtower client not active'))
-            ) {
-                errorMessage = localeString(
-                    'views.Tools.watchtowers.clientNotActive'
-                );
-            }
+            if (!this.isCurrent(requestId)) return;
             this.setState({
                 watchtowers: [],
                 loading: false,
-                error: errorMessage
+                loaded: true,
+                refreshing: false,
+                error: watchtowerErrorMessage(error)
             });
         }
     };
 
-    onRefresh = async () => {
-        this.setState({ refreshing: true });
-        await this.loadWatchtowers();
-        this.setState({ refreshing: false });
-    };
+    onRefresh = () => this.loadWatchtowers(true);
 
     handleSearch = (text: string) => {
         this.setState({ searchQuery: text });
@@ -117,34 +140,33 @@ export default class Watchtowers extends React.Component<
         const { watchtowers, searchQuery } = this.state;
         if (!searchQuery) return watchtowers;
 
+        const query = searchQuery.toLowerCase();
         return watchtowers.filter((watchtower) => {
             const pubkeyHex = Base64Utils.base64ToHex(watchtower.pubkey);
-            const pubkeyMatch = pubkeyHex
-                .toLowerCase()
-                .includes(searchQuery.toLowerCase());
-
-            const addressMatch =
-                watchtower.addresses?.some((address) =>
-                    address.toLowerCase().includes(searchQuery.toLowerCase())
-                ) || false;
+            const pubkeyMatch = pubkeyHex.toLowerCase().includes(query);
+            const addressMatch = normalizeWatchtower(watchtower).addresses.some(
+                (address) => address.toLowerCase().includes(query)
+            );
 
             return pubkeyMatch || addressMatch;
         });
     };
 
-    renderItem = ({ item }: { item: Watchtower }) => (
-        <>
+    renderItem = ({ item }: { item: Watchtower }) => {
+        const { addresses, status } = normalizeWatchtower(item);
+        return (
             <TouchableOpacity
                 style={styles.watchtowerItem}
                 onPress={() => {
-                    const serializaeWatchtower = {
-                        pubkey: item.pubkey,
-                        addresses: item.addresses,
-                        active_session_candidate: item.active_session_candidate,
-                        num_sessions: item.num_sessions
-                    };
                     this.props.navigation.navigate('WatchtowerDetails', {
-                        watchtower: serializaeWatchtower
+                        watchtower: {
+                            pubkey: item.pubkey,
+                            addresses: item.addresses,
+                            active_session_candidate:
+                                item.active_session_candidate,
+                            num_sessions: item.num_sessions,
+                            session_info: item.session_info
+                        }
                     });
                 }}
                 disabled={this.state.loading}
@@ -154,11 +176,7 @@ export default class Watchtowers extends React.Component<
                         name="radio-tower"
                         type="material-design"
                         size={30}
-                        color={
-                            item.active_session_candidate
-                                ? themeColor('highlight')
-                                : themeColor('secondaryText')
-                        }
+                        color={watchtowerStatusColor(status)}
                         containerStyle={styles.watchtowerIcon}
                     />
                     <View style={styles.watchtowerInfo}>
@@ -172,7 +190,7 @@ export default class Watchtowers extends React.Component<
                         >
                             {Base64Utils.base64ToHex(item.pubkey)}
                         </Text>
-                        {item.addresses && item.addresses.length > 0 && (
+                        {addresses.length > 0 && (
                             <Text
                                 style={[
                                     styles.watchtowerAddress,
@@ -181,17 +199,56 @@ export default class Watchtowers extends React.Component<
                                 numberOfLines={1}
                                 ellipsizeMode="tail"
                             >
-                                {item.addresses[0]}
+                                {addresses[0]}
                             </Text>
                         )}
                     </View>
                 </View>
             </TouchableOpacity>
-        </>
-    );
+        );
+    };
 
     renderEmptyState = () => {
-        const { searchQuery } = this.state;
+        const { searchQuery, loaded, error, watchtowers } = this.state;
+
+        // Nothing to say until the first response arrives
+        if (!loaded) {
+            return (
+                <View style={styles.emptyContainer}>
+                    <LoadingIndicator />
+                </View>
+            );
+        }
+
+        if (error) {
+            return (
+                <View style={styles.emptyContainer}>
+                    <Icon
+                        name="radio-tower"
+                        type="material-design"
+                        size={50}
+                        color={themeColor('error')}
+                        containerStyle={styles.emptyIcon}
+                    />
+                    <Text
+                        style={[
+                            styles.emptyText,
+                            { color: themeColor('error') }
+                        ]}
+                    >
+                        {error}
+                    </Text>
+                    <View style={styles.retryButton}>
+                        <Button
+                            title={localeString('general.retry')}
+                            onPress={() => this.loadWatchtowers()}
+                            disabled={this.state.loading}
+                            secondary
+                        />
+                    </View>
+                </View>
+            );
+        }
 
         return (
             <View style={styles.emptyContainer}>
@@ -205,12 +262,10 @@ export default class Watchtowers extends React.Component<
                 <Text
                     style={[
                         styles.emptyText,
-                        {
-                            color: themeColor('secondaryText')
-                        }
+                        { color: themeColor('secondaryText') }
                     ]}
                 >
-                    {searchQuery.length > 0
+                    {searchQuery.length > 0 && watchtowers.length > 0
                         ? localeString(
                               'views.Tools.watchtowers.noWatchtowersSearch'
                           )
@@ -220,10 +275,44 @@ export default class Watchtowers extends React.Component<
         );
     };
 
+    renderSearchBar = () => {
+        const { searchQuery, watchtowers, error } = this.state;
+        if (error || watchtowers.length === 0) return null;
+
+        return (
+            <SearchBar
+                placeholder={localeString('general.search')}
+                // @ts-ignore:next-line
+                onChangeText={this.handleSearch}
+                value={searchQuery}
+                inputStyle={{
+                    color: themeColor('text'),
+                    fontFamily: 'Roboto-Regular'
+                }}
+                placeholderTextColor={placeholderColor()}
+                containerStyle={{
+                    backgroundColor: 'transparent',
+                    borderTopWidth: 0,
+                    borderBottomWidth: 0,
+                    paddingHorizontal: 0,
+                    marginBottom: 10
+                }}
+                inputContainerStyle={{
+                    borderRadius: 15,
+                    backgroundColor: themeColor('secondary')
+                }}
+                // @ts-ignore:next-line
+                searchIcon={{
+                    importantForAccessibility: 'no-hide-descendants',
+                    accessibilityElementsHidden: true
+                }}
+            />
+        );
+    };
+
     render() {
         const { navigation } = this.props;
-        const { loading, searchQuery, refreshing, error, watchtowers } =
-            this.state;
+        const { loading, loaded, refreshing, error } = this.state;
         const filteredWatchtowers = this.getFilteredWatchtowers();
         const AddButton = () => (
             <TouchableOpacity
@@ -254,100 +343,47 @@ export default class Watchtowers extends React.Component<
                         }
                     }}
                     rightComponent={
-                        loading ? (
+                        loading && loaded && !refreshing ? (
                             <View style={{ marginRight: 8 }}>
                                 <LoadingIndicator size={24} />
                             </View>
-                        ) : !error ? (
+                        ) : loaded && !error ? (
                             <AddButton />
                         ) : undefined
                     }
                     navigation={navigation}
                 />
                 <View style={styles.container}>
-                    {error ? (
-                        <View style={styles.emptyContainer}>
-                            <Icon
-                                name="radio-tower"
-                                type="material-design"
-                                size={50}
-                                color={themeColor('error')}
-                                containerStyle={styles.emptyIcon}
+                    {/* Stays mounted in every state so pull-to-refresh
+                        is always available */}
+                    <FlatList
+                        data={filteredWatchtowers}
+                        renderItem={this.renderItem}
+                        keyExtractor={(item) =>
+                            Base64Utils.base64ToHex(item.pubkey)
+                        }
+                        ListHeaderComponent={this.renderSearchBar()}
+                        ListEmptyComponent={this.renderEmptyState()}
+                        contentContainerStyle={styles.listContent}
+                        refreshControl={
+                            <RefreshControl
+                                refreshing={refreshing}
+                                onRefresh={this.onRefresh}
+                                tintColor={themeColor('text')}
+                                colors={[themeColor('highlight')]}
                             />
-                            <Text
+                        }
+                        ItemSeparatorComponent={() => (
+                            <Divider
                                 style={[
-                                    styles.emptyText,
+                                    styles.divider,
                                     {
-                                        color: themeColor('error')
+                                        backgroundColor: themeColor('border')
                                     }
                                 ]}
-                            >
-                                {error}
-                            </Text>
-                        </View>
-                    ) : watchtowers.length === 0 ? (
-                        this.renderEmptyState()
-                    ) : (
-                        <>
-                            <SearchBar
-                                placeholder={localeString('general.search')}
-                                // @ts-ignore:next-line
-                                onChangeText={this.handleSearch}
-                                value={searchQuery}
-                                inputStyle={{
-                                    color: themeColor('text'),
-                                    fontFamily: 'Roboto-Regular'
-                                }}
-                                placeholderTextColor={placeholderColor()}
-                                containerStyle={{
-                                    backgroundColor: 'transparent',
-                                    borderTopWidth: 0,
-                                    borderBottomWidth: 0,
-                                    paddingHorizontal: 0,
-                                    marginBottom: 10
-                                }}
-                                inputContainerStyle={{
-                                    borderRadius: 15,
-                                    backgroundColor: themeColor('secondary')
-                                }}
-                                // @ts-ignore:next-line
-                                searchIcon={{
-                                    importantForAccessibility:
-                                        'no-hide-descendants',
-                                    accessibilityElementsHidden: true
-                                }}
                             />
-
-                            {filteredWatchtowers.length > 0 ? (
-                                <FlatList
-                                    data={filteredWatchtowers}
-                                    renderItem={this.renderItem}
-                                    keyExtractor={(item) => item.pubkey}
-                                    refreshControl={
-                                        <RefreshControl
-                                            refreshing={refreshing}
-                                            onRefresh={this.onRefresh}
-                                            tintColor={themeColor('text')}
-                                            colors={[themeColor('highlight')]}
-                                        />
-                                    }
-                                    ItemSeparatorComponent={() => (
-                                        <Divider
-                                            style={[
-                                                styles.divider,
-                                                {
-                                                    backgroundColor:
-                                                        themeColor('border')
-                                                }
-                                            ]}
-                                        />
-                                    )}
-                                />
-                            ) : (
-                                this.renderEmptyState()
-                            )}
-                        </>
-                    )}
+                        )}
+                    />
                 </View>
             </Screen>
         );
@@ -358,6 +394,9 @@ const styles = StyleSheet.create({
     container: {
         padding: 10,
         flex: 1
+    },
+    listContent: {
+        flexGrow: 1
     },
     emptyContainer: {
         flex: 1,
@@ -372,6 +411,10 @@ const styles = StyleSheet.create({
     emptyText: {
         fontSize: 16,
         textAlign: 'center'
+    },
+    retryButton: {
+        marginTop: 20,
+        alignSelf: 'stretch'
     },
     watchtowerItem: {
         flexDirection: 'row',
