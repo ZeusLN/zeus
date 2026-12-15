@@ -10,7 +10,10 @@ import Header from '../../components/Header';
 import Screen from '../../components/Screen';
 import Switch from '../../components/Switch';
 import Text from '../../components/Text';
-import { ErrorMessage } from '../../components/SuccessErrorMessage';
+import {
+    ErrorMessage,
+    WarningMessage
+} from '../../components/SuccessErrorMessage';
 import LoadingIndicator from '../../components/LoadingIndicator';
 
 import SettingsStore, {
@@ -38,13 +41,29 @@ const remoteFields = {
 
 type Preference = keyof typeof remoteFields;
 
-interface NWCAddressSettingsState {
-    saving: boolean;
-    unsaved: Preference[];
+interface PreferenceValues {
     allowComments: boolean;
     zapReceiptsEnabled: boolean;
     notifications: number;
 }
+
+interface NWCAddressSettingsState {
+    saving: boolean;
+    // Preferences ZEUS Pay accepted that this device has not saved
+    unsaved: Preference[];
+    // Values shown instead of the stored ones: a change that is still being
+    // saved, or one ZEUS Pay accepted and this device could not save. Every
+    // other value is read from SettingsStore, so a screen opened while an
+    // earlier write is pending shows the new value once that write lands.
+    overrides: Partial<PreferenceValues>;
+}
+
+const preferenceLabels: Record<Preference, string> = {
+    allowComments: 'views.Settings.LightningAddressSettings.allowComments',
+    zapReceiptsEnabled:
+        'views.Settings.LightningAddressSettings.zapReceiptsEnabled',
+    notifications: 'views.Settings.LightningAddressSettings.notifications'
+};
 
 @inject('SettingsStore', 'LightningAddressStore')
 @observer
@@ -52,44 +71,56 @@ export default class NWCAddressSettings extends React.Component<
     NWCAddressSettingsProps,
     NWCAddressSettingsState
 > {
-    constructor(props: NWCAddressSettingsProps) {
-        super(props);
+    state: NWCAddressSettingsState = {
+        saving: false,
+        unsaved: [],
+        overrides: {}
+    };
 
-        const { SettingsStore } = this.props;
-        const { settings } = SettingsStore;
-
-        this.state = {
-            saving: false,
-            unsaved: [],
-            allowComments: settings.lightningAddress?.allowComments
-                ? true
-                : false,
-            zapReceiptsEnabled:
-                settings.lightningAddress?.zapReceiptsEnabled !== false,
+    private storedValues = (): PreferenceValues => {
+        const { lightningAddress } = this.props.SettingsStore.settings;
+        return {
+            allowComments: lightningAddress?.allowComments ? true : false,
+            zapReceiptsEnabled: lightningAddress?.zapReceiptsEnabled !== false,
             notifications:
-                settings.lightningAddress?.notifications !== undefined
-                    ? settings.lightningAddress.notifications
+                lightningAddress?.notifications !== undefined
+                    ? lightningAddress.notifications
                     : 1
         };
-    }
+    };
+
+    private values = (): PreferenceValues => ({
+        ...this.storedValues(),
+        ...this.state.overrides
+    });
+
+    private withoutOverride = (
+        overrides: Partial<PreferenceValues>,
+        key: Preference
+    ) => {
+        const { [key]: _removed, ...rest } = overrides;
+        return rest;
+    };
 
     private savePreference = async <K extends Preference>(
         key: K,
-        value: NWCAddressSettingsState[K]
+        value: PreferenceValues[K]
     ) => {
         const { LightningAddressStore, SettingsStore } = this.props;
-        const previous = this.state[key];
-        this.setState({ [key]: value, saving: true } as Pick<
-            NWCAddressSettingsState,
-            K | 'saving'
-        >);
+        this.setState(({ overrides }) => ({
+            saving: true,
+            overrides: { ...overrides, [key]: value }
+        }));
         try {
             await LightningAddressStore.update({ [remoteFields[key]]: value });
         } catch {
-            this.setState({ [key]: previous, saving: false } as Pick<
-                NWCAddressSettingsState,
-                K | 'saving'
-            >);
+            // ZEUS Pay refused it: show what is stored again
+            this.setState(({ overrides, unsaved }) => ({
+                saving: false,
+                overrides: unsaved.includes(key)
+                    ? overrides
+                    : this.withoutOverride(overrides, key)
+            }));
             return;
         }
 
@@ -105,10 +136,16 @@ export default class NWCAddressSettings extends React.Component<
         } catch {
             // Keep the acknowledged value and warn below.
         }
-        this.setState(({ unsaved }) => {
+        this.setState(({ overrides, unsaved }) => {
             const remaining = unsaved.filter((field) => field !== key);
             if (!saved) remaining.push(key);
-            return { saving: false, unsaved: remaining };
+            return {
+                saving: false,
+                unsaved: remaining,
+                overrides: saved
+                    ? this.withoutOverride(overrides, key)
+                    : overrides
+            };
         });
 
         if (key === 'notifications' && value === 1) {
@@ -132,6 +169,9 @@ export default class NWCAddressSettings extends React.Component<
                 {
                     text: localeString('general.delete'),
                     onPress: () => {
+                        // a preference save finishing after the delete would
+                        // register push credentials for a deleted address
+                        if (this.state.saving) return;
                         const { LightningAddressStore } = this.props;
                         LightningAddressStore.deleteAddress()
                             .then(() => {
@@ -152,7 +192,8 @@ export default class NWCAddressSettings extends React.Component<
 
     render() {
         const { navigation, SettingsStore, LightningAddressStore } = this.props;
-        const { allowComments, zapReceiptsEnabled, notifications } = this.state;
+        const { allowComments, zapReceiptsEnabled, notifications } =
+            this.values();
         const { settings } = SettingsStore;
         const { loading, error_msg } = LightningAddressStore;
         const disabled = loading || this.state.saving;
@@ -182,10 +223,14 @@ export default class NWCAddressSettings extends React.Component<
                     />
                     <ScrollView style={{ paddingHorizontal: 15, marginTop: 5 }}>
                         {this.state.unsaved.length > 0 && (
-                            <ErrorMessage
-                                message={localeString(
+                            <WarningMessage
+                                message={`${localeString(
                                     'views.Settings.LightningAddressSettings.localSaveFailed'
-                                )}
+                                )}\n${this.state.unsaved
+                                    .map((key) =>
+                                        localeString(preferenceLabels[key])
+                                    )
+                                    .join(', ')}`}
                             />
                         )}
                         {error_msg && (
@@ -287,6 +332,7 @@ export default class NWCAddressSettings extends React.Component<
                                 padding: 0,
                                 marginTop: 30
                             }}
+                            disabled={disabled}
                             onPress={() =>
                                 navigation.navigate(
                                     'CreateNWCLightningAddress',
@@ -320,6 +366,7 @@ export default class NWCAddressSettings extends React.Component<
                                         padding: 0,
                                         marginTop: 30
                                     }}
+                                    disabled={disabled}
                                     onPress={() =>
                                         navigation.navigate(
                                             'CreateCashuLightningAddress',
@@ -351,6 +398,7 @@ export default class NWCAddressSettings extends React.Component<
                                     'views.Settings.LightningAddress.deleteAddress'
                                 )}
                                 onPress={this.confirmDelete}
+                                disabled={disabled}
                                 warning
                             />
                         </View>
