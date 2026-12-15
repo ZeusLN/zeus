@@ -21,7 +21,9 @@ jest.mock('../../utils/DonationUtils', () => ({
     loadDonationLnurl: jest.fn()
 }));
 jest.mock('../../utils/UrlUtils', () => ({}));
-jest.mock('../../storage', () => ({}));
+jest.mock('../../storage', () => ({
+    getItem: jest.fn().mockResolvedValue('')
+}));
 jest.mock('../../components/Amount', () => 'Amount');
 jest.mock('../../components/Button', () => 'Button');
 jest.mock('../../components/DonationGiftIcon', () => 'DonationGiftIcon');
@@ -38,9 +40,10 @@ jest.mock('../../assets/images/SVG/ErrorIcon.svg', () => 'ErrorIcon');
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 
 import * as React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { MintPaymentStatus } from '../../utils/CashuUtils';
 import { loadDonationLnurl } from '../../utils/DonationUtils';
+import Storage from '../../storage';
 import MultimintPayment from './MultimintPayment';
 
 const REVIEWED = 'lnbc1reviewed';
@@ -52,7 +55,11 @@ const MINT_2 = 'https://mint.two';
 // mintBalance counts both mints: 89 + 50.
 const makePlan = (overrides: object = {}): any => ({
     paymentRequest: REVIEWED,
-    payReq: { getRequestAmount: 75, payment_hash: 'ab'.repeat(32) },
+    payReq: {
+        getRequestAmount: 75,
+        payment_hash: 'ab'.repeat(32),
+        getMemo: 'coffee'
+    },
     meltQuotes: [
         { mintUrl: MINT_1, quote: 'quote-1', amount: 75, fee_reserve: 2 }
     ],
@@ -67,7 +74,11 @@ const makePlan = (overrides: object = {}): any => ({
 // of it may reach the screen or the payment
 const decoys = {
     paymentRequest: 'lnbc1decoy',
-    payReq: { getRequestAmount: 999, payment_hash: 'de'.repeat(32) },
+    payReq: {
+        getRequestAmount: 999,
+        payment_hash: 'de'.repeat(32),
+        getMemo: 'decoy'
+    },
     meltQuote: { quote: 'decoy-quote' },
     meltQuotes: [{ mintUrl: MINT_2, quote: 'decoy-quote' }],
     feeEstimate: 4242,
@@ -219,8 +230,53 @@ describe('MultimintPayment pays the plan it was handed', () => {
 
         expect(hosts('PaymentDetailsSheet')[0].props).toMatchObject({
             paymentAmount: 75,
-            paymentHash: 'ab'.repeat(32)
+            paymentHash: 'ab'.repeat(32),
+            memo: 'coffee'
         });
+    });
+
+    it('passes the saved note to PaymentDetailsSheet after focus', async () => {
+        const listeners: Record<string, () => void> = {};
+        const cashuStore = buildCashuStore({
+            noteKey: `note-${'ab'.repeat(32)}`
+        });
+        cashuStore.payLnInvoiceFromEcash.mockResolvedValue(paid);
+
+        await render(
+            <MultimintPayment
+                {...({
+                    navigation: {
+                        addListener: jest.fn(
+                            (event: string, cb: () => void) => {
+                                listeners[event] = cb;
+                                return jest.fn();
+                            }
+                        ),
+                        navigate: jest.fn(),
+                        popTo: jest.fn()
+                    },
+                    route: {
+                        params: {
+                            paymentAmount: '75',
+                            paymentPlan: makePlan()
+                        }
+                    },
+                    CashuStore: cashuStore
+                } as any)}
+            />
+        );
+        await flush();
+
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('split bill');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() =>
+            expect(hosts('PaymentDetailsSheet')[0].props.note).toBe(
+                'split bill'
+            )
+        );
+        expect(hosts('PaymentDetailsSheet')[0].props.memo).toBe('coffee');
     });
 
     it('shows a paid invoice as sent when another payment left an error on the store', async () => {

@@ -87,6 +87,7 @@ export default class MultimintPayment extends React.Component<
     private paymentAmountSat: number = 0;
     private donationToSend: number = 0;
     private paymentHash?: string;
+    private paymentMemo?: string;
 
     constructor(props: MultimintPaymentProps) {
         super(props);
@@ -140,6 +141,7 @@ export default class MultimintPayment extends React.Component<
 
         this.paymentAmountSat = requestAmount;
         this.paymentHash = plan?.payReq?.payment_hash;
+        this.paymentMemo = plan?.payReq?.getMemo;
 
         this.state = {
             mints: effectiveMints,
@@ -717,6 +719,8 @@ export default class MultimintPayment extends React.Component<
                         paymentAmount={paymentAmount}
                         feeAmount={CashuStore?.paymentFee}
                         paymentDuration={CashuStore?.paymentDuration}
+                        memo={this.paymentMemo}
+                        note={storedNotes || undefined}
                         paymentHash={this.paymentHash || undefined}
                         paymentPreimage={CashuStore?.paymentPreimage}
                         mintPayments={mints

@@ -52,8 +52,9 @@ jest.mock('../../assets/images/SVG/Clock.svg', () => 'Clock');
 
 import * as React from 'react';
 import { BackHandler } from 'react-native';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
 import { loadDonationLnurl } from '../../utils/DonationUtils';
+import Storage from '../../storage';
 import CashuSendingLightning from './CashuSendingLightning';
 
 const REVIEWED = 'lnbc1reviewed';
@@ -661,5 +662,58 @@ describe('CashuSendingLightning in-flight melt', () => {
 
         expect(pressBack()).toBe(false);
         expect(navigation.popTo).not.toHaveBeenCalled();
+    });
+});
+
+describe('CashuSendingLightning note', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('passes the saved note separately from the invoice memo', async () => {
+        const listeners: Record<string, () => void> = {};
+        const nav: any = {
+            addListener: jest.fn((event: string, cb: () => void) => {
+                listeners[event] = cb;
+                return jest.fn();
+            })
+        };
+        const plan = makePlan(REVIEWED);
+        const cashuStore: any = {
+            loading: false,
+            paymentSuccess: true,
+            paymentError: false,
+            paymentPreimage: 'cd'.repeat(32),
+            noteKey: `note-${plan.payReq.payment_hash}`,
+            resetPaymentState: jest.fn(),
+            payLnInvoiceFromEcash: jest.fn().mockResolvedValue(undefined)
+        };
+
+        await render(
+            <CashuSendingLightning
+                navigation={nav}
+                route={
+                    {
+                        params: {
+                            paymentAmount: '21',
+                            paymentPlan: plan
+                        }
+                    } as any
+                }
+                CashuStore={cashuStore}
+                ContactStore={{ contacts: [] } as any}
+                LnurlPayStore={{} as any}
+            />
+        );
+
+        const detailsProps = () =>
+            screen.container.queryAll(
+                (n) => n.type === 'PaymentDetailsSheet'
+            )[0].props;
+
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('for Alice');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('for Alice'));
+        expect(detailsProps().memo).toBe('coffee');
     });
 });

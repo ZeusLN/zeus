@@ -446,6 +446,7 @@ export default class CashuSendingLightning extends React.Component<
                                 feeAmount={paymentFee}
                                 paymentDuration={paymentDuration}
                                 memo={payReq?.getMemo}
+                                note={storedNotes || undefined}
                                 contact={matchedContact}
                                 lightningAddress={lightningAddress}
                                 paymentHash={payment_hash}
