@@ -715,5 +715,25 @@ describe('CashuSendingLightning note', () => {
         });
         await waitFor(() => expect(detailsProps().note).toBe('for Alice'));
         expect(detailsProps().memo).toBe('coffee');
+
+        let resolveStale!: (value: any) => void;
+        const staleRead = new Promise((resolve) => {
+            resolveStale = resolve;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRead)
+            .mockResolvedValueOnce(null);
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBeUndefined());
+
+        await act(async () => {
+            resolveStale('for Alice');
+            await Promise.resolve();
+        });
+        expect(detailsProps().note).toBeUndefined();
     });
 });

@@ -277,6 +277,28 @@ describe('MultimintPayment pays the plan it was handed', () => {
             )
         );
         expect(hosts('PaymentDetailsSheet')[0].props.memo).toBe('coffee');
+
+        let resolveStale!: (value: any) => void;
+        const staleRead = new Promise((resolve) => {
+            resolveStale = resolve;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRead)
+            .mockResolvedValueOnce(null);
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+        await waitFor(() =>
+            expect(hosts('PaymentDetailsSheet')[0].props.note).toBeUndefined()
+        );
+
+        await act(async () => {
+            resolveStale('split bill');
+            await Promise.resolve();
+        });
+        expect(hosts('PaymentDetailsSheet')[0].props.note).toBeUndefined();
     });
 
     it('shows a paid invoice as sent when another payment left an error on the store', async () => {

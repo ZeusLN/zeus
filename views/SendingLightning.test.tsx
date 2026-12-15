@@ -1255,4 +1255,72 @@ describe('SendingLightning note', () => {
         await waitFor(() => expect(detailsProps().note).toBeUndefined());
         expect(detailsProps().memo).toBe('coffee');
     });
+
+    it('ignores a stale focus read that resolves after a newer clear', async () => {
+        const listeners: Record<string, () => void> = {};
+        const navigation = {
+            goBack: jest.fn(),
+            popTo: jest.fn(),
+            addListener: jest.fn((event: string, cb: () => void) => {
+                listeners[event] = cb;
+                return jest.fn();
+            })
+        };
+        const TransactionsStore: any = {
+            loading: false,
+            error: false,
+            error_msg: null,
+            payment_hash: 'aa'.repeat(32),
+            payment_preimage: 'bb'.repeat(32),
+            payment_fee: null,
+            payment_error: null,
+            noteKey: `note-${'aa'.repeat(32)}`,
+            paymentDuration: null,
+            status: 'SUCCEEDED'
+        };
+
+        await render(
+            <SendingLightning
+                {...({
+                    navigation,
+                    route: {
+                        key: 'SendingLightning',
+                        name: 'SendingLightning'
+                    },
+                    TransactionsStore,
+                    BalanceStore: { getCombinedBalance: jest.fn() },
+                    ChannelsStore: { getChannels: jest.fn() },
+                    PaymentsStore: {
+                        getPayments: jest.fn().mockResolvedValue([])
+                    },
+                    ContactStore: { contacts: [] },
+                    LnurlPayStore: {},
+                    NodeInfoStore: { nodeInfo: {} }
+                } as any)}
+            />
+        );
+
+        let resolveStale!: (value: any) => void;
+        const staleRead = new Promise((resolve) => {
+            resolveStale = resolve;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRead)
+            .mockResolvedValueOnce(null);
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+
+        await act(async () => {
+            resolveStale('removed note');
+            await Promise.resolve();
+        });
+
+        const detailsProps = screen.container.queryAll(
+            (n) => n.type === 'PaymentDetailsSheet'
+        )[0].props;
+        expect(detailsProps.note).toBeUndefined();
+    });
 });

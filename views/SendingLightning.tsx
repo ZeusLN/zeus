@@ -124,6 +124,8 @@ export default class SendingLightning extends React.Component<
 
     private pendingExitDisposer: (() => void) | undefined;
 
+    private noteReadSeq = 0;
+
     constructor(props: SendingLightningProps) {
         super(props);
         this.paymentSequence = props.route.params?.paymentSequence ?? null;
@@ -151,6 +153,7 @@ export default class SendingLightning extends React.Component<
 
         this.focusListener = navigation.addListener('focus', () => {
             this.setState({ showDonationInfo: false });
+            const readSeq = ++this.noteReadSeq;
             const noteKey: string = TransactionsStore.noteKey;
             if (!noteKey) {
                 this.setState({ storedNotes: '' });
@@ -158,6 +161,7 @@ export default class SendingLightning extends React.Component<
             }
             Storage.getItem(noteKey)
                 .then((storedNotes) => {
+                    if (readSeq !== this.noteReadSeq) return;
                     this.setState({ storedNotes: storedNotes || '' });
                 })
                 .catch((error) => {
@@ -388,6 +392,7 @@ export default class SendingLightning extends React.Component<
     }
 
     componentWillUnmount(): void {
+        this.noteReadSeq++;
         if (this.focusListener) {
             this.focusListener();
         }
