@@ -2101,3 +2101,42 @@ describe('LightningNodeConnect.getRoutes', () => {
         });
     });
 });
+
+describe('LightningNodeConnect watchtowers', () => {
+    const PUBKEY =
+        '03864ef025fde8fb587d989186ce6a4a186895ee44a926bfc370e2c366597a3f8f';
+
+    it('adds a tower with a base64 pubkey and its address', async () => {
+        const backend: any = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        const addTower = jest.fn(async () => ({}));
+        lnc.lnd.watchtowerClient = { addTower };
+
+        await expect(
+            backend.addWatchtower({
+                pubkey: PUBKEY,
+                address: 'tower.example.com:9911'
+            })
+        ).resolves.toEqual({});
+
+        expect(addTower).toHaveBeenCalledTimes(1);
+        expect(addTower).toHaveBeenCalledWith({
+            pubkey: Base64Utils.hexToBase64(PUBKEY),
+            address: 'tower.example.com:9911'
+        });
+    });
+
+    it('rejects when the node rejects the tower', async () => {
+        const backend: any = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        lnc.lnd.watchtowerClient = {
+            addTower: jest.fn(() =>
+                Promise.reject(new Error('watchtower client not active'))
+            )
+        };
+
+        await expect(
+            backend.addWatchtower({ pubkey: PUBKEY, address: 'h:9911' })
+        ).rejects.toThrow('watchtower client not active');
+    });
+});

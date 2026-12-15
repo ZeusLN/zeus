@@ -1378,6 +1378,14 @@ export default class LightningNodeConnect {
             })
             .then((data: any) => snakeize(data));
 
+    addWatchtower = async (data: { pubkey: string; address: string }) =>
+        await this.lnc.lnd.watchtowerClient
+            .addTower({
+                pubkey: Base64Utils.hexToBase64(data.pubkey),
+                address: data.address
+            })
+            .then((data: any) => snakeize(data));
+
     removeWatchtower = async (pubkey: string, address?: string) =>
         await this.lnc.lnd.watchtowerClient
             .removeTower({
