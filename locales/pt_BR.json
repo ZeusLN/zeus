@@ -2465,6 +2465,8 @@
     "stores.CashuStore.alreadySpent": "O token já foi gasto.",
     "stores.CashuStore.pending": "O pagamento está pendente.",
     "stores.CashuStore.claimError": "Erro ao reivindicar token",
+    "stores.CashuStore.storedSeedUnusable": "This wallet has an ecash seed stored that ZEUS could not load. ZEUS will not create a new seed over it, so ecash cannot be used in this wallet until the stored seed can be read.",
+    "stores.CashuStore.storedLegacySeed": "This wallet shares a legacy ecash seed with an on-device wallet that has not upgraded it yet. ZEUS will not create a new seed over it. Open your on-device wallet with ecash enabled once to upgrade the seed, then try again.",
     "stores.CashuStore.claimError.keyMismatch": "Incompatibilidade de chaves da carteira",
     "stores.CashuStore.claimError.lockedToWallet": "Este token está bloqueado em uma carteira diferente, não é possível resgatá-lo",
     "stores.CashuStore.claimError.inconsistentLocking": "O token está bloqueado em várias carteiras diferentes",
