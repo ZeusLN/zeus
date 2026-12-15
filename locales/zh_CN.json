@@ -2465,6 +2465,8 @@
     "stores.CashuStore.alreadySpent": "代币已被花费。",
     "stores.CashuStore.pending": "支付正在处理中。",
     "stores.CashuStore.claimError": "领取代币时出错",
+    "stores.CashuStore.storedSeedUnusable": "This wallet has an ecash seed stored that ZEUS could not load. ZEUS will not create a new seed over it, so ecash cannot be used in this wallet until the stored seed can be read.",
+    "stores.CashuStore.storedLegacySeed": "This wallet shares a legacy ecash seed with an on-device wallet that has not upgraded it yet. ZEUS will not create a new seed over it. Open your on-device wallet with ecash enabled once to upgrade the seed, then try again.",
     "stores.CashuStore.claimError.keyMismatch": "钱包密钥不匹配",
     "stores.CashuStore.claimError.lockedToWallet": "此代币已锁定到其他钱包，无法提取。",
     "stores.CashuStore.claimError.inconsistentLocking": "代币已锁定到多个不同的钱包",
