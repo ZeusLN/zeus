@@ -195,6 +195,10 @@ class CashuDevKit {
     // native module derives the database path from the mnemonic, so
     // initializing the same wallet again reopens the same sagas
     private gates = new Map<string, MintOperationGate>();
+    // Bumped before swapping or tearing down the native wallet handles so
+    // multi-step flows (e.g. restoreLostProofs) stop before acting on another
+    // wallet's repository
+    private walletGeneration = 0;
 
     /**
      * Check if native module is available
@@ -223,6 +227,7 @@ class CashuDevKit {
         mnemonic: string,
         unit: string = 'sat'
     ): Promise<void> {
+        this.walletGeneration++;
         try {
             await CashuDevKitModule.initializeWallet(mnemonic, unit);
             // Operations still running on this wallet's database keep
@@ -907,15 +912,18 @@ class CashuDevKit {
      * way.
      * @param mintUrl - The mint's URL
      * @returns null when an operation or a recovery was in flight on the
-     * mint. Otherwise the increase in sats, or undefined when CDK reports
-     * no balance for the mint before or after the restore
+     * mint, or when the wallet changed mid-restore. Otherwise the increase
+     * in sats, or undefined when CDK reports no balance for the mint before
+     * or after the restore
      */
     async restoreLostProofs(
         mintUrl: string
     ): Promise<number | undefined | null> {
+        const generation = this.walletGeneration;
         const outcome = await this.gate.tryRunRecovery(mintUrl, async () => {
             try {
                 const before = await this.mintBalance(mintUrl);
+                if (this.walletGeneration !== generation) return null;
                 // No entry means the mint's wallet is gone, e.g. the user
                 // removed the mint, and restore would create it. What the
                 // restore adds could not be measured, and a later restore
@@ -923,7 +931,9 @@ class CashuDevKit {
                 // call that has a balance to compare against
                 if (before === undefined) return undefined;
                 await CashuDevKitModule.restore(mintUrl);
+                if (this.walletGeneration !== generation) return null;
                 const after = await this.mintBalance(mintUrl);
+                if (this.walletGeneration !== generation) return null;
                 if (after === undefined) return undefined;
                 return after - before;
             } catch (error) {
@@ -1114,6 +1124,7 @@ class CashuDevKit {
      * opened this session.
      */
     async deleteWalletDatabase(): Promise<boolean> {
+        this.walletGeneration++;
         try {
             const deleted = await CashuDevKitModule.deleteWalletDatabase();
             this.initialized = false;
@@ -1136,7 +1147,10 @@ class CashuDevKit {
             const disposed = await CashuDevKitModule.closeWalletDatabase(
                 dbFileName
             );
-            if (disposed) this.initialized = false;
+            if (disposed) {
+                this.walletGeneration++;
+                this.initialized = false;
+            }
             return disposed;
         } catch (error) {
             throw mapCDKError(error);

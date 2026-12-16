@@ -525,6 +525,77 @@ describe('CashuDevKit.restoreLostProofs', () => {
             type: 'Database'
         });
     });
+
+    it('does not restore when the wallet switches before the initial balance read resolves', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const firstBalances = deferred<string>();
+        mockNative.getBalances.mockReturnValueOnce(firstBalances.promise);
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+
+        await cdk.initializeWallet('wallet two', 'sat');
+
+        firstBalances.resolve(JSON.stringify({ [MINT]: 500 }));
+        await expect(restoring).resolves.toBeNull();
+        expect(mockNative.restore).not.toHaveBeenCalled();
+    });
+
+    it('does not restore when initializeWallet is still in flight during the initial balance read', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const firstBalances = deferred<string>();
+        const initB = deferred<void>();
+        mockNative.getBalances.mockReturnValueOnce(firstBalances.promise);
+        mockNative.initializeWallet.mockReturnValueOnce(initB.promise);
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+
+        const openingB = cdk.initializeWallet('wallet two', 'sat');
+        firstBalances.resolve(JSON.stringify({ [MINT]: 500 }));
+        await expect(restoring).resolves.toBeNull();
+        expect(mockNative.restore).not.toHaveBeenCalled();
+
+        initB.resolve();
+        await openingB;
+    });
+
+    it('returns null without re-reading balances when the wallet switches during native restore', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const restore = deferred<number>();
+        mockNative.getBalances.mockResolvedValue(
+            JSON.stringify({ [MINT]: 500 })
+        );
+        mockNative.restore.mockReturnValueOnce(restore.promise);
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+        expect(mockNative.restore).toHaveBeenCalledTimes(1);
+
+        await cdk.initializeWallet('wallet two', 'sat');
+
+        restore.resolve(900);
+        await expect(restoring).resolves.toBeNull();
+        expect(mockNative.getBalances).toHaveBeenCalledTimes(1);
+    });
+
+    it('returns null when the wallet switches during the post-restore balance read', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const secondBalances = deferred<string>();
+        mockNative.getBalances
+            .mockResolvedValueOnce(JSON.stringify({ [MINT]: 500 }))
+            .mockReturnValueOnce(secondBalances.promise);
+        mockNative.restore.mockResolvedValueOnce(900);
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+        expect(mockNative.getBalances).toHaveBeenCalledTimes(2);
+
+        await cdk.initializeWallet('wallet two', 'sat');
+
+        secondBalances.resolve(JSON.stringify({ [MINT]: 600 }));
+        await expect(restoring).resolves.toBeNull();
+    });
 });
 
 // React Native rejections carry the native error code next to the message
