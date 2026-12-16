@@ -249,6 +249,23 @@ export default class TransactionsStore {
     // included. `loading` is shared by all of them, so releasing one may
     // only clear it when none of the others is still waiting on it.
     private pendingSendSeqs = new Set<number>();
+    // the kind of send the send screens belong to. SendingOnChain and
+    // SendingLightning read the same error, error_msg and loading, and the
+    // user can leave either screen while its send is out (Android's back
+    // button on SendingOnChain, the pending exit on SendingLightning) to
+    // start the other kind. The earlier send's late result then still
+    // releases its guard and does its tracking and balance refresh, but
+    // leaves the screen to the later send. sendCoinsSeq and the payment
+    // sequence can't say this: they decide whether a send may go on, and
+    // a Lightning payment must not stop an on-chain send that is still
+    // funding from finalizing and publishing (#5940)
+    private sendScreenOwner: 'onchain' | 'lightning' | null = null;
+    // monotonic generation bumped each time a foreground operation takes
+    // ownership of the send screens (or on reset()), so a superseded
+    // operation cannot write its late result even if another operation of
+    // the same kind later takes ownership back (e.g. standalone broadcasts
+    // reusing sendCoinsSeq, or channel finalize vs on-chain sends)
+    private sendScreenGen = 0;
 
     settingsStore: SettingsStore;
     nodeInfoStore: NodeInfoStore;
@@ -275,6 +292,8 @@ export default class TransactionsStore {
         this.sendCoinsSeq++;
         this.channelFinalizeSeq++;
         this.dispatchedPaymentSequence = 0;
+        this.sendScreenOwner = null;
+        this.sendScreenGen++;
         // every earlier payment is now stale, and a stale result doesn't
         // touch `loading`, so an earlier send left in here would keep a
         // later release from clearing it
@@ -332,18 +351,60 @@ export default class TransactionsStore {
             });
     };
 
+    // Claims the shared send screens for a new foreground operation and
+    // returns its generation.
+    private takeSendScreen = (owner: 'onchain' | 'lightning'): number => {
+        this.sendScreenOwner = owner;
+        return ++this.sendScreenGen;
+    };
+    // whether an on-chain/channel operation's result may go on the send
+    // screens: only while its generation still owns them
+    private onchainOnScreen = (screenGen: number) =>
+        this.sendScreenOwner !== 'lightning' &&
+        screenGen === this.sendScreenGen;
+    // whether the dispatched payment's result may go on the send screens:
+    // not once an on-chain send has taken them over
+    private paymentOnScreen = () => this.sendScreenOwner !== 'onchain';
+
+    // Clears the previous send's screen state when a standalone on-chain
+    // broadcast or PSBT finalize takes the send screens over, matching
+    // dispatchSendCoins and startChannelFinalize, and returns the new
+    // screen generation.
     @action
-    // seq is the sequence of the send that started this broadcast; it
-    // defaults to the current one for broadcasts started from TxHex or PSBT
+    private resetOnchainOutcome = (): number => {
+        const screenGen = this.takeSendScreen('onchain');
+        this.funded_psbt = '';
+        this.error = false;
+        this.sendOutcomeUnknown = false;
+        this.error_msg = null;
+        this.txid = null;
+        this.publishSuccess = false;
+        this.crafting = false;
+        return screenGen;
+    };
+
+    @action
+    // sendSeq is the sequence of the send that started this broadcast.
+    // Without it the broadcast was started from TxHex or PSBT: it goes with
+    // the current sequence and takes the send screens over. Resolves to
+    // whether the result was written to the store (false when superseded).
     public broadcast = async (
         raw_final_tx: string,
-        seq: number = this.sendCoinsSeq
-    ) => {
+        sendSeq?: number,
+        sendScreenGen?: number
+    ): Promise<boolean> => {
+        const screenGen =
+            sendSeq === undefined
+                ? this.resetOnchainOutcome()
+                : sendScreenGen ?? this.sendScreenGen;
+        const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
-        if (!isCurrent()) return;
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
+        if (!isCurrent()) return false;
         // the backend this publish goes to, for classifying its failure
         const { implementation } = this.settingsStore;
-        this.loading = true;
+        if (showsResult()) this.loading = true;
 
         const tx_hex = raw_final_tx.includes('=')
             ? Base64Utils.base64ToHex(raw_final_tx)
@@ -373,21 +434,25 @@ export default class TransactionsStore {
                     const status = response.info().status;
                     const data = response.data;
                     if (status == 200) {
-                        runInAction(() => {
-                            if (!isCurrent()) return;
-                            this.txid = data || txid;
-                            this.publishSuccess = true;
-                            this.loading = false;
+                        return runInAction(() => {
+                            if (!isCurrent()) return false;
+                            const applied = showsResult();
+                            if (applied) {
+                                this.txid = data || txid;
+                                this.publishSuccess = true;
+                                this.loading = false;
+                            }
                             this.channelsStore.resetOpenChannel();
+                            return applied;
                         });
-                        return data;
                     } else {
                         const errorMsg = errorToUserFriendly(data);
-                        runInAction(() => {
-                            if (!isCurrent()) return;
+                        return runInAction(() => {
+                            if (!showsResult()) return false;
                             this.error_msg = errorMsg;
                             this.error = true;
                             this.loading = false;
+                            return true;
                         });
                     }
                 })
@@ -395,11 +460,12 @@ export default class TransactionsStore {
                     const errorMsg = errorToUserFriendly(
                         err?.error || err?.message || err?.toString()
                     );
-                    runInAction(() => {
-                        if (!isCurrent()) return;
+                    return runInAction(() => {
+                        if (!showsResult()) return false;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
+                        return true;
                     });
                 });
         }
@@ -410,19 +476,24 @@ export default class TransactionsStore {
             .then((data: any) => {
                 if (data.publish_error) {
                     const errorMsg = errorToUserFriendly(data.publish_error);
-                    runInAction(() => {
-                        if (!isCurrent()) return;
+                    return runInAction(() => {
+                        if (!showsResult()) return false;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
+                        return true;
                     });
                 } else {
-                    runInAction(() => {
-                        if (!isCurrent()) return;
-                        this.txid = txid;
-                        this.publishSuccess = true;
-                        this.loading = false;
+                    return runInAction(() => {
+                        if (!isCurrent()) return false;
+                        const applied = showsResult();
+                        if (applied) {
+                            this.txid = txid;
+                            this.publishSuccess = true;
+                            this.loading = false;
+                        }
                         this.channelsStore.resetOpenChannel();
+                        return applied;
                     });
                 }
             })
@@ -437,12 +508,13 @@ export default class TransactionsStore {
                                   (tx: any) => tx.tx_hash === txid
                               )
                             : undefined;
-                    runInAction(() => {
-                        if (!isCurrent()) return;
+                    return runInAction(() => {
+                        if (!isCurrent()) return false;
+                        if (found) this.channelsStore.resetOpenChannel();
+                        if (!showsResult()) return false;
                         if (found) {
                             this.txid = found;
                             this.publishSuccess = true;
-                            this.channelsStore.resetOpenChannel();
                         } else {
                             this.error_msg = localeString(
                                 'stores.TransactionsStore.sendOutcomeUnknown'
@@ -451,38 +523,53 @@ export default class TransactionsStore {
                             this.sendOutcomeUnknown = true;
                         }
                         this.loading = false;
+                        return true;
                     });
-                    return;
                 }
                 const errorMsg = errorToUserFriendly(
                     error.publish_error || error.message
                 );
-                runInAction(() => {
-                    if (!isCurrent()) return;
+                return runInAction(() => {
+                    if (!showsResult()) return false;
                     this.error_msg = errorMsg;
                     this.error = true;
                     this.loading = false;
+                    return true;
                 });
             });
     };
 
     @action
+    // sendSeq as for broadcast: without it the finalize was started from
+    // PSBT and takes the send screens over
     public finalizePsbtAndBroadcast = (
         funded_psbt: string,
         defaultAccount?: boolean,
-        seq: number = this.sendCoinsSeq
+        sendSeq?: number,
+        sendScreenGen?: number
     ) => {
+        const screenGen =
+            sendSeq === undefined
+                ? this.resetOnchainOutcome()
+                : sendScreenGen ?? this.sendScreenGen;
+        const seq = sendSeq ?? this.sendCoinsSeq;
         const isCurrent = () => seq === this.sendCoinsSeq;
-        this.funded_psbt = '';
-        this.loading = true;
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
+        if (showsResult()) {
+            this.funded_psbt = '';
+            this.loading = true;
+        }
 
         if (defaultAccount) {
             return BackendUtils.finalizePsbt({ funded_psbt })
-                .then((data: any) => this.broadcast(data.raw_final_tx, seq))
+                .then((data: any) =>
+                    this.broadcast(data.raw_final_tx, seq, screenGen)
+                )
                 .catch((error: any) => {
                     const errorMsg = errorToUserFriendly(error.message);
                     runInAction(() => {
-                        if (!isCurrent()) return;
+                        if (!showsResult()) return;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
@@ -506,7 +593,7 @@ export default class TransactionsStore {
                     // Step 3: Extract the transaction
                     const txHex = psbt.extractTransaction().toHex();
 
-                    this.broadcast(txHex, seq);
+                    this.broadcast(txHex, seq, screenGen);
 
                     resolve(true);
                 } catch (error: any) {
@@ -514,7 +601,7 @@ export default class TransactionsStore {
                         error?.message || error
                     );
                     runInAction(() => {
-                        if (!isCurrent()) return;
+                        if (!showsResult()) return;
                         this.error_msg = errorMsg;
                         this.error = true;
                         this.loading = false;
@@ -530,25 +617,29 @@ export default class TransactionsStore {
     // finalize is cleared, since SendingOnChain would show it next to this
     // one's.
     @action
-    private startChannelFinalize = (): number => {
+    private startChannelFinalize = (): { seq: number; screenGen: number } => {
+        const screenGen = this.takeSendScreen('onchain');
         this.error = false;
         this.sendOutcomeUnknown = false;
         this.error_msg = null;
         this.txid = null;
         this.publishSuccess = false;
         this.loading = true;
-        return ++this.channelFinalizeSeq;
+        return { seq: ++this.channelFinalizeSeq, screenGen };
     };
 
     // Whether a channel funding finalize may write its result. It may not
-    // once a later finalize or reset() has superseded it, or once another
-    // open has replaced the channels it finalized: the result would show up
-    // as that flow's. A dropped result is only logged. The spinner is
-    // cleared for the latest finalize alone, so that a dropped call neither
-    // leaves its own spinner running nor stops a later call's.
+    // once a later finalize or reset() has superseded it, once another
+    // open has replaced the channels it finalized, or once another send
+    // or broadcast has taken the send screens over: the result would show
+    // up as that flow's. A dropped result is only logged. The spinner is
+    // cleared for the latest finalize alone, and only while it has the
+    // screens, so that a dropped call neither leaves its own spinner
+    // running nor stops a later call's.
     @action
     private channelFinalizeApplies = (
         seq: number,
+        screenGen: number,
         pending_chan_ids: Array<string>,
         outcome: string
     ): boolean => {
@@ -556,11 +647,12 @@ export default class TransactionsStore {
         const isCurrentOpen =
             pending_chan_ids.join() ===
             this.channelsStore.pending_chan_ids.join();
-        if (isLatest && isCurrentOpen) return true;
+        const onScreen = this.onchainOnScreen(screenGen);
+        if (isLatest && isCurrentOpen && onScreen) return true;
         console.warn(
             `Dropped the result of a superseded channel funding finalize: ${outcome}`
         );
-        if (isLatest) this.loading = false;
+        if (isLatest && onScreen) this.loading = false;
         return false;
     };
 
@@ -570,9 +662,14 @@ export default class TransactionsStore {
         signed_psbt: string,
         pending_chan_ids: Array<string>
     ): Promise<boolean> => {
-        const seq = this.startChannelFinalize();
+        const { seq, screenGen } = this.startChannelFinalize();
         const applies = (outcome: string) =>
-            this.channelFinalizeApplies(seq, pending_chan_ids, outcome);
+            this.channelFinalizeApplies(
+                seq,
+                screenGen,
+                pending_chan_ids,
+                outcome
+            );
 
         return BackendUtils.fundingStateStep({
             psbt_finalize: {
@@ -637,9 +734,14 @@ export default class TransactionsStore {
         tx_hex: string,
         pending_chan_ids: Array<string>
     ): Promise<boolean> => {
-        const seq = this.startChannelFinalize();
+        const { seq, screenGen } = this.startChannelFinalize();
         const applies = (outcome: string) =>
-            this.channelFinalizeApplies(seq, pending_chan_ids, outcome);
+            this.channelFinalizeApplies(
+                seq,
+                screenGen,
+                pending_chan_ids,
+                outcome
+            );
 
         return BackendUtils.fundingStateStep({
             psbt_finalize: {
@@ -698,9 +800,12 @@ export default class TransactionsStore {
     private sendCoinsLNDCoinControl = (
         transactionRequest: TransactionRequest,
         defaultAccount: boolean,
-        seq: number
+        seq: number,
+        screenGen: number
     ) => {
         const isCurrent = () => seq === this.sendCoinsSeq;
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
         const {
             utxos,
             addr,
@@ -758,13 +863,15 @@ export default class TransactionsStore {
                     ).getFormatted();
 
                     if (account !== 'default') {
+                        if (!showsResult()) return;
                         this.funded_psbt = funded_psbt;
                         this.loading = false;
                     } else {
                         return this.finalizePsbtAndBroadcast(
                             funded_psbt,
                             defaultAccount,
-                            seq
+                            seq,
+                            screenGen
                         );
                     }
                 })
@@ -773,9 +880,10 @@ export default class TransactionsStore {
                 const errorMsg = errorToUserFriendly(error.message);
                 runInAction(() => {
                     if (!isCurrent()) return;
+                    this.crafting = false;
+                    if (!showsResult()) return;
                     this.error_msg = errorMsg;
                     this.error = true;
-                    this.crafting = false;
                     this.loading = false;
                 });
             });
@@ -793,14 +901,12 @@ export default class TransactionsStore {
         // coin control path carries seq through funding, finalizing and
         // broadcasting
         const seq = ++this.sendCoinsSeq;
-        // lets the backstop tell whether a Lightning send has used the send
-        // screen since
-        const paymentSeq = this.paymentSequence;
+        const screenGen = this.takeSendScreen('onchain');
 
         this.onchainSendInFlight = true;
         this.onchainSendOwnerSeq = seq;
         const backstop = setTimeout(
-            () => this.backstopOnchainSend(seq, paymentSeq),
+            () => this.backstopOnchainSend(seq, screenGen),
             ONCHAIN_SEND_BACKSTOP_MS
         );
         const releaseGuard = () => {
@@ -813,9 +919,11 @@ export default class TransactionsStore {
         // and `.then` on that throws here too. The error's own text (a JS
         // TypeError) would mean nothing to the user.
         try {
-            return this.dispatchSendCoins(transactionRequest, seq).finally(
-                releaseGuard
-            );
+            return this.dispatchSendCoins(
+                transactionRequest,
+                seq,
+                screenGen
+            ).finally(releaseGuard);
         } catch {
             this.error_msg = localeString('error.sendingPayment');
             this.error = true;
@@ -842,11 +950,11 @@ export default class TransactionsStore {
     // the error would hide that payment's outcome. Only runs while the send
     // holds the guard: settling clears its timer.
     @action
-    private backstopOnchainSend = (seq: number, paymentSeq: number) => {
+    private backstopOnchainSend = (seq: number, screenGen: number) => {
         if (seq === this.sendCoinsSeq) {
             this.sendCoinsSeq++;
             this.crafting = false;
-            if (this.paymentSequence === paymentSeq) {
+            if (this.onchainOnScreen(screenGen)) {
                 this.error_msg = localeString(
                     'stores.TransactionsStore.sendNoAnswer'
                 );
@@ -861,9 +969,12 @@ export default class TransactionsStore {
     @action
     private dispatchSendCoins = (
         transactionRequest: TransactionRequest,
-        seq: number
+        seq: number,
+        screenGen: number
     ) => {
         const isCurrent = () => seq === this.sendCoinsSeq;
+        const showsResult = () =>
+            isCurrent() && this.onchainOnScreen(screenGen);
 
         this.funded_psbt = '';
         this.error = false;
@@ -907,7 +1018,8 @@ export default class TransactionsStore {
             return this.sendCoinsLNDCoinControl(
                 transactionRequest,
                 transactionRequest.account === 'default',
-                seq
+                seq,
+                screenGen
             );
         }
 
@@ -922,9 +1034,11 @@ export default class TransactionsStore {
         const onSent = (txid: string) =>
             runInAction(() => {
                 if (!isCurrent()) return;
-                this.txid = txid;
-                this.publishSuccess = true;
-                this.loading = false;
+                if (showsResult()) {
+                    this.txid = txid;
+                    this.publishSuccess = true;
+                    this.loading = false;
+                }
                 this.balanceStore.getCombinedBalance();
             });
 
@@ -949,7 +1063,7 @@ export default class TransactionsStore {
                         return;
                     }
                     runInAction(() => {
-                        if (!isCurrent()) return;
+                        if (!showsResult()) return;
                         this.error_msg = localeString(
                             'stores.TransactionsStore.sendOutcomeUnknown'
                         );
@@ -961,7 +1075,7 @@ export default class TransactionsStore {
                 }
                 const errorMsg = errorToUserFriendly(error);
                 runInAction(() => {
-                    if (!isCurrent()) return;
+                    if (!showsResult()) return;
                     this.error_msg = errorMsg;
                     this.error = true;
                     this.loading = false;
@@ -1007,7 +1121,7 @@ export default class TransactionsStore {
         this.pendingPaymentSequence = null;
         if (this.pendingPaymentData) {
             this.pendingPaymentData = null;
-            if (!this.paymentInFlight) {
+            if (!this.paymentInFlight && this.paymentOnScreen()) {
                 this.loading = false;
                 this.error = true;
                 this.error_msg = localeString(
@@ -1041,7 +1155,10 @@ export default class TransactionsStore {
             // Nothing is dispatched until the prompt is answered, but callers
             // navigate to the sending screen regardless: don't let it show
             // the previous payment's outcome as the result of this one
-            if (!this.paymentInFlight) this.resetPaymentOutcome();
+            if (!this.paymentInFlight) {
+                this.resetPaymentOutcome();
+                this.takeSendScreen('lightning');
+            }
             this.pendingPaymentSequence = ++this.paymentSequence;
             return this.pendingPaymentSequence;
         }
@@ -1097,6 +1214,7 @@ export default class TransactionsStore {
         }
 
         const seq = reservedSeq ?? ++this.paymentSequence;
+        this.takeSendScreen('lightning');
         this.dispatchedPaymentSequence = seq;
         this.pendingSendSeqs.add(seq);
         this.paymentInFlight = true;
@@ -1297,10 +1415,12 @@ export default class TransactionsStore {
         // the released payment's send request may still be open (a hung
         // LNC stream or Tor request). Its late result is ignored, so it
         // would otherwise leave `loading` set for other screens that read
-        // it. Another payment still waiting on its request owns the flag,
-        // so leave it to that payment's result.
+        // it. Leave `loading` alone when another payment is still waiting
+        // on its request or an on-chain send owns the send screens.
         this.pendingSendSeqs.delete(seq);
-        if (this.pendingSendSeqs.size === 0) this.loading = false;
+        if (this.pendingSendSeqs.size === 0 && this.paymentOnScreen()) {
+            this.loading = false;
+        }
         return true;
     };
 
@@ -1427,12 +1547,16 @@ export default class TransactionsStore {
                 }
 
                 if (status === 'SUCCEEDED' || status === 'FAILED') {
+                    // asked before handlePayment, which leaves the screens
+                    // to an on-chain send that has taken them over
+                    const onScreen = this.paymentOnScreen();
                     // clear any transport error shown while the outcome
                     // was unknown; handlePayment re-derives error state
                     // from the payment's actual terminal result
-                    this.clearPaymentError();
+                    if (onScreen) this.clearPaymentError();
                     this.handlePayment(payment, seq);
                     if (
+                        onScreen &&
                         status === 'FAILED' &&
                         !failedPaymentHasReason(
                             payment,
@@ -1504,7 +1628,7 @@ export default class TransactionsStore {
             // still the owner means tracking gave up without a terminal
             // state (a terminal result or a new send has already moved the
             // guard on)
-            if (this.inFlightOwnerSeq === seq) {
+            if (this.inFlightOwnerSeq === seq && this.paymentOnScreen()) {
                 this.markTrackingStopped(neverDispatched);
             }
             this.clearPaymentInFlight(seq);
@@ -1553,6 +1677,11 @@ export default class TransactionsStore {
 
     @action
     private markPaymentInTransit = () => {
+        // the screens belong to an on-chain send that has taken them over
+        if (!this.paymentOnScreen()) {
+            this.paymentInFlightConfirmed = true;
+            return;
+        }
         this.clearPaymentError();
         // the first time the node reports the payment while its send
         // request is still open (the backstop handed it to tracking, e.g.
@@ -1642,7 +1771,11 @@ export default class TransactionsStore {
     public handlePayment = (result: any, seq?: number) => {
         if (seq !== undefined) this.pendingSendSeqs.delete(seq);
         if (this.isStalePayment(seq)) return;
-        this.loading = false;
+        // after an on-chain send has taken the send screens over, the
+        // result still releases the guard or starts tracking, but leaves
+        // the screens alone
+        const onScreen = this.paymentOnScreen();
+        if (onScreen) this.loading = false;
 
         const status = this.getResultStatus(result);
 
@@ -1670,7 +1803,7 @@ export default class TransactionsStore {
             (status === 'IN_FLIGHT' || result.payment_timed_out) &&
             this.canTrackPayment(seq)
         ) {
-            this.status = 'IN_FLIGHT';
+            if (onScreen) this.status = 'IN_FLIGHT';
             if (status === 'IN_FLIGHT') this.paymentInFlightConfirmed = true;
             // a timed-out send may still be on its way to the node; the
             // backend reports when its request can no longer arrive. An
@@ -1694,12 +1827,14 @@ export default class TransactionsStore {
         // retry that can double-pay.
         if (result.payment_timed_out) {
             this.clearPaymentInFlight(seq);
+            if (!onScreen) return;
             this.status = 'IN_FLIGHT';
             this.paymentOutcomeUnverified = true;
             return;
         }
 
         this.clearPaymentInFlight(seq);
+        if (!onScreen) return;
         this.payment_route = result.payment_route;
         // keys the outcome leaves unset keep their current values
         Object.assign(this, this.getPaymentOutcome(result));
@@ -1822,9 +1957,13 @@ export default class TransactionsStore {
     public handlePaymentError = (err: Error, seq?: number) => {
         if (seq !== undefined) this.pendingSendSeqs.delete(seq);
         if (this.isStalePayment(seq)) return;
-        this.error = true;
-        this.loading = false;
-        this.paymentRejectedByRecipient = isRecipientRejection(err);
+        // as in handlePayment
+        const onScreen = this.paymentOnScreen();
+        if (onScreen) {
+            this.error = true;
+            this.loading = false;
+            this.paymentRejectedByRecipient = isRecipientRejection(err);
+        }
         const message =
             errorToUserFriendly(err) || localeString('error.sendingPayment');
         // A rejected dispatch (dropped connection, Tor timeout) doesn't
@@ -1867,7 +2006,7 @@ export default class TransactionsStore {
         } else {
             this.clearPaymentInFlight(seq);
         }
-        this.error_msg = message;
+        if (onScreen) this.error_msg = message;
     };
 
     @action

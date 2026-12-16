@@ -61,7 +61,7 @@ const makeView = (txHex: string, applied = true) => {
         loading: false,
         error: false,
         finalizeTxHexAndBroadcastChannel: jest.fn().mockResolvedValue(applied),
-        broadcast: jest.fn().mockResolvedValue(undefined)
+        broadcast: jest.fn().mockResolvedValue(applied)
     };
     const navigation = { navigate: jest.fn(), popTo: jest.fn() };
     const view = new TxHex({
@@ -131,5 +131,18 @@ describe('TxHex broadcast', () => {
         ).not.toHaveBeenCalled();
         expect(navigation.navigate).toHaveBeenCalledTimes(1);
         expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+    });
+
+    it('stays on the screen when a broadcast result was dropped as superseded', async () => {
+        const { TransactionsStore, navigation, pressBroadcast } = makeView(
+            OTHER_TX,
+            false
+        );
+
+        await pressBroadcast('views.TxHex.broadcast');
+
+        expect(TransactionsStore.broadcast).toHaveBeenCalledTimes(1);
+        expect(TransactionsStore.broadcast).toHaveBeenCalledWith(OTHER_TX);
+        expect(navigation.navigate).not.toHaveBeenCalled();
     });
 });
