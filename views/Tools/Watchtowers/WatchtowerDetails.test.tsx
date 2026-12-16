@@ -67,10 +67,21 @@ const LIST_TOWER = {
     num_sessions: 0
 };
 
+const deferred = () => {
+    let resolve: (value: any) => void = () => undefined;
+    const promise = new Promise((res) => {
+        resolve = res;
+    });
+    return { promise, resolve };
+};
+
 const renderDetails = async (info: any, listTower: any = LIST_TOWER) => {
     backend.getWatchtowerInfo.mockResolvedValueOnce(info);
-    const navigation = { goBack: jest.fn() };
-    await render(
+    const navigation: any = {
+        goBack: jest.fn(),
+        isFocused: jest.fn(() => true)
+    };
+    navigation.view = await render(
         <WatchtowerDetails
             navigation={navigation as any}
             route={{ params: { watchtower: listTower } } as any}
@@ -232,7 +243,7 @@ describe('WatchtowerDetails', () => {
         backend.getWatchtowerInfo.mockRejectedValueOnce('tower lookup failed');
         await render(
             <WatchtowerDetails
-                navigation={{ goBack: jest.fn() } as any}
+                navigation={{ goBack: jest.fn(), isFocused: () => true } as any}
                 route={{ params: { watchtower: LIST_TOWER } } as any}
             />
         );
@@ -244,5 +255,37 @@ describe('WatchtowerDetails', () => {
                 'views.Tools.watchtowers.addresses: old.example.com:9911'
             )
         ).toBeTruthy();
+    });
+
+    it('does not navigate when an action succeeds after leaving', async () => {
+        const pending = deferred();
+        backend.deactivateWatchtower.mockReturnValueOnce(pending.promise);
+        const navigation: any = await renderDetails({
+            ...LIST_TOWER,
+            active_session_candidate: true
+        });
+
+        await fireEvent.press(button('general.deactivate'));
+        await navigation.view.unmount();
+        await act(async () => pending.resolve({}));
+
+        expect(navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('refreshes instead of navigating when the screen lost focus', async () => {
+        const pending = deferred();
+        backend.deactivateWatchtower.mockReturnValueOnce(pending.promise);
+        const navigation: any = await renderDetails({
+            ...LIST_TOWER,
+            active_session_candidate: true
+        });
+
+        await fireEvent.press(button('general.deactivate'));
+        navigation.isFocused.mockReturnValue(false);
+        backend.getWatchtowerInfo.mockResolvedValueOnce(LIST_TOWER);
+        await act(async () => pending.resolve({}));
+
+        expect(navigation.goBack).not.toHaveBeenCalled();
+        expect(backend.getWatchtowerInfo).toHaveBeenCalledTimes(2);
     });
 });

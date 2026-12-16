@@ -14,8 +14,15 @@ jest.mock('../../../components/Header', () => ({ rightComponent }: any) => (
 ));
 jest.mock('../../../components/Button', () => {
     const { Pressable, Text } = require('react-native');
+    // Like the real Button, press does not wait for the handler's promise
     return ({ title, onPress, disabled }: any) => (
-        <Pressable role="button" onPress={onPress} disabled={disabled}>
+        <Pressable
+            role="button"
+            onPress={() => {
+                onPress?.();
+            }}
+            disabled={disabled}
+        >
             <Text>{title}</Text>
         </Pressable>
     );
@@ -66,8 +73,20 @@ const hostInput = () =>
 const addButton = () =>
     screen.getByRole('button', { name: 'views.Tools.addWatchtower' });
 
+const deferred = () => {
+    let resolve: (value: any) => void = () => undefined;
+    const promise = new Promise((res) => {
+        resolve = res;
+    });
+    return { promise, resolve };
+};
+
 const renderAdd = async () => {
-    const navigation = { navigate: jest.fn(), goBack: jest.fn() };
+    const navigation = {
+        navigate: jest.fn(),
+        goBack: jest.fn(),
+        isFocused: jest.fn(() => true)
+    };
     const view = await render(
         <AddWatchtower navigation={navigation as any} route={{} as any} />
     );
@@ -81,7 +100,7 @@ const renderAdd = async () => {
         );
         await act(async () => undefined);
     };
-    return { navigation, returnScan };
+    return { navigation, returnScan, view };
 };
 
 describe('AddWatchtower', () => {
@@ -144,6 +163,7 @@ describe('AddWatchtower', () => {
         await fireEvent.changeText(hostInput(), ' tower.example.com:9911 ');
 
         await fireEvent.press(addButton());
+        await act(async () => undefined);
 
         expect(addWatchtower).toHaveBeenCalledWith({
             pubkey: PUBKEY,
@@ -159,12 +179,40 @@ describe('AddWatchtower', () => {
         await fireEvent.changeText(hostInput(), 'tower.example.com:9911');
 
         await fireEvent.press(addButton());
+        await act(async () => undefined);
 
         expect(
             screen.getByText(
                 'error: views.Tools.watchtowers.operationUnsupported'
             )
         ).toBeTruthy();
+        expect(navigation.goBack).not.toHaveBeenCalled();
+    });
+    it('does not navigate when the add succeeds after leaving', async () => {
+        const pending = deferred();
+        addWatchtower.mockReturnValueOnce(pending.promise);
+        const { navigation, view } = await renderAdd();
+        await fireEvent.changeText(pubkeyInput(), PUBKEY);
+        await fireEvent.changeText(hostInput(), 'tower.example.com:9911');
+
+        await fireEvent.press(addButton());
+        await view.unmount();
+        await act(async () => pending.resolve({}));
+
+        expect(navigation.goBack).not.toHaveBeenCalled();
+    });
+
+    it('does not navigate when the screen lost focus', async () => {
+        const pending = deferred();
+        addWatchtower.mockReturnValueOnce(pending.promise);
+        const { navigation } = await renderAdd();
+        await fireEvent.changeText(pubkeyInput(), PUBKEY);
+        await fireEvent.changeText(hostInput(), 'tower.example.com:9911');
+
+        await fireEvent.press(addButton());
+        navigation.isFocused.mockReturnValue(false);
+        await act(async () => pending.resolve({}));
+
         expect(navigation.goBack).not.toHaveBeenCalled();
     });
 });

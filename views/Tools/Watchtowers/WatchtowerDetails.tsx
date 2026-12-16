@@ -109,7 +109,13 @@ export default class WatchtowerDetails extends React.Component<
         this.setState({ loading: true, error: null });
         try {
             requireWatchtowerResult(await action());
-            this.props.navigation.goBack();
+            if (this.unmounted) return;
+            // The user may have moved on while the request ran
+            if (this.props.navigation.isFocused()) {
+                this.props.navigation.goBack();
+                return;
+            }
+            this.loadWatchtowerInfo();
         } catch (error: any) {
             if (this.unmounted) return;
             this.setState({

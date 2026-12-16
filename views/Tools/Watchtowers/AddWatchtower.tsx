@@ -55,6 +55,12 @@ export default class AddWatchtower extends React.Component<
         isAddressValid: true
     };
 
+    private unmounted = false;
+
+    componentWillUnmount() {
+        this.unmounted = true;
+    }
+
     componentDidUpdate(prevProps: AddWatchtowerProps) {
         const params = this.props.route?.params;
         // NodeQRScanner returns each scan as a new params object
@@ -136,9 +142,12 @@ export default class AddWatchtower extends React.Component<
                     address
                 })
             );
+            if (this.unmounted) return;
             this.setState({ loading: false });
-            navigation.goBack();
+            // The user may have moved on while the request ran
+            if (navigation.isFocused()) navigation.goBack();
         } catch (error: any) {
+            if (this.unmounted) return;
             this.setState({
                 loading: false,
                 error: watchtowerErrorMessage(error)
