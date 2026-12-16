@@ -132,7 +132,6 @@ import NostrWalletConnectStore, {
     NWC_PERSISTENT_SERVICE_ENABLED,
     NWC_SERVICE_KEYS,
     MAX_IN_FLIGHT_HANDLER_MS,
-    NWC_REQUEST_MARKS_KEY,
     RELAY_RELEASE_GRACE_MS
 } from './NostrWalletConnectStore';
 
@@ -281,8 +280,14 @@ function storedClientKeys(): Record<string, string> {
     return JSON.parse(storedItems.get(NWC_CLIENT_KEYS) ?? '{}');
 }
 
-// NostrWalletConnectStore's REQUEST_MARKS_RETRY_MS
-const REQUEST_MARKS_RETRY_MS = 30_000;
+// The request marks are saved in the same value as the processed event ids
+function seedMarks(marks: Record<string, number>) {
+    storedItems.set(NWC_PROCESSED_EVENTS_KEY, JSON.stringify({ marks }));
+}
+
+function storedMarks(): Record<string, number> {
+    return JSON.parse(storedItems.get(NWC_PROCESSED_EVENTS_KEY) ?? '{}').marks;
+}
 
 function persistedConnections(): any[] {
     return JSON.parse(storedItems.get(NWC_CONNECTIONS_KEY) ?? '[]');
@@ -3634,7 +3639,8 @@ describe('NostrWalletConnectStore request event replay guard', () => {
             Object.keys(
                 JSON.parse(storedItems.get(NWC_PROCESSED_EVENTS_KEY) ?? '{}')
             )
-        ).toEqual(['conn-2']);
+        ).toEqual(['conn-2', 'marks']);
+        expect(storedMarks()).toEqual({});
     });
 
     it('skips the request when the id cannot be saved, then lets a later delivery run', async () => {
@@ -11408,6 +11414,12 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
         await (store as any).initializeNWCWalletServices();
         const service = (store as any).nwcWalletServices.get(OLD_RELAY);
         const handler = {
+            recordEvent: jest.fn((eventId: string) =>
+                (store as any).recordNwcRequestEvent(
+                    store.connections[0],
+                    eventId
+                )
+            ),
             payInvoice: jest.fn().mockResolvedValue({
                 result: { preimage: hex64('b') },
                 error: undefined
@@ -11513,28 +11525,30 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
     describe('request mark', () => {
         const nowSeconds = () => Math.floor(Date.now() / 1000);
         const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
-        // the tests of this block run on real timers, so the clock is moved
-        // by hand
-        let clockOffset = 0;
-        const realNow = Date.now.bind(Date);
-        const advanceClock = (ms: number) => {
-            clockOffset += ms;
-        };
-        beforeEach(() => {
-            clockOffset = 0;
-            jest.spyOn(Date, 'now').mockImplementation(
-                () => realNow() + clockOffset
-            );
-        });
-        const seedMark = (mark: number) =>
-            storedItems.set(
-                NWC_REQUEST_MARKS_KEY,
-                JSON.stringify({ 'conn-1': mark })
-            );
-        const markWrites = () =>
+        const seedMark = (mark: number) => seedMarks({ 'conn-1': mark });
+        const eventWrites = () =>
             (Storage.setItem as jest.Mock).mock.calls.filter(
-                ([key]) => key === NWC_REQUEST_MARKS_KEY
+                ([key]) => key === NWC_PROCESSED_EVENTS_KEY
             );
+        // Fails reads of the saved value until the returned call
+        const failReads = () => {
+            const read = (
+                Storage.getItem as jest.Mock
+            ).getMockImplementation()!;
+            let failing = true;
+            (Storage.getItem as jest.Mock).mockImplementation(
+                async (key: string) => {
+                    if (failing && key === NWC_PROCESSED_EVENTS_KEY) {
+                        throw new Error('keychain read failed');
+                    }
+                    return read(key);
+                }
+            );
+            jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            return () => {
+                failing = false;
+            };
+        };
 
         it('ignores a request older than the window behind the newest one accepted', async () => {
             const { handler, onevent } = await subscribe();
@@ -11581,9 +11595,7 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
             await onevent(requestEvent('get_info', {}, -60 * 60));
             expect(handler.getInfo).toHaveBeenCalledTimes(1);
             await flush();
-            expect(
-                JSON.parse(markWrites()[0][1])['conn-1']
-            ).toBeLessThanOrEqual(nowSeconds());
+            expect(storedMarks()['conn-1']).toBeLessThanOrEqual(nowSeconds());
 
             await onevent(requestEvent('get_info', {}, 5 * 60));
             expect(handler.getInfo).toHaveBeenCalledTimes(2);
@@ -11616,157 +11628,52 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
             expect(handler.getInfo).toHaveBeenCalledTimes(1);
         });
 
-        it('saves the mark once it is a minute ahead of the saved one', async () => {
+        it('saves the mark in the same write as the request id', async () => {
             const { onevent } = await subscribe();
+            const event = requestEvent('get_info', {}, 30);
 
-            await onevent(requestEvent('get_info', {}, 120));
+            await onevent(event);
             await flush();
-            expect(markWrites()).toHaveLength(1);
 
-            await onevent(requestEvent('get_info', {}, 100));
-            await flush();
-            expect(markWrites()).toHaveLength(1);
-
-            await onevent(requestEvent('get_info', {}, 0));
-            await flush();
-            expect(markWrites()).toHaveLength(2);
-            expect(
-                JSON.parse(markWrites()[1][1])['conn-1']
-            ).toBeGreaterThanOrEqual(nowSeconds() - 1);
-        });
-
-        it('answers when the marks cannot be read, and reads them on the next request', async () => {
-            const read = (
-                Storage.getItem as jest.Mock
-            ).getMockImplementation()!;
-            let failing = true;
-            (Storage.getItem as jest.Mock).mockImplementation(
-                async (key: string) => {
-                    if (failing && key === NWC_REQUEST_MARKS_KEY) {
-                        throw new Error('keychain read failed');
-                    }
-                    return read(key);
-                }
-            );
-            jest.spyOn(console, 'error').mockImplementation(() => undefined);
-            const { handler, onevent } = await subscribe();
-
-            // the marks cannot be read, so this request sets the first mark
-            await onevent(requestEvent('get_info', {}, 2 * 60 * 60));
-            expect(handler.getInfo).toHaveBeenCalledTimes(1);
-
-            // only the stored mark, read now, holds this one back
-            failing = false;
-            advanceClock(REQUEST_MARKS_RETRY_MS);
-            seedMark(nowSeconds() - 30);
-            await onevent(requestEvent('get_info', {}, 30 * 60));
-            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+            expect(eventWrites()).toHaveLength(1);
+            expect(JSON.parse(eventWrites()[0][1])).toEqual({
+                'conn-1': [event.id.slice(0, 16)],
+                marks: { 'conn-1': event.created_at }
+            });
         });
 
         it('keeps a newer mark in memory when an older one is read later', async () => {
-            const read = (
-                Storage.getItem as jest.Mock
-            ).getMockImplementation()!;
-            let failing = true;
-            (Storage.getItem as jest.Mock).mockImplementation(
-                async (key: string) => {
-                    if (failing && key === NWC_REQUEST_MARKS_KEY) {
-                        throw new Error('keychain read failed');
-                    }
-                    return read(key);
-                }
-            );
-            jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            const recoverReads = failReads();
             const { handler, onevent } = await subscribe();
 
+            // skipped, as its id cannot be checked, but it moves the mark
             await onevent(requestEvent('get_info', {}, 60));
-            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+            expect(handler.getInfo).not.toHaveBeenCalled();
 
-            // an older mark than the one just accepted
-            failing = false;
-            advanceClock(REQUEST_MARKS_RETRY_MS);
+            recoverReads();
             seedMark(nowSeconds() - 60 * 60);
             await onevent(requestEvent('get_info', {}, 30 * 60));
 
-            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+            expect(handler.getInfo).not.toHaveBeenCalled();
         });
 
-        it('does not drop the stored marks of other connections when a read failed before the save', async () => {
-            const read = (
-                Storage.getItem as jest.Mock
-            ).getMockImplementation()!;
-            let failing = true;
-            (Storage.getItem as jest.Mock).mockImplementation(
-                async (key: string) => {
-                    if (failing && key === NWC_REQUEST_MARKS_KEY) {
-                        throw new Error('keychain read failed');
-                    }
-                    return read(key);
-                }
-            );
-            jest.spyOn(console, 'error').mockImplementation(() => undefined);
+        it('does not drop the stored marks of other connections after a read failed', async () => {
             const other = nowSeconds() - 10;
-            storedItems.set(
-                NWC_REQUEST_MARKS_KEY,
-                JSON.stringify({ 'conn-1': nowSeconds() - 60, other })
-            );
+            seedMarks({ 'conn-1': nowSeconds() - 60, other });
+            const recoverReads = failReads();
             const { onevent } = await subscribe();
 
-            // the marks cannot be read, so nothing may be written over them
             await onevent(requestEvent('get_info', {}, 30));
             await flush();
-            expect(markWrites()).toHaveLength(0);
-            expect(JSON.parse(storedItems.get(NWC_REQUEST_MARKS_KEY)!)).toEqual(
-                expect.objectContaining({ other })
-            );
+            expect(eventWrites()).toHaveLength(0);
 
-            // once they are read, the save keeps them
-            failing = false;
-            advanceClock(REQUEST_MARKS_RETRY_MS);
+            recoverReads();
             await onevent(requestEvent('get_info', {}, 0));
             await flush();
-            const saved = JSON.parse(storedItems.get(NWC_REQUEST_MARKS_KEY)!);
-            expect(saved.other).toBe(other);
-            expect(saved['conn-1']).toBeGreaterThanOrEqual(nowSeconds() - 1);
-        });
-
-        it('does not read the marks again for a while after a read failed, and logs the failure once', async () => {
-            const read = (
-                Storage.getItem as jest.Mock
-            ).getMockImplementation()!;
-            (Storage.getItem as jest.Mock).mockImplementation(
-                async (key: string) => {
-                    if (key === NWC_REQUEST_MARKS_KEY) {
-                        throw new Error('keychain read failed');
-                    }
-                    return read(key);
-                }
+            expect(storedMarks().other).toBe(other);
+            expect(storedMarks()['conn-1']).toBeGreaterThanOrEqual(
+                nowSeconds() - 1
             );
-            const logged = jest
-                .spyOn(console, 'error')
-                .mockImplementation(() => undefined);
-            const markReads = () =>
-                (Storage.getItem as jest.Mock).mock.calls.filter(
-                    ([key]) => key === NWC_REQUEST_MARKS_KEY
-                ).length;
-            const { handler, onevent } = await subscribe();
-            const readsBefore = markReads();
-            const loggedBefore = logged.mock.calls.length;
-
-            await onevent(requestEvent('get_info', {}, 30));
-            await onevent(requestEvent('get_info', {}, 20));
-            await onevent(requestEvent('get_info', {}, 10));
-
-            // every request was answered, and the keychain was asked once,
-            // by the first of them
-            expect(handler.getInfo).toHaveBeenCalledTimes(3);
-            expect(markReads()).toBe(readsBefore + 1);
-            expect(logged.mock.calls.length).toBe(loggedBefore + 1);
-
-            // after the wait it is asked once more
-            advanceClock(REQUEST_MARKS_RETRY_MS);
-            await onevent(requestEvent('get_info', {}, 5));
-            expect(markReads()).toBe(readsBefore + 2);
         });
 
         it('ignores a request more than the window older than the newest one, though it arrives later', async () => {
@@ -11783,44 +11690,13 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
             await onevent(requestEvent('get_info', {}, 20 * 60));
             expect(handler.getInfo).toHaveBeenCalledTimes(2);
         });
-
-        it('answers when the mark cannot be saved', async () => {
-            const write = (
-                Storage.setItem as jest.Mock
-            ).getMockImplementation()!;
-            (Storage.setItem as jest.Mock).mockImplementation(
-                async (key: string, value: string) => {
-                    if (key === NWC_REQUEST_MARKS_KEY) {
-                        throw new Error('keychain write failed');
-                    }
-                    return write(key, value);
-                }
-            );
-            const error = jest
-                .spyOn(console, 'error')
-                .mockImplementation(() => undefined);
-            const { handler, onevent } = await subscribe();
-
-            await onevent(requestEvent('get_info', {}, 60));
-            await flush();
-
-            expect(handler.getInfo).toHaveBeenCalledTimes(1);
-            expect(error).toHaveBeenCalledWith(
-                'NWC: failed to save request marks:',
-                expect.any(Error)
-            );
-        });
     });
 });
 
 describe('NostrWalletConnectStore request mark and subscriptions', () => {
     const window = NostrConnectUtils.REQUEST_REPLAY_WINDOW_SECONDS;
     const nowSeconds = () => Math.floor(Date.now() / 1000);
-    const seedMark = (mark: number) =>
-        storedItems.set(
-            NWC_REQUEST_MARKS_KEY,
-            JSON.stringify({ 'conn-1': mark })
-        );
+    const seedMark = (mark: number) => seedMarks({ 'conn-1': mark });
 
     it('subscribes without a filter when the connection has no mark', async () => {
         const {
@@ -11862,25 +11738,17 @@ describe('NostrWalletConnectStore request mark and subscriptions', () => {
 
     it('forgets the marks of a connection that no longer exists', async () => {
         const mark = nowSeconds() - 100;
-        storedItems.set(
-            NWC_REQUEST_MARKS_KEY,
-            JSON.stringify({ 'conn-1': mark, deleted: mark })
-        );
+        seedMarks({ 'conn-1': mark, deleted: mark });
 
         await startService();
         await jest.advanceTimersByTimeAsync(0);
 
-        expect(JSON.parse(storedItems.get(NWC_REQUEST_MARKS_KEY)!)).toEqual({
-            'conn-1': mark
-        });
+        expect(storedMarks()).toEqual({ 'conn-1': mark });
     });
 
     it("keeps another wallet's marks when the connections are loaded", async () => {
         const mark = nowSeconds() - 100;
-        storedItems.set(
-            NWC_REQUEST_MARKS_KEY,
-            JSON.stringify({ 'conn-1': mark, 'conn-2': mark })
-        );
+        seedMarks({ 'conn-1': mark, 'conn-2': mark });
 
         const { store } = await startService([
             {},
@@ -11893,22 +11761,20 @@ describe('NostrWalletConnectStore request mark and subscriptions', () => {
         expect((store as any).requestMarks.get('conn-2')).toBe(mark);
     });
 
-    it('drops the mark of a deleted connection from memory, saved copy included', async () => {
+    it('drops the mark of a deleted connection from memory', async () => {
         seedMark(nowSeconds() - 100);
         const {
             store,
             connections: [connection]
         } = await startService();
-        await (store as any).loadRequestMarks();
+        await (store as any).loadProcessedEventIds();
         expect((store as any).requestMarks.has(connection.id)).toBe(true);
-        expect((store as any).savedRequestMarks.has(connection.id)).toBe(true);
 
         const deletion = store.deleteConnection(connection.id);
         await jest.advanceTimersByTimeAsync(RELAY_RELEASE_GRACE_MS);
         await deletion;
 
         expect((store as any).requestMarks.has(connection.id)).toBe(false);
-        expect((store as any).savedRequestMarks.has(connection.id)).toBe(false);
     });
 
     it('removes the marks with the rest of the connection data', async () => {
@@ -11917,6 +11783,35 @@ describe('NostrWalletConnectStore request mark and subscriptions', () => {
 
         await store.deleteAllConnectionData();
 
-        expect(storedItems.has(NWC_REQUEST_MARKS_KEY)).toBe(false);
+        expect(storedItems.has(NWC_PROCESSED_EVENTS_KEY)).toBe(false);
+    });
+
+    it('keeps the value removed when a write is running during the delete', async () => {
+        const {
+            store,
+            connections: [connection]
+        } = await startService();
+        const write = holdNextWrite(NWC_PROCESSED_EVENTS_KEY);
+        const claim = clientFor(connection).recordEvent('a'.repeat(64));
+        await write.entered;
+
+        const deletion = store.deleteAllConnectionData();
+        await jest.advanceTimersByTimeAsync(RELAY_RELEASE_GRACE_MS);
+        write.release();
+        await claim;
+        await deletion;
+
+        expect(storedItems.has(NWC_PROCESSED_EVENTS_KEY)).toBe(false);
+    });
+
+    it('does not write the marks back after the connection data was deleted', async () => {
+        seedMark(nowSeconds() - 100);
+        const { store } = await startService();
+        await (store as any).loadProcessedEventIds();
+
+        await store.deleteAllConnectionData();
+        await (store as any).saveProcessedEventIds();
+
+        expect(storedMarks()).toEqual({});
     });
 });
