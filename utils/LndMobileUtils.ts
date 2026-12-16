@@ -25,6 +25,7 @@ import {
 } from '../lndmobile/index';
 
 import { settingsStore, syncStore } from '../stores/Stores';
+import { getDontAllowOtherPeers } from './NeutrinoPeerModeUtils';
 import {
     DEFAULT_FEE_ESTIMATOR,
     DEFAULT_SPEEDLOADER
@@ -145,7 +146,10 @@ const writeLndConfig = async ({
 }) => {
     const { writeConfig } = lndMobile.index;
 
-    const peerMode = settingsStore?.settings?.dontAllowOtherPeers
+    const peerMode = getDontAllowOtherPeers(
+        settingsStore?.settings,
+        !!isTestnet
+    )
         ? 'connect'
         : 'addpeer';
 

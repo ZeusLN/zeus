@@ -53,6 +53,7 @@ import {
 } from './NeutrinoPeersUtils';
 import lndMobile from '../lndmobile/LndMobileInjection';
 import { settingsStore } from '../stores/Stores';
+import { getDontAllowOtherPeers } from './NeutrinoPeerModeUtils';
 
 const neutrinoKitStatusMock = lndMobile.index
     .neutrinoKitStatus as unknown as jest.Mock;
@@ -301,6 +302,44 @@ describe('NeutrinoPeersUtils', () => {
             expect(peers).toBeNull();
             expect(neutrinoKitStatusMock).toHaveBeenCalledTimes(1);
         });
+
+        it('gives up at the deadline when the status call never settles', async () => {
+            jest.useFakeTimers();
+            try {
+                neutrinoKitStatusMock.mockReturnValue(new Promise(() => {}));
+                let result: string[] | null | undefined;
+                waitForNeutrinoPeers(() => true, 30000, 3000).then((peers) => {
+                    result = peers;
+                });
+
+                await jest.advanceTimersByTimeAsync(30001);
+
+                // never answered, so no status: null, not []
+                expect(result).toBeNull();
+                expect(jest.getTimerCount()).toBe(0);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
+
+        it('keeps an earlier answer when a later status call times out', async () => {
+            jest.useFakeTimers();
+            try {
+                neutrinoKitStatusMock
+                    .mockResolvedValueOnce({ peers: [] })
+                    .mockReturnValue(new Promise(() => {}));
+                let result: string[] | null | undefined;
+                waitForNeutrinoPeers(() => true, 30000, 3000).then((peers) => {
+                    result = peers;
+                });
+
+                await jest.advanceTimersByTimeAsync(30001);
+
+                expect(result).toEqual([]);
+            } finally {
+                jest.useRealTimers();
+            }
+        });
     });
 
     describe('optimizeNeutrinoPeers', () => {
@@ -327,7 +366,7 @@ describe('NeutrinoPeersUtils', () => {
 
             expect(selected).toHaveLength(3);
             expect(settingsStore.updateSettings).toHaveBeenCalledWith(
-                expect.objectContaining({ dontAllowOtherPeers: false })
+                expect.objectContaining({ dontAllowOtherPeersMainnet: false })
             );
         });
 
@@ -373,25 +412,54 @@ describe('NeutrinoPeersUtils', () => {
 
             expect(selected).toHaveLength(3);
             expect(settingsStore.updateSettings).toHaveBeenCalledWith(
-                expect.objectContaining({ dontAllowOtherPeers: true })
+                expect.objectContaining({ dontAllowOtherPeersMainnet: true })
             );
         });
 
-        it('skips DNS-over-HTTPS discovery while embedded Tor is on', async () => {
+        it('makes no clearnet request and keeps the peers while embedded Tor is on', async () => {
             (settingsStore.settings as any).embeddedTor = true;
-            mockFetch.mockRejectedValue(
-                new TypeError('Network request failed')
-            );
+            mockFetch.mockResolvedValue({ ok: true });
 
             const selected = await optimizeNeutrinoPeers(false);
 
             expect(selected).toEqual([]);
-            expect(
-                mockFetch.mock.calls.some(([url]) =>
-                    String(url).startsWith('https://')
-                )
-            ).toBe(false);
+            // neither DNS-over-HTTPS lookups nor HTTP latency probes
+            expect(mockFetch).not.toHaveBeenCalled();
             expect(settingsStore.updateSettings).not.toHaveBeenCalled();
+        });
+
+        it("doesn't change the other network's peer restriction", async () => {
+            const settings = settingsStore.settings as any;
+            const original = { ...settings };
+            // testnet was optimized with a seed peer, so it allows others
+            settings.dontAllowOtherPeersTestnet = false;
+            (settingsStore.updateSettings as jest.Mock).mockImplementation(
+                async (update: any) => Object.assign(settings, update)
+            );
+            mockFetch.mockImplementation((url: string) =>
+                url.startsWith('https://')
+                    ? Promise.reject(new Error('offline'))
+                    : Promise.resolve({ ok: true })
+            );
+
+            try {
+                // mainnet fills its list with curated peers
+                await expect(
+                    optimizeNeutrinoPeers(false)
+                ).resolves.toHaveLength(3);
+
+                expect(getDontAllowOtherPeers(settings, false)).toBe(true);
+                expect(getDontAllowOtherPeers(settings, true)).toBe(false);
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.not.objectContaining({
+                        dontAllowOtherPeers: expect.anything()
+                    })
+                );
+            } finally {
+                Object.keys(settings).forEach((key) => delete settings[key]);
+                Object.assign(settings, original);
+                (settingsStore.updateSettings as jest.Mock).mockReset();
+            }
         });
 
         const failed = () =>
@@ -477,7 +545,7 @@ describe('NeutrinoPeersUtils', () => {
             await expect(optimizeNeutrinoPeers(false)).resolves.toHaveLength(2);
 
             expect(settingsStore.updateSettings).toHaveBeenCalledWith(
-                expect.objectContaining({ dontAllowOtherPeers: false })
+                expect.objectContaining({ dontAllowOtherPeersMainnet: false })
             );
         });
 

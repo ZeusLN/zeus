@@ -1,5 +1,11 @@
 import * as React from 'react';
-import { FlatList, ScrollView, TouchableOpacity, View } from 'react-native';
+import {
+    Alert,
+    FlatList,
+    ScrollView,
+    TouchableOpacity,
+    View
+} from 'react-native';
 import { ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,6 +28,10 @@ import SettingsStore, {
     DEFAULT_NEUTRINO_PEERS_MAINNET,
     DEFAULT_NEUTRINO_PEERS_TESTNET
 } from '../../../../stores/SettingsStore';
+import {
+    dontAllowOtherPeersKey,
+    getDontAllowOtherPeers
+} from '../../../../utils/NeutrinoPeerModeUtils';
 
 import {
     bitcoinP2pPort,
@@ -64,7 +74,10 @@ export default class NeutrinoPeers extends React.Component<
         const { settings, embeddedLndNetwork } = SettingsStore;
 
         this.state = {
-            dontAllowOtherPeers: settings.dontAllowOtherPeers ?? false,
+            dontAllowOtherPeers: getDontAllowOtherPeers(
+                settings,
+                embeddedLndNetwork === 'Testnet'
+            ),
             neutrinoPeers:
                 embeddedLndNetwork === 'Testnet'
                     ? settings.neutrinoPeersTestnet
@@ -101,6 +114,7 @@ export default class NeutrinoPeers extends React.Component<
             loading
         } = this.state;
         const { updateSettings, embeddedLndNetwork }: any = SettingsStore;
+        const isTestnetNetwork = embeddedLndNetwork === 'Testnet';
 
         const p2pPort = bitcoinP2pPort(embeddedLndNetwork === 'Testnet');
 
@@ -236,8 +250,9 @@ export default class NeutrinoPeers extends React.Component<
                                                         !dontAllowOtherPeers
                                                 });
                                                 await updateSettings({
-                                                    dontAllowOtherPeers:
-                                                        !dontAllowOtherPeers
+                                                    [dontAllowOtherPeersKey(
+                                                        isTestnetNetwork
+                                                    )]: !dontAllowOtherPeers
                                                 });
                                                 restartNeeded();
                                             }}
@@ -563,6 +578,19 @@ export default class NeutrinoPeers extends React.Component<
                             disabled={loading}
                             onPress={async () => {
                                 if (this.optimizing) return;
+                                // Optimizing tests the peers over clearnet,
+                                // outside embedded Tor
+                                if (SettingsStore.settings?.embeddedTor) {
+                                    Alert.alert(
+                                        localeString(
+                                            'views.Settings.EmbeddedNode.NeutrinoPeers.optimize'
+                                        ),
+                                        localeString(
+                                            'views.Settings.EmbeddedNode.NeutrinoPeers.optimizeTor'
+                                        )
+                                    );
+                                    return;
+                                }
                                 this.optimizing = true;
                                 const isTestnet =
                                     embeddedLndNetwork === 'Testnet';
@@ -575,7 +603,10 @@ export default class NeutrinoPeers extends React.Component<
                                 const configOf = (settings: any) =>
                                     JSON.stringify([
                                         [...peersOf(settings)].sort(),
-                                        !!settings?.dontAllowOtherPeers
+                                        getDontAllowOtherPeers(
+                                            settings,
+                                            isTestnet
+                                        )
                                     ]);
                                 this.setState({
                                     loading: true
@@ -594,8 +625,10 @@ export default class NeutrinoPeers extends React.Component<
                                     this.setState({
                                         neutrinoPeers: after,
                                         dontAllowOtherPeers:
-                                            settings?.dontAllowOtherPeers ??
-                                            false
+                                            getDontAllowOtherPeers(
+                                                settings,
+                                                isTestnet
+                                            )
                                     });
                                 } catch (e) {
                                     console.log(
@@ -630,7 +663,8 @@ export default class NeutrinoPeers extends React.Component<
                                         await updateSettings({
                                             neutrinoPeersMainnet:
                                                 DEFAULT_NEUTRINO_PEERS_MAINNET,
-                                            dontAllowOtherPeers: false
+                                            [dontAllowOtherPeersKey(false)]:
+                                                false
                                         });
                                     }
 
@@ -643,7 +677,8 @@ export default class NeutrinoPeers extends React.Component<
                                         await updateSettings({
                                             neutrinoPeersTestnet:
                                                 DEFAULT_NEUTRINO_PEERS_TESTNET,
-                                            dontAllowOtherPeers: false
+                                            [dontAllowOtherPeersKey(true)]:
+                                                false
                                         });
                                     }
 
