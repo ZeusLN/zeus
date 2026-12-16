@@ -98,6 +98,13 @@ export const canDeactivateWatchtower = (status: WatchtowerStatus) =>
 export const canReactivateWatchtower = (status: WatchtowerStatus) =>
     status !== 'active';
 
+export const watchtowerStatusLabel = (status: WatchtowerStatus) =>
+    status === 'active'
+        ? localeString('general.active')
+        : status === 'mixed'
+        ? localeString('views.Tools.watchtowers.status.mixed')
+        : localeString('general.inactive');
+
 export const parseWatchtowerUri = (
     input: string
 ): { pubkey: string; address: string } | null => {

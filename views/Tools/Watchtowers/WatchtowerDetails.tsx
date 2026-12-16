@@ -22,6 +22,7 @@ import {
     normalizeWatchtower,
     requireWatchtowerResult,
     watchtowerErrorMessage,
+    watchtowerStatusLabel,
     WatchtowerStatus
 } from '../../../utils/WatchtowerUtils';
 import { Watchtower } from './WatchtowerList';
@@ -43,13 +44,6 @@ interface WatchtowerDetailsState {
     error: string | null;
     watchtowerInfo: Watchtower | null;
 }
-
-const statusLabel = (status: WatchtowerStatus) =>
-    status === 'active'
-        ? localeString('general.active')
-        : status === 'mixed'
-        ? localeString('views.Tools.watchtowers.status.mixed')
-        : localeString('general.inactive');
 
 const statusColor = (status: WatchtowerStatus) =>
     status === 'active'
@@ -232,7 +226,7 @@ export default class WatchtowerDetails extends React.Component<
                         <View style={styles.infoSection}>
                             <KeyValue
                                 keyValue={localeString('general.status')}
-                                value={statusLabel(status)}
+                                value={watchtowerStatusLabel(status)}
                                 valueIndicatorColor={statusColor(status)}
                                 sensitive
                             />

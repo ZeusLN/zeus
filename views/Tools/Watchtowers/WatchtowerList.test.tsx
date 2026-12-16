@@ -230,4 +230,35 @@ describe('WatchtowerList', () => {
             })
         });
     });
+
+    it('labels each tower with its status as text', async () => {
+        listWatchtowers.mockResolvedValueOnce({
+            towers: [
+                TOWER,
+                {
+                    ...TOWER,
+                    pubkey: Base64Utils.hexToBase64(
+                        PUBKEY_HEX.replace('03', '02')
+                    ),
+                    session_info: [
+                        {
+                            policy_type: 'LEGACY',
+                            active_session_candidate: false
+                        },
+                        {
+                            policy_type: 'ANCHOR',
+                            active_session_candidate: true
+                        }
+                    ]
+                }
+            ]
+        });
+        await renderList();
+        await flush();
+
+        expect(screen.getByText('general.active')).toBeTruthy();
+        expect(
+            screen.getByText('views.Tools.watchtowers.status.mixed')
+        ).toBeTruthy();
+    });
 });

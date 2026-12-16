@@ -25,6 +25,7 @@ import {
     normalizeWatchtower,
     requireWatchtowerResult,
     watchtowerErrorMessage,
+    watchtowerStatusLabel,
     WatchtowerStatus
 } from '../../../utils/WatchtowerUtils';
 
@@ -202,6 +203,15 @@ export default class Watchtowers extends React.Component<
                                 {addresses[0]}
                             </Text>
                         )}
+                        <Text
+                            style={[
+                                styles.watchtowerStatus,
+                                { color: themeColor('secondaryText') }
+                            ]}
+                            numberOfLines={1}
+                        >
+                            {watchtowerStatusLabel(status)}
+                        </Text>
                     </View>
                 </View>
             </TouchableOpacity>
@@ -444,6 +454,10 @@ const styles = StyleSheet.create({
     },
     watchtowerAddress: {
         fontSize: 14
+    },
+    watchtowerStatus: {
+        fontSize: 13,
+        marginTop: 2
     },
     divider: {
         marginHorizontal: 1
