@@ -15,6 +15,7 @@ import {
     DEFAULT_NEUTRINO_PEERS_TESTNET,
     SECONDARY_NEUTRINO_PEERS_MAINNET
 } from '../stores/SettingsStore';
+import { dontAllowOtherPeersKey } from './NeutrinoPeerModeUtils';
 
 const log = Log('utils/NeutrinoPeersUtils.ts');
 
@@ -387,6 +388,21 @@ export async function probeNeutrinoPeerList(
 }
 
 export const NEUTRINO_PEER_WAIT_TIMEOUT_MS = 30000;
+
+/**
+ * Resolves or rejects like promise, or rejects once ms have passed if it has
+ * not settled by then. The timer is cleared as soon as promise settles.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(
+            () => reject(new Error(`Timed out after ${ms}ms`)),
+            ms
+        );
+    });
+    return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
 const NEUTRINO_PEER_POLL_MS = 3000;
 
 /**
@@ -408,7 +424,12 @@ export async function waitForNeutrinoPeers(
 
     while (isCurrent()) {
         try {
-            const status = await lndMobile.index.neutrinoKitStatus();
+            // Bounded by the deadline, so a native call that never settles
+            // can't keep the wait going forever
+            const status = await withTimeout(
+                lndMobile.index.neutrinoKitStatus(),
+                Math.max(deadline - Date.now(), 0)
+            );
             answered = true;
             const peers = status?.peers ?? [];
             if (peers.length > 0) return peers;
@@ -439,9 +460,13 @@ export async function optimizeNeutrinoPeers(
         ? DEFAULT_NEUTRINO_PEERS_TESTNET
         : DEFAULT_NEUTRINO_PEERS_MAINNET;
 
-    // DNS-over-HTTPS goes to a public resolver over clearnet, which would
-    // bypass embedded Tor
-    const useDnsDiscovery = !settingsStore.settings?.embeddedTor;
+    // The latency probes and DNS-over-HTTPS lookups go out over clearnet,
+    // which would bypass embedded Tor, so keep the existing peers instead.
+    // The background health check skips its probes under Tor the same way.
+    if (settingsStore.settings?.embeddedTor) {
+        log.d('Neutrino optimize: skipped, embedded Tor is on');
+        return [];
+    }
 
     const seenHosts = new Set<string>();
     const probes: NeutrinoProbeRecord[] = [];
@@ -468,7 +493,7 @@ export async function optimizeNeutrinoPeers(
         }
     }
 
-    if (selected.length < peerTargetCount && useDnsDiscovery) {
+    if (selected.length < peerTargetCount) {
         let dnsEndpoints: string[] = [];
         try {
             dnsEndpoints = await discoverNeutrinoPeersFromDns(testnet);
@@ -511,15 +536,17 @@ export async function optimizeNeutrinoPeers(
     // make them the only peers neutrino may use
     const dontAllowOtherPeers =
         selected.length > 2 && !selected.some((peer) => dnsPeers.has(peer));
+    // The flag is stored per network, so optimizing one network doesn't
+    // change which peers the other may use
     await settingsStore.updateSettings(
         testnet
             ? {
                   neutrinoPeersTestnet: selected,
-                  dontAllowOtherPeers
+                  [dontAllowOtherPeersKey(true)]: dontAllowOtherPeers
               }
             : {
                   neutrinoPeersMainnet: selected,
-                  dontAllowOtherPeers
+                  [dontAllowOtherPeersKey(false)]: dontAllowOtherPeers
               }
     );
     log.d(`Neutrino optimize: persisted peers: ${selected.join(', ')}`);

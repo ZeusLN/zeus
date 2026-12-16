@@ -8,6 +8,7 @@ import Screen from '../../../../components/Screen';
 import Header from '../../../../components/Header';
 
 import SettingsStore from '../../../../stores/SettingsStore';
+import { getDontAllowOtherPeers } from '../../../../utils/NeutrinoPeerModeUtils';
 
 import { localeString } from '../../../../utils/LocaleUtils';
 import { themeColor } from '../../../../utils/ThemeUtils';
@@ -22,12 +23,12 @@ export default class Peers extends React.Component<PeersProps, {}> {
     render() {
         const { navigation, SettingsStore } = this.props;
         const { settings, embeddedLndNetwork }: any = SettingsStore;
-        const {
-            neutrinoPeersMainnet,
-            neutrinoPeersTestnet,
-            zeroConfPeers,
-            dontAllowOtherPeers
-        } = settings;
+        const { neutrinoPeersMainnet, neutrinoPeersTestnet, zeroConfPeers } =
+            settings;
+        const dontAllowOtherPeers = getDontAllowOtherPeers(
+            settings,
+            embeddedLndNetwork === 'Testnet'
+        );
 
         const neutrinoPeers =
             embeddedLndNetwork === 'Mainnet'
