@@ -96,7 +96,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import WalletConfiguration from './WalletConfiguration';
 import { confirmAction } from '../../utils/ActionUtils';
-import { createLdkNodeWallet } from '../../utils/LdkNodeUtils';
+import { createLdkNodeWallet, stopLdkNode } from '../../utils/LdkNodeUtils';
 import Storage from '../../storage';
 import { CUSTODIAL_LNDHUBS } from '../../utils/AddressUtils';
 import {
@@ -1983,6 +1983,7 @@ describe('WalletConfiguration', () => {
             (clearNodeKeychainData as jest.Mock).mockClear();
             (clearCDKDatabaseForNode as jest.Mock).mockClear();
             (deleteNodeDataDirectoryWithRetry as jest.Mock).mockClear();
+            (stopLdkNode as jest.Mock).mockClear();
         });
 
         afterEach(() => {
@@ -2129,6 +2130,66 @@ describe('WalletConfiguration', () => {
                 'general.error',
                 'views.Settings.WalletConfiguration.walletChanged'
             );
+        });
+
+        it('does not delete when another wallet became active at the same index', async () => {
+            // Spending is still at index 0, but stored selection moved to Savings
+            const { SettingsStore, props } = await open(
+                [SPENDING, SAVINGS],
+                {
+                    node: SPENDING,
+                    index: 0,
+                    active: true,
+                    saved: true
+                },
+                1
+            );
+
+            await confirmDelete();
+
+            expect(SettingsStore.settings.nodes).toEqual([SPENDING, SAVINGS]);
+            expect(SettingsStore.invalidateConnection).not.toHaveBeenCalled();
+            expect(
+                props.NostrWalletConnectStore.deleteCurrentWalletConnections
+            ).not.toHaveBeenCalled();
+            expect(
+                props.NostrWalletConnectStore.deleteWalletConfigConnections
+            ).not.toHaveBeenCalled();
+            expect(stopLdkNode).not.toHaveBeenCalled();
+            expect(clearNodeKeychainData).not.toHaveBeenCalled();
+            expect(clearCDKDatabaseForNode).not.toHaveBeenCalled();
+            expect(deleteNodeDataDirectoryWithRetry).not.toHaveBeenCalled();
+            expect(alert).toHaveBeenCalledWith(
+                'general.error',
+                'views.Settings.WalletConfiguration.walletChanged'
+            );
+        });
+
+        it('still deletes a remote wallet opened inactive at selectedNode (fromStartup)', async () => {
+            const HOME = { ...LND_NODE, nickname: 'Home' };
+            const WORK = { ...LND_NODE, nickname: 'Work', host: 'work.local' };
+            const { SettingsStore, props } = await open(
+                [HOME, WORK],
+                {
+                    node: HOME,
+                    index: 0,
+                    active: false,
+                    saved: true
+                },
+                0
+            );
+
+            await confirmDelete();
+
+            expect(SettingsStore.settings.nodes).toEqual([WORK]);
+            expect(SettingsStore.invalidateConnection).not.toHaveBeenCalled();
+            expect(
+                props.NostrWalletConnectStore.deleteCurrentWalletConnections
+            ).not.toHaveBeenCalled();
+            expect(
+                props.NostrWalletConnectStore.deleteWalletConfigConnections
+            ).toHaveBeenCalledWith(HOME, [WORK]);
+            expect(alert).not.toHaveBeenCalled();
         });
 
         it('deletes the wallet when it is still at its index', async () => {

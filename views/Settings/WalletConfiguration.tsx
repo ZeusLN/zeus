@@ -1003,9 +1003,17 @@ export default class WalletConfiguration extends React.Component<
         let configRemoved = false;
 
         // `index` came from the list that opened this screen. If that list
-        // was out of date, the slot now holds another wallet: delete
-        // nothing rather than that wallet's config, keys and data.
-        if (!isSameStoredConfig(deletedNode, this.state.node)) {
+        // was out of date, the slot now holds another wallet, or another
+        // wallet is now selected while this screen still thinks it is active:
+        // delete nothing rather than hitting another wallet's config,
+        // connections, node or data. Only `active: true` is checked against
+        // `selectedNode` because the startup wallet picker (`fromStartup`)
+        // passes `active: false` for every row, including the stored selection.
+        const selectedNode = settings.selectedNode || 0;
+        if (
+            !isSameStoredConfig(deletedNode, this.state.node) ||
+            (active && selectedNode !== index)
+        ) {
             this.setState({ deletingWallet: false });
             this.showWalletChangedError();
             return;
