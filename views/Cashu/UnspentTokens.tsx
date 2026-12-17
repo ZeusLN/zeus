@@ -191,8 +191,10 @@ export default class UnspentTokens extends React.PureComponent<
                                 </React.Fragment>
                             );
                         }}
+                        // not the encoded token: it is spendable, and React prints keys
+                        // in its duplicate-key warnings
                         keyExtractor={(item, index) =>
-                            item.encodedToken || `${index}`
+                            `${item.getTimestamp}-${index}`
                         }
                         ItemSeparatorComponent={this.renderSeparator}
                         onEndReachedThreshold={50}

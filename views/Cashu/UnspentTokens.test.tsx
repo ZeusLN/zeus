@@ -41,6 +41,7 @@ const token = (encodedToken: string, getAmount: number) => ({
     encodedToken,
     getAmount,
     getDisplayTimeShort: 'now',
+    getTimestamp: 1700000000,
     spent: false
 });
 
@@ -83,6 +84,21 @@ describe('UnspentTokens', () => {
 
         expect(screen.queryByText('100 sats')).toBeNull();
         expect(screen.getByText('250 sats')).toBeTruthy();
+    });
+
+    it('lists two records of the same token without a duplicate key or the token in a key', async () => {
+        const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+        const secret = 'cashuB-spendable-secret';
+        await setup([token(secret, 100), token(secret, 100)]);
+        await screen.findAllByText('100 sats');
+
+        expect(screen.getAllByText('100 sats')).toHaveLength(2);
+        expect(JSON.stringify(error.mock.calls)).not.toContain(secret);
+        expect(error).not.toHaveBeenCalledWith(
+            expect.stringContaining('same key'),
+            expect.anything()
+        );
+        error.mockRestore();
     });
 
     it('checks the tokens with the mint when it loads', async () => {
