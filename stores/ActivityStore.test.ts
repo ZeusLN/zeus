@@ -257,6 +257,45 @@ describe('ActivityStore scoped LND fetches', () => {
     });
 });
 
+describe('ActivityStore refreshActivity', () => {
+    it('puts the rebuilt list on screen, not only returns it', async () => {
+        const sentToken = { getTimestamp: 5, spent: false };
+        const cashuStore = {
+            checkPendingItems: jest.fn(),
+            sentTokens: [sentToken],
+            offlinePendingTokens: [],
+            cdkInvoices: [],
+            cdkPayments: [],
+            payments: [],
+            invoices: []
+        };
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
+        (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(false);
+        const store = new ActivityStore(
+            {
+                implementation: 'cln-rest',
+                settings: { ecash: { enableCashu: true } }
+            } as any,
+            { payments: [], getPayments: jest.fn() } as any,
+            { invoices: [], getInvoices: jest.fn() } as any,
+            { transactions: [] } as any,
+            cashuStore as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: {} } as any
+        );
+        expect(store.activity).toEqual([]);
+
+        // markTokenSpent swaps in a new object for the sent token
+        const spentToken = { getTimestamp: 5, spent: true };
+        cashuStore.sentTokens = [spentToken];
+        await store.refreshActivity();
+
+        expect(store.activity).toEqual([spentToken]);
+        expect(store.filteredActivity).toEqual([spentToken]);
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(false);
+    });
+});
+
 describe('ActivityStore effective filters', () => {
     const filterActivities = ActivityFilterUtils.filterActivities as jest.Mock;
 

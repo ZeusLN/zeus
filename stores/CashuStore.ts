@@ -4699,35 +4699,9 @@ export default class CashuStore {
                 }
             }
 
-            // Check unspent sent tokens
-            const unspentSentTokens = this.sentTokens?.filter(
-                (token) =>
-                    !token.spent &&
-                    (!token.mint ||
-                        knownMints.has(this.normalizeMintUrl(token.mint)))
-            );
-            let tokensUpdated = false;
-            if (unspentSentTokens && unspentSentTokens.length > 0) {
-                for (const token of unspentSentTokens) {
-                    try {
-                        const isSpent = await this.checkTokenSpent(token);
-                        if (isSpent) {
-                            await this.markTokenSpent(token);
-                            tokensUpdated = true;
-                        }
-                    } catch (e) {
-                        console.error(
-                            `CashuStore: Error checking token from mint ${token.mint}:`,
-                            e
-                        );
-                    }
-                }
-            }
-
-            // Refresh activity list if any tokens were updated
-            if (tokensUpdated) {
-                activityStore.getSortedActivity();
-            }
+            // Check unspent sent tokens, and refresh the activity list if
+            // any were found spent
+            await this.checkSentTokensSpentStatus();
 
             // Check melts the mint has not settled yet
             try {
@@ -4742,7 +4716,9 @@ export default class CashuStore {
     };
 
     /**
-     * Check sent tokens spent status (awaitable, for use in views)
+     * Check sent tokens spent status (awaitable, for use in views). Refreshes
+     * the activity list when a token was found spent. Resolves to whether
+     * any was.
      */
     @action
     public checkSentTokensSpentStatus = async (): Promise<boolean> => {
@@ -4774,6 +4750,14 @@ export default class CashuStore {
                     );
                 }
             }
+        }
+
+        if (tokensUpdated) {
+            activityStore
+                .refreshActivity()
+                .catch((e) =>
+                    console.error('CashuStore: Failed to refresh activity:', e)
+                );
         }
 
         return tokensUpdated;

@@ -753,12 +753,16 @@ describe('Cashu work on focus', () => {
                 'normalizeMintUrl',
                 'syncCDKBalances',
                 'checkPendingItems',
+                'checkSentTokensSpentStatus',
                 'reset'
             ],
             {
                 CashuDevKit,
                 runWhenIdle: (fn: () => unknown) => fn(),
-                activityStore: { getSortedActivity: jest.fn() }
+                activityStore: {
+                    getSortedActivity: jest.fn(),
+                    refreshActivity: jest.fn(async () => {})
+                }
             }
         );
         const cashu = new Cashu();
