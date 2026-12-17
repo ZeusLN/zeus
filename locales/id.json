@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "Nama pengguna telah diambil",
     "views.Settings.Bolt12Address.error.failedToCreate": "Gagal membuat alamat",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "URL Nostr Wallet Connect",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet is no longer stored where this screen expected it. Nothing was changed. Go back and open the wallet again.",
     "view.Settings.LSPServicesList.title": "Layanan LSP",
     "view.Settings.LSPServicesList.flow2": "Saluran just-in-time",
     "view.Settings.LSPServicesList.lsps1": "Permintaan saluran lebih awal",
