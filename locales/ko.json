@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "핸들이 이미 사용 중입니다.",
     "views.Settings.Bolt12Address.error.failedToCreate": "주소 생성 실패",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr 지갑 연결 URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet is no longer stored where this screen expected it. Nothing was changed. Go back and open the wallet again.",
     "view.Settings.LSPServicesList.title": "LSP 서비스",
     "view.Settings.LSPServicesList.flow2": "적시 채널",
     "view.Settings.LSPServicesList.lsps1": "사전에 채널 요청하기",
