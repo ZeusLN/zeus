@@ -23,14 +23,25 @@ updates:
         patterns:
           - "react-native-reanimated"
           - "react-native-worklets"
-      # Group order alone does not keep Reanimated out of this group: when
-      # a minor-and-patch PR is already open, Dependabot refreshes it
+      # React Native uses 0.x versioning, so a new RN minor (e.g. 0.88 -> 0.89)
+      # is a breaking native upgrade that needs template, Podfile.lock, and
+      # device-test work. Keep react-native and @react-native/* together in
+      # their own group and exclude them from minor-and-patch by name so an
+      # existing minor-and-patch PR never pulls them in (#6137).
+      react-native:
+        patterns:
+          - "react-native"
+          - "@react-native/*"
+      # Group order alone does not keep other groups out of minor-and-patch:
+      # when a minor-and-patch PR is already open, Dependabot refreshes it
       # before the other groups and claims every dependency it matches
-      # (#6030). Exclude the two by name.
+      # (#6030, #6137). Exclude them by name.
       minor-and-patch:
         exclude-patterns:
           - "react-native-reanimated"
           - "react-native-worklets"
+          - "react-native"
+          - "@react-native/*"
         update-types:
           - "minor"
           - "patch"
