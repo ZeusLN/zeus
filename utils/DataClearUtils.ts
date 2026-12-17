@@ -656,6 +656,7 @@ export const CASHU_KEY_SUFFIXES = [
     'seed',
     'original-seed-version',
     'v1-restore-done',
+    'v1-restore-retry-mints',
     'dismissedUpgradeThreshold',
     'randomizeMintSelection',
     'nostrMintBackupTimestamp'
