@@ -922,7 +922,7 @@ export default class WalletConfiguration extends React.Component<
                             routes: [{ name: 'Wallet' }]
                         });
                     } else if (this.state.newEntry) {
-                        navigation.navigate('Wallets');
+                        navigation.popTo('Wallets');
                     } else {
                         navigation.goBack();
                     }

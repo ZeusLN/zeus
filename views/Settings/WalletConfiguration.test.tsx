@@ -2298,7 +2298,8 @@ describe('WalletConfiguration', () => {
             expect(SettingsStore.settings.nodes[2]).toMatchObject({
                 host: 'https://linked.example.com'
             });
-            expect(navigation.navigate).toHaveBeenCalledWith('Wallets');
+            expect(navigation.popTo).toHaveBeenCalledWith('Wallets');
+            expect(navigation.navigate).not.toHaveBeenCalled();
             expect(navigation.reset).not.toHaveBeenCalled();
             expect(SettingsStore.setConnectingStatus).not.toHaveBeenCalled();
         });
