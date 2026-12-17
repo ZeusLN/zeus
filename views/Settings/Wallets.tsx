@@ -26,7 +26,8 @@ import LdkNode from '../../ldknode/LdkNodeInjection';
 
 import SettingsStore, {
     INTERFACE_KEYS,
-    Node
+    Node,
+    Settings
 } from '../../stores/SettingsStore';
 
 import BackendUtils from '../../utils/BackendUtils';
@@ -34,6 +35,10 @@ import { localeString } from '../../utils/LocaleUtils';
 import { getPhoto } from '../../utils/PhotoUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { sleep } from '../../utils/SleepUtils';
+import {
+    isSameStoredConfig,
+    resolveWalletIndex
+} from '../../utils/WalletIdentityUtils';
 import { walletSelectedShareIntent } from '../../utils/ShareIntentProcessor';
 
 import Add from '../../assets/images/SVG/Add.svg';
@@ -69,6 +74,28 @@ interface NodesState {
 }
 
 const TypedDragList = DragList as unknown as React.ComponentType<Props<Node>>;
+
+const reorderedSelectedNode = (
+    currentSelected: number,
+    fromIndex: number,
+    toIndex: number
+): number => {
+    let next = currentSelected;
+
+    if (currentSelected >= fromIndex && currentSelected <= toIndex) {
+        next--;
+    }
+
+    if (currentSelected <= fromIndex && currentSelected >= toIndex) {
+        next++;
+    }
+
+    if (fromIndex === currentSelected) {
+        next = toIndex;
+    }
+
+    return next;
+};
 
 @inject('SettingsStore')
 @observer
@@ -138,32 +165,43 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
         }
     };
 
-    handleJustDeletedWallet = async (nodeIndex: number) => {
+    handleJustDeletedWallet = async (nodeIndex: number, tapped?: Node) => {
         const { SettingsStore } = this.props;
         const { settings, updateSettings, setConnectingStatus } = SettingsStore;
 
         if (!settings?.justDeletedWallet) return;
         setConnectingStatus(true);
         await sleep(2000);
-        const { nodes } = settings;
-        const selectedNode = nodes?.[nodeIndex];
-        if (selectedNode) {
-            try {
-                console.log(
-                    'Wallet deleted - starting selected node:',
-                    nodeIndex
-                );
-                await updateSettings({
+        try {
+            let selectedIndex = -1;
+            await updateSettings((current: Settings) => {
+                const currentNodes = current.nodes || [];
+                selectedIndex = tapped
+                    ? resolveWalletIndex(currentNodes, tapped, nodeIndex)
+                    : currentNodes[nodeIndex]
+                    ? nodeIndex
+                    : -1;
+                if (selectedIndex === -1) {
+                    return tapped ? {} : { justDeletedWallet: false };
+                }
+                return {
                     justDeletedWallet: false,
-                    selectedNode: nodeIndex
-                });
-                this.navigateAfterWalletSelection();
-            } catch (error) {
-                console.error('Error restarting after wallet deletion:', error);
+                    selectedNode: selectedIndex
+                };
+            });
+            if (selectedIndex === -1) {
                 setConnectingStatus(false);
-                await updateSettings({ justDeletedWallet: false });
+                if (tapped) await this.refreshSettings();
+                return;
             }
-        } else {
+            console.log(
+                'Wallet deleted - starting selected node:',
+                selectedIndex
+            );
+            this.navigateAfterWalletSelection();
+        } catch (error) {
+            console.error('Error restarting after wallet deletion:', error);
+            setConnectingStatus(false);
             await updateSettings({ justDeletedWallet: false });
         }
     };
@@ -239,19 +277,11 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
         const onReordered = async (fromIndex: number, toIndex: number) => {
             const oldSelectedNode =
                 this.props.SettingsStore?.settings?.selectedNode || 0;
-            let selectedNode = oldSelectedNode;
-
-            if (oldSelectedNode >= fromIndex && oldSelectedNode <= toIndex) {
-                selectedNode--;
-            }
-
-            if (oldSelectedNode <= fromIndex && oldSelectedNode >= toIndex) {
-                selectedNode++;
-            }
-
-            if (fromIndex === oldSelectedNode) {
-                selectedNode = toIndex;
-            }
+            const optimisticSelectedNode = reorderedSelectedNode(
+                oldSelectedNode,
+                fromIndex,
+                toIndex
+            );
 
             const copy = [...nodes]; // Don't modify react data in-place
             const removed = copy.splice(fromIndex, 1);
@@ -259,23 +289,68 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
             copy.splice(toIndex, 0, removed[0]); // Now insert at the new pos
             this.setState({
                 nodes: copy,
-                selectedNode
+                selectedNode: optimisticSelectedNode
             });
-            updateSettings({
-                nodes: copy,
-                selectedNode
+            // Reorder the stored list, and only while it still matches the
+            // list on screen. Writing the screen's copy would bring back a
+            // wallet deleted since the list was loaded. Compute the new
+            // selectedNode from current.selectedNode inside the updater so a
+            // queued selection change is not undone.
+            let listChanged = false;
+            let savedSelectedNode = -1;
+            await updateSettings((current: Settings) => {
+                const stored = current.nodes || [];
+                listChanged =
+                    stored.length !== nodes.length ||
+                    stored.some(
+                        (node, i) => !isSameStoredConfig(node, nodes[i])
+                    );
+                if (listChanged) return {};
+                const reordered = [...stored];
+                const [moved] = reordered.splice(fromIndex, 1);
+                reordered.splice(toIndex, 0, moved);
+                savedSelectedNode = reorderedSelectedNode(
+                    current.selectedNode || 0,
+                    fromIndex,
+                    toIndex
+                );
+                return { nodes: reordered, selectedNode: savedSelectedNode };
             });
+            if (listChanged) {
+                await this.refreshSettings();
+            } else if (
+                savedSelectedNode !== -1 &&
+                !this.state.fromStartup &&
+                savedSelectedNode !== this.state.selectedNode
+            ) {
+                this.setState({ selectedNode: savedSelectedNode });
+            }
         };
 
         const selectWallet = async (nodeIndex: number, nodeActive: boolean) => {
+            // The list on screen can be older than the stored one (a wallet
+            // deleted after it was loaded), so find the tapped wallet in
+            // the stored list, and show that list if it is not there
+            const tapped = nodes[nodeIndex];
+            const storedIndex = resolveWalletIndex(
+                SettingsStore.settings?.nodes,
+                tapped,
+                nodeIndex
+            );
+            if (storedIndex === -1) {
+                await this.refreshSettings();
+                return;
+            }
             if (SettingsStore.settings?.justDeletedWallet) {
-                await this.handleJustDeletedWallet(nodeIndex);
+                await this.handleJustDeletedWallet(storedIndex, tapped);
                 return;
             }
             if (initialStart) {
                 setInitialStart(false);
             }
-            if (nodeActive) {
+            const storedSelectedNode =
+                SettingsStore.settings?.selectedNode || 0;
+            if (nodeActive && storedIndex === storedSelectedNode) {
                 // if already on selected node, just pop to
                 // the Wallet view, skip connecting procedures
                 this.navigateAfterWalletSelection();
@@ -328,10 +403,24 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                     });
                 }
 
-                await updateSettings({
-                    nodes,
-                    selectedNode: nodeIndex
-                }).then(() => {
+                // Only the selection is written: the screen's copy of the
+                // list would undo changes stored since it was loaded
+                let selectedIndex = -1;
+                await updateSettings((current: Settings) => {
+                    selectedIndex = resolveWalletIndex(
+                        current.nodes,
+                        tapped,
+                        storedIndex
+                    );
+                    return selectedIndex === -1
+                        ? {}
+                        : { selectedNode: selectedIndex };
+                }).then(async () => {
+                    if (selectedIndex === -1) {
+                        this.setState({ isSelecting: false });
+                        await this.refreshSettings();
+                        return;
+                    }
                     setConnectingStatus(true);
                     // Request the refetch explicitly instead of relying on
                     // the write above: picking the already selected wallet
