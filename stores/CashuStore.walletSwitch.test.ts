@@ -39,6 +39,8 @@ const mockCdk = {
     // Claims of these tokens fail with a mint error that is neither
     // already spent nor a network error
     failTokens: [] as string[],
+    // Claims of these tokens fail with a Network error
+    networkErrorTokens: [] as string[],
     // The first claim of each of these tokens waits until the test answers
     // it through heldClaims
     holdTokens: [] as string[],
@@ -52,7 +54,12 @@ const mockCdk = {
     // Every receive() call in the order it reached the mint, and the tokens
     // the mint has redeemed: a second claim of one fails as already spent
     submitted: [] as string[],
-    redeemed: [] as string[]
+    redeemed: [] as string[],
+    // restoreLostProofs() calls wait until the test answers them
+    restoreCalls: [] as string[],
+    answerRestore: undefined as
+        | ((result: number | undefined | null) => void)
+        | undefined
 };
 const mockOpenDatabase = () => mockCdk.databases[mockCdk.openMnemonic];
 jest.mock('../cashu-cdk', () => ({
@@ -95,6 +102,12 @@ jest.mock('../cashu-cdk', () => ({
         ) {
             throw new Error('Token already spent');
         }
+        if (mockCdk.networkErrorTokens.includes(encodedToken)) {
+            throw Object.assign(
+                new Error('Http transport error None: connection reset'),
+                { type: 'Network' }
+            );
+        }
         if (mockCdk.failTokens.includes(encodedToken)) {
             throw new Error('Mint returned an unknown error');
         }
@@ -103,6 +116,12 @@ jest.mock('../cashu-cdk', () => ({
         return 100;
     },
     restore: async () => 0,
+    restoreLostProofs: async (mintUrl: string) => {
+        mockCdk.restoreCalls.push(mintUrl);
+        return await new Promise<number | undefined | null>((resolve) => {
+            mockCdk.answerRestore = resolve;
+        });
+    },
     getBalances: async () => {
         const onGetBalances = mockCdk.onGetBalances;
         mockCdk.onGetBalances = undefined;
@@ -209,6 +228,7 @@ const startOnWalletA = async (
     mockCdk.answerFirstClaim = undefined;
     mockCdk.spentTokens = [];
     mockCdk.failTokens = [];
+    mockCdk.networkErrorTokens = [];
     mockCdk.holdTokens = [];
     mockCdk.heldClaims = {};
     mockCdk.holdMint = newMint ?? '';
@@ -217,6 +237,8 @@ const startOnWalletA = async (
     mockCdk.onGetBalances = undefined;
     mockCdk.submitted = [];
     mockCdk.redeemed = [];
+    mockCdk.restoreCalls = [];
+    mockCdk.answerRestore = undefined;
 
     storeWallet(
         'walletA',
@@ -1011,5 +1033,245 @@ describe('CashuStore offline-token sweep across a reconnect of the same wallet',
         expect(mockCdk.submitted).toEqual(['token-1-for-wallet-A']);
         expect((store as any).isSweeping).toBe(false);
         expect((store as any).offlineSweeps.size).toBe(0);
+    });
+
+    describe('restore of a cut-off claim across a wallet switch', () => {
+        const PENDING_A = 'walletA-cashu-offline-pending-tokens';
+        const SPENT_A = 'walletA-cashu-offline-spent-tokens';
+
+        const flagTokenAAsInterrupted = () => {
+            const tokens = JSON.parse(mockKeychain[PENDING_A]);
+            tokens[0].claimInterrupted = true;
+            mockKeychain[PENDING_A] = JSON.stringify(tokens);
+            store.offlinePendingTokens[0].claimInterrupted = true;
+        };
+
+        const flush = async () => {
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+        };
+
+        afterEach(() => jest.useRealTimers());
+
+        it('does not start restore after a switch during the spent claim', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            flagTokenAAsInterrupted();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            // Receive rejects as spent; switch already happened so restore
+            // must not run against wallet B
+            mockCdk.answerFirstClaim!();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            expect(mockCdk.restoreCalls).toEqual([]);
+            expect(storedTokens(PENDING_A)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(storedTokens(SPENT_A)).toEqual([]);
+        });
+
+        it('waits for an in-flight restore and settles a claimed token in wallet A', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            flagTokenAAsInterrupted();
+
+            // Let receive reject as spent and enter restoreCutOffClaim
+            mockCdk.answerFirstClaim!();
+            await flush();
+            expect(mockCdk.restoreCalls).toEqual(['https://mint-a.example']);
+            expect(mockCdk.answerRestore).toBeDefined();
+
+            // Switch to wallet B while restore is running: initializeCDK
+            // must keep wallet A open until restore settles
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            // Restore succeeds on wallet A's still-open DB
+            mockCdk.answerRestore!(100);
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            expect(mockCdk.openMnemonic).toBe(SEED_B);
+            expect(storedTokens(PENDING_A)).toEqual(['token-2-for-wallet-A']);
+            expect(storedTokens(SPENT_A)).toEqual([]);
+        });
+
+        it('waits for an in-flight restore and files a genuinely spent token in wallet A', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            flagTokenAAsInterrupted();
+
+            mockCdk.answerFirstClaim!();
+            await flush();
+            expect(mockCdk.answerRestore).toBeDefined();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            // Restore added nothing on wallet A's untouched DB
+            mockCdk.answerRestore!(0);
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            expect(storedTokens(PENDING_A)).toEqual(['token-2-for-wallet-A']);
+            expect(storedTokens(SPENT_A)).toEqual(['token-1-for-wallet-A']);
+        });
+
+        it('persists claimInterrupted when the wallet switches during a cut-off claim', async () => {
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            mockCdk.answerFirstClaim!();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[1].claimInterrupted).toBeUndefined();
+        });
+
+        it('persists claimInterrupted alongside a settled token when the wallet switches mid-sweep', async () => {
+            await startOnWalletA(
+                ['token-1-for-wallet-A', 'token-2-for-wallet-A'],
+                undefined,
+                {
+                    'token-1-for-wallet-A': 'https://mint-a.example',
+                    'token-2-for-wallet-A': 'https://mint-a2.example'
+                }
+            );
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+            mockCdk.holdTokens = ['token-2-for-wallet-A'];
+
+            // token-1 fails with Network (sets claimInterrupted), then
+            // token-2 starts on another mint and hangs while we switch
+            mockCdk.answerFirstClaim!();
+            await new Promise(setImmediate);
+            expect(mockCdk.heldClaims['token-2-for-wallet-A']).toBeDefined();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            mockCdk.heldClaims['token-2-for-wallet-A']();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+        });
+
+        it('persists restorePending when the wallet switches during an unsettled restore', async () => {
+            mockCdk.spentTokens = ['token-1-for-wallet-A'];
+            flagTokenAAsInterrupted();
+
+            mockCdk.answerFirstClaim!();
+            await flush();
+            expect(mockCdk.answerRestore).toBeDefined();
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+            expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+            // Gate busy -> token-1 becomes restorePending while switched away
+            mockCdk.answerRestore!(null);
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored.map((t: any) => t.encodedToken)).toEqual([
+                'token-1-for-wallet-A',
+                'token-2-for-wallet-A'
+            ]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[0].restorePending).toBe(true);
+            expect(stored[1].claimInterrupted).toBeUndefined();
+            expect(stored[1].restorePending).toBeUndefined();
+        });
+
+        it('does not clear an existing restorePending flag when saving a late stopped sweep', async () => {
+            mockCdk.networkErrorTokens = ['token-1-for-wallet-A'];
+
+            switchToWalletB();
+            const openB = store.initializeWallets();
+            await new Promise(setImmediate);
+
+            // Simulate a newer sweep having already marked token-1 restorePending
+            const existing = JSON.parse(mockKeychain[PENDING_A]);
+            existing[0].claimInterrupted = true;
+            existing[0].restorePending = true;
+            mockKeychain[PENDING_A] = JSON.stringify(existing);
+
+            mockCdk.answerFirstClaim!();
+            await openB;
+            await sweeps.mock.results[1].value;
+            await sweeps.mock.results[0].value;
+
+            const stored = JSON.parse(mockKeychain[PENDING_A]);
+            expect(stored[0].claimInterrupted).toBe(true);
+            expect(stored[0].restorePending).toBe(true);
+        });
+
+        it.each([
+            ['0 or less from the next wallet', 0],
+            ['positive from the next wallet', 500]
+        ])(
+            'keeps the token queued if the drain wait times out and restore returns %s',
+            async (_label, lateResult) => {
+                jest.useFakeTimers();
+                mockCdk.spentTokens = ['token-1-for-wallet-A'];
+                flagTokenAAsInterrupted();
+
+                mockCdk.answerFirstClaim!();
+                await flush();
+                expect(mockCdk.answerRestore).toBeDefined();
+
+                switchToWalletB();
+                const openB = store.initializeWallets();
+                await flush();
+                expect(mockCdk.openMnemonic).toBe(SEED_A);
+
+                // Drain timeout expires; initializeCDK opens wallet B
+                await jest.advanceTimersByTimeAsync(30000);
+                await openB;
+                await sweeps.mock.results[1].value;
+                expect(mockCdk.openMnemonic).toBe(SEED_B);
+
+                // Late restore completes after native CDK already switched
+                mockCdk.answerRestore!(lateResult);
+                await sweeps.mock.results[0].value;
+
+                expect(storedTokens(PENDING_A)).toEqual([
+                    'token-1-for-wallet-A',
+                    'token-2-for-wallet-A'
+                ]);
+                expect(storedTokens(SPENT_A)).toEqual([]);
+            }
+        );
     });
 });
