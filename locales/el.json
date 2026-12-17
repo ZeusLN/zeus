@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "Τ' όνομα χρησιμοποιείται ήδη",
     "views.Settings.Bolt12Address.error.failedToCreate": "Αποτυχία δημιουργίας διεύθυνσης ",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Διεύθυνση URL σύνδεσης του Nostr Wallet",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "Υπηρεσίες LSP",
     "view.Settings.LSPServicesList.flow2": "Κανάλια Just-in-time",
     "view.Settings.LSPServicesList.lsps1": "Αίτηση καναλιών εκ των προτέρων",
