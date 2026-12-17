@@ -19,12 +19,13 @@ import SettingsStore from '../../stores/SettingsStore';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import AddressUtils from '../../utils/AddressUtils';
+import { lockDurationSeconds } from '../../utils/CashuUtils';
 import Scan from '../../assets/images/SVG/Scan.svg';
 import ContactIcon from '../../assets/images/SVG/PeersContact.svg';
 import { SendEcashParams } from './SendEcash';
 
 export interface CashuLockSettingsParams extends SendEcashParams {
-    onSave?: (pubkey: string, duration: string) => void;
+    onSave?: (pubkey: string, duration: string, locktime: number) => void;
     currentLockPubkey?: string;
     currentDuration?: string;
     destination?: string | null;
@@ -74,6 +75,10 @@ const DURATION_OPTIONS: string[] = [
     localeString('cashu.duration.forever'),
     localeString('general.custom')
 ];
+
+// Seconds of the preset options, by position in DURATION_OPTIONS. 0 is a
+// lock that never expires, and Custom is worked out from its value and unit
+const PRESET_LOCK_SECONDS: number[] = [86400, 604800, 0];
 
 @inject('ContactStore', 'SettingsStore')
 @observer
@@ -298,9 +303,26 @@ export default class CashuLockSettings extends React.Component<
             ? this.getCustomDurationString()
             : DURATION_OPTIONS[selectedDurationIndex];
 
+        // Forever (0) is the only lock without an expiry. A duration that
+        // cannot be worked out must not fall through to it
+        const locktime = lockDurationSeconds(
+            PRESET_LOCK_SECONDS[selectedDurationIndex],
+            showCustomDuration
+                ? {
+                      value: customDurationValue,
+                      unitIndex: TIME_UNITS.indexOf(customDurationUnit)
+                  }
+                : undefined
+        );
+        if (locktime === null) {
+            this.setState({ error: localeString('cashu.durationRequired') });
+            return;
+        }
+
         const params: SendEcashParams = {
             pubkey,
             duration: finalDuration,
+            locktime,
             fromLockSettings: true,
             memo,
             value,

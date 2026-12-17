@@ -119,6 +119,35 @@ export const resolveLockTarget = (
     return { pubkey, contactName };
 };
 
+// Seconds in each custom lock unit, in the order of the lock screen's unit
+// list (hours, days, weeks, months, years)
+const LOCK_UNIT_SECONDS = [3600, 86400, 604800, 2592000, 31536000];
+
+/**
+ * How long a P2PK lock lasts, in seconds, from what the lock screen holds.
+ * Works from the selected option and the unit's position, never from the
+ * label shown to the user: a translated label such as "1 Tag" or "Stunden"
+ * cannot be read back as a duration.
+ *
+ * @param presetSeconds - The chosen preset's seconds, 0 for "forever"
+ * @param custom - The custom duration, when that option is selected
+ * @returns the seconds, 0 for a lock that never expires, or null when a
+ * custom duration is not a whole number above 0 in a known unit, or is too
+ * large to be a time
+ */
+export const lockDurationSeconds = (
+    presetSeconds: number,
+    custom?: { value: string; unitIndex: number }
+): number | null => {
+    if (!custom) return presetSeconds;
+    const value = Number(custom.value);
+    const unit = LOCK_UNIT_SECONDS[custom.unitIndex];
+    if (!Number.isInteger(value) || value <= 0 || !unit) return null;
+    // '1e307' is an integer to Number, and times a year it is Infinity
+    const seconds = value * unit;
+    return Number.isSafeInteger(seconds) ? seconds : null;
+};
+
 /**
  * Normalizes the lifecycle state CDK reports for a melt. Candidates are read
  * in order and the first non-empty one wins, so a caller can fall back from

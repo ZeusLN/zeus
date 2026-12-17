@@ -216,3 +216,74 @@ describe('CashuLockSettings clipboard', () => {
         });
     });
 });
+
+describe('CashuLockSettings lock duration', () => {
+    const renderLock = async (params: any) => {
+        const popTo = jest.fn();
+        await render(
+            <CashuLockSettings
+                navigation={
+                    {
+                        navigate: jest.fn(),
+                        popTo,
+                        addListener: jest.fn(),
+                        removeListener: jest.fn(),
+                        replaceParams: jest.fn()
+                    } as any
+                }
+                route={
+                    { params: { currentLockPubkey: PUBKEY, ...params } } as any
+                }
+                ContactStore={{} as any}
+                SettingsStore={{ settings: { privacy: {} } } as any}
+            />
+        );
+        return popTo;
+    };
+    const lock = async () => fireEvent.press(screen.getByText('cashu.lock'));
+
+    // The labels are locale keys here, as in any language that is not
+    // English: the lock has to come from the selection, not from the text
+    it.each([
+        ['one day', { selectedDurationIndex: 0 }, 86400],
+        ['one week', { selectedDurationIndex: 1 }, 604800],
+        ['forever', { selectedDurationIndex: 2 }, 0]
+    ])('sends the seconds for %s', async (_name, params, seconds) => {
+        const popTo = await renderLock(params);
+        await lock();
+        expect(popTo).toHaveBeenCalledWith(
+            'SendEcash',
+            expect.objectContaining({ locktime: seconds })
+        );
+    });
+
+    it.each([
+        ['time.hours', 3 * 3600],
+        ['time.days', 3 * 86400],
+        ['time.weeks', 3 * 604800],
+        ['time.months', 3 * 2592000],
+        ['time.years', 3 * 31536000]
+    ])('sends the seconds for a custom 3 %s', async (unit, seconds) => {
+        const popTo = await renderLock({
+            showCustomDuration: true,
+            customDurationValue: '3',
+            customDurationUnit: unit
+        });
+        await lock();
+        expect(popTo).toHaveBeenCalledWith(
+            'SendEcash',
+            expect.objectContaining({ locktime: seconds })
+        );
+    });
+
+    it('does not turn an unreadable custom unit into a lock without expiry', async () => {
+        const popTo = await renderLock({
+            showCustomDuration: true,
+            customDurationValue: '3',
+            customDurationUnit: 'Stunden'
+        });
+        await lock();
+        expect(popTo).not.toHaveBeenCalled();
+        expect(screen.getByText('cashu.durationRequired')).toBeOnTheScreen();
+    });
+});

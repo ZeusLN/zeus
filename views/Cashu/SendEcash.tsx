@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, ScrollView, StyleSheet, View } from 'react-native';
 import { inject, observer } from 'mobx-react';
 import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -139,7 +139,8 @@ export default class SendEcash extends React.Component<
             const stateUpdate: Partial<SendEcashState> = {
                 pubkey,
                 duration: params.duration ?? this.state.duration,
-                locktime: this.convertDurationToSeconds(params.duration),
+                // sent with the duration, as the label cannot be read back
+                locktime: params.locktime,
                 memo: params.memo ?? this.state.memo,
                 contactName,
                 showCustomDuration:
@@ -163,42 +164,11 @@ export default class SendEcash extends React.Component<
         }
     };
 
-    convertDurationToSeconds = (
-        duration: string | undefined
-    ): number | undefined => {
-        if (!duration || duration === '') return undefined;
-        if (duration === 'forever') {
-            return undefined;
-        }
-        const parts = duration.split(' ');
-        if (parts.length !== 2) return 0;
-        const value = parseInt(parts[0], 10);
-        const unit = parts[1];
-        if (isNaN(value) || value <= 0) return 0;
-        switch (unit) {
-            case 'Hour':
-            case 'Hours':
-                return value * 3600;
-            case 'Day':
-            case 'Days':
-                return value * 86400;
-            case 'Week':
-            case 'Weeks':
-                return value * 604800;
-            case 'Month':
-            case 'Months':
-                return value * 2592000;
-            case 'Year':
-            case 'Years':
-                return value * 31536000;
-            default:
-                return 0;
-        }
-    };
-
-    handleLockSettingsSave = (pubkey: string, duration: string) => {
-        const locktime = this.convertDurationToSeconds(duration);
-
+    handleLockSettingsSave = (
+        pubkey: string,
+        duration: string,
+        locktime: number
+    ) => {
         this.setState({
             pubkey,
             locktime,
@@ -290,9 +260,16 @@ export default class SendEcash extends React.Component<
         const isAmountValid = satAmount && Number(satAmount) > 0;
 
         const handleMintEcashToken = () => {
-            const lockSeconds = pubkey
-                ? this.convertDurationToSeconds(duration)
-                : 0;
+            // A lock always arrives with its seconds (0 for forever). With
+            // none, minting would silently make a lock that never expires
+            if (pubkey && this.state.locktime === undefined) {
+                Alert.alert(
+                    localeString('general.error'),
+                    localeString('cashu.durationRequired')
+                );
+                return;
+            }
+            const lockSeconds = pubkey ? this.state.locktime : 0;
 
             const params = {
                 memo,

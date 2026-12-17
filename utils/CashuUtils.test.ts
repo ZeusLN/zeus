@@ -16,6 +16,7 @@ import CashuUtils, {
     classifyCashuSeedOrigin,
     isMeltPaid,
     isMeltSettledUnpaid,
+    lockDurationSeconds,
     meltOutcome,
     meltQuoteOutcome,
     normalizeMeltState,
@@ -805,5 +806,39 @@ describe('selectUntrackedCdkMelts', () => {
                 selectUntrackedCdkMelts([offer, noRequest], [], invoicePayee)
             ).toEqual([offer, noRequest]);
         });
+    });
+});
+
+describe('lockDurationSeconds', () => {
+    it('returns the preset as given, with 0 for forever', () => {
+        expect(lockDurationSeconds(86400)).toBe(86400);
+        expect(lockDurationSeconds(0)).toBe(0);
+    });
+
+    it.each([
+        [0, 3600],
+        [1, 86400],
+        [2, 604800],
+        [3, 2592000],
+        [4, 31536000]
+    ])('multiplies a custom value by unit %s', (unitIndex, seconds) => {
+        expect(lockDurationSeconds(0, { value: '1', unitIndex })).toBe(seconds);
+        expect(lockDurationSeconds(0, { value: '12', unitIndex })).toBe(
+            12 * seconds
+        );
+    });
+
+    it.each([
+        ['', 0],
+        ['0', 0],
+        ['-2', 0],
+        ['1.5', 0],
+        ['abc', 0],
+        ['3', -1],
+        ['3', 5],
+        ['1e307', 4],
+        ['9007199254740991', 4]
+    ])('is null for a custom %j in unit %s', (value, unitIndex) => {
+        expect(lockDurationSeconds(0, { value, unitIndex })).toBeNull();
     });
 });
