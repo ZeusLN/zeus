@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "Seu identificador é levado",
     "views.Settings.Bolt12Address.error.failedToCreate": "Falha ao criar endereço",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "Serviços LSP",
     "view.Settings.LSPServicesList.flow2": "Canais just-in-time",
     "view.Settings.LSPServicesList.lsps1": "Solicite canais com antecedência",
