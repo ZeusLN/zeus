@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "Este mango esta tomado",
     "views.Settings.Bolt12Address.error.failedToCreate": "No se pudo crear la dirección",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet is no longer stored where this screen expected it. Nothing was changed. Go back and open the wallet again.",
     "view.Settings.LSPServicesList.title": "Servicios LSP",
     "view.Settings.LSPServicesList.flow2": "Canales justo a tiempo",
     "view.Settings.LSPServicesList.lsps1": "Solicitar canales con antelación",
