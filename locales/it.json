@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "La maniglia è presa",
     "views.Settings.Bolt12Address.error.failedToCreate": "Impossibile creare l'indirizzo",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet is no longer stored where this screen expected it. Nothing was changed. Go back and open the wallet again.",
     "view.Settings.LSPServicesList.title": "Servizi LSP",
     "view.Settings.LSPServicesList.flow2": "Canali just-in-time",
     "view.Settings.LSPServicesList.lsps1": "Richiedi i canali in anticipo",
