@@ -832,8 +832,14 @@ class CashuDevKitModule: RCTEventEmitter {
                     return
                 }
 
+                // Redirects are not followed, so a 3xx is rejected below.
+                // Mint Discovery fetches this for mints from public Nostr
+                // recommendations, checked only as URLs. A followed redirect
+                // could send the GET to a loopback or LAN host, or to plain
+                // HTTP. CDK's own mint transport does not follow redirects
+                // either.
                 // Throws for a body over CashuMintHTTP.maxResponseBytes
-                let response = try await CashuMintHTTP.get(requestUrl, followRedirects: true)
+                let response = try await CashuMintHTTP.get(requestUrl, followRedirects: false)
 
                 // Check HTTP response status
                 guard response.isSuccess, let data = response.body else {
