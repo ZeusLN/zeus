@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+    Alert,
     FlatList,
     Platform,
     StyleSheet,
@@ -15,6 +16,7 @@ import { inject, observer } from 'mobx-react';
 import { themeColor } from '../utils/ThemeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import backendUtils from '../utils/BackendUtils';
+import { maxRouteHints, routeHintChannels } from '../utils/RouteHintUtils';
 
 import Button from '../components/Button';
 import Modal from '../components/Modal';
@@ -47,12 +49,13 @@ interface ChannelPickerProps {
 
 interface ChannelPickerState {
     selectedChannels: Channel[];
+    // the selection as of the last confirm, restored on cancel
+    confirmedChannels: Channel[];
     valueSet: string;
     showChannelModal: boolean;
 }
 
 const DEFAULT_TITLE = localeString('components.HopPicker.defaultTitle');
-const MAX_NUMBER_ROUTE_HINTS_LND = 20;
 
 @inject('ChannelsStore', 'UnitsStore')
 @observer
@@ -62,6 +65,7 @@ export default class ChannelPicker extends React.Component<
 > {
     state: ChannelPickerState = {
         selectedChannels: [],
+        confirmedChannels: [],
         valueSet: '',
         showChannelModal: false
     };
@@ -69,7 +73,10 @@ export default class ChannelPicker extends React.Component<
     componentDidMount(): void {
         if (this.props.selectedChannels != null) {
             this.setState(
-                { selectedChannels: this.props.selectedChannels },
+                {
+                    selectedChannels: this.props.selectedChannels,
+                    confirmedChannels: this.props.selectedChannels
+                },
                 this.updateValueSet
             );
         }
@@ -78,21 +85,64 @@ export default class ChannelPicker extends React.Component<
     refreshChannels(): void {
         const { ChannelsStore } = this.props;
         ChannelsStore.getChannels().then(() => {
-            this.setState({
-                selectedChannels: this.state.selectedChannels
+            // Only keep channels the picker can still show, so a channel
+            // that is no longer eligible can't take up the selection limit
+            const available = routeHintChannels(ChannelsStore.channels);
+            const reconcile = (channels: Channel[]) =>
+                channels
                     .map((c1) =>
-                        ChannelsStore.channels.find(
-                            (c2) => c2.channelId === c1.channelId
+                        // channelId changes once a 0-conf channel gets its
+                        // short channel id; the user channel id does not
+                        available.find((c2) =>
+                            c1.user_channel_id
+                                ? c2.user_channel_id === c1.user_channel_id
+                                : c2.channelId === c1.channelId
                         )
                     )
-                    .filter((chan) => chan != null) as Channel[]
+                    .filter((chan) => chan != null) as Channel[];
+
+            const confirmedChannels = reconcile(this.state.confirmedChannels);
+            const confirmedChanged =
+                confirmedChannels.length !==
+                this.state.confirmedChannels.length;
+
+            this.setState({
+                selectedChannels: reconcile(this.state.selectedChannels),
+                confirmedChannels,
+                valueSet: confirmedChanged
+                    ? this.displayNames(confirmedChannels)
+                    : this.state.valueSet
             });
+
+            // Don't leave the caller holding a channel that was dropped
+            if (confirmedChanged) {
+                this.props.onValueChange(confirmedChannels);
+            }
         });
     }
 
-    updateValueSet(): void {
+    // Shared by the Cancel button and Android Back: drops the changes made
+    // since the last confirm
+    cancel(): void {
+        this.setState({
+            selectedChannels: this.state.confirmedChannels,
+            showChannelModal: false
+        });
+        this.props.onCancel?.();
+    }
+
+    confirm(): void {
+        const { selectedChannels } = this.state;
+        this.setState(
+            { confirmedChannels: selectedChannels },
+            this.updateValueSet
+        );
+        this.props.onValueChange(selectedChannels);
+    }
+
+    displayNames(channels: Channel[]): string {
         const nodes = this.props.ChannelsStore.nodes;
-        const displayNames = this.state.selectedChannels
+        return channels
             .map(
                 (chan) =>
                     chan.alias ||
@@ -102,10 +152,12 @@ export default class ChannelPicker extends React.Component<
                     (chan && chan.channelId)
             )
             .join(', ');
+    }
 
+    updateValueSet(): void {
         this.setState({
             showChannelModal: false,
-            valueSet: displayNames
+            valueSet: this.displayNames(this.state.selectedChannels)
         });
     }
 
@@ -120,6 +172,7 @@ export default class ChannelPicker extends React.Component<
         const selectedChannels: Channel[] = [];
         this.setState({
             selectedChannels,
+            confirmedChannels: selectedChannels,
             valueSet: ''
         });
         this.props.onValueChange(selectedChannels);
@@ -134,13 +187,29 @@ export default class ChannelPicker extends React.Component<
         }
 
         if (this.props.selectionMode === 'multiple') {
-            const selectedChannels = this.state.selectedChannels;
+            const { selectedChannels } = this.state;
             if (selectedChannels.includes(item)) {
-                selectedChannels.splice(selectedChannels.indexOf(item), 1);
+                this.setState({
+                    selectedChannels: selectedChannels.filter(
+                        (chan) => chan !== item
+                    )
+                });
             } else {
-                selectedChannels.push(item);
+                const maxHints = maxRouteHints();
+                if (selectedChannels.length >= maxHints) {
+                    Alert.alert(
+                        localeString('general.limitexceed'),
+                        localeString(
+                            'components.HopPicker.routeHintsLimitReached',
+                            { count: maxHints }
+                        )
+                    );
+                    return;
+                }
+                this.setState({
+                    selectedChannels: [...selectedChannels, item]
+                });
             }
-            this.setState({ selectedChannels });
         } else {
             this.setState({ selectedChannels: [item] });
         }
@@ -207,8 +276,6 @@ export default class ChannelPicker extends React.Component<
         const {
             title,
             hideTitle,
-            onValueChange,
-            onCancel,
             ChannelsStore,
             containerStyle,
             selectionMode
@@ -217,7 +284,11 @@ export default class ChannelPicker extends React.Component<
         const { showChannelModal, valueSet, selectedChannels } = this.state;
         const { filteredChannels, loading } = ChannelsStore;
 
-        const channels = filteredChannels;
+        const channels = routeHintChannels(filteredChannels);
+        // Tell "nothing matches the search or filters" apart from "no
+        // channel can be used at all"
+        const hasAvailableChannels =
+            routeHintChannels(ChannelsStore.channels).length > 0;
 
         return (
             <React.Fragment>
@@ -225,9 +296,7 @@ export default class ChannelPicker extends React.Component<
                     animationType="slide"
                     transparent={true}
                     visible={showChannelModal}
-                    onRequestClose={() =>
-                        this.setState({ showChannelModal: false })
-                    }
+                    onRequestClose={() => this.cancel()}
                 >
                     <SafeAreaProvider>
                         <SafeAreaView style={styles.centeredView}>
@@ -286,6 +355,41 @@ export default class ChannelPicker extends React.Component<
                                             contentContainerStyle={
                                                 styles.listContent
                                             }
+                                            ListEmptyComponent={
+                                                hasAvailableChannels ? (
+                                                    <Text
+                                                        style={[
+                                                            styles.text,
+                                                            styles.emptyText,
+                                                            {
+                                                                color: themeColor(
+                                                                    'secondaryText'
+                                                                )
+                                                            }
+                                                        ]}
+                                                    >
+                                                        {localeString(
+                                                            'components.HopPicker.noMatchingChannels'
+                                                        )}
+                                                    </Text>
+                                                ) : backendUtils.supportsRouteHintUserChannelIds() ? (
+                                                    <Text
+                                                        style={[
+                                                            styles.text,
+                                                            styles.emptyText,
+                                                            {
+                                                                color: themeColor(
+                                                                    'secondaryText'
+                                                                )
+                                                            }
+                                                        ]}
+                                                    >
+                                                        {localeString(
+                                                            'components.HopPicker.noRouteHintChannels'
+                                                        )}
+                                                    </Text>
+                                                ) : null
+                                            }
                                             onEndReachedThreshold={50}
                                             refreshing={loading}
                                             onRefresh={() =>
@@ -299,12 +403,7 @@ export default class ChannelPicker extends React.Component<
                                             title={localeString(
                                                 'general.cancel'
                                             )}
-                                            onPress={() => {
-                                                this.setState({
-                                                    showChannelModal: false
-                                                });
-                                                onCancel?.();
-                                            }}
+                                            onPress={() => this.cancel()}
                                             containerStyle={styles.flexButton}
                                             secondary
                                         />
@@ -315,17 +414,10 @@ export default class ChannelPicker extends React.Component<
                                             disabled={
                                                 selectedChannels.length === 0 ||
                                                 (selectionMode === 'multiple' &&
-                                                    backendUtils.isLNDBased() &&
                                                     selectedChannels.length >
-                                                        MAX_NUMBER_ROUTE_HINTS_LND)
+                                                        maxRouteHints())
                                             }
-                                            onPress={() => {
-                                                this.updateValueSet();
-                                                this.setState({
-                                                    showChannelModal: false
-                                                });
-                                                onValueChange(selectedChannels);
-                                            }}
+                                            onPress={() => this.confirm()}
                                             containerStyle={styles.flexButton}
                                         />
                                     </View>
@@ -459,6 +551,11 @@ const styles = StyleSheet.create({
     },
     listContent: {
         paddingBottom: 16
+    },
+    emptyText: {
+        padding: 16,
+        fontSize: 16,
+        textAlign: 'center'
     },
     loadingContainer: {
         flex: 1,
