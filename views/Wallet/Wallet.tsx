@@ -405,10 +405,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             SettingsStore.loginMethodConfigured() &&
             loginBackground
         ) {
-            // System dialogs (share sheet, SAF save/open pickers) background
-            // the Android activity without the user leaving the app; skip the
-            // lock while one is up (BackgroundLockUtils re-arms it if the
-            // user actually left).
+            // System dialogs (share sheet, SAF save/open pickers, photo
+            // pickers, permission prompts) background the Android activity
+            // without the user leaving the app; skip the lock while one is up
+            // (the 'active' branch below re-arms it if the user actually left).
             if (!shouldSkipBackgroundLock()) {
                 SettingsStore.setLoginStatus(false);
             }

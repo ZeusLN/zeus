@@ -299,7 +299,7 @@ export default class AddContact extends React.Component<
     };
 
     selectPhoto = async () => {
-        const response: any = await duringSystemDialog(() =>
+        const response = await duringSystemDialog(() =>
             launchImageLibrary({
                 mediaType: 'photo',
                 quality: 1.0,
@@ -308,9 +308,9 @@ export default class AddContact extends React.Component<
                 includeBase64: true
             })
         );
-        if (!response.didCancel) {
-            const asset = response?.assets[0];
-            if (asset.base64) {
+        if (!response?.didCancel) {
+            const asset = response?.assets?.[0];
+            if (asset?.base64) {
                 // Generate a unique name for the image
                 const timestamp = new Date().getTime(); // Timestamp
                 const fileName = `photo_${timestamp}.png`;

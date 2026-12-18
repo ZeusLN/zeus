@@ -97,19 +97,16 @@ const WRAPPED_BY_CALLERS: Record<string, string[]> = {
 
 const sourceFiles = (entry: string): string[] => {
     if (!fs.statSync(entry).isDirectory()) return [entry];
-    return (
-        fs
-            .readdirSync(entry, { recursive: true })
-            // @ts-ignore:next-line
-            .filter(
-                (file: any) =>
-                    typeof file === 'string' &&
-                    /\.tsx?$/.test(file) &&
-                    !/\.test\.tsx?$/.test(file) &&
-                    !file.split(path.sep).includes('__mocks__')
-            )
-            .map((file: any) => path.join(entry, file as string))
-    );
+    return fs
+        .readdirSync(entry, { recursive: true })
+        .filter(
+            (file): file is string =>
+                typeof file === 'string' &&
+                /\.tsx?$/.test(file) &&
+                !/\.test\.tsx?$/.test(file) &&
+                !file.split(path.sep).includes('__mocks__')
+        )
+        .map((file) => path.join(entry, file));
 };
 
 type Api = typeof DIALOG_APIS[number];

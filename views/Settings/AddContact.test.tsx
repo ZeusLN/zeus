@@ -99,4 +99,18 @@ describe('AddContact selectPhoto', () => {
         expect(RNFS.writeFile).not.toHaveBeenCalled();
         expect(view.setState).not.toHaveBeenCalled();
     });
+
+    it.each([
+        ['an error response without assets', { errorCode: 'permission' }],
+        ['an empty assets array', { assets: [] }]
+    ])('changes nothing on %s', async (_, response) => {
+        mockPickerResponse = response;
+        const view = createView();
+
+        await view.selectPhoto();
+
+        expect(mockPickerCalls).toEqual([true]);
+        expect(RNFS.writeFile).not.toHaveBeenCalled();
+        expect(view.setState).not.toHaveBeenCalled();
+    });
 });
