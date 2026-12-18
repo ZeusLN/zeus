@@ -149,7 +149,8 @@ describe('AddressUtils', () => {
                 )
             ).toEqual({
                 value: 'bc1q7065ezyhcd3qtqlcvwcmp9t2weaxc4sguuvlwu',
-                satAmount: undefined
+                satAmount: undefined,
+                amountUnreadable: true
             });
 
             // fractional sats, negative amounts and Infinity are ignored
@@ -161,7 +162,8 @@ describe('AddressUtils', () => {
                         )
                     ).toEqual({
                         value: 'bc1q7065ezyhcd3qtqlcvwcmp9t2weaxc4sguuvlwu',
-                        satAmount: undefined
+                        satAmount: undefined,
+                        amountUnreadable: true
                     })
             );
 
@@ -379,7 +381,11 @@ describe('AddressUtils', () => {
         ])('ignores the amount when it appears %s', (_case, query) => {
             expect(
                 AddressUtils.processBIP21Uri(`bitcoin:${address}?${query}`)
-            ).toEqual({ value: address, satAmount: undefined });
+            ).toEqual({
+                value: address,
+                satAmount: undefined,
+                amountUnreadable: true
+            });
         });
 
         it('keeps the lightning and offer params', () => {
@@ -393,7 +399,8 @@ describe('AddressUtils', () => {
                 value: address,
                 satAmount: undefined,
                 lightning: invoice,
-                offer
+                offer,
+                amountUnreadable: true
             });
         });
 
@@ -405,9 +412,23 @@ describe('AddressUtils', () => {
                     AddressUtils.processBIP21Uri(
                         `bitcoin:${address}?amount=${amount}`
                     )
-                ).toEqual({ value: address, satAmount: undefined });
+                ).toEqual({
+                    value: address,
+                    satAmount: undefined,
+                    amountUnreadable: true
+                });
             }
         );
+
+        it('marks an empty amount parameter as unreadable', () => {
+            expect(
+                AddressUtils.processBIP21Uri(`bitcoin:${address}?amount=`)
+            ).toEqual({
+                value: address,
+                satAmount: undefined,
+                amountUnreadable: true
+            });
+        });
 
         it.each([
             ['.5', '50000000'],
@@ -431,7 +452,11 @@ describe('AddressUtils', () => {
                     AddressUtils.processBIP21Uri(
                         `bitcoin:${address}?amount=${amount}`
                     )
-                ).toEqual({ value: address, satAmount: undefined });
+                ).toEqual({
+                    value: address,
+                    satAmount: undefined,
+                    amountUnreadable: true
+                });
             }
         );
 
@@ -440,7 +465,11 @@ describe('AddressUtils', () => {
                 AddressUtils.processBIP21Uri(
                     `bitcoin:${address}?amount=0,001.5`
                 )
-            ).toEqual({ value: address, satAmount: undefined });
+            ).toEqual({
+                value: address,
+                satAmount: undefined,
+                amountUnreadable: true
+            });
         });
 
         it.each([
@@ -462,7 +491,8 @@ describe('AddressUtils', () => {
             ).toEqual({
                 value: address,
                 satAmount: undefined,
-                lightning: invoice
+                lightning: invoice,
+                amountUnreadable: true
             });
         });
 
@@ -473,7 +503,11 @@ describe('AddressUtils', () => {
                     AddressUtils.processBIP21Uri(
                         `bitcoin:${address}?amount=${amount}`
                     )
-                ).toEqual({ value: address, satAmount: undefined });
+                ).toEqual({
+                    value: address,
+                    satAmount: undefined,
+                    amountUnreadable: true
+                });
             }
         );
 

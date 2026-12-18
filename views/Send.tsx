@@ -84,6 +84,7 @@ interface SendProps {
         {
             destination: string;
             satAmount: string;
+            amountUnreadable?: boolean;
             fee: string;
             transactionType: string | null;
             bolt12: string | null;
@@ -105,6 +106,7 @@ interface SendState {
     // Set once a preset amount could not be converted to fiat. The amount
     // inputs then stay pinned to sats until the screen is closed.
     fiatError?: string;
+    amountUnreadable: boolean;
     fee: string;
     error_msg: string;
     utxos: Array<string>;
@@ -153,6 +155,7 @@ export default class Send extends React.Component<SendProps, SendState> {
         const {
             destination,
             satAmount,
+            amountUnreadable,
             fee,
             transactionType,
             isValid,
@@ -174,6 +177,7 @@ export default class Send extends React.Component<SendProps, SendState> {
             amount: rawAmount?.amount || '',
             satAmount: satAmount || '0',
             fiatError: rawAmount?.error,
+            amountUnreadable: Boolean(amountUnreadable),
             fee: fee || '',
             utxos: [],
             utxoBalance: 0,
@@ -209,6 +213,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                 destination,
                 bolt12,
                 satAmount,
+                amountUnreadable,
                 fee,
                 transactionType,
                 contactName
@@ -236,6 +241,16 @@ export default class Send extends React.Component<SendProps, SendState> {
                 stateUpdate.additionalOutputs = [];
                 stateUpdate.message = '';
                 stateUpdate.swipeButtonKey = this.state.swipeButtonKey + 1;
+                stateUpdate.amountUnreadable = false;
+            }
+
+            if (amountUnreadable) {
+                stateUpdate.amountUnreadable = true;
+                if (!satAmount) {
+                    stateUpdate.amount = '';
+                    stateUpdate.satAmount = '0';
+                    stateUpdate.fundMax = false;
+                }
             }
 
             if (satAmount) {
@@ -253,6 +268,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                 // the request names its amount: send max would send the
                 // balance instead, while VerifyOnChain shows satAmount
                 stateUpdate.fundMax = false;
+                stateUpdate.amountUnreadable = false;
                 if (error) {
                     stateUpdate.fiatError = error;
                 }
@@ -725,12 +741,14 @@ export default class Send extends React.Component<SendProps, SendState> {
             this.setState({
                 contactName: '',
                 destination: '',
-                transactionType: ''
+                transactionType: '',
+                amountUnreadable: false
             });
             this.props.navigation.setParams({
                 contactName: '',
                 destination: '',
-                transactionType: ''
+                transactionType: '',
+                amountUnreadable: false
             });
         } else {
             this.props.navigation.pop();
@@ -771,7 +789,8 @@ export default class Send extends React.Component<SendProps, SendState> {
             utxos,
             nfcSupported,
             timeoutSeconds,
-            fiatError
+            fiatError,
+            amountUnreadable
         } = this.state;
         const {
             confirmedBlockchainBalance,
@@ -934,6 +953,18 @@ export default class Send extends React.Component<SendProps, SendState> {
                     {!!destination &&
                         transactionType === 'On-chain' &&
                         BackendUtils.supportsOnchainSends() &&
+                        amountUnreadable && (
+                            <View style={{ marginBottom: 10 }}>
+                                <WarningMessage
+                                    message={localeString(
+                                        'general.qrAmountUnreadable'
+                                    )}
+                                />
+                            </View>
+                        )}
+                    {!!destination &&
+                        transactionType === 'On-chain' &&
+                        BackendUtils.supportsOnchainSends() &&
                         totalBlockchainBalanceAccounts === 0 && (
                             <View style={{ marginBottom: 10 }}>
                                 <WarningMessage
@@ -999,7 +1030,8 @@ export default class Send extends React.Component<SendProps, SendState> {
                                     onChangeText={(text: string) => {
                                         this.setState({
                                             destination: text.replace(/\s/, ''),
-                                            error_msg: ''
+                                            error_msg: '',
+                                            amountUnreadable: false
                                         });
                                     }}
                                     style={{
@@ -1042,12 +1074,14 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                 this.setState({
                                                     contactName: '',
                                                     destination: '',
-                                                    transactionType: ''
+                                                    transactionType: '',
+                                                    amountUnreadable: false
                                                 });
                                                 navigation.setParams({
                                                     contactName: '',
                                                     destination: '',
-                                                    transactionType: ''
+                                                    transactionType: '',
+                                                    amountUnreadable: false
                                                 });
                                             }}
                                             style={{
