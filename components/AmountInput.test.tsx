@@ -445,6 +445,41 @@ describe('AmountInput units changed outside of the input', () => {
         expect(parent).toEqual({ amount: '20.00', satAmount: 50000 });
     });
 
+    it('keeps the entered sats when a pass through fiat rounds them to cents', async () => {
+        fiatStore.fiatRates = [{ code: 'USD', rate: 47_551.86 }];
+        const { parent, storeChanged } = await renderWithParent('100000');
+
+        await storeChanged(() => (unitsStore.units = 'BTC'));
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+        expect(parent.amount).toBe('47.55');
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        expect(parent).toEqual({ amount: '100000', satAmount: 100000 });
+        expect(screen.getByText('100,000 sats')).toBeOnTheScreen();
+    });
+
+    it('converts a new amount from the parent on the next outside unit change', async () => {
+        const { parent, storeChanged } = await renderWithParent('100000');
+
+        await storeChanged(() => (parent.amount = '2000'));
+        await storeChanged(() => (unitsStore.units = 'BTC'));
+
+        expect(parent).toEqual({ amount: '0.00002', satAmount: 2000 });
+    });
+
+    it('takes the converted digits as a new amount when the parent sets them again later', async () => {
+        fiatStore.fiatRates = [{ code: 'USD', rate: 47_551.86 }];
+        const { parent, storeChanged } = await renderWithParent('100000');
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+        expect(parent.amount).toBe('47.55');
+
+        await storeChanged(() => (parent.amount = '20'));
+        await storeChanged(() => (parent.amount = '47.55'));
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        expect(parent).toEqual({ amount: '99996', satAmount: 99996 });
+    });
+
     it('keeps the digits and reports their sats when there is no fiat rate', async () => {
         const { parent, storeChanged } = await renderWithParent('1000');
 
