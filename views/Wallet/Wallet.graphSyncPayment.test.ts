@@ -13,7 +13,11 @@ const setup = (loadPendingPaymentData: jest.Mock) => {
     );
     const view = new Wallet();
     const navigate = jest.fn();
-    view.props = { navigation: { navigate } };
+    view.props = {
+        navigation: { navigate },
+        // no login pending; Wallet.graphSync.test.ts covers the wait
+        SettingsStore: { externalInputAuthRequired: () => false }
+    };
     return { view, navigate, clearPendingPaymentData };
 };
 
