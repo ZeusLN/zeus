@@ -146,6 +146,15 @@ export default class CreateCashuLightningAddress extends React.Component<
         const switchTo = route.params?.switchTo;
 
         const mintsNotConfigured = mintList.length === 0;
+        // The values are mint URLs, so the picker shows the option's label (the
+        // mint's name, or its URL when it has none). With no mint selected a
+        // first option asks for one
+        const mintValues: Array<MintItem> = mintUrl
+            ? mintList
+            : [
+                  { key: localeString('cashu.selectMint'), value: '' },
+                  ...mintList
+              ];
 
         const loading = this.state.loading || LightningAddressStore.loading;
 
@@ -212,12 +221,8 @@ export default class CreateCashuLightningAddress extends React.Component<
                                                 title={localeString(
                                                     'cashu.mint'
                                                 )}
-                                                selectedValue={
-                                                    this.props.CashuStore
-                                                        ?.mintInfos[mintUrl]
-                                                        ?.name || ''
-                                                }
-                                                values={mintList}
+                                                selectedValue={mintUrl}
+                                                values={mintValues}
                                                 onValueChange={(
                                                     value: string
                                                 ) => {
@@ -290,7 +295,9 @@ export default class CreateCashuLightningAddress extends React.Component<
                                                     );
                                             }
                                         }}
-                                        disabled={mintsNotConfigured}
+                                        disabled={
+                                            mintsNotConfigured || !mintUrl
+                                        }
                                     />
                                 </View>
                             </>
