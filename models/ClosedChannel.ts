@@ -1,6 +1,6 @@
 import { computed } from 'mobx';
 import Channel from './Channel';
-import { lnrpc } from '../proto/lightning';
+import { ClosureType } from '../utils/LnrpcEnums';
 
 export default class ClosedChannel extends Channel {
     time_lock_balance: string;
@@ -30,7 +30,7 @@ export default class ClosedChannel extends Channel {
     @computed
     public get closeType(): string {
         return typeof this.close_type === 'number'
-            ? lnrpc.ChannelCloseSummary.ClosureType[this.close_type]
+            ? ClosureType[this.close_type]
             : this.close_type || '';
     }
 }

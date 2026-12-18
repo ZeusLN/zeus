@@ -10,7 +10,11 @@ import Bolt11Utils from '../utils/Bolt11Utils';
 import Base64Utils from '../utils/Base64Utils';
 import { sha256Hex } from '../utils/HashingUtils';
 import { decodeMemo } from '../utils/MemoUtils';
-import { lnrpc } from '../proto/lightning';
+import {
+    HTLCStatus,
+    PaymentFailureReason,
+    PaymentStatus
+} from '../utils/LnrpcEnums';
 import { notesStore } from '../stores/Stores';
 
 const keySendMessageType = '34349334';
@@ -32,7 +36,7 @@ export default class Payment extends BaseModel {
     path: Array<string>;
     bolt: string;
     // embedded LND returns the numeric lnrpc enum
-    status: string | lnrpc.Payment.PaymentStatus;
+    status: string | PaymentStatus;
     state?: string; // NWC (NIP-47): settled, pending, failed
     payment_request: string;
     failure_reason?: string | number;
@@ -191,9 +195,9 @@ export default class Payment extends BaseModel {
             !this.htlcs?.length &&
             (this.status === 'pending' ||
                 this.status === 'IN_FLIGHT' ||
-                this.status === lnrpc.Payment.PaymentStatus.IN_FLIGHT ||
+                this.status === PaymentStatus.IN_FLIGHT ||
                 this.status === 'INITIATED' ||
-                this.status === lnrpc.Payment.PaymentStatus.INITIATED ||
+                this.status === PaymentStatus.INITIATED ||
                 this.state === 'pending')
         )
             return true;
@@ -202,14 +206,14 @@ export default class Payment extends BaseModel {
         // between attempts when no HTLC is out
         if (
             this.status === 'IN_FLIGHT' ||
-            Number(this.status) === lnrpc.Payment.PaymentStatus.IN_FLIGHT
+            Number(this.status) === PaymentStatus.IN_FLIGHT
         )
             return true;
         let inTransit = false;
         for (const htlc of this.htlcs) {
             if (
                 htlc.status === 'IN_FLIGHT' ||
-                htlc.status === lnrpc.HTLCAttempt.HTLCStatus.IN_FLIGHT
+                htlc.status === HTLCStatus.IN_FLIGHT
             ) {
                 inTransit = true;
                 break;
@@ -228,7 +232,7 @@ export default class Payment extends BaseModel {
             for (const htlc of this.htlcs) {
                 if (
                     htlc.status === 'FAILED' ||
-                    htlc.status === lnrpc.HTLCAttempt.HTLCStatus.FAILED
+                    htlc.status === HTLCStatus.FAILED
                 ) {
                     isFailed = true;
                     break;
@@ -238,8 +242,7 @@ export default class Payment extends BaseModel {
         if (
             this.failure_reason &&
             this.failure_reason !== 'FAILURE_REASON_NONE' &&
-            this.failure_reason !==
-                lnrpc.PaymentFailureReason.FAILURE_REASON_NONE
+            this.failure_reason !== PaymentFailureReason.FAILURE_REASON_NONE
         )
             isFailed = true;
         // CLN sendpays status and NWC state; these backends carry no
@@ -312,7 +315,7 @@ export default class Payment extends BaseModel {
         const succeeded = this.htlcs.filter(
             (htlc: any) =>
                 htlc.status === 'SUCCEEDED' ||
-                htlc.status === lnrpc.HTLCAttempt.HTLCStatus.SUCCEEDED
+                htlc.status === HTLCStatus.SUCCEEDED
         );
 
         // If all HTLCs succeeded, prefer direct amount fields for efficiency
@@ -395,7 +398,7 @@ export default class Payment extends BaseModel {
                 const route: any[] = [];
                 if (
                     htlc.status === 'SUCCEEDED' ||
-                    htlc.status === lnrpc.HTLCAttempt.HTLCStatus.SUCCEEDED
+                    htlc.status === HTLCStatus.SUCCEEDED
                 ) {
                     htlc.route.hops &&
                         htlc.route.hops.forEach((hop: any) => {
