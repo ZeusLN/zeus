@@ -99,44 +99,7 @@ export class NodeLifecycleController {
         return result;
     }
 
-    /**
-     * Serialize a node creation / initialization transition for `dir`.
-     *
-     * On success the native handle exists for `dir` (`RUNNING`); on failure
-     * the controller resets to `STOPPED` with `activeNode = null`.
-     */
-    create<T>(dir: string, fn: (generation: number) => Promise<T>): Promise<T> {
-        const gen = this.advanceGeneration();
-        this._pendingDir = dir;
-
-        return this.enqueue(async () => {
-            this._state = 'STARTING';
-            this._activeNode = { type: this.nodeType, dir };
-            try {
-                const value = await fn(gen);
-                this._state = 'RUNNING';
-                this._activeNode = { type: this.nodeType, dir };
-                return value;
-            } catch (error) {
-                this._state = 'STOPPED';
-                this._activeNode = null;
-                throw error;
-            } finally {
-                if (this._pendingDir === dir && this._generation === gen) {
-                    this._pendingDir = null;
-                }
-            }
-        });
-    }
-
-    /**
-     * Serialize a node start transition for `dir`.
-     *
-     * Returns both the callback result and the generation token captured when
-     * the start was requested so callers can gate post-start work (e.g. wallet
-     * sync) with `isCurrentGeneration(generation)`.
-     */
-    start<T>(
+    private runStartTransition<T>(
         dir: string,
         fn: (generation: number) => Promise<T>
     ): Promise<{ result: T; generation: number }> {
@@ -161,6 +124,30 @@ export class NodeLifecycleController {
                 }
             }
         });
+    }
+
+    /**
+     * Serialize a node creation / initialization transition for `dir`.
+     *
+     * On success the native handle exists for `dir` (`RUNNING`); on failure
+     * the controller resets to `STOPPED` with `activeNode = null`.
+     */
+    create<T>(dir: string, fn: (generation: number) => Promise<T>): Promise<T> {
+        return this.runStartTransition(dir, fn).then(({ result }) => result);
+    }
+
+    /**
+     * Serialize a node start transition for `dir`.
+     *
+     * Returns both the callback result and the generation token captured when
+     * the start was requested so callers can gate post-start work (e.g. wallet
+     * sync) with `isCurrentGeneration(generation)`.
+     */
+    start<T>(
+        dir: string,
+        fn: (generation: number) => Promise<T>
+    ): Promise<{ result: T; generation: number }> {
+        return this.runStartTransition(dir, fn);
     }
 
     /**
