@@ -48,6 +48,8 @@ interface WatchtowerDetailsProps {
 interface WatchtowerDetailsState {
     loading: boolean;
     refreshing: boolean;
+    // Activate, Deactivate or Delete is running
+    actionPending: boolean;
     error: string | null;
     watchtowerInfo: Watchtower | null;
 }
@@ -67,11 +69,14 @@ export default class WatchtowerDetails extends React.Component<
     state: WatchtowerDetailsState = {
         loading: false,
         refreshing: false,
+        actionPending: false,
         error: null,
         watchtowerInfo: null
     };
 
     private unmounted = false;
+    // Only the most recent load may update the screen
+    private requestId = 0;
 
     componentDidMount() {
         this.loadWatchtowerInfo();
@@ -86,8 +91,12 @@ export default class WatchtowerDetails extends React.Component<
     getDisplayData = (): Watchtower =>
         this.state.watchtowerInfo || this.props.route.params.watchtower;
 
+    private isCurrent = (requestId: number) =>
+        !this.unmounted && requestId === this.requestId;
+
     loadWatchtowerInfo = async (refreshing = false) => {
         const { watchtower } = this.props.route.params;
+        const requestId = ++this.requestId;
         this.setState({
             loading: !refreshing,
             refreshing,
@@ -97,14 +106,14 @@ export default class WatchtowerDetails extends React.Component<
             const info = requireWatchtowerResult(
                 await BackendUtils.getWatchtowerInfo(watchtower.pubkey)
             );
-            if (this.unmounted) return;
+            if (!this.isCurrent(requestId)) return;
             this.setState({
                 watchtowerInfo: info,
                 loading: false,
                 refreshing: false
             });
         } catch (error: any) {
-            if (this.unmounted) return;
+            if (!this.isCurrent(requestId)) return;
             this.setState({
                 loading: false,
                 refreshing: false,
@@ -113,10 +122,14 @@ export default class WatchtowerDetails extends React.Component<
         }
     };
 
-    onRefresh = () => this.loadWatchtowerInfo(true);
+    onRefresh = () => {
+        // A refresh would show details from before the action finished
+        if (this.state.actionPending) return;
+        this.loadWatchtowerInfo(true);
+    };
 
     runAction = async (action: () => Promise<any> | any) => {
-        this.setState({ loading: true, error: null });
+        this.setState({ actionPending: true, error: null });
         try {
             requireWatchtowerResult(await action());
             if (this.unmounted) return;
@@ -125,11 +138,12 @@ export default class WatchtowerDetails extends React.Component<
                 this.props.navigation.goBack();
                 return;
             }
+            this.setState({ actionPending: false });
             this.loadWatchtowerInfo();
         } catch (error: any) {
             if (this.unmounted) return;
             this.setState({
-                loading: false,
+                actionPending: false,
                 error: watchtowerErrorMessage(error)
             });
         }
@@ -211,7 +225,8 @@ export default class WatchtowerDetails extends React.Component<
 
     render() {
         const { navigation } = this.props;
-        const { loading, refreshing, error } = this.state;
+        const { loading, refreshing, actionPending, error } = this.state;
+        const busy = loading || refreshing || actionPending;
         const displayData = this.getDisplayData();
         const { addresses, policies, sessionCount, status } =
             normalizeWatchtower(displayData);
@@ -228,7 +243,9 @@ export default class WatchtowerDetails extends React.Component<
                         }
                     }}
                     rightComponent={
-                        loading ? <LoadingIndicator size={30} /> : undefined
+                        loading || actionPending ? (
+                            <LoadingIndicator size={30} />
+                        ) : undefined
                     }
                     navigation={navigation}
                 />
@@ -243,6 +260,7 @@ export default class WatchtowerDetails extends React.Component<
                             <RefreshControl
                                 refreshing={refreshing}
                                 onRefresh={this.onRefresh}
+                                enabled={!actionPending}
                                 tintColor={themeColor('text')}
                                 colors={[themeColor('highlight')]}
                             />
@@ -365,7 +383,7 @@ export default class WatchtowerDetails extends React.Component<
                             <Button
                                 title={localeString('general.deactivate')}
                                 onPress={this.deactivateWatchtower}
-                                disabled={loading}
+                                disabled={busy}
                                 secondary
                             />
                         )}
@@ -373,7 +391,7 @@ export default class WatchtowerDetails extends React.Component<
                             <Button
                                 title={localeString('general.activate')}
                                 onPress={this.activateWatchtower}
-                                disabled={loading || addresses.length === 0}
+                                disabled={busy || addresses.length === 0}
                                 secondary
                             />
                         )}
@@ -381,7 +399,7 @@ export default class WatchtowerDetails extends React.Component<
                         <Button
                             title={localeString('general.delete')}
                             onPress={this.deleteWatchtower}
-                            disabled={loading}
+                            disabled={busy}
                             buttonStyle={{
                                 backgroundColor: themeColor('delete')
                             }}

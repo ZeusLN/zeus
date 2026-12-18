@@ -93,6 +93,13 @@ const renderDetails = async (info: any, listTower: any = LIST_TOWER) => {
 
 const button = (name: string) => screen.getByRole('button', { name });
 
+// The scroll view's pull-to-refresh control
+const refreshControl = () =>
+    screen.container.queryAll(
+        (node: any) =>
+            typeof node.props?.refreshControl?.props?.onRefresh === 'function'
+    )[0]?.props.refreshControl;
+
 describe('WatchtowerDetails', () => {
     beforeEach(() => {
         Object.values(backend).forEach((mock) => mock.mockReset());
@@ -310,5 +317,73 @@ describe('WatchtowerDetails', () => {
         expect(backend.getWatchtowerInfo).toHaveBeenCalledTimes(2);
         expect(control().refreshControl.props.refreshing).toBe(false);
         expect(screen.getByText(/fresh\.example\.com:9911/)).toBeTruthy();
+    });
+
+    it('ignores pull-to-refresh while an action runs', async () => {
+        const pending = deferred();
+        backend.deactivateWatchtower.mockReturnValueOnce(pending.promise);
+        const navigation: any = await renderDetails({
+            ...LIST_TOWER,
+            active_session_candidate: true
+        });
+
+        await fireEvent.press(button('general.deactivate'));
+        await act(async () => refreshControl().props.onRefresh());
+
+        expect(backend.getWatchtowerInfo).toHaveBeenCalledTimes(1);
+        expect(refreshControl().props.enabled).toBe(false);
+        expect(button('general.delete')).toBeDisabled();
+        expect(button('general.deactivate')).toBeDisabled();
+
+        await act(async () => pending.resolve({}));
+        expect(navigation.goBack).toHaveBeenCalled();
+    });
+
+    it('disables actions while a refresh is in flight', async () => {
+        await renderDetails({ ...LIST_TOWER, active_session_candidate: true });
+
+        const pending = deferred();
+        backend.getWatchtowerInfo.mockReturnValueOnce(pending.promise);
+        await act(async () => refreshControl().props.onRefresh());
+
+        expect(button('general.delete')).toBeDisabled();
+        expect(button('general.deactivate')).toBeDisabled();
+
+        await act(async () =>
+            pending.resolve({ ...LIST_TOWER, active_session_candidate: true })
+        );
+        expect(button('general.delete')).not.toBeDisabled();
+    });
+
+    it('ignores an older details load that resolves last', async () => {
+        const first = deferred();
+        const second = deferred();
+        backend.getWatchtowerInfo
+            .mockReturnValueOnce(first.promise)
+            .mockReturnValueOnce(second.promise);
+        await render(
+            <WatchtowerDetails
+                navigation={{ goBack: jest.fn(), isFocused: () => true } as any}
+                route={{ params: { watchtower: LIST_TOWER } } as any}
+            />
+        );
+
+        await act(async () => refreshControl().props.onRefresh());
+        await act(async () =>
+            second.resolve({
+                ...LIST_TOWER,
+                addresses: ['new.example.com:9911']
+            })
+        );
+        await act(async () =>
+            first.resolve({
+                ...LIST_TOWER,
+                addresses: ['stale.example.com:9911']
+            })
+        );
+
+        expect(screen.getByText(/new\.example\.com:9911/)).toBeTruthy();
+        expect(screen.queryByText(/stale\.example\.com:9911/)).toBeNull();
+        expect(refreshControl().props.refreshing).toBe(false);
     });
 });
