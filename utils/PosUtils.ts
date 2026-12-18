@@ -2,6 +2,11 @@ import BigNumber from 'bignumber.js';
 import { SATS_PER_BTC } from './BitcoinConstants';
 import { LineItem } from '../models/Order';
 
+export const shouldFetchFiatRates = (
+    fiatEnabled: boolean | undefined,
+    posEnabled: boolean
+): boolean => Boolean(fiatEnabled || posEnabled);
+
 /**
  * Calculates total sats including tip percentage and tax.
  *

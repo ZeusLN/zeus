@@ -45,6 +45,12 @@ interface AmountInputProps {
 
 interface AmountInputState {
     satAmount: string | number;
+    // Track whether we had a usable fiat rate on last render
+    // to detect when a rate becomes available (loads)
+    hadFiatRate: boolean;
+    // Track if user edited amount while no fiat rate was available
+    // to prevent auto-convert when rate later loads
+    editedWithoutRate: boolean;
 }
 
 const getAmount = (sats: string | number, forceUnit?: string) => {
@@ -113,8 +119,23 @@ export default class AmountInput extends React.Component<
             satAmount = getSatAmount(amount, props.forceUnit).toString();
 
         onAmountChange(amount, satAmount);
+
+        // Check initial fiat rate availability
+        const { FiatStore, SettingsStore } = props;
+        const { fiatRates } = FiatStore;
+        const { settings } = SettingsStore;
+        const { fiat } = settings;
+        const fiatEntry =
+            fiat && fiatRates
+                ? fiatRates.find((entry: any) => entry.code === fiat)
+                : null;
+        const hadFiatRate =
+            fiat && fiatRates && fiatEntry && fiatEntry.rate > 0;
+
         this.state = {
-            satAmount
+            satAmount,
+            hadFiatRate,
+            editedWithoutRate: false
         };
         this.amountUnits = this.getDisplayUnits();
         this.unitChangeSats = satAmount;
@@ -173,6 +194,52 @@ export default class AmountInput extends React.Component<
             const satAmount = getSatAmount(converted.amount, forceUnit);
             onAmountChange(converted.amount, satAmount);
             this.setSatAmount(satAmount);
+        } else if (
+            // A fiat rate loaded while we're in fiat mode with a fiat
+            // amount that previously couldn't be converted (satAmount=0).
+            // Recalculate so the sat amount reflects the now-available rate.
+            // Only trigger if prevProps had no usable rate for the current fiat.
+            displayUnits.startsWith('fiat-') &&
+            this.state.satAmount === 0 &&
+            amount &&
+            this.props.FiatStore?.fiatRates
+        ) {
+            const { FiatStore, SettingsStore } = this.props;
+            const { fiatRates } = FiatStore!;
+            const { settings } = SettingsStore!;
+            const { fiat } = settings;
+
+            // Current rate
+            const fiatEntry =
+                fiat && fiatRates
+                    ? fiatRates.find((entry: any) => entry.code === fiat)
+                    : null;
+            const rate = fiat && fiatRates && fiatEntry ? fiatEntry.rate : 0;
+            const hasFiatRate = rate > 0;
+
+            // Only auto-convert if rate was missing before and now available
+            // Check against tracked state (not prevProps which may be same reference)
+            // Also don't auto-convert if user edited amount while rate was missing
+            if (
+                !this.state.hadFiatRate &&
+                hasFiatRate &&
+                !this.state.editedWithoutRate
+            ) {
+                const satAmount = getSatAmount(amount, forceUnit);
+                if (satAmount !== 0) {
+                    this.unitChangeSats = satAmount;
+                    // Reset editedWithoutRate since rate is now available
+                    this.setState({
+                        satAmount,
+                        hadFiatRate: true,
+                        editedWithoutRate: false
+                    });
+                    onAmountChange(amount, satAmount);
+                }
+            } else if (this.state.hadFiatRate !== hasFiatRate) {
+                // Rate status changed (e.g., rate lost), update tracking
+                this.setState({ hadFiatRate: hasFiatRate });
+            }
         }
     }
 
@@ -220,6 +287,32 @@ export default class AmountInput extends React.Component<
                     this.amountUnits = this.getDisplayUnits();
                     const satAmount = getSatAmount(newAmount, forceUnit);
                     onAmountChange(newAmount, satAmount);
+                    // Track if user edited amount in fiat mode without a rate
+                    // Only mark editedWithoutRate if we had a prior valid conversion
+                    // (unitChangeSats > 0). If unitChangeSats was 0, the user never
+                    // had a valid amount before, so we should still auto-convert.
+                    const { FiatStore, SettingsStore, UnitsStore } = this.props;
+                    const { fiatRates } = FiatStore!;
+                    const { settings } = SettingsStore!;
+                    const { fiat } = settings;
+                    const fiatEntry =
+                        fiat && fiatRates
+                            ? fiatRates.find(
+                                  (entry: any) => entry.code === fiat
+                              )
+                            : null;
+                    const hasFiatRate =
+                        fiat && fiatRates && fiatEntry && fiatEntry.rate > 0;
+                    const currentUnits = forceUnit || UnitsStore?.units || '';
+                    const isFiatMode = currentUnits === 'fiat';
+
+                    if (
+                        isFiatMode &&
+                        !hasFiatRate &&
+                        (this.unitChangeSats as number) > 0
+                    ) {
+                        this.setState({ editedWithoutRate: true });
+                    }
                     this.setSatAmount(satAmount);
                 },
                 // the keypad clears its digits when its unit changes, so
