@@ -307,13 +307,16 @@ export const SHORTCUT_RATES_TTL_MS = 10 * 60 * 1000;
 // A request that runs out counts as not confirmed.
 const SWAP_CLAIM_CHECK_TIMEOUT_MS = 5000;
 
-// Swap hosts that no longer answer
-const RETIRED_SWAP_HOSTS = [
-    LEGACY_ZEUS_SWAP_HOST_MAINNET,
-    LEGACY_ZEUS_SWAP_HOST_TESTNET,
-    ...RETIRED_SWAP_HOSTS_MAINNET,
-    ...RETIRED_SWAP_HOSTS_MAINNET_V2
-].map((host) => nativeSwapEndpoint(host).toLowerCase());
+// Swap hosts that no longer answer. Computed on call rather than at import
+// time so SwapStore does not read SettingsStore exports during circular
+// module initialization.
+const retiredSwapHosts = () =>
+    [
+        LEGACY_ZEUS_SWAP_HOST_MAINNET,
+        LEGACY_ZEUS_SWAP_HOST_TESTNET,
+        ...RETIRED_SWAP_HOSTS_MAINNET,
+        ...RETIRED_SWAP_HOSTS_MAINNET_V2
+    ].map((host) => nativeSwapEndpoint(host).toLowerCase());
 
 // Rejects with 'Request timeout' when the request has not settled after
 // ms, then calls onTimeout (to cancel it, where it can be). It rejects
@@ -1870,7 +1873,7 @@ export default class SwapStore {
      */
     public isRetiredSwapHost = (endpoint?: string): boolean =>
         !!endpoint &&
-        RETIRED_SWAP_HOSTS.includes(nativeSwapEndpoint(endpoint).toLowerCase());
+        retiredSwapHosts().includes(nativeSwapEndpoint(endpoint).toLowerCase());
 
     /**
      * Records that a submarine swap's claim was checked against its
