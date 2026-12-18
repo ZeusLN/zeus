@@ -83,12 +83,12 @@ const renderScreen = async (
     relayUrl: string = 'wss://relay.example',
     connectionOverrides: Record<string, any> = {}
 ) => {
-    const ref = React.createRef<any>();
     const ModalStore = { toggleInfoModal: jest.fn() };
     let onFocus: () => void = () => {};
     const NostrWalletConnectStore = {
         maxBudgetLimit: 0,
         maxBudgetSource: 'lightning',
+        canOfferCashuSwitch: false,
         loadMaxBudget: jest.fn(() => Promise.resolve()),
         loadConnections: jest.fn(() => Promise.resolve()),
         getConnection: jest.fn(() => ({
@@ -102,6 +102,7 @@ const renderScreen = async (
             }
         }))
     };
+    const ref = React.createRef<any>();
     await render(
         <AddOrEditNWCConnection
             ref={ref}
@@ -367,5 +368,63 @@ describe('AddOrEditNWCConnection editing the expiry', () => {
 
         expect(params.expiryPreset).toBe('custom');
         expect(params.customExpiryValue).toBe(3);
+    });
+});
+
+describe('AddOrEditNWCConnection zero-balance wallet with budget', () => {
+    it('blocks zero budget when payment permissions are set', async () => {
+        const { ref } = await renderScreen(
+            NostrConnectUtils.getFullAccessPermissions()
+        );
+        expect(ref.current!.state.connectionName).toBe('Test');
+        expect(ref.current!.state.maxBudgetLimit).toBe(0);
+        expect(ref.current!.state.budgetValue).toBe(0);
+        expect(ref.current!.isFormValid()).toBe(false);
+    });
+
+    it('ignores input above the MAX_BUDGET cap', async () => {
+        const { ref } = await renderScreen(
+            NostrConnectUtils.getFullAccessPermissions()
+        );
+
+        // First set a valid budget
+        await act(async () => {
+            ref.current!.handleCustomBudgetValueChange('10000');
+        });
+        expect(ref.current!.state.budgetValue).toBe(10000);
+
+        // Now try to type a number over the cap (2_100_000_000_000_001)
+        await act(async () => {
+            ref.current!.handleCustomBudgetValueChange('2100000000000001');
+        });
+
+        // The value should remain unchanged (10000), not the huge number
+        expect(ref.current!.state.budgetValue).toBe(10000);
+    });
+
+    it('throws budgetRequired when building params with a zero budget', async () => {
+        const { ref } = await renderScreen(
+            NostrConnectUtils.getFullAccessPermissions()
+        );
+
+        // Budget is 0 by default. Calling buildConnectionParams should throw.
+        await expect(ref.current!.buildConnectionParams(false)).rejects.toThrow(
+            'views.Settings.NostrWalletConnect.validation.budgetRequired'
+        );
+    });
+
+    it('allows a nonzero budget with a zero-balance wallet', async () => {
+        const { ref } = await renderScreen(
+            NostrConnectUtils.getFullAccessPermissions()
+        );
+        await act(async () => {
+            ref.current!.handleCustomBudgetValueChange('10000');
+        });
+        expect(ref.current!.state.maxBudgetLimit).toBe(0);
+        expect(ref.current!.state.budgetValue).toBe(10000);
+        expect(ref.current!.isFormValid()).toBe(true);
+        await expect(
+            ref.current!.buildConnectionParams(false)
+        ).resolves.toMatchObject({ budgetAmount: 10000 });
     });
 });
