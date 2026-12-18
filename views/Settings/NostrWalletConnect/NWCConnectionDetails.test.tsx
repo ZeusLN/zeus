@@ -62,6 +62,14 @@ jest.mock('../../../components/Amount', () => {
     return ({ sats }: any) => <RNText>{`amount:${sats}`}</RNText>;
 });
 jest.mock('../../../components/text/Body', () => ({ Body: () => null }));
+jest.mock('./BudgetDonut', () => {
+    const { Text: RNText } = require('react-native');
+    return (props: any) => (
+        <RNText>
+            {`donut:${props.limitSats}/${props.spentSats}/${props.pendingSats}/${props.remainingSats}/${props.renewal}`}
+        </RNText>
+    );
+});
 jest.mock('../../../stores/ModalStore', () => ({}));
 jest.mock('../../../utils/ThemeUtils', () => ({
     themeColor: jest.fn(() => '#000')
@@ -197,11 +205,13 @@ describe('NWCConnectionDetails', () => {
             buildConnection(['pay_invoice', 'make_invoice'], {
                 maxAmountSats: 10_000,
                 totalSpendSats: 500,
-                remainingBudget: 9_500
+                pendingSpendSats: 200,
+                remainingBudget: 9_300
             })
         );
 
         expect(screen.getAllByText(TOTAL_RECEIVED)).toHaveLength(1);
+        expect(screen.getByText('donut:10000/500/200/9300/never')).toBeTruthy();
         expect(screen.getByText(ACTIVITY_BUTTON)).toBeTruthy();
     });
 
@@ -248,14 +258,14 @@ describe('NWCConnectionDetails', () => {
         expect(screen.getByText('wss://relay.example')).toBeTruthy();
     });
 
-    it('shows the budget renewal period translated', async () => {
+    it('shows the budget as a chart, with its renewal', async () => {
         await renderDetails(
             buildConnection(['pay_invoice'], {
                 maxAmountSats: 10000,
                 budgetRenewal: 'monthly'
             })
         );
-        expect(screen.getByText('(renewal:monthly)')).toBeTruthy();
+        expect(screen.getByText(/^donut:10000\/.*\/monthly$/)).toBeTruthy();
     });
 
     it('explains a tapped permission, and whether this connection has it', async () => {
