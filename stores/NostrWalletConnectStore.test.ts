@@ -292,6 +292,15 @@ function storedClientKeys(): Record<string, string> {
     return JSON.parse(storedItems.get(NWC_CLIENT_KEYS) ?? '{}');
 }
 
+// The request marks are saved in the same value as the processed event ids
+function seedMarks(marks: Record<string, number>) {
+    storedItems.set(NWC_PROCESSED_EVENTS_KEY, JSON.stringify({ marks }));
+}
+
+function storedMarks(): Record<string, number> {
+    return JSON.parse(storedItems.get(NWC_PROCESSED_EVENTS_KEY) ?? '{}').marks;
+}
+
 function persistedConnections(): any[] {
     return JSON.parse(storedItems.get(NWC_CONNECTIONS_KEY) ?? '[]');
 }
@@ -313,6 +322,8 @@ interface FakeRelay {
     connected: boolean;
     handlers: Map<string, NWCWalletServiceRequestHandler>;
     live: Map<string, NWCWalletServiceRequestHandler[]>;
+    // the filter each connection subscribed with
+    filters: Map<string, unknown>;
     subscribeHolds: Hold[];
     failSubscribe: boolean;
     failPublish: boolean;
@@ -331,6 +342,7 @@ function createFakeRelay(relayUrl: string): FakeRelay {
         connected: true,
         handlers: new Map(),
         live: new Map(),
+        filters: new Map(),
         subscribeHolds: [],
         failSubscribe: false,
         failPublish: false,
@@ -344,8 +356,10 @@ function createFakeRelay(relayUrl: string): FakeRelay {
         subscribe: jest.fn(
             async (
                 keypair: { clientPubkey: string },
-                handler: NWCWalletServiceRequestHandler
+                handler: NWCWalletServiceRequestHandler,
+                filter?: unknown
             ) => {
+                relay.filters.set(keypair.clientPubkey, filter);
                 const hold = relay.subscribeHolds.shift();
                 if (hold) await hold.wait();
                 if (relay.failSubscribe) throw new Error('subscribe failed');
@@ -3833,7 +3847,8 @@ describe('NostrWalletConnectStore request event replay guard', () => {
             Object.keys(
                 JSON.parse(storedItems.get(NWC_PROCESSED_EVENTS_KEY) ?? '{}')
             )
-        ).toEqual(['conn-2']);
+        ).toEqual(['conn-2', 'marks']);
+        expect(storedMarks()).toEqual({});
     });
 
     it('skips the request when the id cannot be saved, then lets a later delivery run', async () => {
@@ -13163,6 +13178,12 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
         await (store as any).initializeNWCWalletServices();
         const service = (store as any).nwcWalletServices.get(OLD_RELAY);
         const handler = {
+            recordEvent: jest.fn((eventId: string) =>
+                (store as any).recordNwcRequestEvent(
+                    store.connections[0],
+                    eventId
+                )
+            ),
             payInvoice: jest.fn().mockResolvedValue({
                 result: { preimage: hex64('b') },
                 error: undefined
@@ -13264,6 +13285,299 @@ describe('NostrWalletConnectStore request event checks with the real SDK', () =>
             expect(handler.getInfo).toHaveBeenCalledTimes(1);
         }
     );
+
+    describe('request mark', () => {
+        const nowSeconds = () => Math.floor(Date.now() / 1000);
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+        const seedMark = (mark: number) => seedMarks({ 'conn-1': mark });
+        const eventWrites = () =>
+            (Storage.setItem as jest.Mock).mock.calls.filter(
+                ([key]) => key === NWC_PROCESSED_EVENTS_KEY
+            );
+        // Fails reads of the saved value until the returned call
+        const failReads = () => {
+            const read = (
+                Storage.getItem as jest.Mock
+            ).getMockImplementation()!;
+            let failing = true;
+            (Storage.getItem as jest.Mock).mockImplementation(
+                async (key: string) => {
+                    if (failing && key === NWC_PROCESSED_EVENTS_KEY) {
+                        throw new Error('keychain read failed');
+                    }
+                    return read(key);
+                }
+            );
+            jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            return () => {
+                failing = false;
+            };
+        };
+
+        it('ignores a request older than the window behind the newest one accepted', async () => {
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+
+            // an old event delivered again, e.g. once its id is forgotten
+            await onevent(requestEvent('get_info', {}, 30 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+
+            // within the window it still runs
+            await onevent(requestEvent('get_info', {}, 5 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+        });
+
+        it('takes any age while there is no mark, then holds later requests to it', async () => {
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 2 * 60 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+
+            await onevent(requestEvent('get_info', {}, 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+
+            await onevent(requestEvent('get_info', {}, 2 * 60 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps the mark across a restart', async () => {
+            seedMark(nowSeconds() - 60);
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 30 * 60));
+            expect(handler.getInfo).not.toHaveBeenCalled();
+
+            await onevent(requestEvent('get_info', {}, 30));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+        });
+
+        it('does not move the mark past now for a request dated in the future', async () => {
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, -60 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+            await flush();
+            expect(storedMarks()['conn-1']).toBeLessThanOrEqual(nowSeconds());
+
+            await onevent(requestEvent('get_info', {}, 5 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+
+            await onevent(requestEvent('get_info', {}, 15 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not lock requests out when the saved mark is ahead of the clock', async () => {
+            seedMark(nowSeconds() + 24 * 60 * 60);
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 60));
+
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+        });
+
+        it('holds a pay request to the window as before, without a mark', async () => {
+            const { handler, onevent } = await subscribe();
+
+            await onevent(
+                requestEvent('pay_invoice', { invoice: 'lnbc1late' }, 30 * 60)
+            );
+            await onevent(requestEvent('get_info', {}, 60));
+            await onevent(
+                requestEvent('pay_invoice', { invoice: 'lnbc1late' }, 30 * 60)
+            );
+
+            expect(handler.payInvoice).not.toHaveBeenCalled();
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+        });
+
+        it('saves the mark in the same write as the request id', async () => {
+            const { onevent } = await subscribe();
+            const event = requestEvent('get_info', {}, 30);
+
+            await onevent(event);
+            await flush();
+
+            expect(eventWrites()).toHaveLength(1);
+            expect(JSON.parse(eventWrites()[0][1])).toEqual({
+                'conn-1': [event.id.slice(0, 16)],
+                marks: { 'conn-1': event.created_at }
+            });
+        });
+
+        it('keeps a newer mark in memory when an older one is read later', async () => {
+            const recoverReads = failReads();
+            const { handler, onevent } = await subscribe();
+
+            // skipped, as its id cannot be checked, but it moves the mark
+            await onevent(requestEvent('get_info', {}, 60));
+            expect(handler.getInfo).not.toHaveBeenCalled();
+
+            recoverReads();
+            seedMark(nowSeconds() - 60 * 60);
+            await onevent(requestEvent('get_info', {}, 30 * 60));
+
+            expect(handler.getInfo).not.toHaveBeenCalled();
+        });
+
+        it('does not drop the stored marks of other connections after a read failed', async () => {
+            const other = nowSeconds() - 10;
+            seedMarks({ 'conn-1': nowSeconds() - 60, other });
+            const recoverReads = failReads();
+            const { onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 30));
+            await flush();
+            expect(eventWrites()).toHaveLength(0);
+
+            recoverReads();
+            await onevent(requestEvent('get_info', {}, 0));
+            await flush();
+            expect(storedMarks().other).toBe(other);
+            expect(storedMarks()['conn-1']).toBeGreaterThanOrEqual(
+                nowSeconds() - 1
+            );
+        });
+
+        it('ignores a request more than the window older than the newest one, though it arrives later', async () => {
+            // a relay sends stored events newest first, so a request more
+            // than the window older than a newer one that is waiting is
+            // dropped although it never ran
+            const { handler, onevent } = await subscribe();
+
+            await onevent(requestEvent('get_info', {}, 5 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(1);
+            await onevent(requestEvent('get_info', {}, 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+
+            await onevent(requestEvent('get_info', {}, 20 * 60));
+            expect(handler.getInfo).toHaveBeenCalledTimes(2);
+        });
+    });
+});
+
+describe('NostrWalletConnectStore request mark and subscriptions', () => {
+    const window = NostrConnectUtils.REQUEST_REPLAY_WINDOW_SECONDS;
+    const nowSeconds = () => Math.floor(Date.now() / 1000);
+    const seedMark = (mark: number) => seedMarks({ 'conn-1': mark });
+
+    it('subscribes without a filter when the connection has no mark', async () => {
+        const {
+            connections: [connection]
+        } = await startService();
+
+        expect(
+            relays.get(connection.relayUrl)!.filters.get(connection.pubkey)
+        ).toBeUndefined();
+    });
+
+    it('asks the relay only for requests newer than the window behind the mark', async () => {
+        const mark = nowSeconds() - 100;
+        seedMark(mark);
+
+        const {
+            connections: [connection]
+        } = await startService();
+
+        expect(
+            relays.get(connection.relayUrl)!.filters.get(connection.pubkey)
+        ).toEqual({ since: mark - window });
+    });
+
+    it('does not ask for requests after now when the mark is ahead of the clock', async () => {
+        const started = nowSeconds();
+        seedMark(started + 24 * 60 * 60);
+
+        const {
+            connections: [connection]
+        } = await startService();
+
+        const filter = relays
+            .get(connection.relayUrl)!
+            .filters.get(connection.pubkey) as { since: number };
+        expect(filter.since).toBeGreaterThanOrEqual(started - window);
+        expect(filter.since).toBeLessThanOrEqual(nowSeconds() - window);
+    });
+
+    it('forgets the marks of a connection that no longer exists', async () => {
+        const mark = nowSeconds() - 100;
+        seedMarks({ 'conn-1': mark, deleted: mark });
+
+        await startService();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(storedMarks()).toEqual({ 'conn-1': mark });
+    });
+
+    it("keeps another wallet's marks when the connections are loaded", async () => {
+        const mark = nowSeconds() - 100;
+        seedMarks({ 'conn-1': mark, 'conn-2': mark });
+
+        const { store } = await startService([
+            {},
+            { nodePubkey: 'another-node-pubkey' }
+        ]);
+        await store.loadConnections();
+        await jest.advanceTimersByTimeAsync(0);
+
+        expect(store.connections.map((c) => c.id)).toEqual(['conn-1']);
+        expect((store as any).requestMarks.get('conn-2')).toBe(mark);
+    });
+
+    it('drops the mark of a deleted connection from memory', async () => {
+        seedMark(nowSeconds() - 100);
+        const {
+            store,
+            connections: [connection]
+        } = await startService();
+        await (store as any).loadProcessedEventIds();
+        expect((store as any).requestMarks.has(connection.id)).toBe(true);
+
+        const deletion = store.deleteConnection(connection.id);
+        await jest.advanceTimersByTimeAsync(RELAY_RELEASE_GRACE_MS);
+        await deletion;
+
+        expect((store as any).requestMarks.has(connection.id)).toBe(false);
+    });
+
+    it('removes the marks with the rest of the connection data', async () => {
+        seedMark(nowSeconds() - 100);
+        const { store } = await startService();
+
+        await store.deleteAllConnectionData();
+
+        expect(storedItems.has(NWC_PROCESSED_EVENTS_KEY)).toBe(false);
+    });
+
+    it('keeps the value removed when a write is running during the delete', async () => {
+        const {
+            store,
+            connections: [connection]
+        } = await startService();
+        const write = holdNextWrite(NWC_PROCESSED_EVENTS_KEY);
+        const claim = clientFor(connection).recordEvent('a'.repeat(64));
+        await write.entered;
+
+        const deletion = store.deleteAllConnectionData();
+        await jest.advanceTimersByTimeAsync(RELAY_RELEASE_GRACE_MS);
+        write.release();
+        await claim;
+        await deletion;
+
+        expect(storedItems.has(NWC_PROCESSED_EVENTS_KEY)).toBe(false);
+    });
+
+    it('does not write the marks back after the connection data was deleted', async () => {
+        seedMark(nowSeconds() - 100);
+        const { store } = await startService();
+        await (store as any).loadProcessedEventIds();
+
+        await store.deleteAllConnectionData();
+        await (store as any).saveProcessedEventIds();
+
+        expect(storedMarks()).toEqual({});
+    });
 });
 
 describe('NostrWalletConnectStore scheduled save', () => {

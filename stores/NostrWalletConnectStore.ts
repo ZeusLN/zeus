@@ -83,8 +83,11 @@ export const NWC_CLIENT_KEYS = 'zeus-nwc-client-keys';
 export const NWC_SERVICE_KEYS = 'zeus-nwc-service-keys';
 // Request event ids already claimed, by connection id. Kept apart from the
 // connections so a request does not rewrite them and a reload cannot drop a
-// claim.
+// claim. The same value holds the request marks (see acceptRequestEvent).
 export const NWC_PROCESSED_EVENTS_KEY = 'zeus-nwc-processed-events';
+// The entry of that value with the created_at of the newest request each
+// connection accepted, by connection id. The other entries are id lists.
+const REQUEST_MARKS_ENTRY = 'marks';
 export const NWC_CASHU_ENABLED = 'zeus-nwc-cashu-enabled';
 export const NWC_LUD16_ENABLED = 'zeus-nwc-lud16-enabled';
 
@@ -269,6 +272,11 @@ export default class NostrWalletConnectStore {
     private _processedEventsWrite: Promise<void> = Promise.resolve();
     // The write queued behind the running one, if it has not started yet
     private queuedProcessedEventsWrite: Promise<void> | undefined;
+    // The created_at of the newest request each connection accepted, loaded
+    // and saved with the ids above. Requests older than the replay window
+    // behind it are ignored, which covers the events whose ids are no longer
+    // remembered.
+    private requestMarks = new Map<string, number>();
     private resetInFlight: Promise<void> | null = null;
     // Bumped by every teardown, so an initializeService() that a reset ran
     // during (node switch, Android Stop Service) does not finish over it
@@ -562,7 +570,31 @@ export default class NostrWalletConnectStore {
             console.warn('NWC: ignoring expired request', event?.id);
             return false;
         }
+
+        // A request older than the replay window behind the newest one this
+        // connection accepted is a replay or a late delivery
+        const connection = this.connections.find(
+            (c) => c.pubkey === event?.pubkey
+        );
+        if (connection) {
+            await this.tryLoadRequestMarks();
+            if (
+                NostrConnectUtils.isRequestEventBehindMark(
+                    event,
+                    this.requestMarks.get(connection.id),
+                    nowSeconds
+                )
+            ) {
+                console.warn(
+                    'NWC: ignoring request behind the mark',
+                    event?.id
+                );
+                return false;
+            }
+        }
+
         if (NostrConnectUtils.isRequestEventRecent(event, nowSeconds)) {
+            this.advanceRequestMark(connection, event, nowSeconds);
             return true;
         }
 
@@ -593,7 +625,41 @@ export default class NostrWalletConnectStore {
             );
             return false;
         }
+        this.advanceRequestMark(connection, event, nowSeconds);
         return true;
+    }
+
+    // A failed read is logged by recordNwcRequestEvent, which reads the same
+    // value and skips the request
+    private async tryLoadRequestMarks(): Promise<void> {
+        try {
+            await this.loadProcessedEventIds();
+        } catch {}
+    }
+
+    /**
+     * Moves a connection's mark up to the created_at of a request it
+     * accepted, but never past now: a request dated in the future must not
+     * make the ones that follow it look old. The mark is not saved here:
+     * recordNwcRequestEvent saves it with the request's id.
+     */
+    private advanceRequestMark(
+        connection: NWCConnection | undefined,
+        event: { created_at?: number },
+        nowSeconds: number
+    ): void {
+        const createdAt = event?.created_at;
+        if (
+            !connection ||
+            typeof createdAt !== 'number' ||
+            !Number.isFinite(createdAt)
+        ) {
+            return;
+        }
+        const mark = Math.min(createdAt, nowSeconds);
+        const current = this.requestMarks.get(connection.id);
+        if (current !== undefined && mark <= current) return;
+        this.requestMarks.set(connection.id, mark);
     }
 
     @action
@@ -918,6 +984,7 @@ export default class NostrWalletConnectStore {
                     connectionId
                 );
                 this.makeInvoiceTimestampsByConnection.delete(connectionId);
+                this.requestMarks.delete(connectionId);
                 let hadInFlight = false;
                 if (this.inFlightHandlersByConnection.get(connectionId)?.size) {
                     runInAction(() => {
@@ -1105,6 +1172,7 @@ export default class NostrWalletConnectStore {
         await Storage.removeItem(NWC_CLIENT_KEYS);
         await Storage.removeItem(NWC_SERVICE_KEYS);
         this.processedEventIds.clear();
+        this.requestMarks.clear();
         await this._processedEventsWrite;
         await Storage.removeItem(NWC_PROCESSED_EVENTS_KEY);
     };
@@ -2376,9 +2444,22 @@ export default class NostrWalletConnectStore {
                     )
                 );
             }
+            // Ask the relay only for requests newer than the replay window
+            // behind the newest one this connection accepted; acceptRequestEvent
+            // holds the ones a relay sends anyway to the same bound
+            await this.tryLoadRequestMarks();
+            const floor = NostrConnectUtils.requestMarkFloor(
+                this.requestMarks.get(connection.id)
+            );
+            const filter =
+                floor !== undefined && floor > 0 ? { since: floor } : undefined;
             const unsubscribe = await retry({
                 fn: async () => {
-                    return await nwcWalletService.subscribe(keypair, handler);
+                    return await nwcWalletService.subscribe(
+                        keypair,
+                        handler,
+                        filter
+                    );
                 },
                 maxRetries: MAX_RELAY_ATTEMPTS,
                 exponentialBackoff: true
@@ -2475,6 +2556,18 @@ export default class NostrWalletConnectStore {
             this.processedEventIdsLoad = (async () => {
                 const data = await Storage.getItem(NWC_PROCESSED_EVENTS_KEY);
                 const stored = data ? JSON.parse(data) : {};
+                const marks = stored[REQUEST_MARKS_ENTRY] ?? {};
+                for (const [connectionId, mark] of Object.entries(marks)) {
+                    if (typeof mark !== 'number' || !Number.isFinite(mark)) {
+                        continue;
+                    }
+                    // A request accepted while the read failed may have
+                    // moved the mark past the stored one
+                    this.requestMarks.set(
+                        connectionId,
+                        Math.max(mark, this.requestMarks.get(connectionId) ?? 0)
+                    );
+                }
                 for (const [connectionId, ids] of Object.entries(stored)) {
                     if (!Array.isArray(ids)) continue;
                     this.processedEventIds.set(
@@ -2494,7 +2587,7 @@ export default class NostrWalletConnectStore {
     }
 
     /**
-     * Saves every claimed id. A claim made before the queued write starts
+     * Saves every claimed id and the request marks. A claim made before the queued write starts
      * is in that write, so a burst of requests queues one write behind the
      * running one instead of one full-size write each.
      */
@@ -2507,7 +2600,10 @@ export default class NostrWalletConnectStore {
             this.queuedProcessedEventsWrite = undefined;
             await Storage.setItem(
                 NWC_PROCESSED_EVENTS_KEY,
-                JSON.stringify(Object.fromEntries(this.processedEventIds))
+                JSON.stringify({
+                    ...Object.fromEntries(this.processedEventIds),
+                    [REQUEST_MARKS_ENTRY]: Object.fromEntries(this.requestMarks)
+                })
             );
         });
         this.queuedProcessedEventsWrite = run;
@@ -2519,8 +2615,8 @@ export default class NostrWalletConnectStore {
     }
 
     /**
-     * Forgets the ids of connections that no longer exist. Called with the
-     * connections of every wallet when they are loaded.
+     * Forgets the ids and marks of connections that no longer exist. Called
+     * with the connections of every wallet when they are loaded.
      */
     private async pruneProcessedEventIds(
         connectionIds: Set<string>
@@ -2530,6 +2626,12 @@ export default class NostrWalletConnectStore {
         for (const id of [...this.processedEventIds.keys()]) {
             if (!connectionIds.has(id)) {
                 this.processedEventIds.delete(id);
+                pruned = true;
+            }
+        }
+        for (const id of [...this.requestMarks.keys()]) {
+            if (!connectionIds.has(id)) {
+                this.requestMarks.delete(id);
                 pruned = true;
             }
         }
