@@ -86,7 +86,7 @@ const renderView = async (
     params: any = {},
     InvoicesStore = makeInvoicesStore(),
     navigation: any = { addListener: jest.fn(() => jest.fn()) },
-    CashuStore: any = { totalBalanceSats: 0 }
+    CashuStore: any = { spendableBalanceSats: 0 }
 ) => {
     await render(
         <ChoosePaymentMethod
@@ -454,6 +454,43 @@ describe('ChoosePaymentMethod Lightning fee estimate', () => {
     });
 });
 
+// CDK can hold a balance at a mint that is not in mintUrls (#6085). No send
+// or pay flow draws from it, so the screen does not offer ecash for it.
+describe('ChoosePaymentMethod ecash at unlisted mints', () => {
+    beforeEach(() => {
+        jest.mocked(BackendUtils.supportsChannelManagement).mockReturnValue(
+            false
+        );
+        jest.mocked(BackendUtils.supportsCashuWallet).mockReturnValue(true);
+        balances = { lightningBalance: 0, totalBlockchainBalance: 0 };
+        channels = undefined;
+    });
+
+    afterEach(() => {
+        jest.mocked(BackendUtils.supportsCashuWallet).mockReturnValue(false);
+    });
+
+    it('marks ecash insufficient for an amount only that balance covers', async () => {
+        // 1,000 sats at a listed mint and 5,000 at an unlisted one
+        const CashuStore = {
+            totalBalanceSats: 6000,
+            spendableBalanceSats: 1000,
+            getPayReq: jest.fn(async (): Promise<any> => ({}))
+        };
+
+        await renderView(
+            { satAmount: '3000' },
+            undefined,
+            undefined,
+            CashuStore
+        );
+        await flush();
+
+        expect(notEnoughShown()).toBe(true);
+        expect(list().ecashBalance).toBe(1000);
+    });
+});
+
 // The screen quotes the invoice for its own ecash fee row. Nothing is
 // shared through CashuStore, so a CashuPaymentRequest open lower in the
 // stack keeps the invoice and quotes it is reviewing
@@ -471,7 +508,7 @@ describe('ChoosePaymentMethod ecash fee estimate', () => {
     // CashuStore as the screen uses it: it quotes what it is asked to and
     // keeps nothing
     const makeCashuStore = () => ({
-        totalBalanceSats: 50000,
+        spendableBalanceSats: 50000,
         getPayReq: jest.fn(async (): Promise<any> => planFor())
     });
 

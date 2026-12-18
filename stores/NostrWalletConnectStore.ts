@@ -3205,7 +3205,7 @@ export default class NostrWalletConnectStore {
                 };
             }
             const balance = this.isCashuConfigured
-                ? this.cashuStore.totalBalanceSats
+                ? this.cashuStore.spendableBalanceSats
                 : (await this.balanceStore.getLightningBalance(true))
                       ?.lightningBalance;
             return {
@@ -4508,7 +4508,7 @@ export default class NostrWalletConnectStore {
             return { result: undefined, error: budgetCheck.error };
         }
 
-        const currentBalance = this.cashuStore.totalBalanceSats || 0;
+        const currentBalance = this.cashuStore.spendableBalanceSats || 0;
         if (currentBalance < amountSats) {
             return NostrConnectUtils.createNip47Error(
                 localeString(
@@ -5892,7 +5892,7 @@ export default class NostrWalletConnectStore {
                     runInAction(() => {
                         this.maxBudgetSource = 'cashu';
                         this.maxBudgetLimit =
-                            this.cashuStore.totalBalanceSats || 0;
+                            this.cashuStore.spendableBalanceSats || 0;
                     });
                 } else {
                     const balance = await this.balanceStore.getLightningBalance(

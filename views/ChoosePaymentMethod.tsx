@@ -292,7 +292,7 @@ export default class ChoosePaymentMethod extends React.Component<
     hasInsufficientFunds = () => {
         const { BalanceStore, CashuStore } = this.props;
         const { totalBlockchainBalance } = BalanceStore!;
-        const { totalBalanceSats: ecashBalance } = CashuStore!;
+        const { spendableBalanceSats: ecashBalance } = CashuStore!;
         const {
             value,
             lightning,
@@ -363,7 +363,7 @@ export default class ChoosePaymentMethod extends React.Component<
 
         const { accounts } = UTXOsStore!;
         const { totalBlockchainBalance } = BalanceStore!;
-        const { totalBalanceSats } = CashuStore!;
+        const { spendableBalanceSats } = CashuStore!;
 
         const isWithdraw = lnurlParams?.tag === 'withdrawRequest';
         // only fixed-amount withdraws (min === max) have a single
@@ -476,7 +476,7 @@ export default class ChoosePaymentMethod extends React.Component<
                             : undefined
                     }
                     onchainBalance={totalBlockchainBalance}
-                    ecashBalance={totalBalanceSats}
+                    ecashBalance={spendableBalanceSats}
                     accounts={accounts}
                 />
 

@@ -59,6 +59,7 @@ jest.mock('../storage', () => ({
     KEY_PREFIX: 'zeus:'
 }));
 
+import { autorun } from 'mobx';
 import CashuStore from './CashuStore';
 import CashuDevKit from '../cashu-cdk';
 import Storage from '../storage';
@@ -413,5 +414,53 @@ describe('CashuStore mints that are in CDK but not in the mint list', () => {
             { mintUrl: SWEEP, balance: 100 },
             { mintUrl: 'https://approved.mint/path', balance: 5 }
         ]);
+    });
+
+    it('leaves the balances at unlisted mints out of the spendable balance', async () => {
+        await load([SWEEP, SWEEP_2]);
+        store.mintBalances = {
+            [APPROVED]: 1000,
+            [SWEEP]: 5000,
+            [SWEEP_2]: 2000
+        };
+        store.totalBalanceSats = 8000;
+
+        expect(store.spendableBalanceSats).toBe(1000);
+        expect(store.totalBalanceSats).toBe(8000);
+
+        store.mintUrls = [APPROVED, SWEEP];
+
+        expect(store.spendableBalanceSats).toBe(6000);
+    });
+
+    // removeMint reads the total from CDK again but leaves mintBalances as
+    // they were until the next sync
+    it('leaves out a mint removed with a balance before the next sync', async () => {
+        const REMOVED = 'https://removed.mint';
+        await load();
+        store.mintUrls = [APPROVED, REMOVED];
+        store.mintBalances = { [APPROVED]: 1000, [REMOVED]: 5000 };
+        store.totalBalanceSats = 6000;
+        cdk.getMintUrls.mockResolvedValue([APPROVED]);
+        cdk.getTotalBalance.mockResolvedValue(1000);
+
+        await store.removeMint(REMOVED);
+
+        expect(store.totalBalanceSats).toBe(1000);
+        expect(store.spendableBalanceSats).toBe(1000);
+    });
+
+    // A sync replaces mintBalances with a new object
+    it('does not run observers again when only an unlisted mint balance changes', async () => {
+        await load();
+        store.mintBalances = { [APPROVED]: 1000, [SWEEP]: 5000 };
+        const seen: number[] = [];
+        const dispose = autorun(() => seen.push(store.spendableBalanceSats));
+
+        store.mintBalances = { [APPROVED]: 1000, [SWEEP]: 3000 };
+        store.mintBalances = { [APPROVED]: 1200, [SWEEP]: 3000 };
+        dispose();
+
+        expect(seen).toEqual([1000, 1200]);
     });
 });
