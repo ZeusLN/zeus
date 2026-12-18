@@ -23,6 +23,7 @@ jest.mock('../../zeus_modules/@lightninglabs/lnc-rn', () => ({}));
 import LncCredentialStore, {
     LNC_STORAGE_KEY,
     hash,
+    lncPairingPhrases,
     forgetCredentials,
     rememberCredentials
 } from './credentialStore';
@@ -43,6 +44,54 @@ describe('hash', () => {
     it('is the sha256 hex of the pairing phrase', () => {
         expect(hash(PHRASE)).toBe(PHRASE_HASH);
         expect(LNC_STORAGE_KEY).toBe('lnc-rn');
+    });
+});
+
+describe('lncPairingPhrases', () => {
+    const lnc = (pairingPhrase: unknown) => ({
+        implementation: 'lightning-node-connect',
+        pairingPhrase
+    });
+
+    it('returns the pairing phrases of the LNC wallets in order', () => {
+        expect(lncPairingPhrases([lnc('first'), lnc('second')])).toEqual([
+            'first',
+            'second'
+        ]);
+    });
+
+    it('skips nodes that are not LNC wallets', () => {
+        expect(
+            lncPairingPhrases([
+                { implementation: 'lnd', pairingPhrase: 'not lnc' },
+                lnc('lnc')
+            ])
+        ).toEqual(['lnc']);
+    });
+
+    it('skips missing, empty and non-string pairing phrases', () => {
+        expect(
+            lncPairingPhrases([
+                lnc(undefined),
+                lnc(''),
+                lnc(42),
+                lnc(['phrase']),
+                lnc('kept')
+            ])
+        ).toEqual(['kept']);
+    });
+
+    it('skips entries that are not objects', () => {
+        expect(
+            lncPairingPhrases([null, undefined, 'lnc', lnc('kept')])
+        ).toEqual(['kept']);
+    });
+
+    it('returns nothing for a list that is not an array', () => {
+        expect(lncPairingPhrases(undefined)).toEqual([]);
+        expect(lncPairingPhrases(null)).toEqual([]);
+        expect(lncPairingPhrases({ 0: lnc('phrase'), length: 1 })).toEqual([]);
+        expect(lncPairingPhrases('phrase')).toEqual([]);
     });
 });
 
