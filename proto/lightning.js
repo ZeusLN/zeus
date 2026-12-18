@@ -3000,7 +3000,7 @@ export const lnrpc = $root.lnrpc = (() => {
         LookupHtlcResolutionRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -3337,7 +3337,7 @@ export const lnrpc = $root.lnrpc = (() => {
         LookupHtlcResolutionResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -3599,7 +3599,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SubscribeCustomMessagesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -3896,7 +3896,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CustomMessage.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -4248,7 +4248,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendCustomMessageRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -4560,7 +4560,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendCustomMessageResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -4812,7 +4812,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SubscribeOnionMessagesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -5117,7 +5117,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.reply_path = $root.lnrpc.BlindedPath.decode(reader, reader.uint32(), $undefined, _depth + 1, message.reply_path);
+                        message.reply_path = $root.lnrpc.BlindedPath.decode(reader, reader.size(), $undefined, _depth + 1, message.reply_path);
                         continue;
                     }
                 case 5: {
@@ -5134,7 +5134,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -5193,7 +5193,7 @@ export const lnrpc = $root.lnrpc = (() => {
         OnionMessageUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -5621,7 +5621,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendOnionMessageRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -5942,7 +5942,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendOnionMessageResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -6272,7 +6272,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 6: {
@@ -6314,7 +6314,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Utxo.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -6828,7 +6828,7 @@ export const lnrpc = $root.lnrpc = (() => {
         OutputDetail.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -7388,7 +7388,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.output_details && message.output_details.length))
                             message.output_details = [];
-                        message.output_details.push($root.lnrpc.OutputDetail.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.output_details.push($root.lnrpc.OutputDetail.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 9: {
@@ -7414,7 +7414,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.previous_outpoints && message.previous_outpoints.length))
                             message.previous_outpoints = [];
-                        message.previous_outpoints.push($root.lnrpc.PreviousOutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.previous_outpoints.push($root.lnrpc.PreviousOutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -7447,7 +7447,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Transaction.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -7750,6 +7750,7 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {string|null} [account] GetTransactionsRequest account
          * @property {number|null} [index_offset] GetTransactionsRequest index_offset
          * @property {number|null} [max_transactions] GetTransactionsRequest max_transactions
+         * @property {boolean|null} [reverse] GetTransactionsRequest reverse
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -7822,6 +7823,14 @@ export const lnrpc = $root.lnrpc = (() => {
         GetTransactionsRequest.prototype.max_transactions = 0;
 
         /**
+         * GetTransactionsRequest reverse.
+         * @member {boolean} reverse
+         * @memberof lnrpc.GetTransactionsRequest
+         * @instance
+         */
+        GetTransactionsRequest.prototype.reverse = false;
+
+        /**
          * Creates a new GetTransactionsRequest instance using the specified properties.
          * @function create
          * @memberof lnrpc.GetTransactionsRequest
@@ -7863,6 +7872,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.index_offset);
             if (message.max_transactions != null && $Object.hasOwnProperty.call(message, "max_transactions") && message.max_transactions !== 0)
                 writer.uint32(/* id 5, wireType 0 =*/40).uint32(message.max_transactions);
+            if (message.reverse != null && $Object.hasOwnProperty.call(message, "reverse") && message.reverse !== false)
+                writer.uint32(/* id 6, wireType 0 =*/48).bool(message.reverse);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -7965,6 +7976,15 @@ export const lnrpc = $root.lnrpc = (() => {
                             delete message.max_transactions;
                         continue;
                     }
+                case 6: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.reverse = value;
+                        else
+                            delete message.reverse;
+                        continue;
+                    }
                 }
                 reader.skipType(wireType, _depth, tag);
                 if (!reader.discardUnknown) {
@@ -7995,7 +8015,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetTransactionsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -8028,6 +8048,9 @@ export const lnrpc = $root.lnrpc = (() => {
             if (message.max_transactions != null && $Object.hasOwnProperty.call(message, "max_transactions"))
                 if (!$util.isInteger(message.max_transactions))
                     return "max_transactions: integer expected";
+            if (message.reverse != null && $Object.hasOwnProperty.call(message, "reverse"))
+                if (typeof message.reverse !== "boolean")
+                    return "reverse: boolean expected";
             return null;
         };
 
@@ -8064,6 +8087,9 @@ export const lnrpc = $root.lnrpc = (() => {
             if (object.max_transactions != null)
                 if ($Number(object.max_transactions) !== 0)
                     message.max_transactions = object.max_transactions >>> 0;
+            if (object.reverse != null)
+                if (object.reverse)
+                    message.reverse = $Boolean(object.reverse);
             return message;
         };
 
@@ -8090,6 +8116,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.account = "";
                 object.index_offset = 0;
                 object.max_transactions = 0;
+                object.reverse = false;
             }
             if (message.start_height != null && $Object.hasOwnProperty.call(message, "start_height"))
                 object.start_height = message.start_height;
@@ -8101,6 +8128,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.index_offset = message.index_offset;
             if (message.max_transactions != null && $Object.hasOwnProperty.call(message, "max_transactions"))
                 object.max_transactions = message.max_transactions;
+            if (message.reverse != null && $Object.hasOwnProperty.call(message, "reverse"))
+                object.reverse = message.reverse;
             return object;
         };
 
@@ -8297,7 +8326,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.transactions && message.transactions.length))
                             message.transactions = [];
-                        message.transactions.push($root.lnrpc.Transaction.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.transactions.push($root.lnrpc.Transaction.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -8348,7 +8377,7 @@ export const lnrpc = $root.lnrpc = (() => {
         TransactionDetails.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -8747,7 +8776,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FeeLimit.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -9389,7 +9418,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelAcceptRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -10178,7 +10207,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelAcceptResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -10659,7 +10688,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelPoint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -11004,7 +11033,7 @@ export const lnrpc = $root.lnrpc = (() => {
         OutPoint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -11327,7 +11356,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PreviousOutPoint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -11632,7 +11661,7 @@ export const lnrpc = $root.lnrpc = (() => {
         LightningAddress.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -11958,7 +11987,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.AddrToAmount === $util.emptyObject)
                             message.AddrToAmount = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -12030,7 +12059,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.inputs && message.inputs.length))
                             message.inputs = [];
-                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -12063,7 +12092,7 @@ export const lnrpc = $root.lnrpc = (() => {
         EstimateFeeRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -12476,7 +12505,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.inputs && message.inputs.length))
                             message.inputs = [];
-                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -12509,7 +12538,7 @@ export const lnrpc = $root.lnrpc = (() => {
         EstimateFeeResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -12922,7 +12951,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.AddrToAmount === $util.emptyObject)
                             message.AddrToAmount = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -13046,7 +13075,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendManyRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -13464,7 +13493,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendManyResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -13907,7 +13936,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.outpoints && message.outpoints.length))
                             message.outpoints = [];
-                        message.outpoints.push($root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.outpoints.push($root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -13940,7 +13969,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendCoinsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -14386,7 +14415,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SendCoinsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -14701,7 +14730,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListUnspentRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -14963,7 +14992,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.utxos && message.utxos.length))
                             message.utxos = [];
-                        message.utxos.push($root.lnrpc.Utxo.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.utxos.push($root.lnrpc.Utxo.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -14996,7 +15025,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListUnspentResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -15329,7 +15358,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NewAddressRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -15641,7 +15670,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NewAddressResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -15936,7 +15965,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SignMessageRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -16230,7 +16259,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SignMessageResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -16525,7 +16554,7 @@ export const lnrpc = $root.lnrpc = (() => {
         VerifyMessageRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -16839,7 +16868,7 @@ export const lnrpc = $root.lnrpc = (() => {
         VerifyMessageResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -17110,7 +17139,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.addr = $root.lnrpc.LightningAddress.decode(reader, reader.uint32(), $undefined, _depth + 1, message.addr);
+                        message.addr = $root.lnrpc.LightningAddress.decode(reader, reader.size(), $undefined, _depth + 1, message.addr);
                         continue;
                     }
                 case 2: {
@@ -17161,7 +17190,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ConnectPeerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -17475,7 +17504,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ConnectPeerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -17750,7 +17779,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DisconnectPeerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -18025,7 +18054,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DisconnectPeerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -18440,7 +18469,7 @@ export const lnrpc = $root.lnrpc = (() => {
         HTLC.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -18980,7 +19009,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelConstraints.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -19856,7 +19885,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.pending_htlcs && message.pending_htlcs.length))
                             message.pending_htlcs = [];
-                        message.pending_htlcs.push($root.lnrpc.HTLC.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_htlcs.push($root.lnrpc.HTLC.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 16: {
@@ -19979,13 +20008,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 29: {
                         if (wireType !== 2)
                             break;
-                        message.local_constraints = $root.lnrpc.ChannelConstraints.decode(reader, reader.uint32(), $undefined, _depth + 1, message.local_constraints);
+                        message.local_constraints = $root.lnrpc.ChannelConstraints.decode(reader, reader.size(), $undefined, _depth + 1, message.local_constraints);
                         continue;
                     }
                 case 30: {
                         if (wireType !== 2)
                             break;
-                        message.remote_constraints = $root.lnrpc.ChannelConstraints.decode(reader, reader.uint32(), $undefined, _depth + 1, message.remote_constraints);
+                        message.remote_constraints = $root.lnrpc.ChannelConstraints.decode(reader, reader.size(), $undefined, _depth + 1, message.remote_constraints);
                         continue;
                     }
                 case 31: {
@@ -20086,7 +20115,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Channel.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -21171,7 +21200,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListChannelsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -21469,7 +21498,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channels && message.channels.length))
                             message.channels = [];
-                        message.channels.push($root.lnrpc.Channel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channels.push($root.lnrpc.Channel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -21502,7 +21531,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListChannelsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -21819,7 +21848,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AliasMap.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -22120,7 +22149,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListAliasesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -22345,7 +22374,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.alias_maps && message.alias_maps.length))
                             message.alias_maps = [];
-                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -22378,7 +22407,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListAliasesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -22929,7 +22958,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.resolutions && message.resolutions.length))
                             message.resolutions = [];
-                        message.resolutions.push($root.lnrpc.Resolution.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.resolutions.push($root.lnrpc.Resolution.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 14: {
@@ -22994,7 +23023,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelCloseSummary.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -23690,7 +23719,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 4: {
@@ -23741,7 +23770,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Resolution.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -24223,7 +24252,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ClosedChannelsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -24512,7 +24541,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channels && message.channels.length))
                             message.channels = [];
-                        message.channels.push($root.lnrpc.ChannelCloseSummary.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channels.push($root.lnrpc.ChannelCloseSummary.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -24545,7 +24574,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ClosedChannelsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -24680,6 +24709,7 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {number|null} [flap_count] Peer flap_count
          * @property {Long|null} [last_flap_ns] Peer last_flap_ns
          * @property {Uint8Array|null} [last_ping_payload] Peer last_ping_payload
+         * @property {lnrpc.OnionMessageStats.$Properties|null} [onion_message_stats] Peer onion_message_stats
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -24826,6 +24856,14 @@ export const lnrpc = $root.lnrpc = (() => {
         Peer.prototype.last_ping_payload = $util.newBuffer([]);
 
         /**
+         * Peer onion_message_stats.
+         * @member {lnrpc.OnionMessageStats.$Properties|null|undefined} onion_message_stats
+         * @memberof lnrpc.Peer
+         * @instance
+         */
+        Peer.prototype.onion_message_stats = null;
+
+        /**
          * Creates a new Peer instance using the specified properties.
          * @function create
          * @memberof lnrpc.Peer
@@ -24889,6 +24927,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 writer.uint32(/* id 14, wireType 0 =*/112).int64(message.last_flap_ns);
             if (message.last_ping_payload != null && $Object.hasOwnProperty.call(message, "last_ping_payload") && message.last_ping_payload.length)
                 writer.uint32(/* id 15, wireType 2 =*/122).bytes(message.last_ping_payload);
+            if (message.onion_message_stats != null && $Object.hasOwnProperty.call(message, "onion_message_stats"))
+                $root.lnrpc.OnionMessageStats.encode(message.onion_message_stats, writer.uint32(/* id 16, wireType 2 =*/130).fork(), _depth + 1).ldelim();
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -25032,7 +25072,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -25050,7 +25090,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -25066,7 +25106,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.errors && message.errors.length))
                             message.errors = [];
-                        message.errors.push($root.lnrpc.TimestampedError.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.errors.push($root.lnrpc.TimestampedError.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 13: {
@@ -25094,6 +25134,12 @@ export const lnrpc = $root.lnrpc = (() => {
                             message.last_ping_payload = value;
                         else
                             delete message.last_ping_payload;
+                        continue;
+                    }
+                case 16: {
+                        if (wireType !== 2)
+                            break;
+                        message.onion_message_stats = $root.lnrpc.OnionMessageStats.decode(reader, reader.size(), $undefined, _depth + 1, message.onion_message_stats);
                         continue;
                     }
                 }
@@ -25126,7 +25172,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Peer.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -25203,6 +25249,11 @@ export const lnrpc = $root.lnrpc = (() => {
             if (message.last_ping_payload != null && $Object.hasOwnProperty.call(message, "last_ping_payload"))
                 if (!(message.last_ping_payload && typeof message.last_ping_payload.length === "number" || $util.isString(message.last_ping_payload)))
                     return "last_ping_payload: buffer expected";
+            if (message.onion_message_stats != null && $Object.hasOwnProperty.call(message, "onion_message_stats")) {
+                let error = $root.lnrpc.OnionMessageStats.verify(message.onion_message_stats, _depth + 1);
+                if (error)
+                    return "onion_message_stats." + error;
+            }
             return null;
         };
 
@@ -25346,6 +25397,11 @@ export const lnrpc = $root.lnrpc = (() => {
                         $util.base64.decode(object.last_ping_payload, message.last_ping_payload = $util.newBuffer($util.base64.length(object.last_ping_payload)), 0);
                     else if (object.last_ping_payload.length >= 0)
                         message.last_ping_payload = object.last_ping_payload;
+            if (object.onion_message_stats != null) {
+                if (!$util.isObject(object.onion_message_stats))
+                    throw $TypeError(".lnrpc.Peer.onion_message_stats: object expected");
+                message.onion_message_stats = $root.lnrpc.OnionMessageStats.fromObject(object.onion_message_stats, _depth + 1);
+            }
             return message;
         };
 
@@ -25413,6 +25469,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     if (options.bytes !== $Array)
                         object.last_ping_payload = $util.newBuffer(object.last_ping_payload);
                 }
+                object.onion_message_stats = null;
             }
             if (message.pub_key != null && $Object.hasOwnProperty.call(message, "pub_key"))
                 object.pub_key = message.pub_key;
@@ -25482,6 +25539,8 @@ export const lnrpc = $root.lnrpc = (() => {
                     object.last_flap_ns = options.longs === $String ? $util.Long.prototype.toString.call(message.last_flap_ns) : options.longs === $Number ? new $util.LongBits(message.last_flap_ns.low >>> 0, message.last_flap_ns.high >>> 0).toNumber() : message.last_flap_ns;
             if (message.last_ping_payload != null && $Object.hasOwnProperty.call(message, "last_ping_payload"))
                 object.last_ping_payload = options.bytes === $String ? $util.base64.encode(message.last_ping_payload, 0, message.last_ping_payload.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.last_ping_payload) : message.last_ping_payload;
+            if (message.onion_message_stats != null && $Object.hasOwnProperty.call(message, "onion_message_stats"))
+                object.onion_message_stats = $root.lnrpc.OnionMessageStats.toObject(message.onion_message_stats, options, _depth + 1);
             return object;
         };
 
@@ -25529,6 +25588,523 @@ export const lnrpc = $root.lnrpc = (() => {
         })();
 
         return Peer;
+    })();
+
+    lnrpc.OnionMessageStats = (function() {
+
+        /**
+         * Properties of an OnionMessageStats.
+         * @typedef {Object} lnrpc.OnionMessageStats.$Properties
+         * @property {Long|null} [bytes_recv] OnionMessageStats bytes_recv
+         * @property {Long|null} [bytes_sent] OnionMessageStats bytes_sent
+         * @property {Long|null} [dropped_peer] OnionMessageStats dropped_peer
+         * @property {Long|null} [dropped_freebie] OnionMessageStats dropped_freebie
+         * @property {Long|null} [dropped_global] OnionMessageStats dropped_global
+         * @property {Long|null} [dropped_no_channel] OnionMessageStats dropped_no_channel
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of an OnionMessageStats.
+         * @memberof lnrpc
+         * @interface IOnionMessageStats
+         * @augments lnrpc.OnionMessageStats.$Properties
+         * @deprecated Use lnrpc.OnionMessageStats.$Properties instead.
+         */
+
+        /**
+         * Shape of an OnionMessageStats.
+         * @typedef {lnrpc.OnionMessageStats.$Properties} lnrpc.OnionMessageStats.$Shape
+         */
+
+        /**
+         * Constructs a new OnionMessageStats.
+         * @memberof lnrpc
+         * @classdesc Represents an OnionMessageStats.
+         * @constructor
+         * @param {lnrpc.OnionMessageStats.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const OnionMessageStats = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * OnionMessageStats bytes_recv.
+         * @member {Long} bytes_recv
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.bytes_recv = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OnionMessageStats bytes_sent.
+         * @member {Long} bytes_sent
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.bytes_sent = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OnionMessageStats dropped_peer.
+         * @member {Long} dropped_peer
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.dropped_peer = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OnionMessageStats dropped_freebie.
+         * @member {Long} dropped_freebie
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.dropped_freebie = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OnionMessageStats dropped_global.
+         * @member {Long} dropped_global
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.dropped_global = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OnionMessageStats dropped_no_channel.
+         * @member {Long} dropped_no_channel
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         */
+        OnionMessageStats.prototype.dropped_no_channel = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * Creates a new OnionMessageStats instance using the specified properties.
+         * @function create
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {lnrpc.OnionMessageStats.$Properties=} [properties] Properties to set
+         * @returns {lnrpc.OnionMessageStats} OnionMessageStats instance
+         * @type {{
+         *   (properties: lnrpc.OnionMessageStats.$Shape): lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape;
+         *   (properties?: lnrpc.OnionMessageStats.$Properties): lnrpc.OnionMessageStats;
+         * }}
+         */
+        OnionMessageStats.create = function(properties) {
+            return new OnionMessageStats(properties);
+        };
+
+        /**
+         * Encodes the specified OnionMessageStats message. Does not implicitly {@link lnrpc.OnionMessageStats.verify|verify} messages.
+         * @function encode
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {lnrpc.OnionMessageStats.$Properties} message OnionMessageStats message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OnionMessageStats.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.bytes_recv != null && $Object.hasOwnProperty.call(message, "bytes_recv") && (typeof message.bytes_recv === "object" ? message.bytes_recv.low || message.bytes_recv.high : message.bytes_recv !== 0))
+                writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.bytes_recv);
+            if (message.bytes_sent != null && $Object.hasOwnProperty.call(message, "bytes_sent") && (typeof message.bytes_sent === "object" ? message.bytes_sent.low || message.bytes_sent.high : message.bytes_sent !== 0))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.bytes_sent);
+            if (message.dropped_peer != null && $Object.hasOwnProperty.call(message, "dropped_peer") && (typeof message.dropped_peer === "object" ? message.dropped_peer.low || message.dropped_peer.high : message.dropped_peer !== 0))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.dropped_peer);
+            if (message.dropped_freebie != null && $Object.hasOwnProperty.call(message, "dropped_freebie") && (typeof message.dropped_freebie === "object" ? message.dropped_freebie.low || message.dropped_freebie.high : message.dropped_freebie !== 0))
+                writer.uint32(/* id 4, wireType 0 =*/32).uint64(message.dropped_freebie);
+            if (message.dropped_global != null && $Object.hasOwnProperty.call(message, "dropped_global") && (typeof message.dropped_global === "object" ? message.dropped_global.low || message.dropped_global.high : message.dropped_global !== 0))
+                writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.dropped_global);
+            if (message.dropped_no_channel != null && $Object.hasOwnProperty.call(message, "dropped_no_channel") && (typeof message.dropped_no_channel === "object" ? message.dropped_no_channel.low || message.dropped_no_channel.high : message.dropped_no_channel !== 0))
+                writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.dropped_no_channel);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified OnionMessageStats message, length delimited. Does not implicitly {@link lnrpc.OnionMessageStats.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {lnrpc.OnionMessageStats.$Properties} message OnionMessageStats message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OnionMessageStats.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes an OnionMessageStats message from the specified reader or buffer.
+         * @function decode
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape} OnionMessageStats
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OnionMessageStats.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.lnrpc.OnionMessageStats();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.bytes_recv = value;
+                        else
+                            delete message.bytes_recv;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.bytes_sent = value;
+                        else
+                            delete message.bytes_sent;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.dropped_peer = value;
+                        else
+                            delete message.dropped_peer;
+                        continue;
+                    }
+                case 4: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.dropped_freebie = value;
+                        else
+                            delete message.dropped_freebie;
+                        continue;
+                    }
+                case 5: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.dropped_global = value;
+                        else
+                            delete message.dropped_global;
+                        continue;
+                    }
+                case 6: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.dropped_no_channel = value;
+                        else
+                            delete message.dropped_no_channel;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes an OnionMessageStats message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape} OnionMessageStats
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OnionMessageStats.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies an OnionMessageStats message.
+         * @function verify
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        OnionMessageStats.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.bytes_recv != null && $Object.hasOwnProperty.call(message, "bytes_recv"))
+                if (!$util.isInteger(message.bytes_recv) && !(message.bytes_recv && $util.isInteger(message.bytes_recv.low) && $util.isInteger(message.bytes_recv.high)))
+                    return "bytes_recv: integer|Long expected";
+            if (message.bytes_sent != null && $Object.hasOwnProperty.call(message, "bytes_sent"))
+                if (!$util.isInteger(message.bytes_sent) && !(message.bytes_sent && $util.isInteger(message.bytes_sent.low) && $util.isInteger(message.bytes_sent.high)))
+                    return "bytes_sent: integer|Long expected";
+            if (message.dropped_peer != null && $Object.hasOwnProperty.call(message, "dropped_peer"))
+                if (!$util.isInteger(message.dropped_peer) && !(message.dropped_peer && $util.isInteger(message.dropped_peer.low) && $util.isInteger(message.dropped_peer.high)))
+                    return "dropped_peer: integer|Long expected";
+            if (message.dropped_freebie != null && $Object.hasOwnProperty.call(message, "dropped_freebie"))
+                if (!$util.isInteger(message.dropped_freebie) && !(message.dropped_freebie && $util.isInteger(message.dropped_freebie.low) && $util.isInteger(message.dropped_freebie.high)))
+                    return "dropped_freebie: integer|Long expected";
+            if (message.dropped_global != null && $Object.hasOwnProperty.call(message, "dropped_global"))
+                if (!$util.isInteger(message.dropped_global) && !(message.dropped_global && $util.isInteger(message.dropped_global.low) && $util.isInteger(message.dropped_global.high)))
+                    return "dropped_global: integer|Long expected";
+            if (message.dropped_no_channel != null && $Object.hasOwnProperty.call(message, "dropped_no_channel"))
+                if (!$util.isInteger(message.dropped_no_channel) && !(message.dropped_no_channel && $util.isInteger(message.dropped_no_channel.low) && $util.isInteger(message.dropped_no_channel.high)))
+                    return "dropped_no_channel: integer|Long expected";
+            return null;
+        };
+
+        /**
+         * Creates an OnionMessageStats message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {lnrpc.OnionMessageStats} OnionMessageStats
+         */
+        OnionMessageStats.fromObject = function (object, _depth) {
+            if (object instanceof $root.lnrpc.OnionMessageStats)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".lnrpc.OnionMessageStats: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.lnrpc.OnionMessageStats();
+            if (object.bytes_recv != null)
+                if (typeof object.bytes_recv === "object" ? object.bytes_recv.low || object.bytes_recv.high : $Number(object.bytes_recv) !== 0)
+                    if ($util.Long)
+                        message.bytes_recv = $util.Long.fromValue(object.bytes_recv, true);
+                    else if (typeof object.bytes_recv === "string")
+                        message.bytes_recv = $parseInt(object.bytes_recv, 10);
+                    else if (typeof object.bytes_recv === "number")
+                        message.bytes_recv = object.bytes_recv;
+                    else if (typeof object.bytes_recv === "object")
+                        message.bytes_recv = new $util.LongBits(object.bytes_recv.low >>> 0, object.bytes_recv.high >>> 0).toNumber(true);
+            if (object.bytes_sent != null)
+                if (typeof object.bytes_sent === "object" ? object.bytes_sent.low || object.bytes_sent.high : $Number(object.bytes_sent) !== 0)
+                    if ($util.Long)
+                        message.bytes_sent = $util.Long.fromValue(object.bytes_sent, true);
+                    else if (typeof object.bytes_sent === "string")
+                        message.bytes_sent = $parseInt(object.bytes_sent, 10);
+                    else if (typeof object.bytes_sent === "number")
+                        message.bytes_sent = object.bytes_sent;
+                    else if (typeof object.bytes_sent === "object")
+                        message.bytes_sent = new $util.LongBits(object.bytes_sent.low >>> 0, object.bytes_sent.high >>> 0).toNumber(true);
+            if (object.dropped_peer != null)
+                if (typeof object.dropped_peer === "object" ? object.dropped_peer.low || object.dropped_peer.high : $Number(object.dropped_peer) !== 0)
+                    if ($util.Long)
+                        message.dropped_peer = $util.Long.fromValue(object.dropped_peer, true);
+                    else if (typeof object.dropped_peer === "string")
+                        message.dropped_peer = $parseInt(object.dropped_peer, 10);
+                    else if (typeof object.dropped_peer === "number")
+                        message.dropped_peer = object.dropped_peer;
+                    else if (typeof object.dropped_peer === "object")
+                        message.dropped_peer = new $util.LongBits(object.dropped_peer.low >>> 0, object.dropped_peer.high >>> 0).toNumber(true);
+            if (object.dropped_freebie != null)
+                if (typeof object.dropped_freebie === "object" ? object.dropped_freebie.low || object.dropped_freebie.high : $Number(object.dropped_freebie) !== 0)
+                    if ($util.Long)
+                        message.dropped_freebie = $util.Long.fromValue(object.dropped_freebie, true);
+                    else if (typeof object.dropped_freebie === "string")
+                        message.dropped_freebie = $parseInt(object.dropped_freebie, 10);
+                    else if (typeof object.dropped_freebie === "number")
+                        message.dropped_freebie = object.dropped_freebie;
+                    else if (typeof object.dropped_freebie === "object")
+                        message.dropped_freebie = new $util.LongBits(object.dropped_freebie.low >>> 0, object.dropped_freebie.high >>> 0).toNumber(true);
+            if (object.dropped_global != null)
+                if (typeof object.dropped_global === "object" ? object.dropped_global.low || object.dropped_global.high : $Number(object.dropped_global) !== 0)
+                    if ($util.Long)
+                        message.dropped_global = $util.Long.fromValue(object.dropped_global, true);
+                    else if (typeof object.dropped_global === "string")
+                        message.dropped_global = $parseInt(object.dropped_global, 10);
+                    else if (typeof object.dropped_global === "number")
+                        message.dropped_global = object.dropped_global;
+                    else if (typeof object.dropped_global === "object")
+                        message.dropped_global = new $util.LongBits(object.dropped_global.low >>> 0, object.dropped_global.high >>> 0).toNumber(true);
+            if (object.dropped_no_channel != null)
+                if (typeof object.dropped_no_channel === "object" ? object.dropped_no_channel.low || object.dropped_no_channel.high : $Number(object.dropped_no_channel) !== 0)
+                    if ($util.Long)
+                        message.dropped_no_channel = $util.Long.fromValue(object.dropped_no_channel, true);
+                    else if (typeof object.dropped_no_channel === "string")
+                        message.dropped_no_channel = $parseInt(object.dropped_no_channel, 10);
+                    else if (typeof object.dropped_no_channel === "number")
+                        message.dropped_no_channel = object.dropped_no_channel;
+                    else if (typeof object.dropped_no_channel === "object")
+                        message.dropped_no_channel = new $util.LongBits(object.dropped_no_channel.low >>> 0, object.dropped_no_channel.high >>> 0).toNumber(true);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from an OnionMessageStats message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {lnrpc.OnionMessageStats} message OnionMessageStats
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        OnionMessageStats.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.bytes_recv = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.bytes_recv = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.bytes_sent = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.bytes_sent = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.dropped_peer = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.dropped_peer = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.dropped_freebie = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.dropped_freebie = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.dropped_global = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.dropped_global = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.dropped_no_channel = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.dropped_no_channel = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+            }
+            if (message.bytes_recv != null && $Object.hasOwnProperty.call(message, "bytes_recv"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.bytes_recv = typeof message.bytes_recv === "number" ? $BigInt(message.bytes_recv) : $util.Long.fromBits(message.bytes_recv.low >>> 0, message.bytes_recv.high >>> 0, true).toBigInt();
+                else if (typeof message.bytes_recv === "number")
+                    object.bytes_recv = options.longs === $String ? $String(message.bytes_recv) : message.bytes_recv;
+                else
+                    object.bytes_recv = options.longs === $String ? $util.Long.prototype.toString.call(message.bytes_recv) : options.longs === $Number ? new $util.LongBits(message.bytes_recv.low >>> 0, message.bytes_recv.high >>> 0).toNumber(true) : message.bytes_recv;
+            if (message.bytes_sent != null && $Object.hasOwnProperty.call(message, "bytes_sent"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.bytes_sent = typeof message.bytes_sent === "number" ? $BigInt(message.bytes_sent) : $util.Long.fromBits(message.bytes_sent.low >>> 0, message.bytes_sent.high >>> 0, true).toBigInt();
+                else if (typeof message.bytes_sent === "number")
+                    object.bytes_sent = options.longs === $String ? $String(message.bytes_sent) : message.bytes_sent;
+                else
+                    object.bytes_sent = options.longs === $String ? $util.Long.prototype.toString.call(message.bytes_sent) : options.longs === $Number ? new $util.LongBits(message.bytes_sent.low >>> 0, message.bytes_sent.high >>> 0).toNumber(true) : message.bytes_sent;
+            if (message.dropped_peer != null && $Object.hasOwnProperty.call(message, "dropped_peer"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.dropped_peer = typeof message.dropped_peer === "number" ? $BigInt(message.dropped_peer) : $util.Long.fromBits(message.dropped_peer.low >>> 0, message.dropped_peer.high >>> 0, true).toBigInt();
+                else if (typeof message.dropped_peer === "number")
+                    object.dropped_peer = options.longs === $String ? $String(message.dropped_peer) : message.dropped_peer;
+                else
+                    object.dropped_peer = options.longs === $String ? $util.Long.prototype.toString.call(message.dropped_peer) : options.longs === $Number ? new $util.LongBits(message.dropped_peer.low >>> 0, message.dropped_peer.high >>> 0).toNumber(true) : message.dropped_peer;
+            if (message.dropped_freebie != null && $Object.hasOwnProperty.call(message, "dropped_freebie"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.dropped_freebie = typeof message.dropped_freebie === "number" ? $BigInt(message.dropped_freebie) : $util.Long.fromBits(message.dropped_freebie.low >>> 0, message.dropped_freebie.high >>> 0, true).toBigInt();
+                else if (typeof message.dropped_freebie === "number")
+                    object.dropped_freebie = options.longs === $String ? $String(message.dropped_freebie) : message.dropped_freebie;
+                else
+                    object.dropped_freebie = options.longs === $String ? $util.Long.prototype.toString.call(message.dropped_freebie) : options.longs === $Number ? new $util.LongBits(message.dropped_freebie.low >>> 0, message.dropped_freebie.high >>> 0).toNumber(true) : message.dropped_freebie;
+            if (message.dropped_global != null && $Object.hasOwnProperty.call(message, "dropped_global"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.dropped_global = typeof message.dropped_global === "number" ? $BigInt(message.dropped_global) : $util.Long.fromBits(message.dropped_global.low >>> 0, message.dropped_global.high >>> 0, true).toBigInt();
+                else if (typeof message.dropped_global === "number")
+                    object.dropped_global = options.longs === $String ? $String(message.dropped_global) : message.dropped_global;
+                else
+                    object.dropped_global = options.longs === $String ? $util.Long.prototype.toString.call(message.dropped_global) : options.longs === $Number ? new $util.LongBits(message.dropped_global.low >>> 0, message.dropped_global.high >>> 0).toNumber(true) : message.dropped_global;
+            if (message.dropped_no_channel != null && $Object.hasOwnProperty.call(message, "dropped_no_channel"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.dropped_no_channel = typeof message.dropped_no_channel === "number" ? $BigInt(message.dropped_no_channel) : $util.Long.fromBits(message.dropped_no_channel.low >>> 0, message.dropped_no_channel.high >>> 0, true).toBigInt();
+                else if (typeof message.dropped_no_channel === "number")
+                    object.dropped_no_channel = options.longs === $String ? $String(message.dropped_no_channel) : message.dropped_no_channel;
+                else
+                    object.dropped_no_channel = options.longs === $String ? $util.Long.prototype.toString.call(message.dropped_no_channel) : options.longs === $Number ? new $util.LongBits(message.dropped_no_channel.low >>> 0, message.dropped_no_channel.high >>> 0).toNumber(true) : message.dropped_no_channel;
+            return object;
+        };
+
+        /**
+         * Converts this OnionMessageStats to JSON.
+         * @function toJSON
+         * @memberof lnrpc.OnionMessageStats
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        OnionMessageStats.prototype.toJSON = function() {
+            return OnionMessageStats.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for OnionMessageStats
+         * @function getTypeUrl
+         * @memberof lnrpc.OnionMessageStats
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        OnionMessageStats.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/lnrpc.OnionMessageStats";
+        };
+
+        return OnionMessageStats;
     })();
 
     lnrpc.TimestampedError = (function() {
@@ -25726,7 +26302,7 @@ export const lnrpc = $root.lnrpc = (() => {
         TimestampedError.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -26027,7 +26603,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPeersRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -26270,7 +26846,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.peers && message.peers.length))
                             message.peers = [];
-                        message.peers.push($root.lnrpc.Peer.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.peers.push($root.lnrpc.Peer.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -26303,7 +26879,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPeersResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -26571,7 +27147,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PeerEventSubscription.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -26848,7 +27424,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PeerEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -27135,7 +27711,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -27750,7 +28326,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.chains && message.chains.length))
                             message.chains = [];
-                        message.chains.push($root.lnrpc.Chain.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.chains.push($root.lnrpc.Chain.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 12: {
@@ -27766,7 +28342,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -27784,7 +28360,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -27861,7 +28437,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetInfoResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -28418,7 +28994,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetDebugInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -28674,7 +29250,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.config === $util.emptyObject)
                             message.config = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -28743,7 +29319,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetDebugInfoResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -29035,7 +29611,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetRecoveryInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -29332,7 +29908,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetRecoveryInfoResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -29646,7 +30222,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Chain.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -29898,7 +30474,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_point);
+                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_point);
                         continue;
                     }
                 }
@@ -29931,7 +30507,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelOpenUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -30270,7 +30846,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CloseOutput.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -30635,13 +31211,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.local_close_output = $root.lnrpc.CloseOutput.decode(reader, reader.uint32(), $undefined, _depth + 1, message.local_close_output);
+                        message.local_close_output = $root.lnrpc.CloseOutput.decode(reader, reader.size(), $undefined, _depth + 1, message.local_close_output);
                         continue;
                     }
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.remote_close_output = $root.lnrpc.CloseOutput.decode(reader, reader.uint32(), $undefined, _depth + 1, message.remote_close_output);
+                        message.remote_close_output = $root.lnrpc.CloseOutput.decode(reader, reader.size(), $undefined, _depth + 1, message.remote_close_output);
                         continue;
                     }
                 case 5: {
@@ -30649,7 +31225,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.additional_outputs && message.additional_outputs.length))
                             message.additional_outputs = [];
-                        message.additional_outputs.push($root.lnrpc.CloseOutput.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.additional_outputs.push($root.lnrpc.CloseOutput.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -30682,7 +31258,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelCloseUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -31079,7 +31655,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_point);
+                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_point);
                         continue;
                     }
                 case 2: {
@@ -31175,7 +31751,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CloseChannelRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -31574,21 +32150,21 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.close_pending = $root.lnrpc.PendingUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.close_pending);
+                        message.close_pending = $root.lnrpc.PendingUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.close_pending);
                         message.update = "close_pending";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.chan_close = $root.lnrpc.ChannelCloseUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_close);
+                        message.chan_close = $root.lnrpc.ChannelCloseUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_close);
                         message.update = "chan_close";
                         continue;
                     }
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.close_instant = $root.lnrpc.InstantUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.close_instant);
+                        message.close_instant = $root.lnrpc.InstantUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.close_instant);
                         message.update = "close_instant";
                         continue;
                     }
@@ -31622,7 +32198,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CloseStatusUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -32006,7 +32582,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PendingUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -32334,7 +32910,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InstantUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -32649,7 +33225,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ReadyForPsbtFunding.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -33002,7 +33578,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channels && message.channels.length))
                             message.channels = [];
-                        message.channels.push($root.lnrpc.BatchOpenChannel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channels.push($root.lnrpc.BatchOpenChannel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -33089,7 +33665,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BatchOpenChannelRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -33847,7 +34423,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BatchOpenChannel.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -34431,7 +35007,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.pending_channels && message.pending_channels.length))
                             message.pending_channels = [];
-                        message.pending_channels.push($root.lnrpc.PendingUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_channels.push($root.lnrpc.PendingUpdate.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -34464,7 +35040,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BatchOpenChannelResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -35165,7 +35741,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 14: {
                         if (wireType !== 2)
                             break;
-                        message.funding_shim = $root.lnrpc.FundingShim.decode(reader, reader.uint32(), $undefined, _depth + 1, message.funding_shim);
+                        message.funding_shim = $root.lnrpc.FundingShim.decode(reader, reader.size(), $undefined, _depth + 1, message.funding_shim);
                         continue;
                     }
                 case 15: {
@@ -35290,7 +35866,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.outpoints && message.outpoints.length))
                             message.outpoints = [];
-                        message.outpoints.push($root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.outpoints.push($root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -35323,7 +35899,7 @@ export const lnrpc = $root.lnrpc = (() => {
         OpenChannelRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -36075,21 +36651,21 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_pending = $root.lnrpc.PendingUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_pending);
+                        message.chan_pending = $root.lnrpc.PendingUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_pending);
                         message.update = "chan_pending";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.chan_open = $root.lnrpc.ChannelOpenUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_open);
+                        message.chan_open = $root.lnrpc.ChannelOpenUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_open);
                         message.update = "chan_open";
                         continue;
                     }
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.psbt_fund = $root.lnrpc.ReadyForPsbtFunding.decode(reader, reader.uint32(), $undefined, _depth + 1, message.psbt_fund);
+                        message.psbt_fund = $root.lnrpc.ReadyForPsbtFunding.decode(reader, reader.size(), $undefined, _depth + 1, message.psbt_fund);
                         message.update = "psbt_fund";
                         continue;
                     }
@@ -36132,7 +36708,7 @@ export const lnrpc = $root.lnrpc = (() => {
         OpenStatusUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -36495,7 +37071,7 @@ export const lnrpc = $root.lnrpc = (() => {
         KeyLocator.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -36764,7 +37340,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.key_loc = $root.lnrpc.KeyLocator.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_loc);
+                        message.key_loc = $root.lnrpc.KeyLocator.decode(reader, reader.size(), $undefined, _depth + 1, message.key_loc);
                         continue;
                     }
                 }
@@ -36797,7 +37373,7 @@ export const lnrpc = $root.lnrpc = (() => {
         KeyDescriptor.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -37143,13 +37719,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.local_key = $root.lnrpc.KeyDescriptor.decode(reader, reader.uint32(), $undefined, _depth + 1, message.local_key);
+                        message.local_key = $root.lnrpc.KeyDescriptor.decode(reader, reader.size(), $undefined, _depth + 1, message.local_key);
                         continue;
                     }
                 case 4: {
@@ -37218,7 +37794,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChanPointShim.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -37630,7 +38206,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PsbtShim.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -37938,14 +38514,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point_shim = $root.lnrpc.ChanPointShim.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point_shim);
+                        message.chan_point_shim = $root.lnrpc.ChanPointShim.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point_shim);
                         message.shim = "chan_point_shim";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.psbt_shim = $root.lnrpc.PsbtShim.decode(reader, reader.uint32(), $undefined, _depth + 1, message.psbt_shim);
+                        message.psbt_shim = $root.lnrpc.PsbtShim.decode(reader, reader.size(), $undefined, _depth + 1, message.psbt_shim);
                         message.shim = "psbt_shim";
                         continue;
                     }
@@ -37979,7 +38555,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingShim.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -38283,7 +38859,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingShimCancel.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -38607,7 +39183,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingPsbtVerify.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -38959,7 +39535,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingPsbtFinalize.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -39300,28 +39876,28 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.shim_register = $root.lnrpc.FundingShim.decode(reader, reader.uint32(), $undefined, _depth + 1, message.shim_register);
+                        message.shim_register = $root.lnrpc.FundingShim.decode(reader, reader.size(), $undefined, _depth + 1, message.shim_register);
                         message.trigger = "shim_register";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.shim_cancel = $root.lnrpc.FundingShimCancel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.shim_cancel);
+                        message.shim_cancel = $root.lnrpc.FundingShimCancel.decode(reader, reader.size(), $undefined, _depth + 1, message.shim_cancel);
                         message.trigger = "shim_cancel";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.psbt_verify = $root.lnrpc.FundingPsbtVerify.decode(reader, reader.uint32(), $undefined, _depth + 1, message.psbt_verify);
+                        message.psbt_verify = $root.lnrpc.FundingPsbtVerify.decode(reader, reader.size(), $undefined, _depth + 1, message.psbt_verify);
                         message.trigger = "psbt_verify";
                         continue;
                     }
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.psbt_finalize = $root.lnrpc.FundingPsbtFinalize.decode(reader, reader.uint32(), $undefined, _depth + 1, message.psbt_finalize);
+                        message.psbt_finalize = $root.lnrpc.FundingPsbtFinalize.decode(reader, reader.size(), $undefined, _depth + 1, message.psbt_finalize);
                         message.trigger = "psbt_finalize";
                         continue;
                     }
@@ -39355,7 +39931,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingTransitionMsg.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -39676,7 +40252,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FundingStateStepResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -40033,7 +40609,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PendingHTLC.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -40370,7 +40946,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PendingChannelsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -40672,7 +41248,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.pending_open_channels && message.pending_open_channels.length))
                             message.pending_open_channels = [];
-                        message.pending_open_channels.push($root.lnrpc.PendingChannelsResponse.PendingOpenChannel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_open_channels.push($root.lnrpc.PendingChannelsResponse.PendingOpenChannel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
@@ -40680,7 +41256,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.pending_closing_channels && message.pending_closing_channels.length))
                             message.pending_closing_channels = [];
-                        message.pending_closing_channels.push($root.lnrpc.PendingChannelsResponse.ClosedChannel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_closing_channels.push($root.lnrpc.PendingChannelsResponse.ClosedChannel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 4: {
@@ -40688,7 +41264,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.pending_force_closing_channels && message.pending_force_closing_channels.length))
                             message.pending_force_closing_channels = [];
-                        message.pending_force_closing_channels.push($root.lnrpc.PendingChannelsResponse.ForceClosedChannel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_force_closing_channels.push($root.lnrpc.PendingChannelsResponse.ForceClosedChannel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 5: {
@@ -40696,7 +41272,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.waiting_close_channels && message.waiting_close_channels.length))
                             message.waiting_close_channels = [];
-                        message.waiting_close_channels.push($root.lnrpc.PendingChannelsResponse.WaitingCloseChannel.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.waiting_close_channels.push($root.lnrpc.PendingChannelsResponse.WaitingCloseChannel.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -40729,7 +41305,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PendingChannelsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -41379,7 +41955,7 @@ export const lnrpc = $root.lnrpc = (() => {
             PendingChannel.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -41965,7 +42541,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     case 1: {
                             if (wireType !== 2)
                                 break;
-                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel);
+                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.size(), $undefined, _depth + 1, message.channel);
                             continue;
                         }
                     case 4: {
@@ -42052,7 +42628,7 @@ export const lnrpc = $root.lnrpc = (() => {
             PendingOpenChannel.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -42464,7 +43040,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     case 1: {
                             if (wireType !== 2)
                                 break;
-                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel);
+                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.size(), $undefined, _depth + 1, message.channel);
                             continue;
                         }
                     case 2: {
@@ -42479,7 +43055,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     case 3: {
                             if (wireType !== 2)
                                 break;
-                            message.commitments = $root.lnrpc.PendingChannelsResponse.Commitments.decode(reader, reader.uint32(), $undefined, _depth + 1, message.commitments);
+                            message.commitments = $root.lnrpc.PendingChannelsResponse.Commitments.decode(reader, reader.size(), $undefined, _depth + 1, message.commitments);
                             continue;
                         }
                     case 4: {
@@ -42548,7 +43124,7 @@ export const lnrpc = $root.lnrpc = (() => {
             WaitingCloseChannel.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -43002,7 +43578,7 @@ export const lnrpc = $root.lnrpc = (() => {
             Commitments.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -43346,7 +43922,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     case 1: {
                             if (wireType !== 2)
                                 break;
-                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel);
+                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.size(), $undefined, _depth + 1, message.channel);
                             continue;
                         }
                     case 2: {
@@ -43388,7 +43964,7 @@ export const lnrpc = $root.lnrpc = (() => {
             ClosedChannel.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -43720,7 +44296,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     case 1: {
                             if (wireType !== 2)
                                 break;
-                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel);
+                            message.channel = $root.lnrpc.PendingChannelsResponse.PendingChannel.decode(reader, reader.size(), $undefined, _depth + 1, message.channel);
                             continue;
                         }
                     case 2: {
@@ -43773,7 +44349,7 @@ export const lnrpc = $root.lnrpc = (() => {
                                 break;
                             if (!(message.pending_htlcs && message.pending_htlcs.length))
                                 message.pending_htlcs = [];
-                            message.pending_htlcs.push($root.lnrpc.PendingHTLC.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                            message.pending_htlcs.push($root.lnrpc.PendingHTLC.decode(reader, reader.size(), $undefined, _depth + 1));
                             continue;
                         }
                     case 9: {
@@ -43815,7 +44391,7 @@ export const lnrpc = $root.lnrpc = (() => {
             ForceClosedChannel.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -44218,7 +44794,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelEventSubscription.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -44439,7 +45015,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.channel = $root.lnrpc.Channel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel);
+                        message.channel = $root.lnrpc.Channel.decode(reader, reader.size(), $undefined, _depth + 1, message.channel);
                         continue;
                     }
                 }
@@ -44472,7 +45048,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelCommitUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -44831,56 +45407,56 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.open_channel = $root.lnrpc.Channel.decode(reader, reader.uint32(), $undefined, _depth + 1, message.open_channel);
+                        message.open_channel = $root.lnrpc.Channel.decode(reader, reader.size(), $undefined, _depth + 1, message.open_channel);
                         message.channel = "open_channel";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.closed_channel = $root.lnrpc.ChannelCloseSummary.decode(reader, reader.uint32(), $undefined, _depth + 1, message.closed_channel);
+                        message.closed_channel = $root.lnrpc.ChannelCloseSummary.decode(reader, reader.size(), $undefined, _depth + 1, message.closed_channel);
                         message.channel = "closed_channel";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.active_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.active_channel);
+                        message.active_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.active_channel);
                         message.channel = "active_channel";
                         continue;
                     }
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.inactive_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.inactive_channel);
+                        message.inactive_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.inactive_channel);
                         message.channel = "inactive_channel";
                         continue;
                     }
                 case 6: {
                         if (wireType !== 2)
                             break;
-                        message.pending_open_channel = $root.lnrpc.PendingUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.pending_open_channel);
+                        message.pending_open_channel = $root.lnrpc.PendingUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.pending_open_channel);
                         message.channel = "pending_open_channel";
                         continue;
                     }
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.fully_resolved_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.fully_resolved_channel);
+                        message.fully_resolved_channel = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.fully_resolved_channel);
                         message.channel = "fully_resolved_channel";
                         continue;
                     }
                 case 8: {
                         if (wireType !== 2)
                             break;
-                        message.channel_funding_timeout = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_funding_timeout);
+                        message.channel_funding_timeout = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_funding_timeout);
                         message.channel = "channel_funding_timeout";
                         continue;
                     }
                 case 9: {
                         if (wireType !== 2)
                             break;
-                        message.updated_channel = $root.lnrpc.ChannelCommitUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.updated_channel);
+                        message.updated_channel = $root.lnrpc.ChannelCommitUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.updated_channel);
                         message.channel = "updated_channel";
                         continue;
                     }
@@ -44923,7 +45499,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelEventUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -45438,7 +46014,7 @@ export const lnrpc = $root.lnrpc = (() => {
         WalletAccountBalance.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -45775,7 +46351,7 @@ export const lnrpc = $root.lnrpc = (() => {
         WalletBalanceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -46130,7 +46706,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.account_balance === $util.emptyObject)
                             message.account_balance = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -46148,7 +46724,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.WalletAccountBalance.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.WalletAccountBalance.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -46191,7 +46767,7 @@ export const lnrpc = $root.lnrpc = (() => {
         WalletBalanceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -46636,7 +47212,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Amount.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -46930,7 +47506,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelBalanceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -47257,37 +47833,37 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.local_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.local_balance);
+                        message.local_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.local_balance);
                         continue;
                     }
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.remote_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.remote_balance);
+                        message.remote_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.remote_balance);
                         continue;
                     }
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.unsettled_local_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.unsettled_local_balance);
+                        message.unsettled_local_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.unsettled_local_balance);
                         continue;
                     }
                 case 6: {
                         if (wireType !== 2)
                             break;
-                        message.unsettled_remote_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.unsettled_remote_balance);
+                        message.unsettled_remote_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.unsettled_remote_balance);
                         continue;
                     }
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.pending_open_local_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.pending_open_local_balance);
+                        message.pending_open_local_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.pending_open_local_balance);
                         continue;
                     }
                 case 8: {
                         if (wireType !== 2)
                             break;
-                        message.pending_open_remote_balance = $root.lnrpc.Amount.decode(reader, reader.uint32(), $undefined, _depth + 1, message.pending_open_remote_balance);
+                        message.pending_open_remote_balance = $root.lnrpc.Amount.decode(reader, reader.size(), $undefined, _depth + 1, message.pending_open_remote_balance);
                         continue;
                     }
                 case 9: {
@@ -47329,7 +47905,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelBalanceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -47963,7 +48539,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.fee_limit = $root.lnrpc.FeeLimit.decode(reader, reader.uint32(), $undefined, _depth + 1, message.fee_limit);
+                        message.fee_limit = $root.lnrpc.FeeLimit.decode(reader, reader.size(), $undefined, _depth + 1, message.fee_limit);
                         continue;
                     }
                 case 6: {
@@ -47979,7 +48555,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.ignored_edges && message.ignored_edges.length))
                             message.ignored_edges = [];
-                        message.ignored_edges.push($root.lnrpc.EdgeLocator.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.ignored_edges.push($root.lnrpc.EdgeLocator.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 8: {
@@ -48005,7 +48581,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.ignored_pairs && message.ignored_pairs.length))
                             message.ignored_pairs = [];
-                        message.ignored_pairs.push($root.lnrpc.NodePair.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.ignored_pairs.push($root.lnrpc.NodePair.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 11: {
@@ -48022,7 +48598,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.dest_custom_records === $util.emptyObject)
                             message.dest_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -48065,7 +48641,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.route_hints && message.route_hints.length))
                             message.route_hints = [];
-                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 19: {
@@ -48073,7 +48649,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.blinded_payment_paths && message.blinded_payment_paths.length))
                             message.blinded_payment_paths = [];
-                        message.blinded_payment_paths.push($root.lnrpc.BlindedPaymentPath.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.blinded_payment_paths.push($root.lnrpc.BlindedPaymentPath.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 17: {
@@ -48143,7 +48719,7 @@ export const lnrpc = $root.lnrpc = (() => {
         QueryRoutesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -48890,7 +49466,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodePair.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -49213,7 +49789,7 @@ export const lnrpc = $root.lnrpc = (() => {
         EdgeLocator.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -49493,7 +50069,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.routes && message.routes.length))
                             message.routes = [];
-                        message.routes.push($root.lnrpc.Route.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.routes.push($root.lnrpc.Route.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -49535,7 +50111,7 @@ export const lnrpc = $root.lnrpc = (() => {
         QueryRoutesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -50048,13 +50624,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 10: {
                         if (wireType !== 2)
                             break;
-                        message.mpp_record = $root.lnrpc.MPPRecord.decode(reader, reader.uint32(), $undefined, _depth + 1, message.mpp_record);
+                        message.mpp_record = $root.lnrpc.MPPRecord.decode(reader, reader.size(), $undefined, _depth + 1, message.mpp_record);
                         continue;
                     }
                 case 12: {
                         if (wireType !== 2)
                             break;
-                        message.amp_record = $root.lnrpc.AMPRecord.decode(reader, reader.uint32(), $undefined, _depth + 1, message.amp_record);
+                        message.amp_record = $root.lnrpc.AMPRecord.decode(reader, reader.size(), $undefined, _depth + 1, message.amp_record);
                         continue;
                     }
                 case 11: {
@@ -50062,7 +50638,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -50157,7 +50733,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Hop.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -50762,7 +51338,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MPPRecord.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -51112,7 +51688,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AMPRecord.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -51262,6 +51838,7 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {Long|null} [total_amt_msat] Route total_amt_msat
          * @property {Long|null} [first_hop_amount_msat] Route first_hop_amount_msat
          * @property {Uint8Array|null} [custom_channel_data] Route custom_channel_data
+         * @property {string|null} [source_pub_key] Route source_pub_key
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -51359,6 +51936,14 @@ export const lnrpc = $root.lnrpc = (() => {
         Route.prototype.custom_channel_data = $util.newBuffer([]);
 
         /**
+         * Route source_pub_key.
+         * @member {string} source_pub_key
+         * @memberof lnrpc.Route
+         * @instance
+         */
+        Route.prototype.source_pub_key = "";
+
+        /**
          * Creates a new Route instance using the specified properties.
          * @function create
          * @memberof lnrpc.Route
@@ -51407,6 +51992,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 writer.uint32(/* id 7, wireType 0 =*/56).int64(message.first_hop_amount_msat);
             if (message.custom_channel_data != null && $Object.hasOwnProperty.call(message, "custom_channel_data") && message.custom_channel_data.length)
                 writer.uint32(/* id 8, wireType 2 =*/66).bytes(message.custom_channel_data);
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key") && message.source_pub_key !== "")
+                writer.uint32(/* id 9, wireType 2 =*/74).string(message.source_pub_key);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -51496,7 +52083,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.hops && message.hops.length))
                             message.hops = [];
-                        message.hops.push($root.lnrpc.Hop.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.hops.push($root.lnrpc.Hop.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 5: {
@@ -51535,6 +52122,15 @@ export const lnrpc = $root.lnrpc = (() => {
                             delete message.custom_channel_data;
                         continue;
                     }
+                case 9: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.source_pub_key = value;
+                        else
+                            delete message.source_pub_key;
+                        continue;
+                    }
                 }
                 reader.skipType(wireType, _depth, tag);
                 if (!reader.discardUnknown) {
@@ -51565,7 +52161,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Route.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -51613,6 +52209,9 @@ export const lnrpc = $root.lnrpc = (() => {
             if (message.custom_channel_data != null && $Object.hasOwnProperty.call(message, "custom_channel_data"))
                 if (!(message.custom_channel_data && typeof message.custom_channel_data.length === "number" || $util.isString(message.custom_channel_data)))
                     return "custom_channel_data: buffer expected";
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key"))
+                if (!$util.isString(message.source_pub_key))
+                    return "source_pub_key: string expected";
             return null;
         };
 
@@ -51703,6 +52302,9 @@ export const lnrpc = $root.lnrpc = (() => {
                         $util.base64.decode(object.custom_channel_data, message.custom_channel_data = $util.newBuffer($util.base64.length(object.custom_channel_data)), 0);
                     else if (object.custom_channel_data.length >= 0)
                         message.custom_channel_data = object.custom_channel_data;
+            if (object.source_pub_key != null)
+                if (typeof object.source_pub_key !== "string" || object.source_pub_key.length)
+                    message.source_pub_key = $String(object.source_pub_key);
             return message;
         };
 
@@ -51759,6 +52361,7 @@ export const lnrpc = $root.lnrpc = (() => {
                     if (options.bytes !== $Array)
                         object.custom_channel_data = $util.newBuffer(object.custom_channel_data);
                 }
+                object.source_pub_key = "";
             }
             if (message.total_time_lock != null && $Object.hasOwnProperty.call(message, "total_time_lock"))
                 object.total_time_lock = message.total_time_lock;
@@ -51804,6 +52407,8 @@ export const lnrpc = $root.lnrpc = (() => {
                     object.first_hop_amount_msat = options.longs === $String ? $util.Long.prototype.toString.call(message.first_hop_amount_msat) : options.longs === $Number ? new $util.LongBits(message.first_hop_amount_msat.low >>> 0, message.first_hop_amount_msat.high >>> 0).toNumber() : message.first_hop_amount_msat;
             if (message.custom_channel_data != null && $Object.hasOwnProperty.call(message, "custom_channel_data"))
                 object.custom_channel_data = options.bytes === $String ? $util.base64.encode(message.custom_channel_data, 0, message.custom_channel_data.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.custom_channel_data) : message.custom_channel_data;
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key"))
+                object.source_pub_key = message.source_pub_key;
             return object;
         };
 
@@ -52050,7 +52655,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -52343,7 +52948,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.node = $root.lnrpc.LightningNode.decode(reader, reader.uint32(), $undefined, _depth + 1, message.node);
+                        message.node = $root.lnrpc.LightningNode.decode(reader, reader.size(), $undefined, _depth + 1, message.node);
                         continue;
                     }
                 case 2: {
@@ -52369,7 +52974,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channels && message.channels.length))
                             message.channels = [];
-                        message.channels.push($root.lnrpc.ChannelEdge.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channels.push($root.lnrpc.ChannelEdge.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -52402,7 +53007,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeInfo.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -52809,7 +53414,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.addresses && message.addresses.length))
                             message.addresses = [];
-                        message.addresses.push($root.lnrpc.NodeAddress.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.addresses.push($root.lnrpc.NodeAddress.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 5: {
@@ -52826,7 +53431,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -52844,7 +53449,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -52860,7 +53465,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -52919,7 +53524,7 @@ export const lnrpc = $root.lnrpc = (() => {
         LightningNode.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -53340,7 +53945,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeAddress.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -53755,7 +54360,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -53832,7 +54437,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RoutingPolicy.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -54340,7 +54945,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelAuthProof.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -54798,13 +55403,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.node1_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.uint32(), $undefined, _depth + 1, message.node1_policy);
+                        message.node1_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.size(), $undefined, _depth + 1, message.node1_policy);
                         continue;
                     }
                 case 8: {
                         if (wireType !== 2)
                             break;
-                        message.node2_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.uint32(), $undefined, _depth + 1, message.node2_policy);
+                        message.node2_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.size(), $undefined, _depth + 1, message.node2_policy);
                         continue;
                     }
                 case 9: {
@@ -54812,7 +55417,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -54844,7 +55449,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 10: {
                         if (wireType !== 2)
                             break;
-                        message.auth_proof = $root.lnrpc.ChannelAuthProof.decode(reader, reader.uint32(), $undefined, _depth + 1, message.auth_proof);
+                        message.auth_proof = $root.lnrpc.ChannelAuthProof.decode(reader, reader.size(), $undefined, _depth + 1, message.auth_proof);
                         continue;
                     }
                 }
@@ -54877,7 +55482,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelEdge.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -55325,7 +55930,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelGraphRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -55591,7 +56196,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.nodes && message.nodes.length))
                             message.nodes = [];
-                        message.nodes.push($root.lnrpc.LightningNode.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.nodes.push($root.lnrpc.LightningNode.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -55599,7 +56204,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.edges && message.edges.length))
                             message.edges = [];
-                        message.edges.push($root.lnrpc.ChannelEdge.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.edges.push($root.lnrpc.ChannelEdge.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -55632,7 +56237,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelGraph.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -55969,7 +56574,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeMetricsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -56237,7 +56842,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.betweenness_centrality === $util.emptyObject)
                             message.betweenness_centrality = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -56255,7 +56860,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.FloatMetric.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.FloatMetric.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -56298,7 +56903,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeMetricsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -56616,7 +57221,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FloatMetric.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -56941,7 +57546,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChanInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -57228,7 +57833,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NetworkInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -57685,7 +58290,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NetworkInfo.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -58108,7 +58713,7 @@ export const lnrpc = $root.lnrpc = (() => {
         StopRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -58365,7 +58970,7 @@ export const lnrpc = $root.lnrpc = (() => {
         StopResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -58617,7 +59222,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GraphTopologySubscription.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -58873,7 +59478,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.node_updates && message.node_updates.length))
                             message.node_updates = [];
-                        message.node_updates.push($root.lnrpc.NodeUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.node_updates.push($root.lnrpc.NodeUpdate.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -58881,7 +59486,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channel_updates && message.channel_updates.length))
                             message.channel_updates = [];
-                        message.channel_updates.push($root.lnrpc.ChannelEdgeUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channel_updates.push($root.lnrpc.ChannelEdgeUpdate.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
@@ -58889,7 +59494,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.closed_chans && message.closed_chans.length))
                             message.closed_chans = [];
-                        message.closed_chans.push($root.lnrpc.ClosedChannelUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.closed_chans.push($root.lnrpc.ClosedChannelUpdate.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -58922,7 +59527,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GraphTopologyUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -59348,7 +59953,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.node_addresses && message.node_addresses.length))
                             message.node_addresses = [];
-                        message.node_addresses.push($root.lnrpc.NodeAddress.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.node_addresses.push($root.lnrpc.NodeAddress.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 6: {
@@ -59356,7 +59961,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -59374,7 +59979,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -59415,7 +60020,7 @@ export const lnrpc = $root.lnrpc = (() => {
         NodeUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -59847,7 +60452,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 case 3: {
@@ -59862,7 +60467,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.routing_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.uint32(), $undefined, _depth + 1, message.routing_policy);
+                        message.routing_policy = $root.lnrpc.RoutingPolicy.decode(reader, reader.size(), $undefined, _depth + 1, message.routing_policy);
                         continue;
                     }
                 case 5: {
@@ -59913,7 +60518,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelEdgeUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -60304,7 +60909,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 }
@@ -60337,7 +60942,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ClosedChannelUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -60756,7 +61361,7 @@ export const lnrpc = $root.lnrpc = (() => {
         HopHint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -61084,7 +61689,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SetID.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -61336,7 +61941,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.hop_hints && message.hop_hints.length))
                             message.hop_hints = [];
-                        message.hop_hints.push($root.lnrpc.HopHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.hop_hints.push($root.lnrpc.HopHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -61369,7 +61974,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RouteHint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -61691,7 +62296,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.blinded_path = $root.lnrpc.BlindedPath.decode(reader, reader.uint32(), $undefined, _depth + 1, message.blinded_path);
+                        message.blinded_path = $root.lnrpc.BlindedPath.decode(reader, reader.size(), $undefined, _depth + 1, message.blinded_path);
                         continue;
                     }
                 case 2: {
@@ -61783,7 +62388,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BlindedPaymentPath.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -62297,7 +62902,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.blinded_hops && message.blinded_hops.length))
                             message.blinded_hops = [];
-                        message.blinded_hops.push($root.lnrpc.BlindedHop.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.blinded_hops.push($root.lnrpc.BlindedHop.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -62330,7 +62935,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BlindedPath.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -62679,7 +63284,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BlindedHop.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -63042,7 +63647,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AMPInvoiceState.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -63106,6 +63711,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 case "CANCELED":
                 case 2:
                     message.state = 2;
+                    break;
+                case "PENDING_SETTLE":
+                case 3:
+                    message.state = 3;
+                    break;
+                case "FAILED":
+                case 4:
+                    message.state = 4;
                     break;
                 default:
                     if (typeof object.state === "number" && (object.state | 0) === object.state)
@@ -63267,6 +63880,8 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {Object.<string,lnrpc.AMPInvoiceState.$Properties>|null} [amp_invoice_state] Invoice amp_invoice_state
          * @property {boolean|null} [is_blinded] Invoice is_blinded
          * @property {lnrpc.BlindedPathConfig.$Properties|null} [blinded_path_config] Invoice blinded_path_config
+         * @property {boolean|null} [preimage_released] Invoice preimage_released
+         * @property {lnrpc.OfferInvoiceDetail.$Properties|null} [bolt12_detail] Invoice bolt12_detail
          * @property {number|null} [min_hop_hints] Invoice min_hop_hints
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
@@ -63536,6 +64151,22 @@ export const lnrpc = $root.lnrpc = (() => {
         Invoice.prototype.blinded_path_config = null;
 
         /**
+         * Invoice preimage_released.
+         * @member {boolean} preimage_released
+         * @memberof lnrpc.Invoice
+         * @instance
+         */
+        Invoice.prototype.preimage_released = false;
+
+        /**
+         * Invoice bolt12_detail.
+         * @member {lnrpc.OfferInvoiceDetail.$Properties|null|undefined} bolt12_detail
+         * @memberof lnrpc.Invoice
+         * @instance
+         */
+        Invoice.prototype.bolt12_detail = null;
+
+        /**
          * Invoice min_hop_hints.
          * @member {number} min_hop_hints
          * @memberof lnrpc.Invoice
@@ -63641,8 +64272,12 @@ export const lnrpc = $root.lnrpc = (() => {
                 writer.uint32(/* id 29, wireType 0 =*/232).bool(message.is_blinded);
             if (message.blinded_path_config != null && $Object.hasOwnProperty.call(message, "blinded_path_config"))
                 $root.lnrpc.BlindedPathConfig.encode(message.blinded_path_config, writer.uint32(/* id 30, wireType 2 =*/242).fork(), _depth + 1).ldelim();
+            if (message.preimage_released != null && $Object.hasOwnProperty.call(message, "preimage_released") && message.preimage_released !== false)
+                writer.uint32(/* id 31, wireType 0 =*/248).bool(message.preimage_released);
+            if (message.bolt12_detail != null && $Object.hasOwnProperty.call(message, "bolt12_detail"))
+                $root.lnrpc.OfferInvoiceDetail.encode(message.bolt12_detail, writer.uint32(/* id 32, wireType 2 =*/258).fork(), _depth + 1).ldelim();
             if (message.min_hop_hints != null && $Object.hasOwnProperty.call(message, "min_hop_hints") && message.min_hop_hints !== 0)
-                writer.uint32(/* id 31, wireType 0 =*/248).int32(message.min_hop_hints);
+                writer.uint32(/* id 33, wireType 0 =*/264).int32(message.min_hop_hints);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -63822,7 +64457,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.route_hints && message.route_hints.length))
                             message.route_hints = [];
-                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 15: {
@@ -63893,7 +64528,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.htlcs && message.htlcs.length))
                             message.htlcs = [];
-                        message.htlcs.push($root.lnrpc.InvoiceHTLC.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.htlcs.push($root.lnrpc.InvoiceHTLC.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 24: {
@@ -63901,7 +64536,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -63919,7 +64554,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -63962,7 +64597,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.amp_invoice_state === $util.emptyObject)
                             message.amp_invoice_state = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -63980,7 +64615,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.AMPInvoiceState.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.AMPInvoiceState.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -64005,10 +64640,25 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 30: {
                         if (wireType !== 2)
                             break;
-                        message.blinded_path_config = $root.lnrpc.BlindedPathConfig.decode(reader, reader.uint32(), $undefined, _depth + 1, message.blinded_path_config);
+                        message.blinded_path_config = $root.lnrpc.BlindedPathConfig.decode(reader, reader.size(), $undefined, _depth + 1, message.blinded_path_config);
                         continue;
                     }
                 case 31: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.preimage_released = value;
+                        else
+                            delete message.preimage_released;
+                        continue;
+                    }
+                case 32: {
+                        if (wireType !== 2)
+                            break;
+                        message.bolt12_detail = $root.lnrpc.OfferInvoiceDetail.decode(reader, reader.size(), $undefined, _depth + 1, message.bolt12_detail);
+                        continue;
+                    }
+                case 33: {
                         if (wireType !== 0)
                             break;
                         if (value = reader.int32())
@@ -64047,7 +64697,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Invoice.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -64183,6 +64833,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 let error = $root.lnrpc.BlindedPathConfig.verify(message.blinded_path_config, _depth + 1);
                 if (error)
                     return "blinded_path_config." + error;
+            }
+            if (message.preimage_released != null && $Object.hasOwnProperty.call(message, "preimage_released"))
+                if (typeof message.preimage_released !== "boolean")
+                    return "preimage_released: boolean expected";
+            if (message.bolt12_detail != null && $Object.hasOwnProperty.call(message, "bolt12_detail")) {
+                let error = $root.lnrpc.OfferInvoiceDetail.verify(message.bolt12_detail, _depth + 1);
+                if (error)
+                    return "bolt12_detail." + error;
             }
             if (message.min_hop_hints != null && $Object.hasOwnProperty.call(message, "min_hop_hints"))
                 if (!$util.isInteger(message.min_hop_hints))
@@ -64379,6 +65037,10 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3:
                     message.state = 3;
                     break;
+                case "PENDING_SETTLE":
+                case 4:
+                    message.state = 4;
+                    break;
                 default:
                     if (typeof object.state === "number" && (object.state | 0) === object.state)
                         message.state = object.state;
@@ -64436,6 +65098,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 if (!$util.isObject(object.blinded_path_config))
                     throw $TypeError(".lnrpc.Invoice.blinded_path_config: object expected");
                 message.blinded_path_config = $root.lnrpc.BlindedPathConfig.fromObject(object.blinded_path_config, _depth + 1);
+            }
+            if (object.preimage_released != null)
+                if (object.preimage_released)
+                    message.preimage_released = $Boolean(object.preimage_released);
+            if (object.bolt12_detail != null) {
+                if (!$util.isObject(object.bolt12_detail))
+                    throw $TypeError(".lnrpc.Invoice.bolt12_detail: object expected");
+                message.bolt12_detail = $root.lnrpc.OfferInvoiceDetail.fromObject(object.bolt12_detail, _depth + 1);
             }
             if (object.min_hop_hints != null)
                 if ($Number(object.min_hop_hints) !== 0)
@@ -64562,6 +65232,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.is_amp = false;
                 object.is_blinded = false;
                 object.blinded_path_config = null;
+                object.preimage_released = false;
+                object.bolt12_detail = null;
                 object.min_hop_hints = 0;
             }
             if (message.memo != null && $Object.hasOwnProperty.call(message, "memo"))
@@ -64696,6 +65368,10 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.is_blinded = message.is_blinded;
             if (message.blinded_path_config != null && $Object.hasOwnProperty.call(message, "blinded_path_config"))
                 object.blinded_path_config = $root.lnrpc.BlindedPathConfig.toObject(message.blinded_path_config, options, _depth + 1);
+            if (message.preimage_released != null && $Object.hasOwnProperty.call(message, "preimage_released"))
+                object.preimage_released = message.preimage_released;
+            if (message.bolt12_detail != null && $Object.hasOwnProperty.call(message, "bolt12_detail"))
+                object.bolt12_detail = $root.lnrpc.OfferInvoiceDetail.toObject(message.bolt12_detail, options, _depth + 1);
             if (message.min_hop_hints != null && $Object.hasOwnProperty.call(message, "min_hop_hints"))
                 object.min_hop_hints = message.min_hop_hints;
             return object;
@@ -64734,6 +65410,7 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {number} SETTLED=1 SETTLED value
          * @property {number} CANCELED=2 CANCELED value
          * @property {number} ACCEPTED=3 ACCEPTED value
+         * @property {number} PENDING_SETTLE=4 PENDING_SETTLE value
          */
         Invoice.InvoiceState = (function() {
             const valuesById = $Object.create(null), values = $Object.create(valuesById);
@@ -64741,10 +65418,408 @@ export const lnrpc = $root.lnrpc = (() => {
             values[valuesById[1] = "SETTLED"] = 1;
             values[valuesById[2] = "CANCELED"] = 2;
             values[valuesById[3] = "ACCEPTED"] = 3;
+            values[valuesById[4] = "PENDING_SETTLE"] = 4;
             return values;
         })();
 
         return Invoice;
+    })();
+
+    lnrpc.OfferInvoiceDetail = (function() {
+
+        /**
+         * Properties of an OfferInvoiceDetail.
+         * @typedef {Object} lnrpc.OfferInvoiceDetail.$Properties
+         * @property {Uint8Array|null} [offer_hash] OfferInvoiceDetail offer_hash
+         * @property {Uint8Array|null} [invreq_payer_id] OfferInvoiceDetail invreq_payer_id
+         * @property {Long|null} [quantity] OfferInvoiceDetail quantity
+         * @property {string|null} [payer_note] OfferInvoiceDetail payer_note
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of an OfferInvoiceDetail.
+         * @memberof lnrpc
+         * @interface IOfferInvoiceDetail
+         * @augments lnrpc.OfferInvoiceDetail.$Properties
+         * @deprecated Use lnrpc.OfferInvoiceDetail.$Properties instead.
+         */
+
+        /**
+         * Shape of an OfferInvoiceDetail.
+         * @typedef {lnrpc.OfferInvoiceDetail.$Properties} lnrpc.OfferInvoiceDetail.$Shape
+         */
+
+        /**
+         * Constructs a new OfferInvoiceDetail.
+         * @memberof lnrpc
+         * @classdesc Represents an OfferInvoiceDetail.
+         * @constructor
+         * @param {lnrpc.OfferInvoiceDetail.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const OfferInvoiceDetail = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * OfferInvoiceDetail offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @instance
+         */
+        OfferInvoiceDetail.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * OfferInvoiceDetail invreq_payer_id.
+         * @member {Uint8Array} invreq_payer_id
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @instance
+         */
+        OfferInvoiceDetail.prototype.invreq_payer_id = $util.newBuffer([]);
+
+        /**
+         * OfferInvoiceDetail quantity.
+         * @member {Long} quantity
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @instance
+         */
+        OfferInvoiceDetail.prototype.quantity = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * OfferInvoiceDetail payer_note.
+         * @member {string} payer_note
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @instance
+         */
+        OfferInvoiceDetail.prototype.payer_note = "";
+
+        /**
+         * Creates a new OfferInvoiceDetail instance using the specified properties.
+         * @function create
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {lnrpc.OfferInvoiceDetail.$Properties=} [properties] Properties to set
+         * @returns {lnrpc.OfferInvoiceDetail} OfferInvoiceDetail instance
+         * @type {{
+         *   (properties: lnrpc.OfferInvoiceDetail.$Shape): lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape;
+         *   (properties?: lnrpc.OfferInvoiceDetail.$Properties): lnrpc.OfferInvoiceDetail;
+         * }}
+         */
+        OfferInvoiceDetail.create = function(properties) {
+            return new OfferInvoiceDetail(properties);
+        };
+
+        /**
+         * Encodes the specified OfferInvoiceDetail message. Does not implicitly {@link lnrpc.OfferInvoiceDetail.verify|verify} messages.
+         * @function encode
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {lnrpc.OfferInvoiceDetail.$Properties} message OfferInvoiceDetail message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OfferInvoiceDetail.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 1, wireType 2 =*/10).bytes(message.offer_hash);
+            if (message.invreq_payer_id != null && $Object.hasOwnProperty.call(message, "invreq_payer_id") && message.invreq_payer_id.length)
+                writer.uint32(/* id 2, wireType 2 =*/18).bytes(message.invreq_payer_id);
+            if (message.quantity != null && $Object.hasOwnProperty.call(message, "quantity") && (typeof message.quantity === "object" ? message.quantity.low || message.quantity.high : message.quantity !== 0))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.quantity);
+            if (message.payer_note != null && $Object.hasOwnProperty.call(message, "payer_note") && message.payer_note !== "")
+                writer.uint32(/* id 4, wireType 2 =*/34).string(message.payer_note);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified OfferInvoiceDetail message, length delimited. Does not implicitly {@link lnrpc.OfferInvoiceDetail.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {lnrpc.OfferInvoiceDetail.$Properties} message OfferInvoiceDetail message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        OfferInvoiceDetail.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes an OfferInvoiceDetail message from the specified reader or buffer.
+         * @function decode
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape} OfferInvoiceDetail
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OfferInvoiceDetail.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.lnrpc.OfferInvoiceDetail();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.invreq_payer_id = value;
+                        else
+                            delete message.invreq_payer_id;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.quantity = value;
+                        else
+                            delete message.quantity;
+                        continue;
+                    }
+                case 4: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.payer_note = value;
+                        else
+                            delete message.payer_note;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes an OfferInvoiceDetail message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape} OfferInvoiceDetail
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        OfferInvoiceDetail.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies an OfferInvoiceDetail message.
+         * @function verify
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        OfferInvoiceDetail.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            if (message.invreq_payer_id != null && $Object.hasOwnProperty.call(message, "invreq_payer_id"))
+                if (!(message.invreq_payer_id && typeof message.invreq_payer_id.length === "number" || $util.isString(message.invreq_payer_id)))
+                    return "invreq_payer_id: buffer expected";
+            if (message.quantity != null && $Object.hasOwnProperty.call(message, "quantity"))
+                if (!$util.isInteger(message.quantity) && !(message.quantity && $util.isInteger(message.quantity.low) && $util.isInteger(message.quantity.high)))
+                    return "quantity: integer|Long expected";
+            if (message.payer_note != null && $Object.hasOwnProperty.call(message, "payer_note"))
+                if (!$util.isString(message.payer_note))
+                    return "payer_note: string expected";
+            return null;
+        };
+
+        /**
+         * Creates an OfferInvoiceDetail message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {lnrpc.OfferInvoiceDetail} OfferInvoiceDetail
+         */
+        OfferInvoiceDetail.fromObject = function (object, _depth) {
+            if (object instanceof $root.lnrpc.OfferInvoiceDetail)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".lnrpc.OfferInvoiceDetail: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.lnrpc.OfferInvoiceDetail();
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            if (object.invreq_payer_id != null)
+                if (object.invreq_payer_id.length)
+                    if (typeof object.invreq_payer_id === "string")
+                        $util.base64.decode(object.invreq_payer_id, message.invreq_payer_id = $util.newBuffer($util.base64.length(object.invreq_payer_id)), 0);
+                    else if (object.invreq_payer_id.length >= 0)
+                        message.invreq_payer_id = object.invreq_payer_id;
+            if (object.quantity != null)
+                if (typeof object.quantity === "object" ? object.quantity.low || object.quantity.high : $Number(object.quantity) !== 0)
+                    if ($util.Long)
+                        message.quantity = $util.Long.fromValue(object.quantity, true);
+                    else if (typeof object.quantity === "string")
+                        message.quantity = $parseInt(object.quantity, 10);
+                    else if (typeof object.quantity === "number")
+                        message.quantity = object.quantity;
+                    else if (typeof object.quantity === "object")
+                        message.quantity = new $util.LongBits(object.quantity.low >>> 0, object.quantity.high >>> 0).toNumber(true);
+            if (object.payer_note != null)
+                if (typeof object.payer_note !== "string" || object.payer_note.length)
+                    message.payer_note = $String(object.payer_note);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from an OfferInvoiceDetail message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {lnrpc.OfferInvoiceDetail} message OfferInvoiceDetail
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        OfferInvoiceDetail.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+                if (options.bytes === $String)
+                    object.invreq_payer_id = "";
+                else {
+                    object.invreq_payer_id = [];
+                    if (options.bytes !== $Array)
+                        object.invreq_payer_id = $util.newBuffer(object.invreq_payer_id);
+                }
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.quantity = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.quantity = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                object.payer_note = "";
+            }
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            if (message.invreq_payer_id != null && $Object.hasOwnProperty.call(message, "invreq_payer_id"))
+                object.invreq_payer_id = options.bytes === $String ? $util.base64.encode(message.invreq_payer_id, 0, message.invreq_payer_id.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.invreq_payer_id) : message.invreq_payer_id;
+            if (message.quantity != null && $Object.hasOwnProperty.call(message, "quantity"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.quantity = typeof message.quantity === "number" ? $BigInt(message.quantity) : $util.Long.fromBits(message.quantity.low >>> 0, message.quantity.high >>> 0, true).toBigInt();
+                else if (typeof message.quantity === "number")
+                    object.quantity = options.longs === $String ? $String(message.quantity) : message.quantity;
+                else
+                    object.quantity = options.longs === $String ? $util.Long.prototype.toString.call(message.quantity) : options.longs === $Number ? new $util.LongBits(message.quantity.low >>> 0, message.quantity.high >>> 0).toNumber(true) : message.quantity;
+            if (message.payer_note != null && $Object.hasOwnProperty.call(message, "payer_note"))
+                object.payer_note = message.payer_note;
+            return object;
+        };
+
+        /**
+         * Converts this OfferInvoiceDetail to JSON.
+         * @function toJSON
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        OfferInvoiceDetail.prototype.toJSON = function() {
+            return OfferInvoiceDetail.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for OfferInvoiceDetail
+         * @function getTypeUrl
+         * @memberof lnrpc.OfferInvoiceDetail
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        OfferInvoiceDetail.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/lnrpc.OfferInvoiceDetail";
+        };
+
+        return OfferInvoiceDetail;
     })();
 
     lnrpc.BlindedPathConfig = (function() {
@@ -65024,7 +66099,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BlindedPathConfig.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -65206,12 +66281,16 @@ export const lnrpc = $root.lnrpc = (() => {
      * @property {number} ACCEPTED=0 ACCEPTED value
      * @property {number} SETTLED=1 SETTLED value
      * @property {number} CANCELED=2 CANCELED value
+     * @property {number} PENDING_SETTLE=3 PENDING_SETTLE value
+     * @property {number} FAILED=4 FAILED value
      */
     lnrpc.InvoiceHTLCState = (function() {
         const valuesById = $Object.create(null), values = $Object.create(valuesById);
         values[valuesById[0] = "ACCEPTED"] = 0;
         values[valuesById[1] = "SETTLED"] = 1;
         values[valuesById[2] = "CANCELED"] = 2;
+        values[valuesById[3] = "PENDING_SETTLE"] = 3;
+        values[valuesById[4] = "FAILED"] = 4;
         return values;
     })();
 
@@ -65551,7 +66630,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -65592,7 +66671,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 11: {
                         if (wireType !== 2)
                             break;
-                        message.amp = $root.lnrpc.AMP.decode(reader, reader.uint32(), $undefined, _depth + 1, message.amp);
+                        message.amp = $root.lnrpc.AMP.decode(reader, reader.size(), $undefined, _depth + 1, message.amp);
                         continue;
                     }
                 case 12: {
@@ -65634,7 +66713,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InvoiceHTLC.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -65788,6 +66867,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 case "CANCELED":
                 case 2:
                     message.state = 2;
+                    break;
+                case "PENDING_SETTLE":
+                case 3:
+                    message.state = 3;
+                    break;
+                case "FAILED":
+                case 4:
+                    message.state = 4;
                     break;
                 default:
                     if (typeof object.state === "number" && (object.state | 0) === object.state)
@@ -66240,7 +67327,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AMP.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -66648,7 +67735,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AddInvoiceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -67005,7 +68092,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PaymentHash.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -67399,7 +68486,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListInvoiceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -67774,7 +68861,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.invoices && message.invoices.length))
                             message.invoices = [];
-                        message.invoices.push($root.lnrpc.Invoice.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.invoices.push($root.lnrpc.Invoice.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -67825,7 +68912,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListInvoiceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -68188,7 +69275,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InvoiceSubscription.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -68505,7 +69592,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DelCanceledInvoiceReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -68780,7 +69867,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DelCanceledInvoiceResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -69322,7 +70409,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.htlcs && message.htlcs.length))
                             message.htlcs = [];
-                        message.htlcs.push($root.lnrpc.HTLCAttempt.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.htlcs.push($root.lnrpc.HTLCAttempt.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 15: {
@@ -69348,7 +70435,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.first_hop_custom_records === $util.emptyObject)
                             message.first_hop_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -69407,7 +70494,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Payment.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -70128,7 +71215,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.route = $root.lnrpc.Route.decode(reader, reader.uint32(), $undefined, _depth + 1, message.route);
+                        message.route = $root.lnrpc.Route.decode(reader, reader.size(), $undefined, _depth + 1, message.route);
                         continue;
                     }
                 case 3: {
@@ -70152,7 +71239,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.failure = $root.lnrpc.Failure.decode(reader, reader.uint32(), $undefined, _depth + 1, message.failure);
+                        message.failure = $root.lnrpc.Failure.decode(reader, reader.size(), $undefined, _depth + 1, message.failure);
                         continue;
                     }
                 case 6: {
@@ -70194,7 +71281,7 @@ export const lnrpc = $root.lnrpc = (() => {
         HTLCAttempt.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -70760,7 +71847,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPaymentsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -71164,7 +72251,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.payments && message.payments.length))
                             message.payments = [];
-                        message.payments.push($root.lnrpc.Payment.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.payments.push($root.lnrpc.Payment.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -71224,7 +72311,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPaymentsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -71612,7 +72699,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeletePaymentRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -71946,7 +73033,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeleteAllPaymentsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -72240,7 +73327,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeletePaymentResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -72515,7 +73602,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeleteAllPaymentsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -72781,7 +73868,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_point);
+                        message.channel_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_point);
                         continue;
                     }
                 case 2: {
@@ -72832,7 +73919,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AbandonChannelRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -73130,7 +74217,7 @@ export const lnrpc = $root.lnrpc = (() => {
         AbandonChannelResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -73425,7 +74512,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DebugLevelRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -73710,7 +74797,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DebugLevelResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -73985,7 +75072,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PayReqString.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -74458,7 +75545,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.route_hints && message.route_hints.length))
                             message.route_hints = [];
-                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 11: {
@@ -74484,7 +75571,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.features === $util.emptyObject)
                             message.features = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -74502,7 +75589,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.Feature.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.Feature.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -74518,7 +75605,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.blinded_paths && message.blinded_paths.length))
                             message.blinded_paths = [];
-                        message.blinded_paths.push($root.lnrpc.BlindedPaymentPath.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.blinded_paths.push($root.lnrpc.BlindedPaymentPath.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -74551,7 +75638,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PayReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -75199,7 +76286,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Feature.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -75470,7 +76557,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FeeReportRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -75847,7 +76934,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelFeeReport.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -76226,7 +77313,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.channel_fees && message.channel_fees.length))
                             message.channel_fees = [];
-                        message.channel_fees.push($root.lnrpc.ChannelFeeReport.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.channel_fees.push($root.lnrpc.ChannelFeeReport.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -76286,7 +77373,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FeeReportResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -76674,7 +77761,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InboundFee.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -76784,6 +77871,340 @@ export const lnrpc = $root.lnrpc = (() => {
         return InboundFee;
     })();
 
+    lnrpc.PartialPolicyUpdate = (function() {
+
+        /**
+         * Properties of a PartialPolicyUpdate.
+         * @typedef {Object} lnrpc.PartialPolicyUpdate.$Properties
+         * @property {boolean|null} [base_fee_msat] PartialPolicyUpdate base_fee_msat
+         * @property {boolean|null} [fee_rate] PartialPolicyUpdate fee_rate
+         * @property {boolean|null} [time_lock_delta] PartialPolicyUpdate time_lock_delta
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a PartialPolicyUpdate.
+         * @memberof lnrpc
+         * @interface IPartialPolicyUpdate
+         * @augments lnrpc.PartialPolicyUpdate.$Properties
+         * @deprecated Use lnrpc.PartialPolicyUpdate.$Properties instead.
+         */
+
+        /**
+         * Shape of a PartialPolicyUpdate.
+         * @typedef {lnrpc.PartialPolicyUpdate.$Properties} lnrpc.PartialPolicyUpdate.$Shape
+         */
+
+        /**
+         * Constructs a new PartialPolicyUpdate.
+         * @memberof lnrpc
+         * @classdesc Represents a PartialPolicyUpdate.
+         * @constructor
+         * @param {lnrpc.PartialPolicyUpdate.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const PartialPolicyUpdate = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * PartialPolicyUpdate base_fee_msat.
+         * @member {boolean} base_fee_msat
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @instance
+         */
+        PartialPolicyUpdate.prototype.base_fee_msat = false;
+
+        /**
+         * PartialPolicyUpdate fee_rate.
+         * @member {boolean} fee_rate
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @instance
+         */
+        PartialPolicyUpdate.prototype.fee_rate = false;
+
+        /**
+         * PartialPolicyUpdate time_lock_delta.
+         * @member {boolean} time_lock_delta
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @instance
+         */
+        PartialPolicyUpdate.prototype.time_lock_delta = false;
+
+        /**
+         * Creates a new PartialPolicyUpdate instance using the specified properties.
+         * @function create
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {lnrpc.PartialPolicyUpdate.$Properties=} [properties] Properties to set
+         * @returns {lnrpc.PartialPolicyUpdate} PartialPolicyUpdate instance
+         * @type {{
+         *   (properties: lnrpc.PartialPolicyUpdate.$Shape): lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape;
+         *   (properties?: lnrpc.PartialPolicyUpdate.$Properties): lnrpc.PartialPolicyUpdate;
+         * }}
+         */
+        PartialPolicyUpdate.create = function(properties) {
+            return new PartialPolicyUpdate(properties);
+        };
+
+        /**
+         * Encodes the specified PartialPolicyUpdate message. Does not implicitly {@link lnrpc.PartialPolicyUpdate.verify|verify} messages.
+         * @function encode
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {lnrpc.PartialPolicyUpdate.$Properties} message PartialPolicyUpdate message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        PartialPolicyUpdate.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.base_fee_msat != null && $Object.hasOwnProperty.call(message, "base_fee_msat") && message.base_fee_msat !== false)
+                writer.uint32(/* id 1, wireType 0 =*/8).bool(message.base_fee_msat);
+            if (message.fee_rate != null && $Object.hasOwnProperty.call(message, "fee_rate") && message.fee_rate !== false)
+                writer.uint32(/* id 2, wireType 0 =*/16).bool(message.fee_rate);
+            if (message.time_lock_delta != null && $Object.hasOwnProperty.call(message, "time_lock_delta") && message.time_lock_delta !== false)
+                writer.uint32(/* id 3, wireType 0 =*/24).bool(message.time_lock_delta);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified PartialPolicyUpdate message, length delimited. Does not implicitly {@link lnrpc.PartialPolicyUpdate.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {lnrpc.PartialPolicyUpdate.$Properties} message PartialPolicyUpdate message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        PartialPolicyUpdate.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a PartialPolicyUpdate message from the specified reader or buffer.
+         * @function decode
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape} PartialPolicyUpdate
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        PartialPolicyUpdate.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.lnrpc.PartialPolicyUpdate();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.base_fee_msat = value;
+                        else
+                            delete message.base_fee_msat;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.fee_rate = value;
+                        else
+                            delete message.fee_rate;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.time_lock_delta = value;
+                        else
+                            delete message.time_lock_delta;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a PartialPolicyUpdate message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape} PartialPolicyUpdate
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        PartialPolicyUpdate.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a PartialPolicyUpdate message.
+         * @function verify
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        PartialPolicyUpdate.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.base_fee_msat != null && $Object.hasOwnProperty.call(message, "base_fee_msat"))
+                if (typeof message.base_fee_msat !== "boolean")
+                    return "base_fee_msat: boolean expected";
+            if (message.fee_rate != null && $Object.hasOwnProperty.call(message, "fee_rate"))
+                if (typeof message.fee_rate !== "boolean")
+                    return "fee_rate: boolean expected";
+            if (message.time_lock_delta != null && $Object.hasOwnProperty.call(message, "time_lock_delta"))
+                if (typeof message.time_lock_delta !== "boolean")
+                    return "time_lock_delta: boolean expected";
+            return null;
+        };
+
+        /**
+         * Creates a PartialPolicyUpdate message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {lnrpc.PartialPolicyUpdate} PartialPolicyUpdate
+         */
+        PartialPolicyUpdate.fromObject = function (object, _depth) {
+            if (object instanceof $root.lnrpc.PartialPolicyUpdate)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".lnrpc.PartialPolicyUpdate: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.lnrpc.PartialPolicyUpdate();
+            if (object.base_fee_msat != null)
+                if (object.base_fee_msat)
+                    message.base_fee_msat = $Boolean(object.base_fee_msat);
+            if (object.fee_rate != null)
+                if (object.fee_rate)
+                    message.fee_rate = $Boolean(object.fee_rate);
+            if (object.time_lock_delta != null)
+                if (object.time_lock_delta)
+                    message.time_lock_delta = $Boolean(object.time_lock_delta);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a PartialPolicyUpdate message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {lnrpc.PartialPolicyUpdate} message PartialPolicyUpdate
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        PartialPolicyUpdate.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                object.base_fee_msat = false;
+                object.fee_rate = false;
+                object.time_lock_delta = false;
+            }
+            if (message.base_fee_msat != null && $Object.hasOwnProperty.call(message, "base_fee_msat"))
+                object.base_fee_msat = message.base_fee_msat;
+            if (message.fee_rate != null && $Object.hasOwnProperty.call(message, "fee_rate"))
+                object.fee_rate = message.fee_rate;
+            if (message.time_lock_delta != null && $Object.hasOwnProperty.call(message, "time_lock_delta"))
+                object.time_lock_delta = message.time_lock_delta;
+            return object;
+        };
+
+        /**
+         * Converts this PartialPolicyUpdate to JSON.
+         * @function toJSON
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        PartialPolicyUpdate.prototype.toJSON = function() {
+            return PartialPolicyUpdate.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for PartialPolicyUpdate
+         * @function getTypeUrl
+         * @memberof lnrpc.PartialPolicyUpdate
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        PartialPolicyUpdate.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/lnrpc.PartialPolicyUpdate";
+        };
+
+        return PartialPolicyUpdate;
+    })();
+
     lnrpc.PolicyUpdateRequest = (function() {
 
         /**
@@ -76800,6 +78221,7 @@ export const lnrpc = $root.lnrpc = (() => {
          * @property {boolean|null} [min_htlc_msat_specified] PolicyUpdateRequest min_htlc_msat_specified
          * @property {lnrpc.InboundFee.$Properties|null} [inbound_fee] PolicyUpdateRequest inbound_fee
          * @property {boolean|null} [create_missing_edge] PolicyUpdateRequest create_missing_edge
+         * @property {lnrpc.PartialPolicyUpdate.$Properties|null} [partial_update] PolicyUpdateRequest partial_update
          * @property {"global"|"chan_point"} [scope] PolicyUpdateRequest scope
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
@@ -76826,6 +78248,7 @@ export const lnrpc = $root.lnrpc = (() => {
          *   min_htlc_msat_specified?: boolean|null;
          *   inbound_fee?: lnrpc.InboundFee.$Shape|null;
          *   create_missing_edge?: boolean|null;
+         *   partial_update?: lnrpc.PartialPolicyUpdate.$Shape|null;
          *   $unknowns?: Array.<Uint8Array>;
          * } & (
          *   ({ scope?: undefined; global?: null; chan_point?: null }|{ scope?: "global"; global: boolean; chan_point?: null }|{ scope?: "chan_point"; global?: null; chan_point: lnrpc.ChannelPoint.$Shape })
@@ -76935,6 +78358,14 @@ export const lnrpc = $root.lnrpc = (() => {
          */
         PolicyUpdateRequest.prototype.create_missing_edge = false;
 
+        /**
+         * PolicyUpdateRequest partial_update.
+         * @member {lnrpc.PartialPolicyUpdate.$Properties|null|undefined} partial_update
+         * @memberof lnrpc.PolicyUpdateRequest
+         * @instance
+         */
+        PolicyUpdateRequest.prototype.partial_update = null;
+
         // OneOf field names bound to virtual getters and setters
         let $oneOfFields;
 
@@ -77003,6 +78434,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 $root.lnrpc.InboundFee.encode(message.inbound_fee, writer.uint32(/* id 10, wireType 2 =*/82).fork(), _depth + 1).ldelim();
             if (message.create_missing_edge != null && $Object.hasOwnProperty.call(message, "create_missing_edge") && message.create_missing_edge !== false)
                 writer.uint32(/* id 11, wireType 0 =*/88).bool(message.create_missing_edge);
+            if (message.partial_update != null && $Object.hasOwnProperty.call(message, "partial_update"))
+                $root.lnrpc.PartialPolicyUpdate.encode(message.partial_update, writer.uint32(/* id 12, wireType 2 =*/98).fork(), _depth + 1).ldelim();
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -77070,7 +78503,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         message.scope = "chan_point";
                         continue;
                     }
@@ -77140,7 +78573,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 10: {
                         if (wireType !== 2)
                             break;
-                        message.inbound_fee = $root.lnrpc.InboundFee.decode(reader, reader.uint32(), $undefined, _depth + 1, message.inbound_fee);
+                        message.inbound_fee = $root.lnrpc.InboundFee.decode(reader, reader.size(), $undefined, _depth + 1, message.inbound_fee);
                         continue;
                     }
                 case 11: {
@@ -77150,6 +78583,12 @@ export const lnrpc = $root.lnrpc = (() => {
                             message.create_missing_edge = value;
                         else
                             delete message.create_missing_edge;
+                        continue;
+                    }
+                case 12: {
+                        if (wireType !== 2)
+                            break;
+                        message.partial_update = $root.lnrpc.PartialPolicyUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.partial_update);
                         continue;
                     }
                 }
@@ -77182,7 +78621,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PolicyUpdateRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -77245,6 +78684,11 @@ export const lnrpc = $root.lnrpc = (() => {
             if (message.create_missing_edge != null && $Object.hasOwnProperty.call(message, "create_missing_edge"))
                 if (typeof message.create_missing_edge !== "boolean")
                     return "create_missing_edge: boolean expected";
+            if (message.partial_update != null && $Object.hasOwnProperty.call(message, "partial_update")) {
+                let error = $root.lnrpc.PartialPolicyUpdate.verify(message.partial_update, _depth + 1);
+                if (error)
+                    return "partial_update." + error;
+            }
             return null;
         };
 
@@ -77323,6 +78767,11 @@ export const lnrpc = $root.lnrpc = (() => {
             if (object.create_missing_edge != null)
                 if (object.create_missing_edge)
                     message.create_missing_edge = $Boolean(object.create_missing_edge);
+            if (object.partial_update != null) {
+                if (!$util.isObject(object.partial_update))
+                    throw $TypeError(".lnrpc.PolicyUpdateRequest.partial_update: object expected");
+                message.partial_update = $root.lnrpc.PartialPolicyUpdate.fromObject(object.partial_update, _depth + 1);
+            }
             return message;
         };
 
@@ -77365,6 +78814,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.fee_rate_ppm = 0;
                 object.inbound_fee = null;
                 object.create_missing_edge = false;
+                object.partial_update = null;
             }
             if (message.global != null && $Object.hasOwnProperty.call(message, "global")) {
                 object.global = message.global;
@@ -77409,6 +78859,8 @@ export const lnrpc = $root.lnrpc = (() => {
                 object.inbound_fee = $root.lnrpc.InboundFee.toObject(message.inbound_fee, options, _depth + 1);
             if (message.create_missing_edge != null && $Object.hasOwnProperty.call(message, "create_missing_edge"))
                 object.create_missing_edge = message.create_missing_edge;
+            if (message.partial_update != null && $Object.hasOwnProperty.call(message, "partial_update"))
+                object.partial_update = $root.lnrpc.PartialPolicyUpdate.toObject(message.partial_update, options, _depth + 1);
             return object;
         };
 
@@ -77621,7 +79073,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 2: {
@@ -77672,7 +79124,7 @@ export const lnrpc = $root.lnrpc = (() => {
         FailedUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -77961,7 +79413,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.failed_updates && message.failed_updates.length))
                             message.failed_updates = [];
-                        message.failed_updates.push($root.lnrpc.FailedUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.failed_updates.push($root.lnrpc.FailedUpdate.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -77994,7 +79446,7 @@ export const lnrpc = $root.lnrpc = (() => {
         PolicyUpdateResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -78417,7 +79869,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ForwardingHistoryRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -79098,7 +80550,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ForwardingEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -79655,7 +81107,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.forwarding_events && message.forwarding_events.length))
                             message.forwarding_events = [];
-                        message.forwarding_events.push($root.lnrpc.ForwardingEvent.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.forwarding_events.push($root.lnrpc.ForwardingEvent.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -79697,7 +81149,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ForwardingHistoryResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -79965,7 +81417,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 }
@@ -79998,7 +81450,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ExportChannelBackupRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -80256,7 +81708,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 case 2: {
@@ -80298,7 +81750,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelBackup.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -80579,7 +82031,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.chan_points && message.chan_points.length))
                             message.chan_points = [];
-                        message.chan_points.push($root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.chan_points.push($root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -80621,7 +82073,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MultiChanBackup.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -80908,7 +82360,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChanBackupExportRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -81144,13 +82596,13 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.single_chan_backups = $root.lnrpc.ChannelBackups.decode(reader, reader.uint32(), $undefined, _depth + 1, message.single_chan_backups);
+                        message.single_chan_backups = $root.lnrpc.ChannelBackups.decode(reader, reader.size(), $undefined, _depth + 1, message.single_chan_backups);
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.multi_chan_backup = $root.lnrpc.MultiChanBackup.decode(reader, reader.uint32(), $undefined, _depth + 1, message.multi_chan_backup);
+                        message.multi_chan_backup = $root.lnrpc.MultiChanBackup.decode(reader, reader.size(), $undefined, _depth + 1, message.multi_chan_backup);
                         continue;
                     }
                 }
@@ -81183,7 +82635,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChanBackupSnapshot.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -81447,7 +82899,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.chan_backups && message.chan_backups.length))
                             message.chan_backups = [];
-                        message.chan_backups.push($root.lnrpc.ChannelBackup.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.chan_backups.push($root.lnrpc.ChannelBackup.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -81480,7 +82932,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelBackups.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -81767,7 +83219,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_backups = $root.lnrpc.ChannelBackups.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_backups);
+                        message.chan_backups = $root.lnrpc.ChannelBackups.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_backups);
                         message.backup = "chan_backups";
                         continue;
                     }
@@ -81808,7 +83260,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RestoreChanBackupRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -82109,7 +83561,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RestoreBackupResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -82361,7 +83813,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelBackupSubscription.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -82619,7 +84071,7 @@ export const lnrpc = $root.lnrpc = (() => {
         VerifyChanBackupResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -82925,7 +84377,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MacaroonPermission.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -83200,7 +84652,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.permissions && message.permissions.length))
                             message.permissions = [];
-                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -83251,7 +84703,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BakeMacaroonRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -83578,7 +85030,7 @@ export const lnrpc = $root.lnrpc = (() => {
         BakeMacaroonResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -83830,7 +85282,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListMacaroonIDsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -84093,7 +85545,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListMacaroonIDsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -84391,7 +85843,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeleteMacaroonIDRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -84682,7 +86134,7 @@ export const lnrpc = $root.lnrpc = (() => {
         DeleteMacaroonIDResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -84925,7 +86377,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.permissions && message.permissions.length))
                             message.permissions = [];
-                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -84958,7 +86410,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MacaroonPermissionList.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -85226,7 +86678,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPermissionsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -85453,7 +86905,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.method_permissions === $util.emptyObject)
                             message.method_permissions = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -85471,7 +86923,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.MacaroonPermissionList.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.MacaroonPermissionList.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -85514,7 +86966,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ListPermissionsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -85862,7 +87314,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.channel_update = $root.lnrpc.ChannelUpdate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_update);
+                        message.channel_update = $root.lnrpc.ChannelUpdate.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_update);
                         continue;
                     }
                 case 4: {
@@ -85949,7 +87401,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Failure.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -86724,7 +88176,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChannelUpdate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -87182,7 +88634,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.ops && message.ops.length))
                             message.ops = [];
-                        message.ops.push($root.lnrpc.Op.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.ops.push($root.lnrpc.Op.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -87215,7 +88667,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MacaroonId.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -87565,7 +89017,7 @@ export const lnrpc = $root.lnrpc = (() => {
         Op.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -87871,7 +89323,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.permissions && message.permissions.length))
                             message.permissions = [];
-                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.permissions.push($root.lnrpc.MacaroonPermission.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
@@ -87922,7 +89374,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CheckMacPermRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -88251,7 +89703,7 @@ export const lnrpc = $root.lnrpc = (() => {
         CheckMacPermResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -88637,21 +90089,21 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 4: {
                         if (wireType !== 2)
                             break;
-                        message.stream_auth = $root.lnrpc.StreamAuth.decode(reader, reader.uint32(), $undefined, _depth + 1, message.stream_auth);
+                        message.stream_auth = $root.lnrpc.StreamAuth.decode(reader, reader.size(), $undefined, _depth + 1, message.stream_auth);
                         message.intercept_type = "stream_auth";
                         continue;
                     }
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.request = $root.lnrpc.RPCMessage.decode(reader, reader.uint32(), $undefined, _depth + 1, message.request);
+                        message.request = $root.lnrpc.RPCMessage.decode(reader, reader.size(), $undefined, _depth + 1, message.request);
                         message.intercept_type = "request";
                         continue;
                     }
                 case 6: {
                         if (wireType !== 2)
                             break;
-                        message.response = $root.lnrpc.RPCMessage.decode(reader, reader.uint32(), $undefined, _depth + 1, message.response);
+                        message.response = $root.lnrpc.RPCMessage.decode(reader, reader.size(), $undefined, _depth + 1, message.response);
                         message.intercept_type = "response";
                         continue;
                     }
@@ -88676,7 +90128,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (message.metadata_pairs === $util.emptyObject)
                             message.metadata_pairs = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -88694,7 +90146,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.lnrpc.MetadataValues.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.lnrpc.MetadataValues.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -88737,7 +90189,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RPCMiddlewareRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -89188,7 +90640,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MetadataValues.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -89474,7 +90926,7 @@ export const lnrpc = $root.lnrpc = (() => {
         StreamAuth.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -89829,7 +91281,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RPCMessage.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -90167,14 +91619,14 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.register = $root.lnrpc.MiddlewareRegistration.decode(reader, reader.uint32(), $undefined, _depth + 1, message.register);
+                        message.register = $root.lnrpc.MiddlewareRegistration.decode(reader, reader.size(), $undefined, _depth + 1, message.register);
                         message.middleware_message = "register";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.feedback = $root.lnrpc.InterceptFeedback.decode(reader, reader.uint32(), $undefined, _depth + 1, message.feedback);
+                        message.feedback = $root.lnrpc.InterceptFeedback.decode(reader, reader.size(), $undefined, _depth + 1, message.feedback);
                         message.middleware_message = "feedback";
                         continue;
                     }
@@ -90208,7 +91660,7 @@ export const lnrpc = $root.lnrpc = (() => {
         RPCMiddlewareResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -90578,7 +92030,7 @@ export const lnrpc = $root.lnrpc = (() => {
         MiddlewareRegistration.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -90912,7 +92364,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InterceptFeedback.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -91331,7 +92783,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SubscribeStateRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -91588,7 +93040,7 @@ export const lnrpc = $root.lnrpc = (() => {
         SubscribeStateResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -91867,7 +93319,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetStateRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -92124,7 +93576,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GetStateResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -92645,7 +94097,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GenSeedRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -92969,7 +94421,7 @@ export const lnrpc = $root.lnrpc = (() => {
         GenSeedResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -93386,7 +94838,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.channel_backups = $root.lnrpc.ChanBackupSnapshot.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_backups);
+                        message.channel_backups = $root.lnrpc.ChanBackupSnapshot.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_backups);
                         continue;
                     }
                 case 6: {
@@ -93419,7 +94871,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 9: {
                         if (wireType !== 2)
                             break;
-                        message.watch_only = $root.lnrpc.WatchOnly.decode(reader, reader.uint32(), $undefined, _depth + 1, message.watch_only);
+                        message.watch_only = $root.lnrpc.WatchOnly.decode(reader, reader.size(), $undefined, _depth + 1, message.watch_only);
                         continue;
                     }
                 case 10: {
@@ -93461,7 +94913,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InitWalletRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -93881,7 +95333,7 @@ export const lnrpc = $root.lnrpc = (() => {
         InitWalletResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -94173,7 +95625,7 @@ export const lnrpc = $root.lnrpc = (() => {
                             break;
                         if (!(message.accounts && message.accounts.length))
                             message.accounts = [];
-                        message.accounts.push($root.lnrpc.WatchOnlyAccount.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.accounts.push($root.lnrpc.WatchOnlyAccount.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -94206,7 +95658,7 @@ export const lnrpc = $root.lnrpc = (() => {
         WatchOnly.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -94602,7 +96054,7 @@ export const lnrpc = $root.lnrpc = (() => {
         WatchOnlyAccount.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -94926,7 +96378,7 @@ export const lnrpc = $root.lnrpc = (() => {
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.channel_backups = $root.lnrpc.ChanBackupSnapshot.decode(reader, reader.uint32(), $undefined, _depth + 1, message.channel_backups);
+                        message.channel_backups = $root.lnrpc.ChanBackupSnapshot.decode(reader, reader.size(), $undefined, _depth + 1, message.channel_backups);
                         continue;
                     }
                 case 4: {
@@ -94968,7 +96420,7 @@ export const lnrpc = $root.lnrpc = (() => {
         UnlockWalletRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -95261,7 +96713,7 @@ export const lnrpc = $root.lnrpc = (() => {
         UnlockWalletResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -95578,7 +97030,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChangePasswordRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -95899,7 +97351,7 @@ export const lnrpc = $root.lnrpc = (() => {
         ChangePasswordResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -96371,7 +97823,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         StatusRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -96628,7 +98080,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         StatusResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -96903,7 +98355,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         ModifyStatusRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -97155,7 +98607,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         ModifyStatusResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -97433,7 +98885,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         QueryScoresRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -97697,7 +99149,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
                             break;
                         if (!(message.results && message.results.length))
                             message.results = [];
-                        message.results.push($root.autopilotrpc.QueryScoresResponse.HeuristicResult.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.results.push($root.autopilotrpc.QueryScoresResponse.HeuristicResult.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -97730,7 +99182,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         QueryScoresResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -98006,7 +99458,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
                                 break;
                             if (message.scores === $util.emptyObject)
                                 message.scores = {};
-                            let end2 = reader.uint32() + reader.pos;
+                            let end2 = reader.size() + reader.pos;
                             if (end2 > reader.len)
                                 throw $RangeError("index out of range");
                             reader.len = end2;
@@ -98067,7 +99519,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
             HeuristicResult.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -98362,7 +99814,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
                             break;
                         if (message.scores === $util.emptyObject)
                             message.scores = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -98423,7 +99875,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         SetScoresRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -98704,7 +100156,7 @@ export const autopilotrpc = $root.autopilotrpc = (() => {
         SetScoresResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -99211,7 +100663,7 @@ export const chainrpc = $root.chainrpc = (() => {
         ConfRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -99621,7 +101073,7 @@ export const chainrpc = $root.chainrpc = (() => {
         ConfDetails.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -99937,7 +101389,7 @@ export const chainrpc = $root.chainrpc = (() => {
         Reorg.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -100190,14 +101642,14 @@ export const chainrpc = $root.chainrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.conf = $root.chainrpc.ConfDetails.decode(reader, reader.uint32(), $undefined, _depth + 1, message.conf);
+                        message.conf = $root.chainrpc.ConfDetails.decode(reader, reader.size(), $undefined, _depth + 1, message.conf);
                         message.event = "conf";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.reorg = $root.chainrpc.Reorg.decode(reader, reader.uint32(), $undefined, _depth + 1, message.reorg);
+                        message.reorg = $root.chainrpc.Reorg.decode(reader, reader.size(), $undefined, _depth + 1, message.reorg);
                         message.event = "reorg";
                         continue;
                     }
@@ -100231,7 +101683,7 @@ export const chainrpc = $root.chainrpc = (() => {
         ConfEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -100555,7 +102007,7 @@ export const chainrpc = $root.chainrpc = (() => {
         Outpoint.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -100835,7 +102287,7 @@ export const chainrpc = $root.chainrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.chainrpc.Outpoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.chainrpc.Outpoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 2: {
@@ -100886,7 +102338,7 @@ export const chainrpc = $root.chainrpc = (() => {
         SpendRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -101201,7 +102653,7 @@ export const chainrpc = $root.chainrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.spending_outpoint = $root.chainrpc.Outpoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.spending_outpoint);
+                        message.spending_outpoint = $root.chainrpc.Outpoint.decode(reader, reader.size(), $undefined, _depth + 1, message.spending_outpoint);
                         continue;
                     }
                 case 2: {
@@ -101270,7 +102722,7 @@ export const chainrpc = $root.chainrpc = (() => {
         SpendDetails.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -101600,14 +103052,14 @@ export const chainrpc = $root.chainrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.spend = $root.chainrpc.SpendDetails.decode(reader, reader.uint32(), $undefined, _depth + 1, message.spend);
+                        message.spend = $root.chainrpc.SpendDetails.decode(reader, reader.size(), $undefined, _depth + 1, message.spend);
                         message.event = "spend";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.reorg = $root.chainrpc.Reorg.decode(reader, reader.uint32(), $undefined, _depth + 1, message.reorg);
+                        message.reorg = $root.chainrpc.Reorg.decode(reader, reader.size(), $undefined, _depth + 1, message.reorg);
                         message.event = "reorg";
                         continue;
                     }
@@ -101641,7 +103093,7 @@ export const chainrpc = $root.chainrpc = (() => {
         SpendEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -101965,7 +103417,7 @@ export const chainrpc = $root.chainrpc = (() => {
         BlockEpoch.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -102374,6 +103826,211 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
             responseStream: { value: true }
         });
 
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#createOffer}.
+         * @memberof invoicesrpc.Invoices
+         * @typedef CreateOfferCallback
+         * @type {function}
+         * @param {Error|null} error Error, if any
+         * @param {invoicesrpc.CreateOfferResponse} [response] CreateOfferResponse
+         */
+
+        /**
+         * Calls CreateOffer.
+         * @memberof invoicesrpc.Invoices
+         * @typedef CreateOffer
+         * @type {{
+         *   (request: invoicesrpc.ICreateOfferRequest, callback: invoicesrpc.Invoices.CreateOfferCallback): void;
+         *   (request: invoicesrpc.ICreateOfferRequest): Promise<invoicesrpc.CreateOfferResponse>;
+         *   readonly name: "CreateOffer";
+         *   readonly path: "/invoicesrpc.Invoices/CreateOffer";
+         *   readonly requestType: "CreateOfferRequest";
+         *   readonly responseType: "CreateOfferResponse";
+         *   readonly requestStream: undefined;
+         *   readonly responseStream: undefined;
+         * }}
+         */
+
+        /**
+         * Calls CreateOffer.
+         * @name invoicesrpc.Invoices#createOffer
+         * @type {invoicesrpc.Invoices.CreateOffer}
+         */
+        $Object.defineProperties(Invoices.prototype.createOffer = function(request, callback) {
+            return $protobuf.rpc.Service.prototype.rpcCall.call(this, Invoices.prototype.createOffer, $root.invoicesrpc.CreateOfferRequest, $root.invoicesrpc.CreateOfferResponse, request, callback);
+        }, {
+            name: { value: "CreateOffer" },
+            path: { value: "/invoicesrpc.Invoices/CreateOffer" },
+            requestType: { value: "CreateOfferRequest" },
+            responseType: { value: "CreateOfferResponse" },
+            requestStream: { value: $undefined },
+            responseStream: { value: $undefined }
+        });
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#decodeOffer}.
+         * @memberof invoicesrpc.Invoices
+         * @typedef DecodeOfferCallback
+         * @type {function}
+         * @param {Error|null} error Error, if any
+         * @param {invoicesrpc.DecodeOfferResponse} [response] DecodeOfferResponse
+         */
+
+        /**
+         * Calls DecodeOffer.
+         * @memberof invoicesrpc.Invoices
+         * @typedef DecodeOffer
+         * @type {{
+         *   (request: invoicesrpc.IDecodeOfferRequest, callback: invoicesrpc.Invoices.DecodeOfferCallback): void;
+         *   (request: invoicesrpc.IDecodeOfferRequest): Promise<invoicesrpc.DecodeOfferResponse>;
+         *   readonly name: "DecodeOffer";
+         *   readonly path: "/invoicesrpc.Invoices/DecodeOffer";
+         *   readonly requestType: "DecodeOfferRequest";
+         *   readonly responseType: "DecodeOfferResponse";
+         *   readonly requestStream: undefined;
+         *   readonly responseStream: undefined;
+         * }}
+         */
+
+        /**
+         * Calls DecodeOffer.
+         * @name invoicesrpc.Invoices#decodeOffer
+         * @type {invoicesrpc.Invoices.DecodeOffer}
+         */
+        $Object.defineProperties(Invoices.prototype.decodeOffer = function(request, callback) {
+            return $protobuf.rpc.Service.prototype.rpcCall.call(this, Invoices.prototype.decodeOffer, $root.invoicesrpc.DecodeOfferRequest, $root.invoicesrpc.DecodeOfferResponse, request, callback);
+        }, {
+            name: { value: "DecodeOffer" },
+            path: { value: "/invoicesrpc.Invoices/DecodeOffer" },
+            requestType: { value: "DecodeOfferRequest" },
+            responseType: { value: "DecodeOfferResponse" },
+            requestStream: { value: $undefined },
+            responseStream: { value: $undefined }
+        });
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#listOffers}.
+         * @memberof invoicesrpc.Invoices
+         * @typedef ListOffersCallback
+         * @type {function}
+         * @param {Error|null} error Error, if any
+         * @param {invoicesrpc.ListOffersResponse} [response] ListOffersResponse
+         */
+
+        /**
+         * Calls ListOffers.
+         * @memberof invoicesrpc.Invoices
+         * @typedef ListOffers
+         * @type {{
+         *   (request: invoicesrpc.IListOffersRequest, callback: invoicesrpc.Invoices.ListOffersCallback): void;
+         *   (request: invoicesrpc.IListOffersRequest): Promise<invoicesrpc.ListOffersResponse>;
+         *   readonly name: "ListOffers";
+         *   readonly path: "/invoicesrpc.Invoices/ListOffers";
+         *   readonly requestType: "ListOffersRequest";
+         *   readonly responseType: "ListOffersResponse";
+         *   readonly requestStream: undefined;
+         *   readonly responseStream: undefined;
+         * }}
+         */
+
+        /**
+         * Calls ListOffers.
+         * @name invoicesrpc.Invoices#listOffers
+         * @type {invoicesrpc.Invoices.ListOffers}
+         */
+        $Object.defineProperties(Invoices.prototype.listOffers = function(request, callback) {
+            return $protobuf.rpc.Service.prototype.rpcCall.call(this, Invoices.prototype.listOffers, $root.invoicesrpc.ListOffersRequest, $root.invoicesrpc.ListOffersResponse, request, callback);
+        }, {
+            name: { value: "ListOffers" },
+            path: { value: "/invoicesrpc.Invoices/ListOffers" },
+            requestType: { value: "ListOffersRequest" },
+            responseType: { value: "ListOffersResponse" },
+            requestStream: { value: $undefined },
+            responseStream: { value: $undefined }
+        });
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#disableOffer}.
+         * @memberof invoicesrpc.Invoices
+         * @typedef DisableOfferCallback
+         * @type {function}
+         * @param {Error|null} error Error, if any
+         * @param {invoicesrpc.DisableOfferResponse} [response] DisableOfferResponse
+         */
+
+        /**
+         * Calls DisableOffer.
+         * @memberof invoicesrpc.Invoices
+         * @typedef DisableOffer
+         * @type {{
+         *   (request: invoicesrpc.IDisableOfferRequest, callback: invoicesrpc.Invoices.DisableOfferCallback): void;
+         *   (request: invoicesrpc.IDisableOfferRequest): Promise<invoicesrpc.DisableOfferResponse>;
+         *   readonly name: "DisableOffer";
+         *   readonly path: "/invoicesrpc.Invoices/DisableOffer";
+         *   readonly requestType: "DisableOfferRequest";
+         *   readonly responseType: "DisableOfferResponse";
+         *   readonly requestStream: undefined;
+         *   readonly responseStream: undefined;
+         * }}
+         */
+
+        /**
+         * Calls DisableOffer.
+         * @name invoicesrpc.Invoices#disableOffer
+         * @type {invoicesrpc.Invoices.DisableOffer}
+         */
+        $Object.defineProperties(Invoices.prototype.disableOffer = function(request, callback) {
+            return $protobuf.rpc.Service.prototype.rpcCall.call(this, Invoices.prototype.disableOffer, $root.invoicesrpc.DisableOfferRequest, $root.invoicesrpc.DisableOfferResponse, request, callback);
+        }, {
+            name: { value: "DisableOffer" },
+            path: { value: "/invoicesrpc.Invoices/DisableOffer" },
+            requestType: { value: "DisableOfferRequest" },
+            responseType: { value: "DisableOfferResponse" },
+            requestStream: { value: $undefined },
+            responseStream: { value: $undefined }
+        });
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#enableOffer}.
+         * @memberof invoicesrpc.Invoices
+         * @typedef EnableOfferCallback
+         * @type {function}
+         * @param {Error|null} error Error, if any
+         * @param {invoicesrpc.EnableOfferResponse} [response] EnableOfferResponse
+         */
+
+        /**
+         * Calls EnableOffer.
+         * @memberof invoicesrpc.Invoices
+         * @typedef EnableOffer
+         * @type {{
+         *   (request: invoicesrpc.IEnableOfferRequest, callback: invoicesrpc.Invoices.EnableOfferCallback): void;
+         *   (request: invoicesrpc.IEnableOfferRequest): Promise<invoicesrpc.EnableOfferResponse>;
+         *   readonly name: "EnableOffer";
+         *   readonly path: "/invoicesrpc.Invoices/EnableOffer";
+         *   readonly requestType: "EnableOfferRequest";
+         *   readonly responseType: "EnableOfferResponse";
+         *   readonly requestStream: undefined;
+         *   readonly responseStream: undefined;
+         * }}
+         */
+
+        /**
+         * Calls EnableOffer.
+         * @name invoicesrpc.Invoices#enableOffer
+         * @type {invoicesrpc.Invoices.EnableOffer}
+         */
+        $Object.defineProperties(Invoices.prototype.enableOffer = function(request, callback) {
+            return $protobuf.rpc.Service.prototype.rpcCall.call(this, Invoices.prototype.enableOffer, $root.invoicesrpc.EnableOfferRequest, $root.invoicesrpc.EnableOfferResponse, request, callback);
+        }, {
+            name: { value: "EnableOffer" },
+            path: { value: "/invoicesrpc.Invoices/EnableOffer" },
+            requestType: { value: "EnableOfferRequest" },
+            responseType: { value: "EnableOfferResponse" },
+            requestStream: { value: $undefined },
+            responseStream: { value: $undefined }
+        });
+
         return Invoices;
     })();
 
@@ -102552,7 +104209,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         CancelInvoiceMsg.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -102813,7 +104470,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         CancelInvoiceResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -103209,7 +104866,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
                             break;
                         if (!(message.route_hints && message.route_hints.length))
                             message.route_hints = [];
-                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 9: {
@@ -103251,7 +104908,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         AddHoldInvoiceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -103747,7 +105404,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         AddHoldInvoiceResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -104066,7 +105723,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         SettleInvoiceMsg.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -104327,7 +105984,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         SettleInvoiceResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -104584,7 +106241,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         SubscribeSingleInvoiceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -104961,7 +106618,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         LookupInvoiceMsg.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -105321,7 +106978,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         CircuitKey.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -105659,13 +107316,13 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.invoice = $root.lnrpc.Invoice.decode(reader, reader.uint32(), $undefined, _depth + 1, message.invoice);
+                        message.invoice = $root.lnrpc.Invoice.decode(reader, reader.size(), $undefined, _depth + 1, message.invoice);
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.exit_htlc_circuit_key = $root.invoicesrpc.CircuitKey.decode(reader, reader.uint32(), $undefined, _depth + 1, message.exit_htlc_circuit_key);
+                        message.exit_htlc_circuit_key = $root.invoicesrpc.CircuitKey.decode(reader, reader.size(), $undefined, _depth + 1, message.exit_htlc_circuit_key);
                         continue;
                     }
                 case 3: {
@@ -105700,7 +107357,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
                             break;
                         if (message.exit_htlc_wire_custom_records === $util.emptyObject)
                             message.exit_htlc_wire_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -105759,7 +107416,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         HtlcModifyRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -106126,7 +107783,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.circuit_key = $root.invoicesrpc.CircuitKey.decode(reader, reader.uint32(), $undefined, _depth + 1, message.circuit_key);
+                        message.circuit_key = $root.invoicesrpc.CircuitKey.decode(reader, reader.size(), $undefined, _depth + 1, message.circuit_key);
                         continue;
                     }
                 case 2: {
@@ -106175,7 +107832,7 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         HtlcModifyResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -106309,6 +107966,3873 @@ export const invoicesrpc = $root.invoicesrpc = (() => {
         };
 
         return HtlcModifyResponse;
+    })();
+
+    invoicesrpc.CreateOfferRequest = (function() {
+
+        /**
+         * Properties of a CreateOfferRequest.
+         * @typedef {Object} invoicesrpc.CreateOfferRequest.$Properties
+         * @property {string|null} [description] CreateOfferRequest description
+         * @property {Long|null} [amount_msat] CreateOfferRequest amount_msat
+         * @property {Long|null} [absolute_expiry] CreateOfferRequest absolute_expiry
+         * @property {Long|null} [quantity_max] CreateOfferRequest quantity_max
+         * @property {boolean|null} [public_node_id] CreateOfferRequest public_node_id
+         * @property {lnrpc.BlindedPathConfig.$Properties|null} [blinded_path_config] CreateOfferRequest blinded_path_config
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a CreateOfferRequest.
+         * @memberof invoicesrpc
+         * @interface ICreateOfferRequest
+         * @augments invoicesrpc.CreateOfferRequest.$Properties
+         * @deprecated Use invoicesrpc.CreateOfferRequest.$Properties instead.
+         */
+
+        /**
+         * Shape of a CreateOfferRequest.
+         * @typedef {invoicesrpc.CreateOfferRequest.$Properties} invoicesrpc.CreateOfferRequest.$Shape
+         */
+
+        /**
+         * Constructs a new CreateOfferRequest.
+         * @memberof invoicesrpc
+         * @classdesc Represents a CreateOfferRequest.
+         * @constructor
+         * @param {invoicesrpc.CreateOfferRequest.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const CreateOfferRequest = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * CreateOfferRequest description.
+         * @member {string} description
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.description = "";
+
+        /**
+         * CreateOfferRequest amount_msat.
+         * @member {Long} amount_msat
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.amount_msat = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * CreateOfferRequest absolute_expiry.
+         * @member {Long} absolute_expiry
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.absolute_expiry = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * CreateOfferRequest quantity_max.
+         * @member {Long|null|undefined} quantity_max
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.quantity_max = null;
+
+        /**
+         * CreateOfferRequest public_node_id.
+         * @member {boolean} public_node_id
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.public_node_id = false;
+
+        /**
+         * CreateOfferRequest blinded_path_config.
+         * @member {lnrpc.BlindedPathConfig.$Properties|null|undefined} blinded_path_config
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         */
+        CreateOfferRequest.prototype.blinded_path_config = null;
+
+        // OneOf field names bound to virtual getters and setters
+        let $oneOfFields;
+
+        // Virtual OneOf for proto3 optional field
+        $Object.defineProperty(CreateOfferRequest.prototype, "_quantity_max", {
+            get: $util.oneOfGetter($oneOfFields = ["quantity_max"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        /**
+         * Creates a new CreateOfferRequest instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {invoicesrpc.CreateOfferRequest.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.CreateOfferRequest} CreateOfferRequest instance
+         * @type {{
+         *   (properties: invoicesrpc.CreateOfferRequest.$Shape): invoicesrpc.CreateOfferRequest & invoicesrpc.CreateOfferRequest.$Shape;
+         *   (properties?: invoicesrpc.CreateOfferRequest.$Properties): invoicesrpc.CreateOfferRequest;
+         * }}
+         */
+        CreateOfferRequest.create = function(properties) {
+            return new CreateOfferRequest(properties);
+        };
+
+        /**
+         * Encodes the specified CreateOfferRequest message. Does not implicitly {@link invoicesrpc.CreateOfferRequest.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {invoicesrpc.CreateOfferRequest.$Properties} message CreateOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CreateOfferRequest.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description") && message.description !== "")
+                writer.uint32(/* id 1, wireType 2 =*/10).string(message.description);
+            if (message.amount_msat != null && $Object.hasOwnProperty.call(message, "amount_msat") && (typeof message.amount_msat === "object" ? message.amount_msat.low || message.amount_msat.high : message.amount_msat !== 0))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.amount_msat);
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry") && (typeof message.absolute_expiry === "object" ? message.absolute_expiry.low || message.absolute_expiry.high : message.absolute_expiry !== 0))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.absolute_expiry);
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max"))
+                writer.uint32(/* id 4, wireType 0 =*/32).uint64(message.quantity_max);
+            if (message.public_node_id != null && $Object.hasOwnProperty.call(message, "public_node_id") && message.public_node_id !== false)
+                writer.uint32(/* id 5, wireType 0 =*/40).bool(message.public_node_id);
+            if (message.blinded_path_config != null && $Object.hasOwnProperty.call(message, "blinded_path_config"))
+                $root.lnrpc.BlindedPathConfig.encode(message.blinded_path_config, writer.uint32(/* id 6, wireType 2 =*/50).fork(), _depth + 1).ldelim();
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified CreateOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.CreateOfferRequest.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {invoicesrpc.CreateOfferRequest.$Properties} message CreateOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CreateOfferRequest.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a CreateOfferRequest message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.CreateOfferRequest & invoicesrpc.CreateOfferRequest.$Shape} CreateOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CreateOfferRequest.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.CreateOfferRequest();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.description = value;
+                        else
+                            delete message.description;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.amount_msat = value;
+                        else
+                            delete message.amount_msat;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.absolute_expiry = value;
+                        else
+                            delete message.absolute_expiry;
+                        continue;
+                    }
+                case 4: {
+                        if (wireType !== 0)
+                            break;
+                        message.quantity_max = reader.uint64();
+                        message._quantity_max = "quantity_max";
+                        continue;
+                    }
+                case 5: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.public_node_id = value;
+                        else
+                            delete message.public_node_id;
+                        continue;
+                    }
+                case 6: {
+                        if (wireType !== 2)
+                            break;
+                        message.blinded_path_config = $root.lnrpc.BlindedPathConfig.decode(reader, reader.size(), $undefined, _depth + 1, message.blinded_path_config);
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a CreateOfferRequest message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.CreateOfferRequest & invoicesrpc.CreateOfferRequest.$Shape} CreateOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CreateOfferRequest.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a CreateOfferRequest message.
+         * @function verify
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        CreateOfferRequest.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            let properties = {};
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description"))
+                if (!$util.isString(message.description))
+                    return "description: string expected";
+            if (message.amount_msat != null && $Object.hasOwnProperty.call(message, "amount_msat"))
+                if (!$util.isInteger(message.amount_msat) && !(message.amount_msat && $util.isInteger(message.amount_msat.low) && $util.isInteger(message.amount_msat.high)))
+                    return "amount_msat: integer|Long expected";
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry"))
+                if (!$util.isInteger(message.absolute_expiry) && !(message.absolute_expiry && $util.isInteger(message.absolute_expiry.low) && $util.isInteger(message.absolute_expiry.high)))
+                    return "absolute_expiry: integer|Long expected";
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max")) {
+                properties._quantity_max = 1;
+                if (!$util.isInteger(message.quantity_max) && !(message.quantity_max && $util.isInteger(message.quantity_max.low) && $util.isInteger(message.quantity_max.high)))
+                    return "quantity_max: integer|Long expected";
+            }
+            if (message.public_node_id != null && $Object.hasOwnProperty.call(message, "public_node_id"))
+                if (typeof message.public_node_id !== "boolean")
+                    return "public_node_id: boolean expected";
+            if (message.blinded_path_config != null && $Object.hasOwnProperty.call(message, "blinded_path_config")) {
+                let error = $root.lnrpc.BlindedPathConfig.verify(message.blinded_path_config, _depth + 1);
+                if (error)
+                    return "blinded_path_config." + error;
+            }
+            return null;
+        };
+
+        /**
+         * Creates a CreateOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.CreateOfferRequest} CreateOfferRequest
+         */
+        CreateOfferRequest.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.CreateOfferRequest)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.CreateOfferRequest: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.CreateOfferRequest();
+            if (object.description != null)
+                if (typeof object.description !== "string" || object.description.length)
+                    message.description = $String(object.description);
+            if (object.amount_msat != null)
+                if (typeof object.amount_msat === "object" ? object.amount_msat.low || object.amount_msat.high : $Number(object.amount_msat) !== 0)
+                    if ($util.Long)
+                        message.amount_msat = $util.Long.fromValue(object.amount_msat, true);
+                    else if (typeof object.amount_msat === "string")
+                        message.amount_msat = $parseInt(object.amount_msat, 10);
+                    else if (typeof object.amount_msat === "number")
+                        message.amount_msat = object.amount_msat;
+                    else if (typeof object.amount_msat === "object")
+                        message.amount_msat = new $util.LongBits(object.amount_msat.low >>> 0, object.amount_msat.high >>> 0).toNumber(true);
+            if (object.absolute_expiry != null)
+                if (typeof object.absolute_expiry === "object" ? object.absolute_expiry.low || object.absolute_expiry.high : $Number(object.absolute_expiry) !== 0)
+                    if ($util.Long)
+                        message.absolute_expiry = $util.Long.fromValue(object.absolute_expiry, true);
+                    else if (typeof object.absolute_expiry === "string")
+                        message.absolute_expiry = $parseInt(object.absolute_expiry, 10);
+                    else if (typeof object.absolute_expiry === "number")
+                        message.absolute_expiry = object.absolute_expiry;
+                    else if (typeof object.absolute_expiry === "object")
+                        message.absolute_expiry = new $util.LongBits(object.absolute_expiry.low >>> 0, object.absolute_expiry.high >>> 0).toNumber(true);
+            if (object.quantity_max != null)
+                if ($util.Long)
+                    message.quantity_max = $util.Long.fromValue(object.quantity_max, true);
+                else if (typeof object.quantity_max === "string")
+                    message.quantity_max = $parseInt(object.quantity_max, 10);
+                else if (typeof object.quantity_max === "number")
+                    message.quantity_max = object.quantity_max;
+                else if (typeof object.quantity_max === "object")
+                    message.quantity_max = new $util.LongBits(object.quantity_max.low >>> 0, object.quantity_max.high >>> 0).toNumber(true);
+            if (object.public_node_id != null)
+                if (object.public_node_id)
+                    message.public_node_id = $Boolean(object.public_node_id);
+            if (object.blinded_path_config != null) {
+                if (!$util.isObject(object.blinded_path_config))
+                    throw $TypeError(".invoicesrpc.CreateOfferRequest.blinded_path_config: object expected");
+                message.blinded_path_config = $root.lnrpc.BlindedPathConfig.fromObject(object.blinded_path_config, _depth + 1);
+            }
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a CreateOfferRequest message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {invoicesrpc.CreateOfferRequest} message CreateOfferRequest
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        CreateOfferRequest.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                object.description = "";
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.amount_msat = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.amount_msat = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.absolute_expiry = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.absolute_expiry = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                object.public_node_id = false;
+                object.blinded_path_config = null;
+            }
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description"))
+                object.description = message.description;
+            if (message.amount_msat != null && $Object.hasOwnProperty.call(message, "amount_msat"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.amount_msat = typeof message.amount_msat === "number" ? $BigInt(message.amount_msat) : $util.Long.fromBits(message.amount_msat.low >>> 0, message.amount_msat.high >>> 0, true).toBigInt();
+                else if (typeof message.amount_msat === "number")
+                    object.amount_msat = options.longs === $String ? $String(message.amount_msat) : message.amount_msat;
+                else
+                    object.amount_msat = options.longs === $String ? $util.Long.prototype.toString.call(message.amount_msat) : options.longs === $Number ? new $util.LongBits(message.amount_msat.low >>> 0, message.amount_msat.high >>> 0).toNumber(true) : message.amount_msat;
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.absolute_expiry = typeof message.absolute_expiry === "number" ? $BigInt(message.absolute_expiry) : $util.Long.fromBits(message.absolute_expiry.low >>> 0, message.absolute_expiry.high >>> 0, true).toBigInt();
+                else if (typeof message.absolute_expiry === "number")
+                    object.absolute_expiry = options.longs === $String ? $String(message.absolute_expiry) : message.absolute_expiry;
+                else
+                    object.absolute_expiry = options.longs === $String ? $util.Long.prototype.toString.call(message.absolute_expiry) : options.longs === $Number ? new $util.LongBits(message.absolute_expiry.low >>> 0, message.absolute_expiry.high >>> 0).toNumber(true) : message.absolute_expiry;
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.quantity_max = typeof message.quantity_max === "number" ? $BigInt(message.quantity_max) : $util.Long.fromBits(message.quantity_max.low >>> 0, message.quantity_max.high >>> 0, true).toBigInt();
+                else if (typeof message.quantity_max === "number")
+                    object.quantity_max = options.longs === $String ? $String(message.quantity_max) : message.quantity_max;
+                else
+                    object.quantity_max = options.longs === $String ? $util.Long.prototype.toString.call(message.quantity_max) : options.longs === $Number ? new $util.LongBits(message.quantity_max.low >>> 0, message.quantity_max.high >>> 0).toNumber(true) : message.quantity_max;
+            if (message.public_node_id != null && $Object.hasOwnProperty.call(message, "public_node_id"))
+                object.public_node_id = message.public_node_id;
+            if (message.blinded_path_config != null && $Object.hasOwnProperty.call(message, "blinded_path_config"))
+                object.blinded_path_config = $root.lnrpc.BlindedPathConfig.toObject(message.blinded_path_config, options, _depth + 1);
+            return object;
+        };
+
+        /**
+         * Converts this CreateOfferRequest to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        CreateOfferRequest.prototype.toJSON = function() {
+            return CreateOfferRequest.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for CreateOfferRequest
+         * @function getTypeUrl
+         * @memberof invoicesrpc.CreateOfferRequest
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        CreateOfferRequest.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.CreateOfferRequest";
+        };
+
+        return CreateOfferRequest;
+    })();
+
+    invoicesrpc.CreateOfferResponse = (function() {
+
+        /**
+         * Properties of a CreateOfferResponse.
+         * @typedef {Object} invoicesrpc.CreateOfferResponse.$Properties
+         * @property {string|null} [offer] CreateOfferResponse offer
+         * @property {Uint8Array|null} [offer_hash] CreateOfferResponse offer_hash
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a CreateOfferResponse.
+         * @memberof invoicesrpc
+         * @interface ICreateOfferResponse
+         * @augments invoicesrpc.CreateOfferResponse.$Properties
+         * @deprecated Use invoicesrpc.CreateOfferResponse.$Properties instead.
+         */
+
+        /**
+         * Shape of a CreateOfferResponse.
+         * @typedef {invoicesrpc.CreateOfferResponse.$Properties} invoicesrpc.CreateOfferResponse.$Shape
+         */
+
+        /**
+         * Constructs a new CreateOfferResponse.
+         * @memberof invoicesrpc
+         * @classdesc Represents a CreateOfferResponse.
+         * @constructor
+         * @param {invoicesrpc.CreateOfferResponse.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const CreateOfferResponse = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * CreateOfferResponse offer.
+         * @member {string} offer
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @instance
+         */
+        CreateOfferResponse.prototype.offer = "";
+
+        /**
+         * CreateOfferResponse offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @instance
+         */
+        CreateOfferResponse.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * Creates a new CreateOfferResponse instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {invoicesrpc.CreateOfferResponse.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.CreateOfferResponse} CreateOfferResponse instance
+         * @type {{
+         *   (properties: invoicesrpc.CreateOfferResponse.$Shape): invoicesrpc.CreateOfferResponse & invoicesrpc.CreateOfferResponse.$Shape;
+         *   (properties?: invoicesrpc.CreateOfferResponse.$Properties): invoicesrpc.CreateOfferResponse;
+         * }}
+         */
+        CreateOfferResponse.create = function(properties) {
+            return new CreateOfferResponse(properties);
+        };
+
+        /**
+         * Encodes the specified CreateOfferResponse message. Does not implicitly {@link invoicesrpc.CreateOfferResponse.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {invoicesrpc.CreateOfferResponse.$Properties} message CreateOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CreateOfferResponse.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer") && message.offer !== "")
+                writer.uint32(/* id 1, wireType 2 =*/10).string(message.offer);
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 2, wireType 2 =*/18).bytes(message.offer_hash);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified CreateOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.CreateOfferResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {invoicesrpc.CreateOfferResponse.$Properties} message CreateOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        CreateOfferResponse.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a CreateOfferResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.CreateOfferResponse & invoicesrpc.CreateOfferResponse.$Shape} CreateOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CreateOfferResponse.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.CreateOfferResponse();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.offer = value;
+                        else
+                            delete message.offer;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a CreateOfferResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.CreateOfferResponse & invoicesrpc.CreateOfferResponse.$Shape} CreateOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        CreateOfferResponse.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a CreateOfferResponse message.
+         * @function verify
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        CreateOfferResponse.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                if (!$util.isString(message.offer))
+                    return "offer: string expected";
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            return null;
+        };
+
+        /**
+         * Creates a CreateOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.CreateOfferResponse} CreateOfferResponse
+         */
+        CreateOfferResponse.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.CreateOfferResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.CreateOfferResponse: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.CreateOfferResponse();
+            if (object.offer != null)
+                if (typeof object.offer !== "string" || object.offer.length)
+                    message.offer = $String(object.offer);
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a CreateOfferResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {invoicesrpc.CreateOfferResponse} message CreateOfferResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        CreateOfferResponse.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                object.offer = "";
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+            }
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                object.offer = message.offer;
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            return object;
+        };
+
+        /**
+         * Converts this CreateOfferResponse to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        CreateOfferResponse.prototype.toJSON = function() {
+            return CreateOfferResponse.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for CreateOfferResponse
+         * @function getTypeUrl
+         * @memberof invoicesrpc.CreateOfferResponse
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        CreateOfferResponse.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.CreateOfferResponse";
+        };
+
+        return CreateOfferResponse;
+    })();
+
+    invoicesrpc.DecodeOfferRequest = (function() {
+
+        /**
+         * Properties of a DecodeOfferRequest.
+         * @typedef {Object} invoicesrpc.DecodeOfferRequest.$Properties
+         * @property {string|null} [offer] DecodeOfferRequest offer
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a DecodeOfferRequest.
+         * @memberof invoicesrpc
+         * @interface IDecodeOfferRequest
+         * @augments invoicesrpc.DecodeOfferRequest.$Properties
+         * @deprecated Use invoicesrpc.DecodeOfferRequest.$Properties instead.
+         */
+
+        /**
+         * Shape of a DecodeOfferRequest.
+         * @typedef {invoicesrpc.DecodeOfferRequest.$Properties} invoicesrpc.DecodeOfferRequest.$Shape
+         */
+
+        /**
+         * Constructs a new DecodeOfferRequest.
+         * @memberof invoicesrpc
+         * @classdesc Represents a DecodeOfferRequest.
+         * @constructor
+         * @param {invoicesrpc.DecodeOfferRequest.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const DecodeOfferRequest = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * DecodeOfferRequest offer.
+         * @member {string} offer
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @instance
+         */
+        DecodeOfferRequest.prototype.offer = "";
+
+        /**
+         * Creates a new DecodeOfferRequest instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {invoicesrpc.DecodeOfferRequest.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.DecodeOfferRequest} DecodeOfferRequest instance
+         * @type {{
+         *   (properties: invoicesrpc.DecodeOfferRequest.$Shape): invoicesrpc.DecodeOfferRequest & invoicesrpc.DecodeOfferRequest.$Shape;
+         *   (properties?: invoicesrpc.DecodeOfferRequest.$Properties): invoicesrpc.DecodeOfferRequest;
+         * }}
+         */
+        DecodeOfferRequest.create = function(properties) {
+            return new DecodeOfferRequest(properties);
+        };
+
+        /**
+         * Encodes the specified DecodeOfferRequest message. Does not implicitly {@link invoicesrpc.DecodeOfferRequest.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {invoicesrpc.DecodeOfferRequest.$Properties} message DecodeOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DecodeOfferRequest.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer") && message.offer !== "")
+                writer.uint32(/* id 1, wireType 2 =*/10).string(message.offer);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified DecodeOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.DecodeOfferRequest.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {invoicesrpc.DecodeOfferRequest.$Properties} message DecodeOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DecodeOfferRequest.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a DecodeOfferRequest message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.DecodeOfferRequest & invoicesrpc.DecodeOfferRequest.$Shape} DecodeOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DecodeOfferRequest.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.DecodeOfferRequest();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.offer = value;
+                        else
+                            delete message.offer;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a DecodeOfferRequest message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DecodeOfferRequest & invoicesrpc.DecodeOfferRequest.$Shape} DecodeOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DecodeOfferRequest.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a DecodeOfferRequest message.
+         * @function verify
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        DecodeOfferRequest.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                if (!$util.isString(message.offer))
+                    return "offer: string expected";
+            return null;
+        };
+
+        /**
+         * Creates a DecodeOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.DecodeOfferRequest} DecodeOfferRequest
+         */
+        DecodeOfferRequest.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.DecodeOfferRequest)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.DecodeOfferRequest: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.DecodeOfferRequest();
+            if (object.offer != null)
+                if (typeof object.offer !== "string" || object.offer.length)
+                    message.offer = $String(object.offer);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a DecodeOfferRequest message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {invoicesrpc.DecodeOfferRequest} message DecodeOfferRequest
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        DecodeOfferRequest.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults)
+                object.offer = "";
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                object.offer = message.offer;
+            return object;
+        };
+
+        /**
+         * Converts this DecodeOfferRequest to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        DecodeOfferRequest.prototype.toJSON = function() {
+            return DecodeOfferRequest.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for DecodeOfferRequest
+         * @function getTypeUrl
+         * @memberof invoicesrpc.DecodeOfferRequest
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        DecodeOfferRequest.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.DecodeOfferRequest";
+        };
+
+        return DecodeOfferRequest;
+    })();
+
+    invoicesrpc.DecodeOfferResponse = (function() {
+
+        /**
+         * Properties of a DecodeOfferResponse.
+         * @typedef {Object} invoicesrpc.DecodeOfferResponse.$Properties
+         * @property {Uint8Array|null} [offer_hash] DecodeOfferResponse offer_hash
+         * @property {string|null} [description] DecodeOfferResponse description
+         * @property {Long|null} [amount] DecodeOfferResponse amount
+         * @property {string|null} [issuer] DecodeOfferResponse issuer
+         * @property {Long|null} [absolute_expiry] DecodeOfferResponse absolute_expiry
+         * @property {Long|null} [quantity_max] DecodeOfferResponse quantity_max
+         * @property {Uint8Array|null} [offer_issuer_id] DecodeOfferResponse offer_issuer_id
+         * @property {Array.<lnrpc.BlindedPath.$Properties>|null} [offer_paths] DecodeOfferResponse offer_paths
+         * @property {Uint8Array|null} [features] DecodeOfferResponse features
+         * @property {Array.<string>|null} [chains] DecodeOfferResponse chains
+         * @property {string|null} [currency] DecodeOfferResponse currency
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a DecodeOfferResponse.
+         * @memberof invoicesrpc
+         * @interface IDecodeOfferResponse
+         * @augments invoicesrpc.DecodeOfferResponse.$Properties
+         * @deprecated Use invoicesrpc.DecodeOfferResponse.$Properties instead.
+         */
+
+        /**
+         * Shape of a DecodeOfferResponse.
+         * @typedef {invoicesrpc.DecodeOfferResponse.$Properties} invoicesrpc.DecodeOfferResponse.$Shape
+         */
+
+        /**
+         * Constructs a new DecodeOfferResponse.
+         * @memberof invoicesrpc
+         * @classdesc Represents a DecodeOfferResponse.
+         * @constructor
+         * @param {invoicesrpc.DecodeOfferResponse.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const DecodeOfferResponse = function (properties) {
+            this.offer_paths = [];
+            this.chains = [];
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * DecodeOfferResponse offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * DecodeOfferResponse description.
+         * @member {string} description
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.description = "";
+
+        /**
+         * DecodeOfferResponse amount.
+         * @member {Long|null|undefined} amount
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.amount = null;
+
+        /**
+         * DecodeOfferResponse issuer.
+         * @member {string} issuer
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.issuer = "";
+
+        /**
+         * DecodeOfferResponse absolute_expiry.
+         * @member {Long|null|undefined} absolute_expiry
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.absolute_expiry = null;
+
+        /**
+         * DecodeOfferResponse quantity_max.
+         * @member {Long|null|undefined} quantity_max
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.quantity_max = null;
+
+        /**
+         * DecodeOfferResponse offer_issuer_id.
+         * @member {Uint8Array} offer_issuer_id
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.offer_issuer_id = $util.newBuffer([]);
+
+        /**
+         * DecodeOfferResponse offer_paths.
+         * @member {Array.<lnrpc.BlindedPath.$Properties>} offer_paths
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.offer_paths = $util.emptyArray;
+
+        /**
+         * DecodeOfferResponse features.
+         * @member {Uint8Array} features
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.features = $util.newBuffer([]);
+
+        /**
+         * DecodeOfferResponse chains.
+         * @member {Array.<string>} chains
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.chains = $util.emptyArray;
+
+        /**
+         * DecodeOfferResponse currency.
+         * @member {string} currency
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         */
+        DecodeOfferResponse.prototype.currency = "";
+
+        // OneOf field names bound to virtual getters and setters
+        let $oneOfFields;
+
+        // Virtual OneOf for proto3 optional field
+        $Object.defineProperty(DecodeOfferResponse.prototype, "_amount", {
+            get: $util.oneOfGetter($oneOfFields = ["amount"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        // Virtual OneOf for proto3 optional field
+        $Object.defineProperty(DecodeOfferResponse.prototype, "_absolute_expiry", {
+            get: $util.oneOfGetter($oneOfFields = ["absolute_expiry"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        // Virtual OneOf for proto3 optional field
+        $Object.defineProperty(DecodeOfferResponse.prototype, "_quantity_max", {
+            get: $util.oneOfGetter($oneOfFields = ["quantity_max"]),
+            set: $util.oneOfSetter($oneOfFields)
+        });
+
+        /**
+         * Creates a new DecodeOfferResponse instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {invoicesrpc.DecodeOfferResponse.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.DecodeOfferResponse} DecodeOfferResponse instance
+         * @type {{
+         *   (properties: invoicesrpc.DecodeOfferResponse.$Shape): invoicesrpc.DecodeOfferResponse & invoicesrpc.DecodeOfferResponse.$Shape;
+         *   (properties?: invoicesrpc.DecodeOfferResponse.$Properties): invoicesrpc.DecodeOfferResponse;
+         * }}
+         */
+        DecodeOfferResponse.create = function(properties) {
+            return new DecodeOfferResponse(properties);
+        };
+
+        /**
+         * Encodes the specified DecodeOfferResponse message. Does not implicitly {@link invoicesrpc.DecodeOfferResponse.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {invoicesrpc.DecodeOfferResponse.$Properties} message DecodeOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DecodeOfferResponse.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 1, wireType 2 =*/10).bytes(message.offer_hash);
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description") && message.description !== "")
+                writer.uint32(/* id 2, wireType 2 =*/18).string(message.description);
+            if (message.amount != null && $Object.hasOwnProperty.call(message, "amount"))
+                writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.amount);
+            if (message.issuer != null && $Object.hasOwnProperty.call(message, "issuer") && message.issuer !== "")
+                writer.uint32(/* id 4, wireType 2 =*/34).string(message.issuer);
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry"))
+                writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.absolute_expiry);
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max"))
+                writer.uint32(/* id 6, wireType 0 =*/48).uint64(message.quantity_max);
+            if (message.offer_issuer_id != null && $Object.hasOwnProperty.call(message, "offer_issuer_id") && message.offer_issuer_id.length)
+                writer.uint32(/* id 7, wireType 2 =*/58).bytes(message.offer_issuer_id);
+            if (message.offer_paths != null && message.offer_paths.length)
+                for (let i = 0; i < message.offer_paths.length; ++i)
+                    $root.lnrpc.BlindedPath.encode(message.offer_paths[i], writer.uint32(/* id 8, wireType 2 =*/66).fork(), _depth + 1).ldelim();
+            if (message.features != null && $Object.hasOwnProperty.call(message, "features") && message.features.length)
+                writer.uint32(/* id 9, wireType 2 =*/74).bytes(message.features);
+            if (message.chains != null && message.chains.length)
+                for (let i = 0; i < message.chains.length; ++i)
+                    writer.uint32(/* id 10, wireType 2 =*/82).string(message.chains[i]);
+            if (message.currency != null && $Object.hasOwnProperty.call(message, "currency") && message.currency !== "")
+                writer.uint32(/* id 11, wireType 2 =*/90).string(message.currency);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified DecodeOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.DecodeOfferResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {invoicesrpc.DecodeOfferResponse.$Properties} message DecodeOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DecodeOfferResponse.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a DecodeOfferResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.DecodeOfferResponse & invoicesrpc.DecodeOfferResponse.$Shape} DecodeOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DecodeOfferResponse.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.DecodeOfferResponse();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.description = value;
+                        else
+                            delete message.description;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 0)
+                            break;
+                        message.amount = reader.uint64();
+                        message._amount = "amount";
+                        continue;
+                    }
+                case 4: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.issuer = value;
+                        else
+                            delete message.issuer;
+                        continue;
+                    }
+                case 5: {
+                        if (wireType !== 0)
+                            break;
+                        message.absolute_expiry = reader.uint64();
+                        message._absolute_expiry = "absolute_expiry";
+                        continue;
+                    }
+                case 6: {
+                        if (wireType !== 0)
+                            break;
+                        message.quantity_max = reader.uint64();
+                        message._quantity_max = "quantity_max";
+                        continue;
+                    }
+                case 7: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_issuer_id = value;
+                        else
+                            delete message.offer_issuer_id;
+                        continue;
+                    }
+                case 8: {
+                        if (wireType !== 2)
+                            break;
+                        if (!(message.offer_paths && message.offer_paths.length))
+                            message.offer_paths = [];
+                        message.offer_paths.push($root.lnrpc.BlindedPath.decode(reader, reader.size(), $undefined, _depth + 1));
+                        continue;
+                    }
+                case 9: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.features = value;
+                        else
+                            delete message.features;
+                        continue;
+                    }
+                case 10: {
+                        if (wireType !== 2)
+                            break;
+                        if (!(message.chains && message.chains.length))
+                            message.chains = [];
+                        message.chains.push(reader.stringVerify());
+                        continue;
+                    }
+                case 11: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.currency = value;
+                        else
+                            delete message.currency;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a DecodeOfferResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DecodeOfferResponse & invoicesrpc.DecodeOfferResponse.$Shape} DecodeOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DecodeOfferResponse.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a DecodeOfferResponse message.
+         * @function verify
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        DecodeOfferResponse.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            let properties = {};
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description"))
+                if (!$util.isString(message.description))
+                    return "description: string expected";
+            if (message.amount != null && $Object.hasOwnProperty.call(message, "amount")) {
+                properties._amount = 1;
+                if (!$util.isInteger(message.amount) && !(message.amount && $util.isInteger(message.amount.low) && $util.isInteger(message.amount.high)))
+                    return "amount: integer|Long expected";
+            }
+            if (message.issuer != null && $Object.hasOwnProperty.call(message, "issuer"))
+                if (!$util.isString(message.issuer))
+                    return "issuer: string expected";
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry")) {
+                properties._absolute_expiry = 1;
+                if (!$util.isInteger(message.absolute_expiry) && !(message.absolute_expiry && $util.isInteger(message.absolute_expiry.low) && $util.isInteger(message.absolute_expiry.high)))
+                    return "absolute_expiry: integer|Long expected";
+            }
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max")) {
+                properties._quantity_max = 1;
+                if (!$util.isInteger(message.quantity_max) && !(message.quantity_max && $util.isInteger(message.quantity_max.low) && $util.isInteger(message.quantity_max.high)))
+                    return "quantity_max: integer|Long expected";
+            }
+            if (message.offer_issuer_id != null && $Object.hasOwnProperty.call(message, "offer_issuer_id"))
+                if (!(message.offer_issuer_id && typeof message.offer_issuer_id.length === "number" || $util.isString(message.offer_issuer_id)))
+                    return "offer_issuer_id: buffer expected";
+            if (message.offer_paths != null && $Object.hasOwnProperty.call(message, "offer_paths")) {
+                if (!$Array.isArray(message.offer_paths))
+                    return "offer_paths: array expected";
+                for (let i = 0; i < message.offer_paths.length; ++i) {
+                    let error = $root.lnrpc.BlindedPath.verify(message.offer_paths[i], _depth + 1);
+                    if (error)
+                        return "offer_paths." + error;
+                }
+            }
+            if (message.features != null && $Object.hasOwnProperty.call(message, "features"))
+                if (!(message.features && typeof message.features.length === "number" || $util.isString(message.features)))
+                    return "features: buffer expected";
+            if (message.chains != null && $Object.hasOwnProperty.call(message, "chains")) {
+                if (!$Array.isArray(message.chains))
+                    return "chains: array expected";
+                for (let i = 0; i < message.chains.length; ++i)
+                    if (!$util.isString(message.chains[i]))
+                        return "chains: string[] expected";
+            }
+            if (message.currency != null && $Object.hasOwnProperty.call(message, "currency"))
+                if (!$util.isString(message.currency))
+                    return "currency: string expected";
+            return null;
+        };
+
+        /**
+         * Creates a DecodeOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.DecodeOfferResponse} DecodeOfferResponse
+         */
+        DecodeOfferResponse.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.DecodeOfferResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.DecodeOfferResponse: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.DecodeOfferResponse();
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            if (object.description != null)
+                if (typeof object.description !== "string" || object.description.length)
+                    message.description = $String(object.description);
+            if (object.amount != null)
+                if ($util.Long)
+                    message.amount = $util.Long.fromValue(object.amount, true);
+                else if (typeof object.amount === "string")
+                    message.amount = $parseInt(object.amount, 10);
+                else if (typeof object.amount === "number")
+                    message.amount = object.amount;
+                else if (typeof object.amount === "object")
+                    message.amount = new $util.LongBits(object.amount.low >>> 0, object.amount.high >>> 0).toNumber(true);
+            if (object.issuer != null)
+                if (typeof object.issuer !== "string" || object.issuer.length)
+                    message.issuer = $String(object.issuer);
+            if (object.absolute_expiry != null)
+                if ($util.Long)
+                    message.absolute_expiry = $util.Long.fromValue(object.absolute_expiry, true);
+                else if (typeof object.absolute_expiry === "string")
+                    message.absolute_expiry = $parseInt(object.absolute_expiry, 10);
+                else if (typeof object.absolute_expiry === "number")
+                    message.absolute_expiry = object.absolute_expiry;
+                else if (typeof object.absolute_expiry === "object")
+                    message.absolute_expiry = new $util.LongBits(object.absolute_expiry.low >>> 0, object.absolute_expiry.high >>> 0).toNumber(true);
+            if (object.quantity_max != null)
+                if ($util.Long)
+                    message.quantity_max = $util.Long.fromValue(object.quantity_max, true);
+                else if (typeof object.quantity_max === "string")
+                    message.quantity_max = $parseInt(object.quantity_max, 10);
+                else if (typeof object.quantity_max === "number")
+                    message.quantity_max = object.quantity_max;
+                else if (typeof object.quantity_max === "object")
+                    message.quantity_max = new $util.LongBits(object.quantity_max.low >>> 0, object.quantity_max.high >>> 0).toNumber(true);
+            if (object.offer_issuer_id != null)
+                if (object.offer_issuer_id.length)
+                    if (typeof object.offer_issuer_id === "string")
+                        $util.base64.decode(object.offer_issuer_id, message.offer_issuer_id = $util.newBuffer($util.base64.length(object.offer_issuer_id)), 0);
+                    else if (object.offer_issuer_id.length >= 0)
+                        message.offer_issuer_id = object.offer_issuer_id;
+            if (object.offer_paths) {
+                if (!$Array.isArray(object.offer_paths))
+                    throw $TypeError(".invoicesrpc.DecodeOfferResponse.offer_paths: array expected");
+                message.offer_paths = $Array(object.offer_paths.length);
+                for (let i = 0; i < object.offer_paths.length; ++i) {
+                    if (!$util.isObject(object.offer_paths[i]))
+                        throw $TypeError(".invoicesrpc.DecodeOfferResponse.offer_paths: object expected");
+                    message.offer_paths[i] = $root.lnrpc.BlindedPath.fromObject(object.offer_paths[i], _depth + 1);
+                }
+            }
+            if (object.features != null)
+                if (object.features.length)
+                    if (typeof object.features === "string")
+                        $util.base64.decode(object.features, message.features = $util.newBuffer($util.base64.length(object.features)), 0);
+                    else if (object.features.length >= 0)
+                        message.features = object.features;
+            if (object.chains) {
+                if (!$Array.isArray(object.chains))
+                    throw $TypeError(".invoicesrpc.DecodeOfferResponse.chains: array expected");
+                message.chains = $Array(object.chains.length);
+                for (let i = 0; i < object.chains.length; ++i)
+                    message.chains[i] = $String(object.chains[i]);
+            }
+            if (object.currency != null)
+                if (typeof object.currency !== "string" || object.currency.length)
+                    message.currency = $String(object.currency);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a DecodeOfferResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {invoicesrpc.DecodeOfferResponse} message DecodeOfferResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        DecodeOfferResponse.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.arrays || options.defaults) {
+                object.offer_paths = [];
+                object.chains = [];
+            }
+            if (options.defaults) {
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+                object.description = "";
+                object.issuer = "";
+                if (options.bytes === $String)
+                    object.offer_issuer_id = "";
+                else {
+                    object.offer_issuer_id = [];
+                    if (options.bytes !== $Array)
+                        object.offer_issuer_id = $util.newBuffer(object.offer_issuer_id);
+                }
+                if (options.bytes === $String)
+                    object.features = "";
+                else {
+                    object.features = [];
+                    if (options.bytes !== $Array)
+                        object.features = $util.newBuffer(object.features);
+                }
+                object.currency = "";
+            }
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            if (message.description != null && $Object.hasOwnProperty.call(message, "description"))
+                object.description = message.description;
+            if (message.amount != null && $Object.hasOwnProperty.call(message, "amount"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.amount = typeof message.amount === "number" ? $BigInt(message.amount) : $util.Long.fromBits(message.amount.low >>> 0, message.amount.high >>> 0, true).toBigInt();
+                else if (typeof message.amount === "number")
+                    object.amount = options.longs === $String ? $String(message.amount) : message.amount;
+                else
+                    object.amount = options.longs === $String ? $util.Long.prototype.toString.call(message.amount) : options.longs === $Number ? new $util.LongBits(message.amount.low >>> 0, message.amount.high >>> 0).toNumber(true) : message.amount;
+            if (message.issuer != null && $Object.hasOwnProperty.call(message, "issuer"))
+                object.issuer = message.issuer;
+            if (message.absolute_expiry != null && $Object.hasOwnProperty.call(message, "absolute_expiry"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.absolute_expiry = typeof message.absolute_expiry === "number" ? $BigInt(message.absolute_expiry) : $util.Long.fromBits(message.absolute_expiry.low >>> 0, message.absolute_expiry.high >>> 0, true).toBigInt();
+                else if (typeof message.absolute_expiry === "number")
+                    object.absolute_expiry = options.longs === $String ? $String(message.absolute_expiry) : message.absolute_expiry;
+                else
+                    object.absolute_expiry = options.longs === $String ? $util.Long.prototype.toString.call(message.absolute_expiry) : options.longs === $Number ? new $util.LongBits(message.absolute_expiry.low >>> 0, message.absolute_expiry.high >>> 0).toNumber(true) : message.absolute_expiry;
+            if (message.quantity_max != null && $Object.hasOwnProperty.call(message, "quantity_max"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.quantity_max = typeof message.quantity_max === "number" ? $BigInt(message.quantity_max) : $util.Long.fromBits(message.quantity_max.low >>> 0, message.quantity_max.high >>> 0, true).toBigInt();
+                else if (typeof message.quantity_max === "number")
+                    object.quantity_max = options.longs === $String ? $String(message.quantity_max) : message.quantity_max;
+                else
+                    object.quantity_max = options.longs === $String ? $util.Long.prototype.toString.call(message.quantity_max) : options.longs === $Number ? new $util.LongBits(message.quantity_max.low >>> 0, message.quantity_max.high >>> 0).toNumber(true) : message.quantity_max;
+            if (message.offer_issuer_id != null && $Object.hasOwnProperty.call(message, "offer_issuer_id"))
+                object.offer_issuer_id = options.bytes === $String ? $util.base64.encode(message.offer_issuer_id, 0, message.offer_issuer_id.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_issuer_id) : message.offer_issuer_id;
+            if (message.offer_paths && message.offer_paths.length) {
+                object.offer_paths = $Array(message.offer_paths.length);
+                for (let j = 0; j < message.offer_paths.length; ++j)
+                    object.offer_paths[j] = $root.lnrpc.BlindedPath.toObject(message.offer_paths[j], options, _depth + 1);
+            }
+            if (message.features != null && $Object.hasOwnProperty.call(message, "features"))
+                object.features = options.bytes === $String ? $util.base64.encode(message.features, 0, message.features.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.features) : message.features;
+            if (message.chains && message.chains.length) {
+                object.chains = $Array(message.chains.length);
+                for (let j = 0; j < message.chains.length; ++j)
+                    object.chains[j] = message.chains[j];
+            }
+            if (message.currency != null && $Object.hasOwnProperty.call(message, "currency"))
+                object.currency = message.currency;
+            return object;
+        };
+
+        /**
+         * Converts this DecodeOfferResponse to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        DecodeOfferResponse.prototype.toJSON = function() {
+            return DecodeOfferResponse.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for DecodeOfferResponse
+         * @function getTypeUrl
+         * @memberof invoicesrpc.DecodeOfferResponse
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        DecodeOfferResponse.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.DecodeOfferResponse";
+        };
+
+        return DecodeOfferResponse;
+    })();
+
+    invoicesrpc.ListOffersRequest = (function() {
+
+        /**
+         * Properties of a ListOffersRequest.
+         * @typedef {Object} invoicesrpc.ListOffersRequest.$Properties
+         * @property {Long|null} [index_offset] ListOffersRequest index_offset
+         * @property {number|null} [num_max_offers] ListOffersRequest num_max_offers
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a ListOffersRequest.
+         * @memberof invoicesrpc
+         * @interface IListOffersRequest
+         * @augments invoicesrpc.ListOffersRequest.$Properties
+         * @deprecated Use invoicesrpc.ListOffersRequest.$Properties instead.
+         */
+
+        /**
+         * Shape of a ListOffersRequest.
+         * @typedef {invoicesrpc.ListOffersRequest.$Properties} invoicesrpc.ListOffersRequest.$Shape
+         */
+
+        /**
+         * Constructs a new ListOffersRequest.
+         * @memberof invoicesrpc
+         * @classdesc Represents a ListOffersRequest.
+         * @constructor
+         * @param {invoicesrpc.ListOffersRequest.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const ListOffersRequest = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * ListOffersRequest index_offset.
+         * @member {Long} index_offset
+         * @memberof invoicesrpc.ListOffersRequest
+         * @instance
+         */
+        ListOffersRequest.prototype.index_offset = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * ListOffersRequest num_max_offers.
+         * @member {number} num_max_offers
+         * @memberof invoicesrpc.ListOffersRequest
+         * @instance
+         */
+        ListOffersRequest.prototype.num_max_offers = 0;
+
+        /**
+         * Creates a new ListOffersRequest instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {invoicesrpc.ListOffersRequest.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.ListOffersRequest} ListOffersRequest instance
+         * @type {{
+         *   (properties: invoicesrpc.ListOffersRequest.$Shape): invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape;
+         *   (properties?: invoicesrpc.ListOffersRequest.$Properties): invoicesrpc.ListOffersRequest;
+         * }}
+         */
+        ListOffersRequest.create = function(properties) {
+            return new ListOffersRequest(properties);
+        };
+
+        /**
+         * Encodes the specified ListOffersRequest message. Does not implicitly {@link invoicesrpc.ListOffersRequest.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {invoicesrpc.ListOffersRequest.$Properties} message ListOffersRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ListOffersRequest.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.index_offset != null && $Object.hasOwnProperty.call(message, "index_offset") && (typeof message.index_offset === "object" ? message.index_offset.low || message.index_offset.high : message.index_offset !== 0))
+                writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.index_offset);
+            if (message.num_max_offers != null && $Object.hasOwnProperty.call(message, "num_max_offers") && message.num_max_offers !== 0)
+                writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.num_max_offers);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified ListOffersRequest message, length delimited. Does not implicitly {@link invoicesrpc.ListOffersRequest.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {invoicesrpc.ListOffersRequest.$Properties} message ListOffersRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ListOffersRequest.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a ListOffersRequest message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape} ListOffersRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ListOffersRequest.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.ListOffersRequest();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.index_offset = value;
+                        else
+                            delete message.index_offset;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.uint32())
+                            message.num_max_offers = value;
+                        else
+                            delete message.num_max_offers;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a ListOffersRequest message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape} ListOffersRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ListOffersRequest.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a ListOffersRequest message.
+         * @function verify
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        ListOffersRequest.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.index_offset != null && $Object.hasOwnProperty.call(message, "index_offset"))
+                if (!$util.isInteger(message.index_offset) && !(message.index_offset && $util.isInteger(message.index_offset.low) && $util.isInteger(message.index_offset.high)))
+                    return "index_offset: integer|Long expected";
+            if (message.num_max_offers != null && $Object.hasOwnProperty.call(message, "num_max_offers"))
+                if (!$util.isInteger(message.num_max_offers))
+                    return "num_max_offers: integer expected";
+            return null;
+        };
+
+        /**
+         * Creates a ListOffersRequest message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.ListOffersRequest} ListOffersRequest
+         */
+        ListOffersRequest.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.ListOffersRequest)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.ListOffersRequest: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.ListOffersRequest();
+            if (object.index_offset != null)
+                if (typeof object.index_offset === "object" ? object.index_offset.low || object.index_offset.high : $Number(object.index_offset) !== 0)
+                    if ($util.Long)
+                        message.index_offset = $util.Long.fromValue(object.index_offset, true);
+                    else if (typeof object.index_offset === "string")
+                        message.index_offset = $parseInt(object.index_offset, 10);
+                    else if (typeof object.index_offset === "number")
+                        message.index_offset = object.index_offset;
+                    else if (typeof object.index_offset === "object")
+                        message.index_offset = new $util.LongBits(object.index_offset.low >>> 0, object.index_offset.high >>> 0).toNumber(true);
+            if (object.num_max_offers != null)
+                if ($Number(object.num_max_offers) !== 0)
+                    message.num_max_offers = object.num_max_offers >>> 0;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a ListOffersRequest message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {invoicesrpc.ListOffersRequest} message ListOffersRequest
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        ListOffersRequest.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.index_offset = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.index_offset = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                object.num_max_offers = 0;
+            }
+            if (message.index_offset != null && $Object.hasOwnProperty.call(message, "index_offset"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.index_offset = typeof message.index_offset === "number" ? $BigInt(message.index_offset) : $util.Long.fromBits(message.index_offset.low >>> 0, message.index_offset.high >>> 0, true).toBigInt();
+                else if (typeof message.index_offset === "number")
+                    object.index_offset = options.longs === $String ? $String(message.index_offset) : message.index_offset;
+                else
+                    object.index_offset = options.longs === $String ? $util.Long.prototype.toString.call(message.index_offset) : options.longs === $Number ? new $util.LongBits(message.index_offset.low >>> 0, message.index_offset.high >>> 0).toNumber(true) : message.index_offset;
+            if (message.num_max_offers != null && $Object.hasOwnProperty.call(message, "num_max_offers"))
+                object.num_max_offers = message.num_max_offers;
+            return object;
+        };
+
+        /**
+         * Converts this ListOffersRequest to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.ListOffersRequest
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        ListOffersRequest.prototype.toJSON = function() {
+            return ListOffersRequest.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for ListOffersRequest
+         * @function getTypeUrl
+         * @memberof invoicesrpc.ListOffersRequest
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        ListOffersRequest.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.ListOffersRequest";
+        };
+
+        return ListOffersRequest;
+    })();
+
+    invoicesrpc.Offer = (function() {
+
+        /**
+         * Properties of an Offer.
+         * @typedef {Object} invoicesrpc.Offer.$Properties
+         * @property {Long|null} [index] Offer index
+         * @property {string|null} [offer] Offer offer
+         * @property {Uint8Array|null} [offer_hash] Offer offer_hash
+         * @property {boolean|null} [disabled] Offer disabled
+         * @property {Long|null} [creation_date] Offer creation_date
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of an Offer.
+         * @memberof invoicesrpc
+         * @interface IOffer
+         * @augments invoicesrpc.Offer.$Properties
+         * @deprecated Use invoicesrpc.Offer.$Properties instead.
+         */
+
+        /**
+         * Shape of an Offer.
+         * @typedef {invoicesrpc.Offer.$Properties} invoicesrpc.Offer.$Shape
+         */
+
+        /**
+         * Constructs a new Offer.
+         * @memberof invoicesrpc
+         * @classdesc Represents an Offer.
+         * @constructor
+         * @param {invoicesrpc.Offer.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const Offer = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * Offer index.
+         * @member {Long} index
+         * @memberof invoicesrpc.Offer
+         * @instance
+         */
+        Offer.prototype.index = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * Offer offer.
+         * @member {string} offer
+         * @memberof invoicesrpc.Offer
+         * @instance
+         */
+        Offer.prototype.offer = "";
+
+        /**
+         * Offer offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof invoicesrpc.Offer
+         * @instance
+         */
+        Offer.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * Offer disabled.
+         * @member {boolean} disabled
+         * @memberof invoicesrpc.Offer
+         * @instance
+         */
+        Offer.prototype.disabled = false;
+
+        /**
+         * Offer creation_date.
+         * @member {Long} creation_date
+         * @memberof invoicesrpc.Offer
+         * @instance
+         */
+        Offer.prototype.creation_date = $util.Long ? $util.Long.fromBits(0,0,false) : 0;
+
+        /**
+         * Creates a new Offer instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {invoicesrpc.Offer.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.Offer} Offer instance
+         * @type {{
+         *   (properties: invoicesrpc.Offer.$Shape): invoicesrpc.Offer & invoicesrpc.Offer.$Shape;
+         *   (properties?: invoicesrpc.Offer.$Properties): invoicesrpc.Offer;
+         * }}
+         */
+        Offer.create = function(properties) {
+            return new Offer(properties);
+        };
+
+        /**
+         * Encodes the specified Offer message. Does not implicitly {@link invoicesrpc.Offer.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {invoicesrpc.Offer.$Properties} message Offer message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        Offer.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.index != null && $Object.hasOwnProperty.call(message, "index") && (typeof message.index === "object" ? message.index.low || message.index.high : message.index !== 0))
+                writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.index);
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer") && message.offer !== "")
+                writer.uint32(/* id 2, wireType 2 =*/18).string(message.offer);
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 3, wireType 2 =*/26).bytes(message.offer_hash);
+            if (message.disabled != null && $Object.hasOwnProperty.call(message, "disabled") && message.disabled !== false)
+                writer.uint32(/* id 4, wireType 0 =*/32).bool(message.disabled);
+            if (message.creation_date != null && $Object.hasOwnProperty.call(message, "creation_date") && (typeof message.creation_date === "object" ? message.creation_date.low || message.creation_date.high : message.creation_date !== 0))
+                writer.uint32(/* id 5, wireType 0 =*/40).int64(message.creation_date);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified Offer message, length delimited. Does not implicitly {@link invoicesrpc.Offer.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {invoicesrpc.Offer.$Properties} message Offer message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        Offer.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes an Offer message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.Offer & invoicesrpc.Offer.$Shape} Offer
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        Offer.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.Offer();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.index = value;
+                        else
+                            delete message.index;
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.stringVerify()).length)
+                            message.offer = value;
+                        else
+                            delete message.offer;
+                        continue;
+                    }
+                case 3: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                case 4: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.disabled = value;
+                        else
+                            delete message.disabled;
+                        continue;
+                    }
+                case 5: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.int64()) === "object" ? value.low || value.high : value !== 0)
+                            message.creation_date = value;
+                        else
+                            delete message.creation_date;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes an Offer message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.Offer & invoicesrpc.Offer.$Shape} Offer
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        Offer.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies an Offer message.
+         * @function verify
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        Offer.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.index != null && $Object.hasOwnProperty.call(message, "index"))
+                if (!$util.isInteger(message.index) && !(message.index && $util.isInteger(message.index.low) && $util.isInteger(message.index.high)))
+                    return "index: integer|Long expected";
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                if (!$util.isString(message.offer))
+                    return "offer: string expected";
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            if (message.disabled != null && $Object.hasOwnProperty.call(message, "disabled"))
+                if (typeof message.disabled !== "boolean")
+                    return "disabled: boolean expected";
+            if (message.creation_date != null && $Object.hasOwnProperty.call(message, "creation_date"))
+                if (!$util.isInteger(message.creation_date) && !(message.creation_date && $util.isInteger(message.creation_date.low) && $util.isInteger(message.creation_date.high)))
+                    return "creation_date: integer|Long expected";
+            return null;
+        };
+
+        /**
+         * Creates an Offer message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.Offer} Offer
+         */
+        Offer.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.Offer)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.Offer: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.Offer();
+            if (object.index != null)
+                if (typeof object.index === "object" ? object.index.low || object.index.high : $Number(object.index) !== 0)
+                    if ($util.Long)
+                        message.index = $util.Long.fromValue(object.index, true);
+                    else if (typeof object.index === "string")
+                        message.index = $parseInt(object.index, 10);
+                    else if (typeof object.index === "number")
+                        message.index = object.index;
+                    else if (typeof object.index === "object")
+                        message.index = new $util.LongBits(object.index.low >>> 0, object.index.high >>> 0).toNumber(true);
+            if (object.offer != null)
+                if (typeof object.offer !== "string" || object.offer.length)
+                    message.offer = $String(object.offer);
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            if (object.disabled != null)
+                if (object.disabled)
+                    message.disabled = $Boolean(object.disabled);
+            if (object.creation_date != null)
+                if (typeof object.creation_date === "object" ? object.creation_date.low || object.creation_date.high : $Number(object.creation_date) !== 0)
+                    if ($util.Long)
+                        message.creation_date = $util.Long.fromValue(object.creation_date, false);
+                    else if (typeof object.creation_date === "string")
+                        message.creation_date = $parseInt(object.creation_date, 10);
+                    else if (typeof object.creation_date === "number")
+                        message.creation_date = object.creation_date;
+                    else if (typeof object.creation_date === "object")
+                        message.creation_date = new $util.LongBits(object.creation_date.low >>> 0, object.creation_date.high >>> 0).toNumber();
+            return message;
+        };
+
+        /**
+         * Creates a plain object from an Offer message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {invoicesrpc.Offer} message Offer
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        Offer.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults) {
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.index = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.index = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                object.offer = "";
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+                object.disabled = false;
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, false);
+                    object.creation_date = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.creation_date = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+            }
+            if (message.index != null && $Object.hasOwnProperty.call(message, "index"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.index = typeof message.index === "number" ? $BigInt(message.index) : $util.Long.fromBits(message.index.low >>> 0, message.index.high >>> 0, true).toBigInt();
+                else if (typeof message.index === "number")
+                    object.index = options.longs === $String ? $String(message.index) : message.index;
+                else
+                    object.index = options.longs === $String ? $util.Long.prototype.toString.call(message.index) : options.longs === $Number ? new $util.LongBits(message.index.low >>> 0, message.index.high >>> 0).toNumber(true) : message.index;
+            if (message.offer != null && $Object.hasOwnProperty.call(message, "offer"))
+                object.offer = message.offer;
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            if (message.disabled != null && $Object.hasOwnProperty.call(message, "disabled"))
+                object.disabled = message.disabled;
+            if (message.creation_date != null && $Object.hasOwnProperty.call(message, "creation_date"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.creation_date = typeof message.creation_date === "number" ? $BigInt(message.creation_date) : $util.Long.fromBits(message.creation_date.low >>> 0, message.creation_date.high >>> 0, false).toBigInt();
+                else if (typeof message.creation_date === "number")
+                    object.creation_date = options.longs === $String ? $String(message.creation_date) : message.creation_date;
+                else
+                    object.creation_date = options.longs === $String ? $util.Long.prototype.toString.call(message.creation_date) : options.longs === $Number ? new $util.LongBits(message.creation_date.low >>> 0, message.creation_date.high >>> 0).toNumber() : message.creation_date;
+            return object;
+        };
+
+        /**
+         * Converts this Offer to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.Offer
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        Offer.prototype.toJSON = function() {
+            return Offer.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for Offer
+         * @function getTypeUrl
+         * @memberof invoicesrpc.Offer
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        Offer.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.Offer";
+        };
+
+        return Offer;
+    })();
+
+    invoicesrpc.ListOffersResponse = (function() {
+
+        /**
+         * Properties of a ListOffersResponse.
+         * @typedef {Object} invoicesrpc.ListOffersResponse.$Properties
+         * @property {Array.<invoicesrpc.Offer.$Properties>|null} [offers] ListOffersResponse offers
+         * @property {Long|null} [last_index_offset] ListOffersResponse last_index_offset
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a ListOffersResponse.
+         * @memberof invoicesrpc
+         * @interface IListOffersResponse
+         * @augments invoicesrpc.ListOffersResponse.$Properties
+         * @deprecated Use invoicesrpc.ListOffersResponse.$Properties instead.
+         */
+
+        /**
+         * Shape of a ListOffersResponse.
+         * @typedef {invoicesrpc.ListOffersResponse.$Properties} invoicesrpc.ListOffersResponse.$Shape
+         */
+
+        /**
+         * Constructs a new ListOffersResponse.
+         * @memberof invoicesrpc
+         * @classdesc Represents a ListOffersResponse.
+         * @constructor
+         * @param {invoicesrpc.ListOffersResponse.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const ListOffersResponse = function (properties) {
+            this.offers = [];
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * ListOffersResponse offers.
+         * @member {Array.<invoicesrpc.Offer.$Properties>} offers
+         * @memberof invoicesrpc.ListOffersResponse
+         * @instance
+         */
+        ListOffersResponse.prototype.offers = $util.emptyArray;
+
+        /**
+         * ListOffersResponse last_index_offset.
+         * @member {Long} last_index_offset
+         * @memberof invoicesrpc.ListOffersResponse
+         * @instance
+         */
+        ListOffersResponse.prototype.last_index_offset = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
+         * Creates a new ListOffersResponse instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {invoicesrpc.ListOffersResponse.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.ListOffersResponse} ListOffersResponse instance
+         * @type {{
+         *   (properties: invoicesrpc.ListOffersResponse.$Shape): invoicesrpc.ListOffersResponse & invoicesrpc.ListOffersResponse.$Shape;
+         *   (properties?: invoicesrpc.ListOffersResponse.$Properties): invoicesrpc.ListOffersResponse;
+         * }}
+         */
+        ListOffersResponse.create = function(properties) {
+            return new ListOffersResponse(properties);
+        };
+
+        /**
+         * Encodes the specified ListOffersResponse message. Does not implicitly {@link invoicesrpc.ListOffersResponse.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {invoicesrpc.ListOffersResponse.$Properties} message ListOffersResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ListOffersResponse.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offers != null && message.offers.length)
+                for (let i = 0; i < message.offers.length; ++i)
+                    $root.invoicesrpc.Offer.encode(message.offers[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), _depth + 1).ldelim();
+            if (message.last_index_offset != null && $Object.hasOwnProperty.call(message, "last_index_offset") && (typeof message.last_index_offset === "object" ? message.last_index_offset.low || message.last_index_offset.high : message.last_index_offset !== 0))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.last_index_offset);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified ListOffersResponse message, length delimited. Does not implicitly {@link invoicesrpc.ListOffersResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {invoicesrpc.ListOffersResponse.$Properties} message ListOffersResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        ListOffersResponse.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a ListOffersResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.ListOffersResponse & invoicesrpc.ListOffersResponse.$Shape} ListOffersResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ListOffersResponse.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.ListOffersResponse();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if (!(message.offers && message.offers.length))
+                            message.offers = [];
+                        message.offers.push($root.invoicesrpc.Offer.decode(reader, reader.size(), $undefined, _depth + 1));
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.last_index_offset = value;
+                        else
+                            delete message.last_index_offset;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a ListOffersResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.ListOffersResponse & invoicesrpc.ListOffersResponse.$Shape} ListOffersResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        ListOffersResponse.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a ListOffersResponse message.
+         * @function verify
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        ListOffersResponse.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offers != null && $Object.hasOwnProperty.call(message, "offers")) {
+                if (!$Array.isArray(message.offers))
+                    return "offers: array expected";
+                for (let i = 0; i < message.offers.length; ++i) {
+                    let error = $root.invoicesrpc.Offer.verify(message.offers[i], _depth + 1);
+                    if (error)
+                        return "offers." + error;
+                }
+            }
+            if (message.last_index_offset != null && $Object.hasOwnProperty.call(message, "last_index_offset"))
+                if (!$util.isInteger(message.last_index_offset) && !(message.last_index_offset && $util.isInteger(message.last_index_offset.low) && $util.isInteger(message.last_index_offset.high)))
+                    return "last_index_offset: integer|Long expected";
+            return null;
+        };
+
+        /**
+         * Creates a ListOffersResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.ListOffersResponse} ListOffersResponse
+         */
+        ListOffersResponse.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.ListOffersResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.ListOffersResponse: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.ListOffersResponse();
+            if (object.offers) {
+                if (!$Array.isArray(object.offers))
+                    throw $TypeError(".invoicesrpc.ListOffersResponse.offers: array expected");
+                message.offers = $Array(object.offers.length);
+                for (let i = 0; i < object.offers.length; ++i) {
+                    if (!$util.isObject(object.offers[i]))
+                        throw $TypeError(".invoicesrpc.ListOffersResponse.offers: object expected");
+                    message.offers[i] = $root.invoicesrpc.Offer.fromObject(object.offers[i], _depth + 1);
+                }
+            }
+            if (object.last_index_offset != null)
+                if (typeof object.last_index_offset === "object" ? object.last_index_offset.low || object.last_index_offset.high : $Number(object.last_index_offset) !== 0)
+                    if ($util.Long)
+                        message.last_index_offset = $util.Long.fromValue(object.last_index_offset, true);
+                    else if (typeof object.last_index_offset === "string")
+                        message.last_index_offset = $parseInt(object.last_index_offset, 10);
+                    else if (typeof object.last_index_offset === "number")
+                        message.last_index_offset = object.last_index_offset;
+                    else if (typeof object.last_index_offset === "object")
+                        message.last_index_offset = new $util.LongBits(object.last_index_offset.low >>> 0, object.last_index_offset.high >>> 0).toNumber(true);
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a ListOffersResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {invoicesrpc.ListOffersResponse} message ListOffersResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        ListOffersResponse.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.arrays || options.defaults)
+                object.offers = [];
+            if (options.defaults)
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.last_index_offset = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.last_index_offset = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+            if (message.offers && message.offers.length) {
+                object.offers = $Array(message.offers.length);
+                for (let j = 0; j < message.offers.length; ++j)
+                    object.offers[j] = $root.invoicesrpc.Offer.toObject(message.offers[j], options, _depth + 1);
+            }
+            if (message.last_index_offset != null && $Object.hasOwnProperty.call(message, "last_index_offset"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.last_index_offset = typeof message.last_index_offset === "number" ? $BigInt(message.last_index_offset) : $util.Long.fromBits(message.last_index_offset.low >>> 0, message.last_index_offset.high >>> 0, true).toBigInt();
+                else if (typeof message.last_index_offset === "number")
+                    object.last_index_offset = options.longs === $String ? $String(message.last_index_offset) : message.last_index_offset;
+                else
+                    object.last_index_offset = options.longs === $String ? $util.Long.prototype.toString.call(message.last_index_offset) : options.longs === $Number ? new $util.LongBits(message.last_index_offset.low >>> 0, message.last_index_offset.high >>> 0).toNumber(true) : message.last_index_offset;
+            return object;
+        };
+
+        /**
+         * Converts this ListOffersResponse to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.ListOffersResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        ListOffersResponse.prototype.toJSON = function() {
+            return ListOffersResponse.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for ListOffersResponse
+         * @function getTypeUrl
+         * @memberof invoicesrpc.ListOffersResponse
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        ListOffersResponse.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.ListOffersResponse";
+        };
+
+        return ListOffersResponse;
+    })();
+
+    invoicesrpc.DisableOfferRequest = (function() {
+
+        /**
+         * Properties of a DisableOfferRequest.
+         * @typedef {Object} invoicesrpc.DisableOfferRequest.$Properties
+         * @property {Uint8Array|null} [offer_hash] DisableOfferRequest offer_hash
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a DisableOfferRequest.
+         * @memberof invoicesrpc
+         * @interface IDisableOfferRequest
+         * @augments invoicesrpc.DisableOfferRequest.$Properties
+         * @deprecated Use invoicesrpc.DisableOfferRequest.$Properties instead.
+         */
+
+        /**
+         * Shape of a DisableOfferRequest.
+         * @typedef {invoicesrpc.DisableOfferRequest.$Properties} invoicesrpc.DisableOfferRequest.$Shape
+         */
+
+        /**
+         * Constructs a new DisableOfferRequest.
+         * @memberof invoicesrpc
+         * @classdesc Represents a DisableOfferRequest.
+         * @constructor
+         * @param {invoicesrpc.DisableOfferRequest.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const DisableOfferRequest = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * DisableOfferRequest offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @instance
+         */
+        DisableOfferRequest.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * Creates a new DisableOfferRequest instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {invoicesrpc.DisableOfferRequest.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.DisableOfferRequest} DisableOfferRequest instance
+         * @type {{
+         *   (properties: invoicesrpc.DisableOfferRequest.$Shape): invoicesrpc.DisableOfferRequest & invoicesrpc.DisableOfferRequest.$Shape;
+         *   (properties?: invoicesrpc.DisableOfferRequest.$Properties): invoicesrpc.DisableOfferRequest;
+         * }}
+         */
+        DisableOfferRequest.create = function(properties) {
+            return new DisableOfferRequest(properties);
+        };
+
+        /**
+         * Encodes the specified DisableOfferRequest message. Does not implicitly {@link invoicesrpc.DisableOfferRequest.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {invoicesrpc.DisableOfferRequest.$Properties} message DisableOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DisableOfferRequest.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 1, wireType 2 =*/10).bytes(message.offer_hash);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified DisableOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.DisableOfferRequest.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {invoicesrpc.DisableOfferRequest.$Properties} message DisableOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DisableOfferRequest.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a DisableOfferRequest message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.DisableOfferRequest & invoicesrpc.DisableOfferRequest.$Shape} DisableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DisableOfferRequest.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.DisableOfferRequest();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a DisableOfferRequest message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DisableOfferRequest & invoicesrpc.DisableOfferRequest.$Shape} DisableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DisableOfferRequest.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a DisableOfferRequest message.
+         * @function verify
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        DisableOfferRequest.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            return null;
+        };
+
+        /**
+         * Creates a DisableOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.DisableOfferRequest} DisableOfferRequest
+         */
+        DisableOfferRequest.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.DisableOfferRequest)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.DisableOfferRequest: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.DisableOfferRequest();
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from a DisableOfferRequest message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {invoicesrpc.DisableOfferRequest} message DisableOfferRequest
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        DisableOfferRequest.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults)
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            return object;
+        };
+
+        /**
+         * Converts this DisableOfferRequest to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        DisableOfferRequest.prototype.toJSON = function() {
+            return DisableOfferRequest.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for DisableOfferRequest
+         * @function getTypeUrl
+         * @memberof invoicesrpc.DisableOfferRequest
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        DisableOfferRequest.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.DisableOfferRequest";
+        };
+
+        return DisableOfferRequest;
+    })();
+
+    invoicesrpc.DisableOfferResponse = (function() {
+
+        /**
+         * Properties of a DisableOfferResponse.
+         * @typedef {Object} invoicesrpc.DisableOfferResponse.$Properties
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of a DisableOfferResponse.
+         * @memberof invoicesrpc
+         * @interface IDisableOfferResponse
+         * @augments invoicesrpc.DisableOfferResponse.$Properties
+         * @deprecated Use invoicesrpc.DisableOfferResponse.$Properties instead.
+         */
+
+        /**
+         * Shape of a DisableOfferResponse.
+         * @typedef {invoicesrpc.DisableOfferResponse.$Properties} invoicesrpc.DisableOfferResponse.$Shape
+         */
+
+        /**
+         * Constructs a new DisableOfferResponse.
+         * @memberof invoicesrpc
+         * @classdesc Represents a DisableOfferResponse.
+         * @constructor
+         * @param {invoicesrpc.DisableOfferResponse.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const DisableOfferResponse = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * Creates a new DisableOfferResponse instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {invoicesrpc.DisableOfferResponse.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.DisableOfferResponse} DisableOfferResponse instance
+         * @type {{
+         *   (properties: invoicesrpc.DisableOfferResponse.$Shape): invoicesrpc.DisableOfferResponse & invoicesrpc.DisableOfferResponse.$Shape;
+         *   (properties?: invoicesrpc.DisableOfferResponse.$Properties): invoicesrpc.DisableOfferResponse;
+         * }}
+         */
+        DisableOfferResponse.create = function(properties) {
+            return new DisableOfferResponse(properties);
+        };
+
+        /**
+         * Encodes the specified DisableOfferResponse message. Does not implicitly {@link invoicesrpc.DisableOfferResponse.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {invoicesrpc.DisableOfferResponse.$Properties} message DisableOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DisableOfferResponse.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified DisableOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.DisableOfferResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {invoicesrpc.DisableOfferResponse.$Properties} message DisableOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        DisableOfferResponse.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes a DisableOfferResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.DisableOfferResponse & invoicesrpc.DisableOfferResponse.$Shape} DisableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DisableOfferResponse.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.DisableOfferResponse();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                reader.skipType(tag & 7, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes a DisableOfferResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DisableOfferResponse & invoicesrpc.DisableOfferResponse.$Shape} DisableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        DisableOfferResponse.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies a DisableOfferResponse message.
+         * @function verify
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        DisableOfferResponse.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            return null;
+        };
+
+        /**
+         * Creates a DisableOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.DisableOfferResponse} DisableOfferResponse
+         */
+        DisableOfferResponse.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.DisableOfferResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.DisableOfferResponse: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            return new $root.invoicesrpc.DisableOfferResponse();
+        };
+
+        /**
+         * Creates a plain object from a DisableOfferResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {invoicesrpc.DisableOfferResponse} message DisableOfferResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        DisableOfferResponse.toObject = function () {
+            return {};
+        };
+
+        /**
+         * Converts this DisableOfferResponse to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        DisableOfferResponse.prototype.toJSON = function() {
+            return DisableOfferResponse.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for DisableOfferResponse
+         * @function getTypeUrl
+         * @memberof invoicesrpc.DisableOfferResponse
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        DisableOfferResponse.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.DisableOfferResponse";
+        };
+
+        return DisableOfferResponse;
+    })();
+
+    invoicesrpc.EnableOfferRequest = (function() {
+
+        /**
+         * Properties of an EnableOfferRequest.
+         * @typedef {Object} invoicesrpc.EnableOfferRequest.$Properties
+         * @property {Uint8Array|null} [offer_hash] EnableOfferRequest offer_hash
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of an EnableOfferRequest.
+         * @memberof invoicesrpc
+         * @interface IEnableOfferRequest
+         * @augments invoicesrpc.EnableOfferRequest.$Properties
+         * @deprecated Use invoicesrpc.EnableOfferRequest.$Properties instead.
+         */
+
+        /**
+         * Shape of an EnableOfferRequest.
+         * @typedef {invoicesrpc.EnableOfferRequest.$Properties} invoicesrpc.EnableOfferRequest.$Shape
+         */
+
+        /**
+         * Constructs a new EnableOfferRequest.
+         * @memberof invoicesrpc
+         * @classdesc Represents an EnableOfferRequest.
+         * @constructor
+         * @param {invoicesrpc.EnableOfferRequest.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const EnableOfferRequest = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * EnableOfferRequest offer_hash.
+         * @member {Uint8Array} offer_hash
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @instance
+         */
+        EnableOfferRequest.prototype.offer_hash = $util.newBuffer([]);
+
+        /**
+         * Creates a new EnableOfferRequest instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {invoicesrpc.EnableOfferRequest.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.EnableOfferRequest} EnableOfferRequest instance
+         * @type {{
+         *   (properties: invoicesrpc.EnableOfferRequest.$Shape): invoicesrpc.EnableOfferRequest & invoicesrpc.EnableOfferRequest.$Shape;
+         *   (properties?: invoicesrpc.EnableOfferRequest.$Properties): invoicesrpc.EnableOfferRequest;
+         * }}
+         */
+        EnableOfferRequest.create = function(properties) {
+            return new EnableOfferRequest(properties);
+        };
+
+        /**
+         * Encodes the specified EnableOfferRequest message. Does not implicitly {@link invoicesrpc.EnableOfferRequest.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {invoicesrpc.EnableOfferRequest.$Properties} message EnableOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        EnableOfferRequest.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash") && message.offer_hash.length)
+                writer.uint32(/* id 1, wireType 2 =*/10).bytes(message.offer_hash);
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified EnableOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.EnableOfferRequest.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {invoicesrpc.EnableOfferRequest.$Properties} message EnableOfferRequest message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        EnableOfferRequest.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes an EnableOfferRequest message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.EnableOfferRequest & invoicesrpc.EnableOfferRequest.$Shape} EnableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        EnableOfferRequest.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message, value;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.EnableOfferRequest();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                let wireType = tag & 7;
+                switch (tag >>>= 3) {
+                case 1: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.offer_hash = value;
+                        else
+                            delete message.offer_hash;
+                        continue;
+                    }
+                }
+                reader.skipType(wireType, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes an EnableOfferRequest message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.EnableOfferRequest & invoicesrpc.EnableOfferRequest.$Shape} EnableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        EnableOfferRequest.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies an EnableOfferRequest message.
+         * @function verify
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        EnableOfferRequest.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                if (!(message.offer_hash && typeof message.offer_hash.length === "number" || $util.isString(message.offer_hash)))
+                    return "offer_hash: buffer expected";
+            return null;
+        };
+
+        /**
+         * Creates an EnableOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.EnableOfferRequest} EnableOfferRequest
+         */
+        EnableOfferRequest.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.EnableOfferRequest)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.EnableOfferRequest: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let message = new $root.invoicesrpc.EnableOfferRequest();
+            if (object.offer_hash != null)
+                if (object.offer_hash.length)
+                    if (typeof object.offer_hash === "string")
+                        $util.base64.decode(object.offer_hash, message.offer_hash = $util.newBuffer($util.base64.length(object.offer_hash)), 0);
+                    else if (object.offer_hash.length >= 0)
+                        message.offer_hash = object.offer_hash;
+            return message;
+        };
+
+        /**
+         * Creates a plain object from an EnableOfferRequest message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {invoicesrpc.EnableOfferRequest} message EnableOfferRequest
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        EnableOfferRequest.toObject = function (message, options, _depth) {
+            if (!options)
+                options = {};
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            let object = {};
+            if (options.defaults)
+                if (options.bytes === $String)
+                    object.offer_hash = "";
+                else {
+                    object.offer_hash = [];
+                    if (options.bytes !== $Array)
+                        object.offer_hash = $util.newBuffer(object.offer_hash);
+                }
+            if (message.offer_hash != null && $Object.hasOwnProperty.call(message, "offer_hash"))
+                object.offer_hash = options.bytes === $String ? $util.base64.encode(message.offer_hash, 0, message.offer_hash.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.offer_hash) : message.offer_hash;
+            return object;
+        };
+
+        /**
+         * Converts this EnableOfferRequest to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        EnableOfferRequest.prototype.toJSON = function() {
+            return EnableOfferRequest.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for EnableOfferRequest
+         * @function getTypeUrl
+         * @memberof invoicesrpc.EnableOfferRequest
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        EnableOfferRequest.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.EnableOfferRequest";
+        };
+
+        return EnableOfferRequest;
+    })();
+
+    invoicesrpc.EnableOfferResponse = (function() {
+
+        /**
+         * Properties of an EnableOfferResponse.
+         * @typedef {Object} invoicesrpc.EnableOfferResponse.$Properties
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+
+        /**
+         * Properties of an EnableOfferResponse.
+         * @memberof invoicesrpc
+         * @interface IEnableOfferResponse
+         * @augments invoicesrpc.EnableOfferResponse.$Properties
+         * @deprecated Use invoicesrpc.EnableOfferResponse.$Properties instead.
+         */
+
+        /**
+         * Shape of an EnableOfferResponse.
+         * @typedef {invoicesrpc.EnableOfferResponse.$Properties} invoicesrpc.EnableOfferResponse.$Shape
+         */
+
+        /**
+         * Constructs a new EnableOfferResponse.
+         * @memberof invoicesrpc
+         * @classdesc Represents an EnableOfferResponse.
+         * @constructor
+         * @param {invoicesrpc.EnableOfferResponse.$Properties=} [properties] Properties to set
+         * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
+         */
+        const EnableOfferResponse = function (properties) {
+            if (properties)
+                for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
+                    if (properties[keys[i]] != null && keys[i] !== "__proto__")
+                        this[keys[i]] = properties[keys[i]];
+        };
+
+        /**
+         * Creates a new EnableOfferResponse instance using the specified properties.
+         * @function create
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {invoicesrpc.EnableOfferResponse.$Properties=} [properties] Properties to set
+         * @returns {invoicesrpc.EnableOfferResponse} EnableOfferResponse instance
+         * @type {{
+         *   (properties: invoicesrpc.EnableOfferResponse.$Shape): invoicesrpc.EnableOfferResponse & invoicesrpc.EnableOfferResponse.$Shape;
+         *   (properties?: invoicesrpc.EnableOfferResponse.$Properties): invoicesrpc.EnableOfferResponse;
+         * }}
+         */
+        EnableOfferResponse.create = function(properties) {
+            return new EnableOfferResponse(properties);
+        };
+
+        /**
+         * Encodes the specified EnableOfferResponse message. Does not implicitly {@link invoicesrpc.EnableOfferResponse.verify|verify} messages.
+         * @function encode
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {invoicesrpc.EnableOfferResponse.$Properties} message EnableOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        EnableOfferResponse.encode = function (message, writer, _depth) {
+            if (!writer)
+                writer = $Writer.create();
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
+                for (let i = 0; i < message.$unknowns.length; ++i)
+                    writer.raw(message.$unknowns[i]);
+            return writer;
+        };
+
+        /**
+         * Encodes the specified EnableOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.EnableOfferResponse.verify|verify} messages.
+         * @function encodeDelimited
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {invoicesrpc.EnableOfferResponse.$Properties} message EnableOfferResponse message or plain object to encode
+         * @param {$protobuf.Writer} [writer] Writer to encode to
+         * @returns {$protobuf.Writer} Writer
+         */
+        EnableOfferResponse.encodeDelimited = function(message, writer) {
+            return this.encode(message, (writer || $Writer.create()).fork()).ldelim();
+        };
+
+        /**
+         * Decodes an EnableOfferResponse message from the specified reader or buffer.
+         * @function decode
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @param {number} [length] Message length if known beforehand
+         * @returns {invoicesrpc.EnableOfferResponse & invoicesrpc.EnableOfferResponse.$Shape} EnableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        EnableOfferResponse.decode = function (reader, length, _end, _depth, _target) {
+            if (!(reader instanceof $Reader))
+                reader = $Reader.create(reader);
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $Reader.recursionLimit)
+                throw $Error("max depth exceeded");
+            let end, message;
+            if (length === $undefined)
+                end = reader.len;
+            else {
+                end = reader.pos + length;
+                if (end > reader.len)
+                    throw $RangeError("index out of range");
+                length = reader.len;
+                reader.len = end;
+            }
+            message = _target || new $root.invoicesrpc.EnableOfferResponse();
+            while (reader.pos < end) {
+                let start = reader.pos;
+                let tag = reader.tag();
+                if (tag === _end) {
+                    _end = $undefined;
+                    break;
+                }
+                reader.skipType(tag & 7, _depth, tag);
+                if (!reader.discardUnknown) {
+                    $util.makeProp(message, "$unknowns", false);
+                    (message.$unknowns || (message.$unknowns = [])).push(reader.raw(start, reader.pos));
+                }
+            }
+            if (length !== $undefined) {
+                if (reader.pos !== end)
+                    throw $RangeError("index out of range");
+                reader.len = length;
+            }
+            if (_end !== $undefined)
+                throw $Error("missing end group");
+            return message;
+        };
+
+        /**
+         * Decodes an EnableOfferResponse message from the specified reader or buffer, length delimited.
+         * @function decodeDelimited
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {$protobuf.Reader|Uint8Array} reader Reader or buffer to decode from
+         * @returns {invoicesrpc.EnableOfferResponse & invoicesrpc.EnableOfferResponse.$Shape} EnableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        EnableOfferResponse.decodeDelimited = function(reader) {
+            if (!(reader instanceof $Reader))
+                reader = new $Reader(reader);
+            return this.decode(reader, reader.size());
+        };
+
+        /**
+         * Verifies an EnableOfferResponse message.
+         * @function verify
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {Object.<string,*>} message Plain object to verify
+         * @returns {string|null} `null` if valid, otherwise the reason why it is not
+         */
+        EnableOfferResponse.verify = function (message, _depth) {
+            if (typeof message !== "object" || message === null)
+                return "object expected";
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                return "max depth exceeded";
+            return null;
+        };
+
+        /**
+         * Creates an EnableOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @function fromObject
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {Object.<string,*>} object Plain object
+         * @returns {invoicesrpc.EnableOfferResponse} EnableOfferResponse
+         */
+        EnableOfferResponse.fromObject = function (object, _depth) {
+            if (object instanceof $root.invoicesrpc.EnableOfferResponse)
+                return object;
+            if (!$util.isObject(object))
+                throw $TypeError(".invoicesrpc.EnableOfferResponse: object expected");
+            if (_depth === $undefined)
+                _depth = 0;
+            if (_depth > $util.recursionLimit)
+                throw $Error("max depth exceeded");
+            return new $root.invoicesrpc.EnableOfferResponse();
+        };
+
+        /**
+         * Creates a plain object from an EnableOfferResponse message. Also converts values to other types if specified.
+         * @function toObject
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {invoicesrpc.EnableOfferResponse} message EnableOfferResponse
+         * @param {$protobuf.IConversionOptions} [options] Conversion options
+         * @returns {Object.<string,*>} Plain object
+         */
+        EnableOfferResponse.toObject = function () {
+            return {};
+        };
+
+        /**
+         * Converts this EnableOfferResponse to JSON.
+         * @function toJSON
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @instance
+         * @returns {Object.<string,*>} JSON object
+         */
+        EnableOfferResponse.prototype.toJSON = function() {
+            return EnableOfferResponse.toObject(this, $protobuf.util.toJSONOptions);
+        };
+
+        /**
+         * Gets the type url for EnableOfferResponse
+         * @function getTypeUrl
+         * @memberof invoicesrpc.EnableOfferResponse
+         * @static
+         * @param {string} [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns {string} The type url
+         */
+        EnableOfferResponse.getTypeUrl = function(prefix) {
+            if (prefix === $undefined)
+                prefix = "type.googleapis.com";
+            return prefix + "/invoicesrpc.EnableOfferResponse";
+        };
+
+        return EnableOfferResponse;
     })();
 
     return invoicesrpc;
@@ -106838,7 +112362,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         StatusRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -107176,7 +112700,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         StatusResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -107500,7 +113024,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         AddPeerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -107752,7 +113276,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         AddPeerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -108009,7 +113533,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         DisconnectPeerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -108261,7 +113785,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         DisconnectPeerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -108518,7 +114042,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         IsBannedRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -108793,7 +114317,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         IsBannedResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -109068,7 +114592,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockHeaderRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -109623,7 +115147,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockHeaderResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -110114,7 +115638,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -110690,7 +116214,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -111202,7 +116726,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetCFilterRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -111477,7 +117001,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetCFilterResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -111761,7 +117285,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockHashRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -112036,7 +117560,7 @@ export const neutrinorpc = $root.neutrinorpc = (() => {
         GetBlockHashResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -113444,7 +118968,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.route_hints && message.route_hints.length))
                             message.route_hints = [];
-                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.route_hints.push($root.lnrpc.RouteHint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 11: {
@@ -113452,7 +118976,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.dest_custom_records === $util.emptyObject)
                             message.dest_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -113613,7 +119137,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.first_hop_custom_records === $util.emptyObject)
                             message.first_hop_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -113672,7 +119196,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SendPaymentRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -114508,7 +120032,7 @@ export const routerrpc = $root.routerrpc = (() => {
         TrackPaymentRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -114802,7 +120326,7 @@ export const routerrpc = $root.routerrpc = (() => {
         TrackPaymentsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -114911,6 +120435,7 @@ export const routerrpc = $root.routerrpc = (() => {
          * @property {Long|null} [amt_sat] RouteFeeRequest amt_sat
          * @property {string|null} [payment_request] RouteFeeRequest payment_request
          * @property {number|null} [timeout] RouteFeeRequest timeout
+         * @property {Array.<Long>|null} [outgoing_chan_ids] RouteFeeRequest outgoing_chan_ids
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -114936,6 +120461,7 @@ export const routerrpc = $root.routerrpc = (() => {
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
         const RouteFeeRequest = function (properties) {
+            this.outgoing_chan_ids = [];
             if (properties)
                 for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
                     if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -114973,6 +120499,14 @@ export const routerrpc = $root.routerrpc = (() => {
          * @instance
          */
         RouteFeeRequest.prototype.timeout = 0;
+
+        /**
+         * RouteFeeRequest outgoing_chan_ids.
+         * @member {Array.<Long>} outgoing_chan_ids
+         * @memberof routerrpc.RouteFeeRequest
+         * @instance
+         */
+        RouteFeeRequest.prototype.outgoing_chan_ids = $util.emptyArray;
 
         /**
          * Creates a new RouteFeeRequest instance using the specified properties.
@@ -115014,6 +120548,8 @@ export const routerrpc = $root.routerrpc = (() => {
                 writer.uint32(/* id 3, wireType 2 =*/26).string(message.payment_request);
             if (message.timeout != null && $Object.hasOwnProperty.call(message, "timeout") && message.timeout !== 0)
                 writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.timeout);
+            if (message.outgoing_chan_ids != null && message.outgoing_chan_ids.length)
+                writer.uint32(/* id 5, wireType 2 =*/42).uint64s(message.outgoing_chan_ids);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -115107,6 +120643,20 @@ export const routerrpc = $root.routerrpc = (() => {
                             delete message.timeout;
                         continue;
                     }
+                case 5: {
+                        if (wireType === 2) {
+                            if (!(message.outgoing_chan_ids && message.outgoing_chan_ids.length))
+                                message.outgoing_chan_ids = [];
+                            reader.uint64s(message.outgoing_chan_ids);
+                            continue;
+                        }
+                        if (wireType !== 0)
+                            break;
+                        if (!(message.outgoing_chan_ids && message.outgoing_chan_ids.length))
+                            message.outgoing_chan_ids = [];
+                        message.outgoing_chan_ids.push(reader.uint64());
+                        continue;
+                    }
                 }
                 reader.skipType(wireType, _depth, tag);
                 if (!reader.discardUnknown) {
@@ -115137,7 +120687,7 @@ export const routerrpc = $root.routerrpc = (() => {
         RouteFeeRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -115167,6 +120717,13 @@ export const routerrpc = $root.routerrpc = (() => {
             if (message.timeout != null && $Object.hasOwnProperty.call(message, "timeout"))
                 if (!$util.isInteger(message.timeout))
                     return "timeout: integer expected";
+            if (message.outgoing_chan_ids != null && $Object.hasOwnProperty.call(message, "outgoing_chan_ids")) {
+                if (!$Array.isArray(message.outgoing_chan_ids))
+                    return "outgoing_chan_ids: array expected";
+                for (let i = 0; i < message.outgoing_chan_ids.length; ++i)
+                    if (!$util.isInteger(message.outgoing_chan_ids[i]) && !(message.outgoing_chan_ids[i] && $util.isInteger(message.outgoing_chan_ids[i].low) && $util.isInteger(message.outgoing_chan_ids[i].high)))
+                        return "outgoing_chan_ids: integer|Long[] expected";
+            }
             return null;
         };
 
@@ -115210,6 +120767,20 @@ export const routerrpc = $root.routerrpc = (() => {
             if (object.timeout != null)
                 if ($Number(object.timeout) !== 0)
                     message.timeout = object.timeout >>> 0;
+            if (object.outgoing_chan_ids) {
+                if (!$Array.isArray(object.outgoing_chan_ids))
+                    throw $TypeError(".routerrpc.RouteFeeRequest.outgoing_chan_ids: array expected");
+                message.outgoing_chan_ids = $Array(object.outgoing_chan_ids.length);
+                for (let i = 0; i < object.outgoing_chan_ids.length; ++i)
+                    if ($util.Long)
+                        message.outgoing_chan_ids[i] = $util.Long.fromValue(object.outgoing_chan_ids[i], true);
+                    else if (typeof object.outgoing_chan_ids[i] === "string")
+                        message.outgoing_chan_ids[i] = $parseInt(object.outgoing_chan_ids[i], 10);
+                    else if (typeof object.outgoing_chan_ids[i] === "number")
+                        message.outgoing_chan_ids[i] = object.outgoing_chan_ids[i];
+                    else if (typeof object.outgoing_chan_ids[i] === "object")
+                        message.outgoing_chan_ids[i] = new $util.LongBits(object.outgoing_chan_ids[i].low >>> 0, object.outgoing_chan_ids[i].high >>> 0).toNumber(true);
+            }
             return message;
         };
 
@@ -115230,6 +120801,8 @@ export const routerrpc = $root.routerrpc = (() => {
             if (_depth > $util.recursionLimit)
                 throw $Error("max depth exceeded");
             let object = {};
+            if (options.arrays || options.defaults)
+                object.outgoing_chan_ids = [];
             if (options.defaults) {
                 if (options.bytes === $String)
                     object.dest = "";
@@ -115259,6 +120832,16 @@ export const routerrpc = $root.routerrpc = (() => {
                 object.payment_request = message.payment_request;
             if (message.timeout != null && $Object.hasOwnProperty.call(message, "timeout"))
                 object.timeout = message.timeout;
+            if (message.outgoing_chan_ids && message.outgoing_chan_ids.length) {
+                object.outgoing_chan_ids = $Array(message.outgoing_chan_ids.length);
+                for (let j = 0; j < message.outgoing_chan_ids.length; ++j)
+                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                        object.outgoing_chan_ids[j] = typeof message.outgoing_chan_ids[j] === "number" ? $BigInt(message.outgoing_chan_ids[j]) : $util.Long.fromBits(message.outgoing_chan_ids[j].low >>> 0, message.outgoing_chan_ids[j].high >>> 0, true).toBigInt();
+                    else if (typeof message.outgoing_chan_ids[j] === "number")
+                        object.outgoing_chan_ids[j] = options.longs === $String ? $String(message.outgoing_chan_ids[j]) : message.outgoing_chan_ids[j];
+                    else
+                        object.outgoing_chan_ids[j] = options.longs === $String ? $util.Long.prototype.toString.call(message.outgoing_chan_ids[j]) : options.longs === $Number ? new $util.LongBits(message.outgoing_chan_ids[j].low >>> 0, message.outgoing_chan_ids[j].high >>> 0).toNumber(true) : message.outgoing_chan_ids[j];
+            }
             return object;
         };
 
@@ -115505,7 +121088,7 @@ export const routerrpc = $root.routerrpc = (() => {
         RouteFeeResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -115870,7 +121453,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.route = $root.lnrpc.Route.decode(reader, reader.uint32(), $undefined, _depth + 1, message.route);
+                        message.route = $root.lnrpc.Route.decode(reader, reader.size(), $undefined, _depth + 1, message.route);
                         continue;
                     }
                 case 3: {
@@ -115887,7 +121470,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.first_hop_custom_records === $util.emptyObject)
                             message.first_hop_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -115946,7 +121529,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SendToRouteRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -116266,7 +121849,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ResetMissionControlRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -116500,7 +122083,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ResetMissionControlResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -116734,7 +122317,7 @@ export const routerrpc = $root.routerrpc = (() => {
         QueryMissionControlRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -116959,7 +122542,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.pairs && message.pairs.length))
                             message.pairs = [];
-                        message.pairs.push($root.routerrpc.PairHistory.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pairs.push($root.routerrpc.PairHistory.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -116992,7 +122575,7 @@ export const routerrpc = $root.routerrpc = (() => {
         QueryMissionControlResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -117262,7 +122845,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.pairs && message.pairs.length))
                             message.pairs = [];
-                        message.pairs.push($root.routerrpc.PairHistory.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pairs.push($root.routerrpc.PairHistory.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -117304,7 +122887,7 @@ export const routerrpc = $root.routerrpc = (() => {
         XImportMissionControlRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -117582,7 +123165,7 @@ export const routerrpc = $root.routerrpc = (() => {
         XImportMissionControlResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -117843,7 +123426,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.history = $root.routerrpc.PairData.decode(reader, reader.uint32(), $undefined, _depth + 1, message.history);
+                        message.history = $root.routerrpc.PairData.decode(reader, reader.size(), $undefined, _depth + 1, message.history);
                         continue;
                     }
                 }
@@ -117876,7 +123459,7 @@ export const routerrpc = $root.routerrpc = (() => {
         PairHistory.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -118292,7 +123875,7 @@ export const routerrpc = $root.routerrpc = (() => {
         PairData.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -118686,7 +124269,7 @@ export const routerrpc = $root.routerrpc = (() => {
         GetMissionControlConfigRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -118910,7 +124493,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.config = $root.routerrpc.MissionControlConfig.decode(reader, reader.uint32(), $undefined, _depth + 1, message.config);
+                        message.config = $root.routerrpc.MissionControlConfig.decode(reader, reader.size(), $undefined, _depth + 1, message.config);
                         continue;
                     }
                 }
@@ -118943,7 +124526,7 @@ export const routerrpc = $root.routerrpc = (() => {
         GetMissionControlConfigResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -119189,7 +124772,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.config = $root.routerrpc.MissionControlConfig.decode(reader, reader.uint32(), $undefined, _depth + 1, message.config);
+                        message.config = $root.routerrpc.MissionControlConfig.decode(reader, reader.size(), $undefined, _depth + 1, message.config);
                         continue;
                     }
                 }
@@ -119222,7 +124805,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SetMissionControlConfigRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -119478,7 +125061,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SetMissionControlConfigResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -119857,14 +125440,14 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.apriori = $root.routerrpc.AprioriParameters.decode(reader, reader.uint32(), $undefined, _depth + 1, message.apriori);
+                        message.apriori = $root.routerrpc.AprioriParameters.decode(reader, reader.size(), $undefined, _depth + 1, message.apriori);
                         message.EstimatorConfig = "apriori";
                         continue;
                     }
                 case 8: {
                         if (wireType !== 2)
                             break;
-                        message.bimodal = $root.routerrpc.BimodalParameters.decode(reader, reader.uint32(), $undefined, _depth + 1, message.bimodal);
+                        message.bimodal = $root.routerrpc.BimodalParameters.decode(reader, reader.size(), $undefined, _depth + 1, message.bimodal);
                         message.EstimatorConfig = "bimodal";
                         continue;
                     }
@@ -119898,7 +125481,7 @@ export const routerrpc = $root.routerrpc = (() => {
         MissionControlConfig.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -120355,7 +125938,7 @@ export const routerrpc = $root.routerrpc = (() => {
         BimodalParameters.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -120741,7 +126324,7 @@ export const routerrpc = $root.routerrpc = (() => {
         AprioriParameters.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -121100,7 +126683,7 @@ export const routerrpc = $root.routerrpc = (() => {
         QueryProbabilityRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -121412,7 +126995,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.history = $root.routerrpc.PairData.decode(reader, reader.uint32(), $undefined, _depth + 1, message.history);
+                        message.history = $root.routerrpc.PairData.decode(reader, reader.size(), $undefined, _depth + 1, message.history);
                         continue;
                     }
                 }
@@ -121445,7 +127028,7 @@ export const routerrpc = $root.routerrpc = (() => {
         QueryProbabilityResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -121570,6 +127153,7 @@ export const routerrpc = $root.routerrpc = (() => {
          * @property {Array.<Uint8Array>|null} [hop_pubkeys] BuildRouteRequest hop_pubkeys
          * @property {Uint8Array|null} [payment_addr] BuildRouteRequest payment_addr
          * @property {Object.<string,Uint8Array>|null} [first_hop_custom_records] BuildRouteRequest first_hop_custom_records
+         * @property {Uint8Array|null} [source_pub_key] BuildRouteRequest source_pub_key
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -121652,6 +127236,14 @@ export const routerrpc = $root.routerrpc = (() => {
         BuildRouteRequest.prototype.first_hop_custom_records = $util.emptyObject;
 
         /**
+         * BuildRouteRequest source_pub_key.
+         * @member {Uint8Array} source_pub_key
+         * @memberof routerrpc.BuildRouteRequest
+         * @instance
+         */
+        BuildRouteRequest.prototype.source_pub_key = $util.newBuffer([]);
+
+        /**
          * Creates a new BuildRouteRequest instance using the specified properties.
          * @function create
          * @memberof routerrpc.BuildRouteRequest
@@ -121697,6 +127289,8 @@ export const routerrpc = $root.routerrpc = (() => {
             if (message.first_hop_custom_records != null && $Object.hasOwnProperty.call(message, "first_hop_custom_records"))
                 for (let keys = $Object.keys(message.first_hop_custom_records), i = 0; i < keys.length; ++i)
                     writer.uint32(/* id 6, wireType 2 =*/50).fork().uint32(/* id 1, wireType 0 =*/8).uint64($util.longFromKey(keys[i], true)).uint32(/* id 2, wireType 2 =*/18).bytes(message.first_hop_custom_records[keys[i]]).ldelim();
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key") && message.source_pub_key.length)
+                writer.uint32(/* id 7, wireType 2 =*/58).bytes(message.source_pub_key);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -121803,7 +127397,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.first_hop_custom_records === $util.emptyObject)
                             message.first_hop_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -121830,6 +127424,15 @@ export const routerrpc = $root.routerrpc = (() => {
                             throw $RangeError("index out of range");
                         reader.len = end;
                         message.first_hop_custom_records[typeof key === "object" ? $util.longToHash(key) : key] = value;
+                        continue;
+                    }
+                case 7: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.source_pub_key = value;
+                        else
+                            delete message.source_pub_key;
                         continue;
                     }
                 }
@@ -121862,7 +127465,7 @@ export const routerrpc = $root.routerrpc = (() => {
         BuildRouteRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -121910,6 +127513,9 @@ export const routerrpc = $root.routerrpc = (() => {
                         return "first_hop_custom_records: buffer{k:uint64} expected";
                 }
             }
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key"))
+                if (!(message.source_pub_key && typeof message.source_pub_key.length === "number" || $util.isString(message.source_pub_key)))
+                    return "source_pub_key: buffer expected";
             return null;
         };
 
@@ -121983,6 +127589,12 @@ export const routerrpc = $root.routerrpc = (() => {
                         message.first_hop_custom_records[keys[i]] = object.first_hop_custom_records[keys[i]];
                 }
             }
+            if (object.source_pub_key != null)
+                if (object.source_pub_key.length)
+                    if (typeof object.source_pub_key === "string")
+                        $util.base64.decode(object.source_pub_key, message.source_pub_key = $util.newBuffer($util.base64.length(object.source_pub_key)), 0);
+                    else if (object.source_pub_key.length >= 0)
+                        message.source_pub_key = object.source_pub_key;
             return message;
         };
 
@@ -122026,6 +127638,13 @@ export const routerrpc = $root.routerrpc = (() => {
                     if (options.bytes !== $Array)
                         object.payment_addr = $util.newBuffer(object.payment_addr);
                 }
+                if (options.bytes === $String)
+                    object.source_pub_key = "";
+                else {
+                    object.source_pub_key = [];
+                    if (options.bytes !== $Array)
+                        object.source_pub_key = $util.newBuffer(object.source_pub_key);
+                }
             }
             if (message.amt_msat != null && $Object.hasOwnProperty.call(message, "amt_msat"))
                 if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
@@ -122060,6 +127679,8 @@ export const routerrpc = $root.routerrpc = (() => {
                     object.first_hop_custom_records[k2] = options.bytes === $String ? $util.base64.encode(message.first_hop_custom_records[keys2[j]], 0, message.first_hop_custom_records[keys2[j]].length) : options.bytes === $Array ? $Array.prototype.slice.call(message.first_hop_custom_records[keys2[j]]) : message.first_hop_custom_records[keys2[j]];
                 }
             }
+            if (message.source_pub_key != null && $Object.hasOwnProperty.call(message, "source_pub_key"))
+                object.source_pub_key = options.bytes === $String ? $util.base64.encode(message.source_pub_key, 0, message.source_pub_key.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.source_pub_key) : message.source_pub_key;
             return object;
         };
 
@@ -122230,7 +127851,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.route = $root.lnrpc.Route.decode(reader, reader.uint32(), $undefined, _depth + 1, message.route);
+                        message.route = $root.lnrpc.Route.decode(reader, reader.size(), $undefined, _depth + 1, message.route);
                         continue;
                     }
                 }
@@ -122263,7 +127884,7 @@ export const routerrpc = $root.routerrpc = (() => {
         BuildRouteResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -122519,7 +128140,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SubscribeHtlcEventsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -122946,42 +128567,42 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 7: {
                         if (wireType !== 2)
                             break;
-                        message.forward_event = $root.routerrpc.ForwardEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.forward_event);
+                        message.forward_event = $root.routerrpc.ForwardEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.forward_event);
                         message.event = "forward_event";
                         continue;
                     }
                 case 8: {
                         if (wireType !== 2)
                             break;
-                        message.forward_fail_event = $root.routerrpc.ForwardFailEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.forward_fail_event);
+                        message.forward_fail_event = $root.routerrpc.ForwardFailEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.forward_fail_event);
                         message.event = "forward_fail_event";
                         continue;
                     }
                 case 9: {
                         if (wireType !== 2)
                             break;
-                        message.settle_event = $root.routerrpc.SettleEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.settle_event);
+                        message.settle_event = $root.routerrpc.SettleEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.settle_event);
                         message.event = "settle_event";
                         continue;
                     }
                 case 10: {
                         if (wireType !== 2)
                             break;
-                        message.link_fail_event = $root.routerrpc.LinkFailEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.link_fail_event);
+                        message.link_fail_event = $root.routerrpc.LinkFailEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.link_fail_event);
                         message.event = "link_fail_event";
                         continue;
                     }
                 case 11: {
                         if (wireType !== 2)
                             break;
-                        message.subscribed_event = $root.routerrpc.SubscribedEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.subscribed_event);
+                        message.subscribed_event = $root.routerrpc.SubscribedEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.subscribed_event);
                         message.event = "subscribed_event";
                         continue;
                     }
                 case 12: {
                         if (wireType !== 2)
                             break;
-                        message.final_htlc_event = $root.routerrpc.FinalHtlcEvent.decode(reader, reader.uint32(), $undefined, _depth + 1, message.final_htlc_event);
+                        message.final_htlc_event = $root.routerrpc.FinalHtlcEvent.decode(reader, reader.size(), $undefined, _depth + 1, message.final_htlc_event);
                         message.event = "final_htlc_event";
                         continue;
                     }
@@ -123015,7 +128636,7 @@ export const routerrpc = $root.routerrpc = (() => {
         HtlcEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -123632,7 +129253,7 @@ export const routerrpc = $root.routerrpc = (() => {
         HtlcInfo.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -123931,7 +129552,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.info = $root.routerrpc.HtlcInfo.decode(reader, reader.uint32(), $undefined, _depth + 1, message.info);
+                        message.info = $root.routerrpc.HtlcInfo.decode(reader, reader.size(), $undefined, _depth + 1, message.info);
                         continue;
                     }
                 }
@@ -123964,7 +129585,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ForwardEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -124220,7 +129841,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ForwardFailEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -124477,7 +130098,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SettleEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -124781,7 +130402,7 @@ export const routerrpc = $root.routerrpc = (() => {
         FinalHtlcEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -125043,7 +130664,7 @@ export const routerrpc = $root.routerrpc = (() => {
         SubscribedEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -125297,7 +130918,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.info = $root.routerrpc.HtlcInfo.decode(reader, reader.uint32(), $undefined, _depth + 1, message.info);
+                        message.info = $root.routerrpc.HtlcInfo.decode(reader, reader.size(), $undefined, _depth + 1, message.info);
                         continue;
                     }
                 case 2: {
@@ -125357,7 +130978,7 @@ export const routerrpc = $root.routerrpc = (() => {
         LinkFailEvent.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -125990,7 +131611,7 @@ export const routerrpc = $root.routerrpc = (() => {
         CircuitKey.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -126396,7 +132017,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.incoming_circuit_key = $root.routerrpc.CircuitKey.decode(reader, reader.uint32(), $undefined, _depth + 1, message.incoming_circuit_key);
+                        message.incoming_circuit_key = $root.routerrpc.CircuitKey.decode(reader, reader.size(), $undefined, _depth + 1, message.incoming_circuit_key);
                         continue;
                     }
                 case 5: {
@@ -126458,7 +132079,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.custom_records === $util.emptyObject)
                             message.custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -126510,7 +132131,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.in_wire_custom_records === $util.emptyObject)
                             message.in_wire_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -126578,7 +132199,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ForwardHtlcInterceptRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -127144,7 +132765,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.incoming_circuit_key = $root.routerrpc.CircuitKey.decode(reader, reader.uint32(), $undefined, _depth + 1, message.incoming_circuit_key);
+                        message.incoming_circuit_key = $root.routerrpc.CircuitKey.decode(reader, reader.size(), $undefined, _depth + 1, message.incoming_circuit_key);
                         continue;
                     }
                 case 2: {
@@ -127206,7 +132827,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (message.out_wire_custom_records === $util.emptyObject)
                             message.out_wire_custom_records = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -127265,7 +132886,7 @@ export const routerrpc = $root.routerrpc = (() => {
         ForwardHtlcInterceptResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -127820,7 +133441,7 @@ export const routerrpc = $root.routerrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 case 2: {
@@ -127862,7 +133483,7 @@ export const routerrpc = $root.routerrpc = (() => {
         UpdateChanStatusRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -128159,7 +133780,7 @@ export const routerrpc = $root.routerrpc = (() => {
         UpdateChanStatusResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -128384,7 +134005,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.alias_maps && message.alias_maps.length))
                             message.alias_maps = [];
-                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -128417,7 +134038,7 @@ export const routerrpc = $root.routerrpc = (() => {
         AddAliasesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -128676,7 +134297,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.alias_maps && message.alias_maps.length))
                             message.alias_maps = [];
-                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -128709,7 +134330,7 @@ export const routerrpc = $root.routerrpc = (() => {
         AddAliasesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -128968,7 +134589,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.alias_maps && message.alias_maps.length))
                             message.alias_maps = [];
-                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -129001,7 +134622,7 @@ export const routerrpc = $root.routerrpc = (() => {
         DeleteAliasesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -129260,7 +134881,7 @@ export const routerrpc = $root.routerrpc = (() => {
                             break;
                         if (!(message.alias_maps && message.alias_maps.length))
                             message.alias_maps = [];
-                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.alias_maps.push($root.lnrpc.AliasMap.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -129293,7 +134914,7 @@ export const routerrpc = $root.routerrpc = (() => {
         DeleteAliasesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -129584,7 +135205,7 @@ export const routerrpc = $root.routerrpc = (() => {
         FindBaseAliasRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -129875,7 +135496,7 @@ export const routerrpc = $root.routerrpc = (() => {
         FindBaseAliasResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -130203,7 +135824,7 @@ export const routerrpc = $root.routerrpc = (() => {
         DeleteForwardingHistoryRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -130547,7 +136168,7 @@ export const routerrpc = $root.routerrpc = (() => {
         DeleteForwardingHistoryResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -131473,7 +137094,7 @@ export const signrpc = $root.signrpc = (() => {
         KeyLocator.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -131742,7 +137363,7 @@ export const signrpc = $root.signrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_loc);
+                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.size(), $undefined, _depth + 1, message.key_loc);
                         continue;
                     }
                 }
@@ -131775,7 +137396,7 @@ export const signrpc = $root.signrpc = (() => {
         KeyDescriptor.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -132093,7 +137714,7 @@ export const signrpc = $root.signrpc = (() => {
         TxOut.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -132473,7 +138094,7 @@ export const signrpc = $root.signrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.key_desc = $root.signrpc.KeyDescriptor.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_desc);
+                        message.key_desc = $root.signrpc.KeyDescriptor.decode(reader, reader.size(), $undefined, _depth + 1, message.key_desc);
                         continue;
                     }
                 case 2: {
@@ -132515,7 +138136,7 @@ export const signrpc = $root.signrpc = (() => {
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.output = $root.signrpc.TxOut.decode(reader, reader.uint32(), $undefined, _depth + 1, message.output);
+                        message.output = $root.signrpc.TxOut.decode(reader, reader.size(), $undefined, _depth + 1, message.output);
                         continue;
                     }
                 case 7: {
@@ -132575,7 +138196,7 @@ export const signrpc = $root.signrpc = (() => {
         SignDescriptor.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -132987,7 +138608,7 @@ export const signrpc = $root.signrpc = (() => {
                             break;
                         if (!(message.sign_descs && message.sign_descs.length))
                             message.sign_descs = [];
-                        message.sign_descs.push($root.signrpc.SignDescriptor.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.sign_descs.push($root.signrpc.SignDescriptor.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
@@ -132995,7 +138616,7 @@ export const signrpc = $root.signrpc = (() => {
                             break;
                         if (!(message.prev_outputs && message.prev_outputs.length))
                             message.prev_outputs = [];
-                        message.prev_outputs.push($root.signrpc.TxOut.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.prev_outputs.push($root.signrpc.TxOut.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -133028,7 +138649,7 @@ export const signrpc = $root.signrpc = (() => {
         SignReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -133365,7 +138986,7 @@ export const signrpc = $root.signrpc = (() => {
         SignResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -133675,7 +139296,7 @@ export const signrpc = $root.signrpc = (() => {
         InputScript.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -133951,7 +139572,7 @@ export const signrpc = $root.signrpc = (() => {
                             break;
                         if (!(message.input_scripts && message.input_scripts.length))
                             message.input_scripts = [];
-                        message.input_scripts.push($root.signrpc.InputScript.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.input_scripts.push($root.signrpc.InputScript.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -133984,7 +139605,7 @@ export const signrpc = $root.signrpc = (() => {
         InputScriptResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -134112,6 +139733,7 @@ export const signrpc = $root.signrpc = (() => {
          * @property {boolean|null} [schnorr_sig] SignMessageReq schnorr_sig
          * @property {Uint8Array|null} [schnorr_sig_tap_tweak] SignMessageReq schnorr_sig_tap_tweak
          * @property {Uint8Array|null} [tag] SignMessageReq tag
+         * @property {Uint8Array|null} [schnorr_sig_mul_tweak] SignMessageReq schnorr_sig_mul_tweak
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -134200,6 +139822,14 @@ export const signrpc = $root.signrpc = (() => {
         SignMessageReq.prototype.tag = $util.newBuffer([]);
 
         /**
+         * SignMessageReq schnorr_sig_mul_tweak.
+         * @member {Uint8Array} schnorr_sig_mul_tweak
+         * @memberof signrpc.SignMessageReq
+         * @instance
+         */
+        SignMessageReq.prototype.schnorr_sig_mul_tweak = $util.newBuffer([]);
+
+        /**
          * Creates a new SignMessageReq instance using the specified properties.
          * @function create
          * @memberof signrpc.SignMessageReq
@@ -134245,6 +139875,8 @@ export const signrpc = $root.signrpc = (() => {
                 writer.uint32(/* id 6, wireType 2 =*/50).bytes(message.schnorr_sig_tap_tweak);
             if (message.tag != null && $Object.hasOwnProperty.call(message, "tag") && message.tag.length)
                 writer.uint32(/* id 7, wireType 2 =*/58).bytes(message.tag);
+            if (message.schnorr_sig_mul_tweak != null && $Object.hasOwnProperty.call(message, "schnorr_sig_mul_tweak") && message.schnorr_sig_mul_tweak.length)
+                writer.uint32(/* id 8, wireType 2 =*/66).bytes(message.schnorr_sig_mul_tweak);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -134314,7 +139946,7 @@ export const signrpc = $root.signrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_loc);
+                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.size(), $undefined, _depth + 1, message.key_loc);
                         continue;
                     }
                 case 3: {
@@ -134362,6 +139994,15 @@ export const signrpc = $root.signrpc = (() => {
                             delete message.tag;
                         continue;
                     }
+                case 8: {
+                        if (wireType !== 2)
+                            break;
+                        if ((value = reader.bytes()).length)
+                            message.schnorr_sig_mul_tweak = value;
+                        else
+                            delete message.schnorr_sig_mul_tweak;
+                        continue;
+                    }
                 }
                 reader.skipType(wireType, _depth, tag);
                 if (!reader.discardUnknown) {
@@ -134392,7 +140033,7 @@ export const signrpc = $root.signrpc = (() => {
         SignMessageReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -134433,6 +140074,9 @@ export const signrpc = $root.signrpc = (() => {
             if (message.tag != null && $Object.hasOwnProperty.call(message, "tag"))
                 if (!(message.tag && typeof message.tag.length === "number" || $util.isString(message.tag)))
                     return "tag: buffer expected";
+            if (message.schnorr_sig_mul_tweak != null && $Object.hasOwnProperty.call(message, "schnorr_sig_mul_tweak"))
+                if (!(message.schnorr_sig_mul_tweak && typeof message.schnorr_sig_mul_tweak.length === "number" || $util.isString(message.schnorr_sig_mul_tweak)))
+                    return "schnorr_sig_mul_tweak: buffer expected";
             return null;
         };
 
@@ -134486,6 +140130,12 @@ export const signrpc = $root.signrpc = (() => {
                         $util.base64.decode(object.tag, message.tag = $util.newBuffer($util.base64.length(object.tag)), 0);
                     else if (object.tag.length >= 0)
                         message.tag = object.tag;
+            if (object.schnorr_sig_mul_tweak != null)
+                if (object.schnorr_sig_mul_tweak.length)
+                    if (typeof object.schnorr_sig_mul_tweak === "string")
+                        $util.base64.decode(object.schnorr_sig_mul_tweak, message.schnorr_sig_mul_tweak = $util.newBuffer($util.base64.length(object.schnorr_sig_mul_tweak)), 0);
+                    else if (object.schnorr_sig_mul_tweak.length >= 0)
+                        message.schnorr_sig_mul_tweak = object.schnorr_sig_mul_tweak;
             return message;
         };
 
@@ -134532,6 +140182,13 @@ export const signrpc = $root.signrpc = (() => {
                     if (options.bytes !== $Array)
                         object.tag = $util.newBuffer(object.tag);
                 }
+                if (options.bytes === $String)
+                    object.schnorr_sig_mul_tweak = "";
+                else {
+                    object.schnorr_sig_mul_tweak = [];
+                    if (options.bytes !== $Array)
+                        object.schnorr_sig_mul_tweak = $util.newBuffer(object.schnorr_sig_mul_tweak);
+                }
             }
             if (message.msg != null && $Object.hasOwnProperty.call(message, "msg"))
                 object.msg = options.bytes === $String ? $util.base64.encode(message.msg, 0, message.msg.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.msg) : message.msg;
@@ -134547,6 +140204,8 @@ export const signrpc = $root.signrpc = (() => {
                 object.schnorr_sig_tap_tweak = options.bytes === $String ? $util.base64.encode(message.schnorr_sig_tap_tweak, 0, message.schnorr_sig_tap_tweak.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.schnorr_sig_tap_tweak) : message.schnorr_sig_tap_tweak;
             if (message.tag != null && $Object.hasOwnProperty.call(message, "tag"))
                 object.tag = options.bytes === $String ? $util.base64.encode(message.tag, 0, message.tag.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.tag) : message.tag;
+            if (message.schnorr_sig_mul_tweak != null && $Object.hasOwnProperty.call(message, "schnorr_sig_mul_tweak"))
+                object.schnorr_sig_mul_tweak = options.bytes === $String ? $util.base64.encode(message.schnorr_sig_mul_tweak, 0, message.schnorr_sig_mul_tweak.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.schnorr_sig_mul_tweak) : message.schnorr_sig_mul_tweak;
             return object;
         };
 
@@ -134753,7 +140412,7 @@ export const signrpc = $root.signrpc = (() => {
         SignMessageResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -135117,7 +140776,7 @@ export const signrpc = $root.signrpc = (() => {
         VerifyMessageReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -135465,7 +141124,7 @@ export const signrpc = $root.signrpc = (() => {
         VerifyMessageResp.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -135735,13 +141394,13 @@ export const signrpc = $root.signrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_loc);
+                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.size(), $undefined, _depth + 1, message.key_loc);
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.key_desc = $root.signrpc.KeyDescriptor.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_desc);
+                        message.key_desc = $root.signrpc.KeyDescriptor.decode(reader, reader.size(), $undefined, _depth + 1, message.key_desc);
                         continue;
                     }
                 }
@@ -135774,7 +141433,7 @@ export const signrpc = $root.signrpc = (() => {
         SharedKeyRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -136085,7 +141744,7 @@ export const signrpc = $root.signrpc = (() => {
         SharedKeyResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -136389,7 +142048,7 @@ export const signrpc = $root.signrpc = (() => {
         TweakDesc.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -136703,7 +142362,7 @@ export const signrpc = $root.signrpc = (() => {
         TaprootTweakDesc.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -137024,13 +142683,13 @@ export const signrpc = $root.signrpc = (() => {
                             break;
                         if (!(message.tweaks && message.tweaks.length))
                             message.tweaks = [];
-                        message.tweaks.push($root.signrpc.TweakDesc.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.tweaks.push($root.signrpc.TweakDesc.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.taproot_tweak = $root.signrpc.TaprootTweakDesc.decode(reader, reader.uint32(), $undefined, _depth + 1, message.taproot_tweak);
+                        message.taproot_tweak = $root.signrpc.TaprootTweakDesc.decode(reader, reader.size(), $undefined, _depth + 1, message.taproot_tweak);
                         continue;
                     }
                 case 4: {
@@ -137072,7 +142731,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CombineKeysRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -137466,7 +143125,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CombineKeysResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -137829,7 +143488,7 @@ export const signrpc = $root.signrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.uint32(), $undefined, _depth + 1, message.key_loc);
+                        message.key_loc = $root.signrpc.KeyLocator.decode(reader, reader.size(), $undefined, _depth + 1, message.key_loc);
                         continue;
                     }
                 case 2: {
@@ -137853,13 +143512,13 @@ export const signrpc = $root.signrpc = (() => {
                             break;
                         if (!(message.tweaks && message.tweaks.length))
                             message.tweaks = [];
-                        message.tweaks.push($root.signrpc.TweakDesc.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.tweaks.push($root.signrpc.TweakDesc.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 5: {
                         if (wireType !== 2)
                             break;
-                        message.taproot_tweak = $root.signrpc.TaprootTweakDesc.decode(reader, reader.uint32(), $undefined, _depth + 1, message.taproot_tweak);
+                        message.taproot_tweak = $root.signrpc.TaprootTweakDesc.decode(reader, reader.size(), $undefined, _depth + 1, message.taproot_tweak);
                         continue;
                     }
                 case 6: {
@@ -137910,7 +143569,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2SessionRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -138418,7 +144077,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2SessionResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -138811,7 +144470,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2RegisterNoncesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -139119,7 +144778,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2RegisterNoncesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -139414,7 +145073,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2RegisterCombinedNonceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -139694,7 +145353,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2RegisterCombinedNonceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -139951,7 +145610,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2GetCombinedNonceRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -140235,7 +145894,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2GetCombinedNonceResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -140559,7 +146218,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2SignRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -140871,7 +146530,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2SignResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -141176,7 +146835,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CombineSigRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -141504,7 +147163,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CombineSigResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -141798,7 +147457,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CleanupRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -142059,7 +147718,7 @@ export const signrpc = $root.signrpc = (() => {
         MuSig2CleanupResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -143694,7 +149353,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListUnspentRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -143965,7 +149624,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.utxos && message.utxos.length))
                             message.utxos = [];
-                        message.utxos.push($root.lnrpc.Utxo.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.utxos.push($root.lnrpc.Utxo.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -143998,7 +149657,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListUnspentResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -144122,7 +149781,7 @@ export const walletrpc = $root.walletrpc = (() => {
          * @property {Uint8Array|null} [id] LeaseOutputRequest id
          * @property {lnrpc.OutPoint.$Properties|null} [outpoint] LeaseOutputRequest outpoint
          * @property {Long|null} [expiration_seconds] LeaseOutputRequest expiration_seconds
-         * @property {number|null} [release_after_spend_confs] LeaseOutputRequest release_after_spend_confs
+         * @property {boolean|null} [no_expiry] LeaseOutputRequest no_expiry
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -144179,12 +149838,12 @@ export const walletrpc = $root.walletrpc = (() => {
         LeaseOutputRequest.prototype.expiration_seconds = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
 
         /**
-         * LeaseOutputRequest release_after_spend_confs.
-         * @member {number} release_after_spend_confs
+         * LeaseOutputRequest no_expiry.
+         * @member {boolean} no_expiry
          * @memberof walletrpc.LeaseOutputRequest
          * @instance
          */
-        LeaseOutputRequest.prototype.release_after_spend_confs = 0;
+        LeaseOutputRequest.prototype.no_expiry = false;
 
         /**
          * Creates a new LeaseOutputRequest instance using the specified properties.
@@ -144224,8 +149883,8 @@ export const walletrpc = $root.walletrpc = (() => {
                 $root.lnrpc.OutPoint.encode(message.outpoint, writer.uint32(/* id 2, wireType 2 =*/18).fork(), _depth + 1).ldelim();
             if (message.expiration_seconds != null && $Object.hasOwnProperty.call(message, "expiration_seconds") && (typeof message.expiration_seconds === "object" ? message.expiration_seconds.low || message.expiration_seconds.high : message.expiration_seconds !== 0))
                 writer.uint32(/* id 3, wireType 0 =*/24).uint64(message.expiration_seconds);
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs") && message.release_after_spend_confs !== 0)
-                writer.uint32(/* id 4, wireType 0 =*/32).uint32(message.release_after_spend_confs);
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry") && message.no_expiry !== false)
+                writer.uint32(/* id 5, wireType 0 =*/40).bool(message.no_expiry);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -144295,7 +149954,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 3: {
@@ -144307,13 +149966,13 @@ export const walletrpc = $root.walletrpc = (() => {
                             delete message.expiration_seconds;
                         continue;
                     }
-                case 4: {
+                case 5: {
                         if (wireType !== 0)
                             break;
-                        if (value = reader.uint32())
-                            message.release_after_spend_confs = value;
+                        if (value = reader.bool())
+                            message.no_expiry = value;
                         else
-                            delete message.release_after_spend_confs;
+                            delete message.no_expiry;
                         continue;
                     }
                 }
@@ -144346,7 +150005,7 @@ export const walletrpc = $root.walletrpc = (() => {
         LeaseOutputRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -144375,9 +150034,9 @@ export const walletrpc = $root.walletrpc = (() => {
             if (message.expiration_seconds != null && $Object.hasOwnProperty.call(message, "expiration_seconds"))
                 if (!$util.isInteger(message.expiration_seconds) && !(message.expiration_seconds && $util.isInteger(message.expiration_seconds.low) && $util.isInteger(message.expiration_seconds.high)))
                     return "expiration_seconds: integer|Long expected";
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                if (!$util.isInteger(message.release_after_spend_confs))
-                    return "release_after_spend_confs: integer expected";
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                if (typeof message.no_expiry !== "boolean")
+                    return "no_expiry: boolean expected";
             return null;
         };
 
@@ -144420,9 +150079,9 @@ export const walletrpc = $root.walletrpc = (() => {
                         message.expiration_seconds = object.expiration_seconds;
                     else if (typeof object.expiration_seconds === "object")
                         message.expiration_seconds = new $util.LongBits(object.expiration_seconds.low >>> 0, object.expiration_seconds.high >>> 0).toNumber(true);
-            if (object.release_after_spend_confs != null)
-                if ($Number(object.release_after_spend_confs) !== 0)
-                    message.release_after_spend_confs = object.release_after_spend_confs >>> 0;
+            if (object.no_expiry != null)
+                if (object.no_expiry)
+                    message.no_expiry = $Boolean(object.no_expiry);
             return message;
         };
 
@@ -144457,7 +150116,7 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.expiration_seconds = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
                 } else
                     object.expiration_seconds = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
-                object.release_after_spend_confs = 0;
+                object.no_expiry = false;
             }
             if (message.id != null && $Object.hasOwnProperty.call(message, "id"))
                 object.id = options.bytes === $String ? $util.base64.encode(message.id, 0, message.id.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.id) : message.id;
@@ -144470,8 +150129,8 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.expiration_seconds = options.longs === $String ? $String(message.expiration_seconds) : message.expiration_seconds;
                 else
                     object.expiration_seconds = options.longs === $String ? $util.Long.prototype.toString.call(message.expiration_seconds) : options.longs === $Number ? new $util.LongBits(message.expiration_seconds.low >>> 0, message.expiration_seconds.high >>> 0).toNumber(true) : message.expiration_seconds;
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                object.release_after_spend_confs = message.release_after_spend_confs;
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                object.no_expiry = message.no_expiry;
             return object;
         };
 
@@ -144509,7 +150168,7 @@ export const walletrpc = $root.walletrpc = (() => {
          * Properties of a LeaseOutputResponse.
          * @typedef {Object} walletrpc.LeaseOutputResponse.$Properties
          * @property {Long|null} [expiration] LeaseOutputResponse expiration
-         * @property {number|null} [release_after_spend_confs] LeaseOutputResponse release_after_spend_confs
+         * @property {boolean|null} [no_expiry] LeaseOutputResponse no_expiry
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -144550,12 +150209,12 @@ export const walletrpc = $root.walletrpc = (() => {
         LeaseOutputResponse.prototype.expiration = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
 
         /**
-         * LeaseOutputResponse release_after_spend_confs.
-         * @member {number} release_after_spend_confs
+         * LeaseOutputResponse no_expiry.
+         * @member {boolean} no_expiry
          * @memberof walletrpc.LeaseOutputResponse
          * @instance
          */
-        LeaseOutputResponse.prototype.release_after_spend_confs = 0;
+        LeaseOutputResponse.prototype.no_expiry = false;
 
         /**
          * Creates a new LeaseOutputResponse instance using the specified properties.
@@ -144591,8 +150250,8 @@ export const walletrpc = $root.walletrpc = (() => {
                 throw $Error("max depth exceeded");
             if (message.expiration != null && $Object.hasOwnProperty.call(message, "expiration") && (typeof message.expiration === "object" ? message.expiration.low || message.expiration.high : message.expiration !== 0))
                 writer.uint32(/* id 1, wireType 0 =*/8).uint64(message.expiration);
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs") && message.release_after_spend_confs !== 0)
-                writer.uint32(/* id 2, wireType 0 =*/16).uint32(message.release_after_spend_confs);
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry") && message.no_expiry !== false)
+                writer.uint32(/* id 3, wireType 0 =*/24).bool(message.no_expiry);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -144659,13 +150318,13 @@ export const walletrpc = $root.walletrpc = (() => {
                             delete message.expiration;
                         continue;
                     }
-                case 2: {
+                case 3: {
                         if (wireType !== 0)
                             break;
-                        if (value = reader.uint32())
-                            message.release_after_spend_confs = value;
+                        if (value = reader.bool())
+                            message.no_expiry = value;
                         else
-                            delete message.release_after_spend_confs;
+                            delete message.no_expiry;
                         continue;
                     }
                 }
@@ -144698,7 +150357,7 @@ export const walletrpc = $root.walletrpc = (() => {
         LeaseOutputResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -144719,9 +150378,9 @@ export const walletrpc = $root.walletrpc = (() => {
             if (message.expiration != null && $Object.hasOwnProperty.call(message, "expiration"))
                 if (!$util.isInteger(message.expiration) && !(message.expiration && $util.isInteger(message.expiration.low) && $util.isInteger(message.expiration.high)))
                     return "expiration: integer|Long expected";
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                if (!$util.isInteger(message.release_after_spend_confs))
-                    return "release_after_spend_confs: integer expected";
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                if (typeof message.no_expiry !== "boolean")
+                    return "no_expiry: boolean expected";
             return null;
         };
 
@@ -144753,9 +150412,9 @@ export const walletrpc = $root.walletrpc = (() => {
                         message.expiration = object.expiration;
                     else if (typeof object.expiration === "object")
                         message.expiration = new $util.LongBits(object.expiration.low >>> 0, object.expiration.high >>> 0).toNumber(true);
-            if (object.release_after_spend_confs != null)
-                if ($Number(object.release_after_spend_confs) !== 0)
-                    message.release_after_spend_confs = object.release_after_spend_confs >>> 0;
+            if (object.no_expiry != null)
+                if (object.no_expiry)
+                    message.no_expiry = $Boolean(object.no_expiry);
             return message;
         };
 
@@ -144782,7 +150441,7 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.expiration = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
                 } else
                     object.expiration = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
-                object.release_after_spend_confs = 0;
+                object.no_expiry = false;
             }
             if (message.expiration != null && $Object.hasOwnProperty.call(message, "expiration"))
                 if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
@@ -144791,8 +150450,8 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.expiration = options.longs === $String ? $String(message.expiration) : message.expiration;
                 else
                     object.expiration = options.longs === $String ? $util.Long.prototype.toString.call(message.expiration) : options.longs === $Number ? new $util.LongBits(message.expiration.low >>> 0, message.expiration.high >>> 0).toNumber(true) : message.expiration;
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                object.release_after_spend_confs = message.release_after_spend_confs;
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                object.no_expiry = message.no_expiry;
             return object;
         };
 
@@ -144983,7 +150642,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 }
@@ -145016,7 +150675,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ReleaseOutputRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -145314,7 +150973,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ReleaseOutputResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -145609,7 +151268,7 @@ export const walletrpc = $root.walletrpc = (() => {
         KeyReq.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -145934,7 +151593,7 @@ export const walletrpc = $root.walletrpc = (() => {
         AddrRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -146251,7 +151910,7 @@ export const walletrpc = $root.walletrpc = (() => {
         AddrResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -146686,7 +152345,7 @@ export const walletrpc = $root.walletrpc = (() => {
         Account.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -147137,7 +152796,7 @@ export const walletrpc = $root.walletrpc = (() => {
         AddressProperty.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -147502,7 +153161,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.addresses && message.addresses.length))
                             message.addresses = [];
-                        message.addresses.push($root.walletrpc.AddressProperty.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.addresses.push($root.walletrpc.AddressProperty.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -147535,7 +153194,7 @@ export const walletrpc = $root.walletrpc = (() => {
         AccountWithAddresses.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -147898,7 +153557,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListAccountsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -148037,6 +153696,7 @@ export const walletrpc = $root.walletrpc = (() => {
          * Properties of a ListAccountsResponse.
          * @typedef {Object} walletrpc.ListAccountsResponse.$Properties
          * @property {Array.<walletrpc.Account.$Properties>|null} [accounts] ListAccountsResponse accounts
+         * @property {Long|null} [master_key_birthday_timestamp] ListAccountsResponse master_key_birthday_timestamp
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -148078,6 +153738,14 @@ export const walletrpc = $root.walletrpc = (() => {
         ListAccountsResponse.prototype.accounts = $util.emptyArray;
 
         /**
+         * ListAccountsResponse master_key_birthday_timestamp.
+         * @member {Long} master_key_birthday_timestamp
+         * @memberof walletrpc.ListAccountsResponse
+         * @instance
+         */
+        ListAccountsResponse.prototype.master_key_birthday_timestamp = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
+
+        /**
          * Creates a new ListAccountsResponse instance using the specified properties.
          * @function create
          * @memberof walletrpc.ListAccountsResponse
@@ -148112,6 +153780,8 @@ export const walletrpc = $root.walletrpc = (() => {
             if (message.accounts != null && message.accounts.length)
                 for (let i = 0; i < message.accounts.length; ++i)
                     $root.walletrpc.Account.encode(message.accounts[i], writer.uint32(/* id 1, wireType 2 =*/10).fork(), _depth + 1).ldelim();
+            if (message.master_key_birthday_timestamp != null && $Object.hasOwnProperty.call(message, "master_key_birthday_timestamp") && (typeof message.master_key_birthday_timestamp === "object" ? message.master_key_birthday_timestamp.low || message.master_key_birthday_timestamp.high : message.master_key_birthday_timestamp !== 0))
+                writer.uint32(/* id 2, wireType 0 =*/16).uint64(message.master_key_birthday_timestamp);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -148149,7 +153819,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 _depth = 0;
             if (_depth > $Reader.recursionLimit)
                 throw $Error("max depth exceeded");
-            let end, message;
+            let end, message, value;
             if (length === $undefined)
                 end = reader.len;
             else {
@@ -148174,7 +153844,16 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.accounts && message.accounts.length))
                             message.accounts = [];
-                        message.accounts.push($root.walletrpc.Account.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.accounts.push($root.walletrpc.Account.decode(reader, reader.size(), $undefined, _depth + 1));
+                        continue;
+                    }
+                case 2: {
+                        if (wireType !== 0)
+                            break;
+                        if (typeof (value = reader.uint64()) === "object" ? value.low || value.high : value !== 0)
+                            message.master_key_birthday_timestamp = value;
+                        else
+                            delete message.master_key_birthday_timestamp;
                         continue;
                     }
                 }
@@ -148207,7 +153886,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListAccountsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -148234,6 +153913,9 @@ export const walletrpc = $root.walletrpc = (() => {
                         return "accounts." + error;
                 }
             }
+            if (message.master_key_birthday_timestamp != null && $Object.hasOwnProperty.call(message, "master_key_birthday_timestamp"))
+                if (!$util.isInteger(message.master_key_birthday_timestamp) && !(message.master_key_birthday_timestamp && $util.isInteger(message.master_key_birthday_timestamp.low) && $util.isInteger(message.master_key_birthday_timestamp.high)))
+                    return "master_key_birthday_timestamp: integer|Long expected";
             return null;
         };
 
@@ -148265,6 +153947,16 @@ export const walletrpc = $root.walletrpc = (() => {
                     message.accounts[i] = $root.walletrpc.Account.fromObject(object.accounts[i], _depth + 1);
                 }
             }
+            if (object.master_key_birthday_timestamp != null)
+                if (typeof object.master_key_birthday_timestamp === "object" ? object.master_key_birthday_timestamp.low || object.master_key_birthday_timestamp.high : $Number(object.master_key_birthday_timestamp) !== 0)
+                    if ($util.Long)
+                        message.master_key_birthday_timestamp = $util.Long.fromValue(object.master_key_birthday_timestamp, true);
+                    else if (typeof object.master_key_birthday_timestamp === "string")
+                        message.master_key_birthday_timestamp = $parseInt(object.master_key_birthday_timestamp, 10);
+                    else if (typeof object.master_key_birthday_timestamp === "number")
+                        message.master_key_birthday_timestamp = object.master_key_birthday_timestamp;
+                    else if (typeof object.master_key_birthday_timestamp === "object")
+                        message.master_key_birthday_timestamp = new $util.LongBits(object.master_key_birthday_timestamp.low >>> 0, object.master_key_birthday_timestamp.high >>> 0).toNumber(true);
             return message;
         };
 
@@ -148287,11 +153979,24 @@ export const walletrpc = $root.walletrpc = (() => {
             let object = {};
             if (options.arrays || options.defaults)
                 object.accounts = [];
+            if (options.defaults)
+                if ($util.Long) {
+                    let long = new $util.Long(0, 0, true);
+                    object.master_key_birthday_timestamp = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
+                } else
+                    object.master_key_birthday_timestamp = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
             if (message.accounts && message.accounts.length) {
                 object.accounts = $Array(message.accounts.length);
                 for (let j = 0; j < message.accounts.length; ++j)
                     object.accounts[j] = $root.walletrpc.Account.toObject(message.accounts[j], options, _depth + 1);
             }
+            if (message.master_key_birthday_timestamp != null && $Object.hasOwnProperty.call(message, "master_key_birthday_timestamp"))
+                if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                    object.master_key_birthday_timestamp = typeof message.master_key_birthday_timestamp === "number" ? $BigInt(message.master_key_birthday_timestamp) : $util.Long.fromBits(message.master_key_birthday_timestamp.low >>> 0, message.master_key_birthday_timestamp.high >>> 0, true).toBigInt();
+                else if (typeof message.master_key_birthday_timestamp === "number")
+                    object.master_key_birthday_timestamp = options.longs === $String ? $String(message.master_key_birthday_timestamp) : message.master_key_birthday_timestamp;
+                else
+                    object.master_key_birthday_timestamp = options.longs === $String ? $util.Long.prototype.toString.call(message.master_key_birthday_timestamp) : options.longs === $Number ? new $util.LongBits(message.master_key_birthday_timestamp.low >>> 0, message.master_key_birthday_timestamp.high >>> 0).toNumber(true) : message.master_key_birthday_timestamp;
             return object;
         };
 
@@ -148538,7 +154243,7 @@ export const walletrpc = $root.walletrpc = (() => {
         XCreateAccountRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -148819,7 +154524,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.account = $root.walletrpc.Account.decode(reader, reader.uint32(), $undefined, _depth + 1, message.account);
+                        message.account = $root.walletrpc.Account.decode(reader, reader.size(), $undefined, _depth + 1, message.account);
                         continue;
                     }
                 }
@@ -148852,7 +154557,7 @@ export const walletrpc = $root.walletrpc = (() => {
         XCreateAccountResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -149131,7 +154836,7 @@ export const walletrpc = $root.walletrpc = (() => {
         RequiredReserveRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -149406,7 +155111,7 @@ export const walletrpc = $root.walletrpc = (() => {
         RequiredReserveResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -149717,7 +155422,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListAddressesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -149970,7 +155675,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.account_with_addresses && message.account_with_addresses.length))
                             message.account_with_addresses = [];
-                        message.account_with_addresses.push($root.walletrpc.AccountWithAddresses.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.account_with_addresses.push($root.walletrpc.AccountWithAddresses.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -150003,7 +155708,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListAddressesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -150294,7 +155999,7 @@ export const walletrpc = $root.walletrpc = (() => {
         GetTransactionRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -150589,7 +156294,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SignMessageWithAddrRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -150883,7 +156588,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SignMessageWithAddrResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -151198,7 +156903,7 @@ export const walletrpc = $root.walletrpc = (() => {
         VerifyMessageWithAddrRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -151521,7 +157226,7 @@ export const walletrpc = $root.walletrpc = (() => {
         VerifyMessageWithAddrResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -151915,7 +157620,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportAccountRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -152258,7 +157963,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.account = $root.walletrpc.Account.decode(reader, reader.uint32(), $undefined, _depth + 1, message.account);
+                        message.account = $root.walletrpc.Account.decode(reader, reader.size(), $undefined, _depth + 1, message.account);
                         continue;
                     }
                 case 2: {
@@ -152307,7 +158012,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportAccountResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -152628,7 +158333,7 @@ export const walletrpc = $root.walletrpc = (() => {
         RescanRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -152903,7 +158608,7 @@ export const walletrpc = $root.walletrpc = (() => {
         RescanResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -153238,7 +158943,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportPublicKeyRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -153573,7 +159278,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportPublicKeyResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -153889,14 +159594,14 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.full_tree = $root.walletrpc.TapscriptFullTree.decode(reader, reader.uint32(), $undefined, _depth + 1, message.full_tree);
+                        message.full_tree = $root.walletrpc.TapscriptFullTree.decode(reader, reader.size(), $undefined, _depth + 1, message.full_tree);
                         message.script = "full_tree";
                         continue;
                     }
                 case 3: {
                         if (wireType !== 2)
                             break;
-                        message.partial_reveal = $root.walletrpc.TapscriptPartialReveal.decode(reader, reader.uint32(), $undefined, _depth + 1, message.partial_reveal);
+                        message.partial_reveal = $root.walletrpc.TapscriptPartialReveal.decode(reader, reader.size(), $undefined, _depth + 1, message.partial_reveal);
                         message.script = "partial_reveal";
                         continue;
                     }
@@ -153944,7 +159649,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportTapscriptRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -154266,7 +159971,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.all_leaves && message.all_leaves.length))
                             message.all_leaves = [];
-                        message.all_leaves.push($root.walletrpc.TapLeaf.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.all_leaves.push($root.walletrpc.TapLeaf.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -154299,7 +160004,7 @@ export const walletrpc = $root.walletrpc = (() => {
         TapscriptFullTree.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -154610,7 +160315,7 @@ export const walletrpc = $root.walletrpc = (() => {
         TapLeaf.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -154879,7 +160584,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.revealed_leaf = $root.walletrpc.TapLeaf.decode(reader, reader.uint32(), $undefined, _depth + 1, message.revealed_leaf);
+                        message.revealed_leaf = $root.walletrpc.TapLeaf.decode(reader, reader.size(), $undefined, _depth + 1, message.revealed_leaf);
                         continue;
                     }
                 case 2: {
@@ -154921,7 +160626,7 @@ export const walletrpc = $root.walletrpc = (() => {
         TapscriptPartialReveal.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -155219,7 +160924,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ImportTapscriptResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -155514,7 +161219,7 @@ export const walletrpc = $root.walletrpc = (() => {
         Transaction.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -155808,7 +161513,7 @@ export const walletrpc = $root.walletrpc = (() => {
         PublishResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -156111,7 +161816,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SubmitPackageRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -156462,7 +162167,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SubmitPackageTxResult.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -156759,7 +162464,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (message.tx_results === $util.emptyObject)
                             message.tx_results = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -156777,7 +162482,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             case 2:
                                 if (wireType !== 2)
                                     break;
-                                value = $root.walletrpc.SubmitPackageTxResult.decode(reader, reader.uint32(), $undefined, _depth + 1, value);
+                                value = $root.walletrpc.SubmitPackageTxResult.decode(reader, reader.size(), $undefined, _depth + 1, value);
                                 continue;
                             }
                             reader.skipType(wireType, _depth, tag2);
@@ -156828,7 +162533,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SubmitPackageResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -157157,7 +162862,7 @@ export const walletrpc = $root.walletrpc = (() => {
         RemoveTransactionResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -157464,7 +163169,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.outputs && message.outputs.length))
                             message.outputs = [];
-                        message.outputs.push($root.signrpc.TxOut.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.outputs.push($root.signrpc.TxOut.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 3: {
@@ -157533,7 +163238,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SendOutputsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -157902,7 +163607,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SendOutputsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -158186,7 +163891,7 @@ export const walletrpc = $root.walletrpc = (() => {
         EstimateFeeRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -158481,7 +164186,7 @@ export const walletrpc = $root.walletrpc = (() => {
         EstimateFeeResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -159012,7 +164717,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 2: {
@@ -159171,7 +164876,7 @@ export const walletrpc = $root.walletrpc = (() => {
         PendingSweep.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -159777,7 +165482,7 @@ export const walletrpc = $root.walletrpc = (() => {
         PendingSweepsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -160002,7 +165707,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.pending_sweeps && message.pending_sweeps.length))
                             message.pending_sweeps = [];
-                        message.pending_sweeps.push($root.walletrpc.PendingSweep.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.pending_sweeps.push($root.walletrpc.PendingSweep.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -160035,7 +165740,7 @@ export const walletrpc = $root.walletrpc = (() => {
         PendingSweepsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -160367,7 +166072,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 2: {
@@ -160463,7 +166168,7 @@ export const walletrpc = $root.walletrpc = (() => {
         BumpFeeRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -160838,7 +166543,7 @@ export const walletrpc = $root.walletrpc = (() => {
         BumpFeeResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -161140,7 +166845,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.chan_point);
+                        message.chan_point = $root.lnrpc.ChannelPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.chan_point);
                         continue;
                     }
                 case 2: {
@@ -161218,7 +166923,7 @@ export const walletrpc = $root.walletrpc = (() => {
         BumpForceCloseFeeRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -161575,7 +167280,7 @@ export const walletrpc = $root.walletrpc = (() => {
         BumpForceCloseFeeResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -161870,7 +167575,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListSweepsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -162151,14 +167856,14 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 1: {
                         if (wireType !== 2)
                             break;
-                        message.transaction_details = $root.lnrpc.TransactionDetails.decode(reader, reader.uint32(), $undefined, _depth + 1, message.transaction_details);
+                        message.transaction_details = $root.lnrpc.TransactionDetails.decode(reader, reader.size(), $undefined, _depth + 1, message.transaction_details);
                         message.sweeps = "transaction_details";
                         continue;
                     }
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.transaction_ids = $root.walletrpc.ListSweepsResponse.TransactionIDs.decode(reader, reader.uint32(), $undefined, _depth + 1, message.transaction_ids);
+                        message.transaction_ids = $root.walletrpc.ListSweepsResponse.TransactionIDs.decode(reader, reader.size(), $undefined, _depth + 1, message.transaction_ids);
                         message.sweeps = "transaction_ids";
                         continue;
                     }
@@ -162192,7 +167897,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListSweepsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -162494,7 +168199,7 @@ export const walletrpc = $root.walletrpc = (() => {
             TransactionIDs.decodeDelimited = function(reader) {
                 if (!(reader instanceof $Reader))
                     reader = new $Reader(reader);
-                return this.decode(reader, reader.uint32());
+                return this.decode(reader, reader.size());
             };
 
             /**
@@ -162823,7 +168528,7 @@ export const walletrpc = $root.walletrpc = (() => {
         LabelTransactionRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -163126,7 +168831,7 @@ export const walletrpc = $root.walletrpc = (() => {
         LabelTransactionResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -163259,7 +168964,7 @@ export const walletrpc = $root.walletrpc = (() => {
          * @property {number|null} [max_fee_ratio] FundPsbtRequest max_fee_ratio
          * @property {Uint8Array|null} [custom_lock_id] FundPsbtRequest custom_lock_id
          * @property {Long|null} [lock_expiration_seconds] FundPsbtRequest lock_expiration_seconds
-         * @property {number|null} [input_release_after_spend_confs] FundPsbtRequest input_release_after_spend_confs
+         * @property {boolean|null} [input_lease_no_expiry] FundPsbtRequest input_lease_no_expiry
          * @property {"psbt"|"raw"|"coin_select"} [template] FundPsbtRequest template
          * @property {"target_conf"|"sat_per_vbyte"|"sat_per_kw"} [fees] FundPsbtRequest fees
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
@@ -163290,7 +168995,7 @@ export const walletrpc = $root.walletrpc = (() => {
          *   max_fee_ratio?: number|null;
          *   custom_lock_id?: Uint8Array|null;
          *   lock_expiration_seconds?: Long|null;
-         *   input_release_after_spend_confs?: number|null;
+         *   input_lease_no_expiry?: boolean|null;
          *   $unknowns?: Array.<Uint8Array>;
          * } & (
          *   ({ template?: undefined; psbt?: null; raw?: null; coin_select?: null }|{ template?: "psbt"; psbt: Uint8Array; raw?: null; coin_select?: null }|{ template?: "raw"; psbt?: null; raw: walletrpc.TxTemplate.$Shape; coin_select?: null }|{ template?: "coin_select"; psbt?: null; raw?: null; coin_select: walletrpc.PsbtCoinSelect.$Shape })
@@ -163427,12 +169132,12 @@ export const walletrpc = $root.walletrpc = (() => {
         FundPsbtRequest.prototype.lock_expiration_seconds = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
 
         /**
-         * FundPsbtRequest input_release_after_spend_confs.
-         * @member {number} input_release_after_spend_confs
+         * FundPsbtRequest input_lease_no_expiry.
+         * @member {boolean} input_lease_no_expiry
          * @memberof walletrpc.FundPsbtRequest
          * @instance
          */
-        FundPsbtRequest.prototype.input_release_after_spend_confs = 0;
+        FundPsbtRequest.prototype.input_lease_no_expiry = false;
 
         // OneOf field names bound to virtual getters and setters
         let $oneOfFields;
@@ -163519,8 +169224,8 @@ export const walletrpc = $root.walletrpc = (() => {
                 writer.uint32(/* id 13, wireType 2 =*/106).bytes(message.custom_lock_id);
             if (message.lock_expiration_seconds != null && $Object.hasOwnProperty.call(message, "lock_expiration_seconds") && (typeof message.lock_expiration_seconds === "object" ? message.lock_expiration_seconds.low || message.lock_expiration_seconds.high : message.lock_expiration_seconds !== 0))
                 writer.uint32(/* id 14, wireType 0 =*/112).uint64(message.lock_expiration_seconds);
-            if (message.input_release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "input_release_after_spend_confs") && message.input_release_after_spend_confs !== 0)
-                writer.uint32(/* id 15, wireType 0 =*/120).uint32(message.input_release_after_spend_confs);
+            if (message.input_lease_no_expiry != null && $Object.hasOwnProperty.call(message, "input_lease_no_expiry") && message.input_lease_no_expiry !== false)
+                writer.uint32(/* id 16, wireType 0 =*/128).bool(message.input_lease_no_expiry);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -163588,14 +169293,14 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.raw = $root.walletrpc.TxTemplate.decode(reader, reader.uint32(), $undefined, _depth + 1, message.raw);
+                        message.raw = $root.walletrpc.TxTemplate.decode(reader, reader.size(), $undefined, _depth + 1, message.raw);
                         message.template = "raw";
                         continue;
                     }
                 case 9: {
                         if (wireType !== 2)
                             break;
-                        message.coin_select = $root.walletrpc.PsbtCoinSelect.decode(reader, reader.uint32(), $undefined, _depth + 1, message.coin_select);
+                        message.coin_select = $root.walletrpc.PsbtCoinSelect.decode(reader, reader.size(), $undefined, _depth + 1, message.coin_select);
                         message.template = "coin_select";
                         continue;
                     }
@@ -163692,13 +169397,13 @@ export const walletrpc = $root.walletrpc = (() => {
                             delete message.lock_expiration_seconds;
                         continue;
                     }
-                case 15: {
+                case 16: {
                         if (wireType !== 0)
                             break;
-                        if (value = reader.uint32())
-                            message.input_release_after_spend_confs = value;
+                        if (value = reader.bool())
+                            message.input_lease_no_expiry = value;
                         else
-                            delete message.input_release_after_spend_confs;
+                            delete message.input_lease_no_expiry;
                         continue;
                     }
                 }
@@ -163731,7 +169436,7 @@ export const walletrpc = $root.walletrpc = (() => {
         FundPsbtRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -163818,9 +169523,9 @@ export const walletrpc = $root.walletrpc = (() => {
             if (message.lock_expiration_seconds != null && $Object.hasOwnProperty.call(message, "lock_expiration_seconds"))
                 if (!$util.isInteger(message.lock_expiration_seconds) && !(message.lock_expiration_seconds && $util.isInteger(message.lock_expiration_seconds.low) && $util.isInteger(message.lock_expiration_seconds.high)))
                     return "lock_expiration_seconds: integer|Long expected";
-            if (message.input_release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "input_release_after_spend_confs"))
-                if (!$util.isInteger(message.input_release_after_spend_confs))
-                    return "input_release_after_spend_confs: integer expected";
+            if (message.input_lease_no_expiry != null && $Object.hasOwnProperty.call(message, "input_lease_no_expiry"))
+                if (typeof message.input_lease_no_expiry !== "boolean")
+                    return "input_lease_no_expiry: boolean expected";
             return null;
         };
 
@@ -163937,9 +169642,9 @@ export const walletrpc = $root.walletrpc = (() => {
                         message.lock_expiration_seconds = object.lock_expiration_seconds;
                     else if (typeof object.lock_expiration_seconds === "object")
                         message.lock_expiration_seconds = new $util.LongBits(object.lock_expiration_seconds.low >>> 0, object.lock_expiration_seconds.high >>> 0).toNumber(true);
-            if (object.input_release_after_spend_confs != null)
-                if ($Number(object.input_release_after_spend_confs) !== 0)
-                    message.input_release_after_spend_confs = object.input_release_after_spend_confs >>> 0;
+            if (object.input_lease_no_expiry != null)
+                if (object.input_lease_no_expiry)
+                    message.input_lease_no_expiry = $Boolean(object.input_lease_no_expiry);
             return message;
         };
 
@@ -163979,7 +169684,7 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.lock_expiration_seconds = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
                 } else
                     object.lock_expiration_seconds = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
-                object.input_release_after_spend_confs = 0;
+                object.input_lease_no_expiry = false;
             }
             if (message.psbt != null && $Object.hasOwnProperty.call(message, "psbt")) {
                 object.psbt = options.bytes === $String ? $util.base64.encode(message.psbt, 0, message.psbt.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.psbt) : message.psbt;
@@ -164042,8 +169747,8 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.lock_expiration_seconds = options.longs === $String ? $String(message.lock_expiration_seconds) : message.lock_expiration_seconds;
                 else
                     object.lock_expiration_seconds = options.longs === $String ? $util.Long.prototype.toString.call(message.lock_expiration_seconds) : options.longs === $Number ? new $util.LongBits(message.lock_expiration_seconds.low >>> 0, message.lock_expiration_seconds.high >>> 0).toNumber(true) : message.lock_expiration_seconds;
-            if (message.input_release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "input_release_after_spend_confs"))
-                object.input_release_after_spend_confs = message.input_release_after_spend_confs;
+            if (message.input_lease_no_expiry != null && $Object.hasOwnProperty.call(message, "input_lease_no_expiry"))
+                object.input_lease_no_expiry = message.input_lease_no_expiry;
             return object;
         };
 
@@ -164258,7 +169963,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.locked_utxos && message.locked_utxos.length))
                             message.locked_utxos = [];
-                        message.locked_utxos.push($root.walletrpc.UtxoLease.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.locked_utxos.push($root.walletrpc.UtxoLease.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -164291,7 +169996,7 @@ export const walletrpc = $root.walletrpc = (() => {
         FundPsbtResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -164592,7 +170297,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.inputs && message.inputs.length))
                             message.inputs = [];
-                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.inputs.push($root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 2: {
@@ -164600,7 +170305,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (message.outputs === $util.emptyObject)
                             message.outputs = {};
-                        let end2 = reader.uint32() + reader.pos;
+                        let end2 = reader.size() + reader.pos;
                         if (end2 > reader.len)
                             throw $RangeError("index out of range");
                         reader.len = end2;
@@ -164661,7 +170366,7 @@ export const walletrpc = $root.walletrpc = (() => {
         TxTemplate.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -165051,7 +170756,7 @@ export const walletrpc = $root.walletrpc = (() => {
         PsbtCoinSelect.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -165197,8 +170902,8 @@ export const walletrpc = $root.walletrpc = (() => {
          * @property {Long|null} [expiration] UtxoLease expiration
          * @property {Uint8Array|null} [pk_script] UtxoLease pk_script
          * @property {Long|null} [value] UtxoLease value
-         * @property {number|null} [release_after_spend_confs] UtxoLease release_after_spend_confs
          * @property {number|null} [confirmed_spend_height] UtxoLease confirmed_spend_height
+         * @property {boolean|null} [no_expiry] UtxoLease no_expiry
          * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
          */
 
@@ -165271,20 +170976,20 @@ export const walletrpc = $root.walletrpc = (() => {
         UtxoLease.prototype.value = $util.Long ? $util.Long.fromBits(0,0,true) : 0;
 
         /**
-         * UtxoLease release_after_spend_confs.
-         * @member {number} release_after_spend_confs
-         * @memberof walletrpc.UtxoLease
-         * @instance
-         */
-        UtxoLease.prototype.release_after_spend_confs = 0;
-
-        /**
          * UtxoLease confirmed_spend_height.
          * @member {number} confirmed_spend_height
          * @memberof walletrpc.UtxoLease
          * @instance
          */
         UtxoLease.prototype.confirmed_spend_height = 0;
+
+        /**
+         * UtxoLease no_expiry.
+         * @member {boolean} no_expiry
+         * @memberof walletrpc.UtxoLease
+         * @instance
+         */
+        UtxoLease.prototype.no_expiry = false;
 
         /**
          * Creates a new UtxoLease instance using the specified properties.
@@ -165328,10 +171033,10 @@ export const walletrpc = $root.walletrpc = (() => {
                 writer.uint32(/* id 4, wireType 2 =*/34).bytes(message.pk_script);
             if (message.value != null && $Object.hasOwnProperty.call(message, "value") && (typeof message.value === "object" ? message.value.low || message.value.high : message.value !== 0))
                 writer.uint32(/* id 5, wireType 0 =*/40).uint64(message.value);
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs") && message.release_after_spend_confs !== 0)
-                writer.uint32(/* id 6, wireType 0 =*/48).uint32(message.release_after_spend_confs);
             if (message.confirmed_spend_height != null && $Object.hasOwnProperty.call(message, "confirmed_spend_height") && message.confirmed_spend_height !== 0)
                 writer.uint32(/* id 7, wireType 0 =*/56).int32(message.confirmed_spend_height);
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry") && message.no_expiry !== false)
+                writer.uint32(/* id 8, wireType 0 =*/64).bool(message.no_expiry);
             if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                 for (let i = 0; i < message.$unknowns.length; ++i)
                     writer.raw(message.$unknowns[i]);
@@ -165401,7 +171106,7 @@ export const walletrpc = $root.walletrpc = (() => {
                 case 2: {
                         if (wireType !== 2)
                             break;
-                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.uint32(), $undefined, _depth + 1, message.outpoint);
+                        message.outpoint = $root.lnrpc.OutPoint.decode(reader, reader.size(), $undefined, _depth + 1, message.outpoint);
                         continue;
                     }
                 case 3: {
@@ -165431,15 +171136,6 @@ export const walletrpc = $root.walletrpc = (() => {
                             delete message.value;
                         continue;
                     }
-                case 6: {
-                        if (wireType !== 0)
-                            break;
-                        if (value = reader.uint32())
-                            message.release_after_spend_confs = value;
-                        else
-                            delete message.release_after_spend_confs;
-                        continue;
-                    }
                 case 7: {
                         if (wireType !== 0)
                             break;
@@ -165447,6 +171143,15 @@ export const walletrpc = $root.walletrpc = (() => {
                             message.confirmed_spend_height = value;
                         else
                             delete message.confirmed_spend_height;
+                        continue;
+                    }
+                case 8: {
+                        if (wireType !== 0)
+                            break;
+                        if (value = reader.bool())
+                            message.no_expiry = value;
+                        else
+                            delete message.no_expiry;
                         continue;
                     }
                 }
@@ -165479,7 +171184,7 @@ export const walletrpc = $root.walletrpc = (() => {
         UtxoLease.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -165514,12 +171219,12 @@ export const walletrpc = $root.walletrpc = (() => {
             if (message.value != null && $Object.hasOwnProperty.call(message, "value"))
                 if (!$util.isInteger(message.value) && !(message.value && $util.isInteger(message.value.low) && $util.isInteger(message.value.high)))
                     return "value: integer|Long expected";
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                if (!$util.isInteger(message.release_after_spend_confs))
-                    return "release_after_spend_confs: integer expected";
             if (message.confirmed_spend_height != null && $Object.hasOwnProperty.call(message, "confirmed_spend_height"))
                 if (!$util.isInteger(message.confirmed_spend_height))
                     return "confirmed_spend_height: integer expected";
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                if (typeof message.no_expiry !== "boolean")
+                    return "no_expiry: boolean expected";
             return null;
         };
 
@@ -165578,12 +171283,12 @@ export const walletrpc = $root.walletrpc = (() => {
                         message.value = object.value;
                     else if (typeof object.value === "object")
                         message.value = new $util.LongBits(object.value.low >>> 0, object.value.high >>> 0).toNumber(true);
-            if (object.release_after_spend_confs != null)
-                if ($Number(object.release_after_spend_confs) !== 0)
-                    message.release_after_spend_confs = object.release_after_spend_confs >>> 0;
             if (object.confirmed_spend_height != null)
                 if ($Number(object.confirmed_spend_height) !== 0)
                     message.confirmed_spend_height = object.confirmed_spend_height | 0;
+            if (object.no_expiry != null)
+                if (object.no_expiry)
+                    message.no_expiry = $Boolean(object.no_expiry);
             return message;
         };
 
@@ -165630,8 +171335,8 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.value = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
                 } else
                     object.value = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
-                object.release_after_spend_confs = 0;
                 object.confirmed_spend_height = 0;
+                object.no_expiry = false;
             }
             if (message.id != null && $Object.hasOwnProperty.call(message, "id"))
                 object.id = options.bytes === $String ? $util.base64.encode(message.id, 0, message.id.length) : options.bytes === $Array ? $Array.prototype.slice.call(message.id) : message.id;
@@ -165653,10 +171358,10 @@ export const walletrpc = $root.walletrpc = (() => {
                     object.value = options.longs === $String ? $String(message.value) : message.value;
                 else
                     object.value = options.longs === $String ? $util.Long.prototype.toString.call(message.value) : options.longs === $Number ? new $util.LongBits(message.value.low >>> 0, message.value.high >>> 0).toNumber(true) : message.value;
-            if (message.release_after_spend_confs != null && $Object.hasOwnProperty.call(message, "release_after_spend_confs"))
-                object.release_after_spend_confs = message.release_after_spend_confs;
             if (message.confirmed_spend_height != null && $Object.hasOwnProperty.call(message, "confirmed_spend_height"))
                 object.confirmed_spend_height = message.confirmed_spend_height;
+            if (message.no_expiry != null && $Object.hasOwnProperty.call(message, "no_expiry"))
+                object.no_expiry = message.no_expiry;
             return object;
         };
 
@@ -165863,7 +171568,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SignPsbtRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -166173,7 +171878,7 @@ export const walletrpc = $root.walletrpc = (() => {
         SignPsbtResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -166498,7 +172203,7 @@ export const walletrpc = $root.walletrpc = (() => {
         FinalizePsbtRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -166812,7 +172517,7 @@ export const walletrpc = $root.walletrpc = (() => {
         FinalizePsbtResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -167092,7 +172797,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListLeasesRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -167317,7 +173022,7 @@ export const walletrpc = $root.walletrpc = (() => {
                             break;
                         if (!(message.locked_utxos && message.locked_utxos.length))
                             message.locked_utxos = [];
-                        message.locked_utxos.push($root.walletrpc.UtxoLease.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.locked_utxos.push($root.walletrpc.UtxoLease.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -167350,7 +173055,7 @@ export const walletrpc = $root.walletrpc = (() => {
         ListLeasesResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -168036,7 +173741,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         AddTowerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -168307,7 +174012,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         AddTowerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -168584,7 +174289,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         RemoveTowerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -168855,7 +174560,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         RemoveTowerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -169112,7 +174817,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         DeactivateTowerRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -169396,7 +175101,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         DeactivateTowerResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -169671,7 +175376,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         TerminateSessionRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -169955,7 +175660,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         TerminateSessionResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -170270,7 +175975,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         GetTowerInfoRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -170673,7 +176378,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         TowerSession.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -171065,7 +176770,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
                             break;
                         if (!(message.sessions && message.sessions.length))
                             message.sessions = [];
-                        message.sessions.push($root.wtclientrpc.TowerSession.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.sessions.push($root.wtclientrpc.TowerSession.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 6: {
@@ -171073,7 +176778,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
                             break;
                         if (!(message.session_info && message.session_info.length))
                             message.session_info = [];
-                        message.session_info.push($root.wtclientrpc.TowerSessionInfo.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.session_info.push($root.wtclientrpc.TowerSessionInfo.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -171106,7 +176811,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         Tower.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -171500,7 +177205,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
                             break;
                         if (!(message.sessions && message.sessions.length))
                             message.sessions = [];
-                        message.sessions.push($root.wtclientrpc.TowerSession.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.sessions.push($root.wtclientrpc.TowerSession.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 case 4: {
@@ -171542,7 +177247,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         TowerSessionInfo.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -171897,7 +177602,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         ListTowersRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -172150,7 +177855,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
                             break;
                         if (!(message.towers && message.towers.length))
                             message.towers = [];
-                        message.towers.push($root.wtclientrpc.Tower.decode(reader, reader.uint32(), $undefined, _depth + 1));
+                        message.towers.push($root.wtclientrpc.Tower.decode(reader, reader.size(), $undefined, _depth + 1));
                         continue;
                     }
                 }
@@ -172183,7 +177888,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         ListTowersResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -172451,7 +178156,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         StatsRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -172788,7 +178493,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         StatsResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -173116,7 +178821,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         PolicyRequest.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**
@@ -173446,7 +179151,7 @@ export const wtclientrpc = $root.wtclientrpc = (() => {
         PolicyResponse.decodeDelimited = function(reader) {
             if (!(reader instanceof $Reader))
                 reader = new $Reader(reader);
-            return this.decode(reader, reader.uint32());
+            return this.decode(reader, reader.size());
         };
 
         /**

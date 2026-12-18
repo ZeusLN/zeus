@@ -4040,6 +4040,9 @@ export namespace lnrpc {
         /** GetTransactionsRequest max_transactions. */
         max_transactions: number;
 
+        /** GetTransactionsRequest reverse. */
+        reverse: boolean;
+
         /**
          * Creates a new GetTransactionsRequest instance using the specified properties.
          * @param [properties] Properties to set
@@ -4156,6 +4159,9 @@ export namespace lnrpc {
 
             /** GetTransactionsRequest max_transactions */
             max_transactions?: number | null;
+
+            /** GetTransactionsRequest reverse */
+            reverse?: boolean | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -10339,6 +10345,9 @@ export namespace lnrpc {
         /** Peer last_ping_payload. */
         last_ping_payload: Uint8Array;
 
+        /** Peer onion_message_stats. */
+        onion_message_stats?: lnrpc.OnionMessageStats.$Properties | null;
+
         /**
          * Creates a new Peer instance using the specified properties.
          * @param [properties] Properties to set
@@ -10479,6 +10488,9 @@ export namespace lnrpc {
             /** Peer last_ping_payload */
             last_ping_payload?: Uint8Array | null;
 
+            /** Peer onion_message_stats */
+            onion_message_stats?: lnrpc.OnionMessageStats.$Properties | null;
+
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
         }
@@ -10500,6 +10512,169 @@ export namespace lnrpc {
             /** PINNED_SYNC value */
             PINNED_SYNC = 3
         }
+    }
+
+    /**
+     * Properties of an OnionMessageStats.
+     * @deprecated Use lnrpc.OnionMessageStats.$Properties instead.
+     */
+    interface IOnionMessageStats extends lnrpc.OnionMessageStats.$Properties {}
+
+    /** Represents an OnionMessageStats. */
+    class OnionMessageStats {
+        /**
+         * Constructs a new OnionMessageStats.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: lnrpc.OnionMessageStats.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** OnionMessageStats bytes_recv. */
+        bytes_recv: Long;
+
+        /** OnionMessageStats bytes_sent. */
+        bytes_sent: Long;
+
+        /** OnionMessageStats dropped_peer. */
+        dropped_peer: Long;
+
+        /** OnionMessageStats dropped_freebie. */
+        dropped_freebie: Long;
+
+        /** OnionMessageStats dropped_global. */
+        dropped_global: Long;
+
+        /** OnionMessageStats dropped_no_channel. */
+        dropped_no_channel: Long;
+
+        /**
+         * Creates a new OnionMessageStats instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns OnionMessageStats instance
+         */
+        static create(
+            properties: lnrpc.OnionMessageStats.$Shape
+        ): lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape;
+        static create(
+            properties?: lnrpc.OnionMessageStats.$Properties
+        ): lnrpc.OnionMessageStats;
+
+        /**
+         * Encodes the specified OnionMessageStats message. Does not implicitly {@link lnrpc.OnionMessageStats.verify|verify} messages.
+         * @param message OnionMessageStats message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: lnrpc.OnionMessageStats.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified OnionMessageStats message, length delimited. Does not implicitly {@link lnrpc.OnionMessageStats.verify|verify} messages.
+         * @param message OnionMessageStats message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: lnrpc.OnionMessageStats.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes an OnionMessageStats message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape} OnionMessageStats
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape;
+
+        /**
+         * Decodes an OnionMessageStats message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape} OnionMessageStats
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): lnrpc.OnionMessageStats & lnrpc.OnionMessageStats.$Shape;
+
+        /**
+         * Verifies an OnionMessageStats message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates an OnionMessageStats message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns OnionMessageStats
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): lnrpc.OnionMessageStats;
+
+        /**
+         * Creates a plain object from an OnionMessageStats message. Also converts values to other types if specified.
+         * @param message OnionMessageStats
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: lnrpc.OnionMessageStats,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this OnionMessageStats to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for OnionMessageStats
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace OnionMessageStats {
+        /** Properties of an OnionMessageStats. */
+        interface $Properties {
+            /** OnionMessageStats bytes_recv */
+            bytes_recv?: Long | null;
+
+            /** OnionMessageStats bytes_sent */
+            bytes_sent?: Long | null;
+
+            /** OnionMessageStats dropped_peer */
+            dropped_peer?: Long | null;
+
+            /** OnionMessageStats dropped_freebie */
+            dropped_freebie?: Long | null;
+
+            /** OnionMessageStats dropped_global */
+            dropped_global?: Long | null;
+
+            /** OnionMessageStats dropped_no_channel */
+            dropped_no_channel?: Long | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of an OnionMessageStats. */
+        type $Shape = lnrpc.OnionMessageStats.$Properties;
     }
 
     /**
@@ -20320,6 +20495,9 @@ export namespace lnrpc {
         /** Route custom_channel_data. */
         custom_channel_data: Uint8Array;
 
+        /** Route source_pub_key. */
+        source_pub_key: string;
+
         /**
          * Creates a new Route instance using the specified properties.
          * @param [properties] Properties to set
@@ -20441,6 +20619,9 @@ export namespace lnrpc {
 
             /** Route custom_channel_data */
             custom_channel_data?: Uint8Array | null;
+
+            /** Route source_pub_key */
+            source_pub_key?: string | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -24868,6 +25049,12 @@ export namespace lnrpc {
         /** Invoice blinded_path_config. */
         blinded_path_config?: lnrpc.BlindedPathConfig.$Properties | null;
 
+        /** Invoice preimage_released. */
+        preimage_released: boolean;
+
+        /** Invoice bolt12_detail. */
+        bolt12_detail?: lnrpc.OfferInvoiceDetail.$Properties | null;
+
         /** Invoice min_hop_hints. */
         min_hop_hints: number;
 
@@ -25058,6 +25245,12 @@ export namespace lnrpc {
             /** Invoice blinded_path_config */
             blinded_path_config?: lnrpc.BlindedPathConfig.$Properties | null;
 
+            /** Invoice preimage_released */
+            preimage_released?: boolean | null;
+
+            /** Invoice bolt12_detail */
+            bolt12_detail?: lnrpc.OfferInvoiceDetail.$Properties | null;
+
             /** Invoice min_hop_hints */
             min_hop_hints?: number | null;
 
@@ -25080,8 +25273,163 @@ export namespace lnrpc {
             CANCELED = 2,
 
             /** ACCEPTED value */
-            ACCEPTED = 3
+            ACCEPTED = 3,
+
+            /** PENDING_SETTLE value */
+            PENDING_SETTLE = 4
         }
+    }
+
+    /**
+     * Properties of an OfferInvoiceDetail.
+     * @deprecated Use lnrpc.OfferInvoiceDetail.$Properties instead.
+     */
+    interface IOfferInvoiceDetail
+        extends lnrpc.OfferInvoiceDetail.$Properties {}
+
+    /** Represents an OfferInvoiceDetail. */
+    class OfferInvoiceDetail {
+        /**
+         * Constructs a new OfferInvoiceDetail.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: lnrpc.OfferInvoiceDetail.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** OfferInvoiceDetail offer_hash. */
+        offer_hash: Uint8Array;
+
+        /** OfferInvoiceDetail invreq_payer_id. */
+        invreq_payer_id: Uint8Array;
+
+        /** OfferInvoiceDetail quantity. */
+        quantity: Long;
+
+        /** OfferInvoiceDetail payer_note. */
+        payer_note: string;
+
+        /**
+         * Creates a new OfferInvoiceDetail instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns OfferInvoiceDetail instance
+         */
+        static create(
+            properties: lnrpc.OfferInvoiceDetail.$Shape
+        ): lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape;
+        static create(
+            properties?: lnrpc.OfferInvoiceDetail.$Properties
+        ): lnrpc.OfferInvoiceDetail;
+
+        /**
+         * Encodes the specified OfferInvoiceDetail message. Does not implicitly {@link lnrpc.OfferInvoiceDetail.verify|verify} messages.
+         * @param message OfferInvoiceDetail message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: lnrpc.OfferInvoiceDetail.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified OfferInvoiceDetail message, length delimited. Does not implicitly {@link lnrpc.OfferInvoiceDetail.verify|verify} messages.
+         * @param message OfferInvoiceDetail message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: lnrpc.OfferInvoiceDetail.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes an OfferInvoiceDetail message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape} OfferInvoiceDetail
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape;
+
+        /**
+         * Decodes an OfferInvoiceDetail message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape} OfferInvoiceDetail
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): lnrpc.OfferInvoiceDetail & lnrpc.OfferInvoiceDetail.$Shape;
+
+        /**
+         * Verifies an OfferInvoiceDetail message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates an OfferInvoiceDetail message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns OfferInvoiceDetail
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): lnrpc.OfferInvoiceDetail;
+
+        /**
+         * Creates a plain object from an OfferInvoiceDetail message. Also converts values to other types if specified.
+         * @param message OfferInvoiceDetail
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: lnrpc.OfferInvoiceDetail,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this OfferInvoiceDetail to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for OfferInvoiceDetail
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace OfferInvoiceDetail {
+        /** Properties of an OfferInvoiceDetail. */
+        interface $Properties {
+            /** OfferInvoiceDetail offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** OfferInvoiceDetail invreq_payer_id */
+            invreq_payer_id?: Uint8Array | null;
+
+            /** OfferInvoiceDetail quantity */
+            quantity?: Long | null;
+
+            /** OfferInvoiceDetail payer_note */
+            payer_note?: string | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of an OfferInvoiceDetail. */
+        type $Shape = lnrpc.OfferInvoiceDetail.$Properties;
     }
 
     /**
@@ -25250,7 +25598,13 @@ export namespace lnrpc {
         SETTLED = 1,
 
         /** CANCELED value */
-        CANCELED = 2
+        CANCELED = 2,
+
+        /** PENDING_SETTLE value */
+        PENDING_SETTLE = 3,
+
+        /** FAILED value */
+        FAILED = 4
     }
 
     /**
@@ -29640,6 +29994,152 @@ export namespace lnrpc {
     }
 
     /**
+     * Properties of a PartialPolicyUpdate.
+     * @deprecated Use lnrpc.PartialPolicyUpdate.$Properties instead.
+     */
+    interface IPartialPolicyUpdate
+        extends lnrpc.PartialPolicyUpdate.$Properties {}
+
+    /** Represents a PartialPolicyUpdate. */
+    class PartialPolicyUpdate {
+        /**
+         * Constructs a new PartialPolicyUpdate.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: lnrpc.PartialPolicyUpdate.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** PartialPolicyUpdate base_fee_msat. */
+        base_fee_msat: boolean;
+
+        /** PartialPolicyUpdate fee_rate. */
+        fee_rate: boolean;
+
+        /** PartialPolicyUpdate time_lock_delta. */
+        time_lock_delta: boolean;
+
+        /**
+         * Creates a new PartialPolicyUpdate instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns PartialPolicyUpdate instance
+         */
+        static create(
+            properties: lnrpc.PartialPolicyUpdate.$Shape
+        ): lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape;
+        static create(
+            properties?: lnrpc.PartialPolicyUpdate.$Properties
+        ): lnrpc.PartialPolicyUpdate;
+
+        /**
+         * Encodes the specified PartialPolicyUpdate message. Does not implicitly {@link lnrpc.PartialPolicyUpdate.verify|verify} messages.
+         * @param message PartialPolicyUpdate message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: lnrpc.PartialPolicyUpdate.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified PartialPolicyUpdate message, length delimited. Does not implicitly {@link lnrpc.PartialPolicyUpdate.verify|verify} messages.
+         * @param message PartialPolicyUpdate message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: lnrpc.PartialPolicyUpdate.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a PartialPolicyUpdate message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape} PartialPolicyUpdate
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape;
+
+        /**
+         * Decodes a PartialPolicyUpdate message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape} PartialPolicyUpdate
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): lnrpc.PartialPolicyUpdate & lnrpc.PartialPolicyUpdate.$Shape;
+
+        /**
+         * Verifies a PartialPolicyUpdate message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a PartialPolicyUpdate message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns PartialPolicyUpdate
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): lnrpc.PartialPolicyUpdate;
+
+        /**
+         * Creates a plain object from a PartialPolicyUpdate message. Also converts values to other types if specified.
+         * @param message PartialPolicyUpdate
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: lnrpc.PartialPolicyUpdate,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this PartialPolicyUpdate to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for PartialPolicyUpdate
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace PartialPolicyUpdate {
+        /** Properties of a PartialPolicyUpdate. */
+        interface $Properties {
+            /** PartialPolicyUpdate base_fee_msat */
+            base_fee_msat?: boolean | null;
+
+            /** PartialPolicyUpdate fee_rate */
+            fee_rate?: boolean | null;
+
+            /** PartialPolicyUpdate time_lock_delta */
+            time_lock_delta?: boolean | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a PartialPolicyUpdate. */
+        type $Shape = lnrpc.PartialPolicyUpdate.$Properties;
+    }
+
+    /**
      * Properties of a PolicyUpdateRequest.
      * @deprecated Use lnrpc.PolicyUpdateRequest.$Properties instead.
      */
@@ -29689,6 +30189,9 @@ export namespace lnrpc {
 
         /** PolicyUpdateRequest create_missing_edge. */
         create_missing_edge: boolean;
+
+        /** PolicyUpdateRequest partial_update. */
+        partial_update?: lnrpc.PartialPolicyUpdate.$Properties | null;
 
         /** PolicyUpdateRequest scope. */
         scope?: 'global' | 'chan_point';
@@ -29828,6 +30331,9 @@ export namespace lnrpc {
             /** PolicyUpdateRequest create_missing_edge */
             create_missing_edge?: boolean | null;
 
+            /** PolicyUpdateRequest partial_update */
+            partial_update?: lnrpc.PartialPolicyUpdate.$Properties | null;
+
             /** PolicyUpdateRequest scope */
             scope?: 'global' | 'chan_point';
 
@@ -29848,6 +30354,7 @@ export namespace lnrpc {
             min_htlc_msat_specified?: boolean | null;
             inbound_fee?: lnrpc.InboundFee.$Shape | null;
             create_missing_edge?: boolean | null;
+            partial_update?: lnrpc.PartialPolicyUpdate.$Shape | null;
             $unknowns?: Uint8Array[];
         } & (
             | { scope?: undefined; global?: null; chan_point?: null }
@@ -40686,6 +41193,21 @@ export namespace invoicesrpc {
 
         /** Calls HtlcModifier. */
         htlcModifier: invoicesrpc.Invoices.HtlcModifier;
+
+        /** Calls CreateOffer. */
+        createOffer: invoicesrpc.Invoices.CreateOffer;
+
+        /** Calls DecodeOffer. */
+        decodeOffer: invoicesrpc.Invoices.DecodeOffer;
+
+        /** Calls ListOffers. */
+        listOffers: invoicesrpc.Invoices.ListOffers;
+
+        /** Calls DisableOffer. */
+        disableOffer: invoicesrpc.Invoices.DisableOffer;
+
+        /** Calls EnableOffer. */
+        enableOffer: invoicesrpc.Invoices.EnableOffer;
     }
 
     namespace Invoices {
@@ -40847,6 +41369,141 @@ export namespace invoicesrpc {
             readonly responseType: 'HtlcModifyRequest';
             readonly requestStream: true;
             readonly responseStream: true;
+        };
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#createOffer}.
+         * @param error Error, if any
+         * @param [response] CreateOfferResponse
+         */
+        type CreateOfferCallback = (
+            error: Error | null,
+            response?: invoicesrpc.CreateOfferResponse
+        ) => void;
+
+        /** Calls CreateOffer. */
+        type CreateOffer = {
+            (
+                request: invoicesrpc.ICreateOfferRequest,
+                callback: invoicesrpc.Invoices.CreateOfferCallback
+            ): void;
+            (
+                request: invoicesrpc.ICreateOfferRequest
+            ): Promise<invoicesrpc.CreateOfferResponse>;
+            readonly name: 'CreateOffer';
+            readonly path: '/invoicesrpc.Invoices/CreateOffer';
+            readonly requestType: 'CreateOfferRequest';
+            readonly responseType: 'CreateOfferResponse';
+            readonly requestStream: undefined;
+            readonly responseStream: undefined;
+        };
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#decodeOffer}.
+         * @param error Error, if any
+         * @param [response] DecodeOfferResponse
+         */
+        type DecodeOfferCallback = (
+            error: Error | null,
+            response?: invoicesrpc.DecodeOfferResponse
+        ) => void;
+
+        /** Calls DecodeOffer. */
+        type DecodeOffer = {
+            (
+                request: invoicesrpc.IDecodeOfferRequest,
+                callback: invoicesrpc.Invoices.DecodeOfferCallback
+            ): void;
+            (
+                request: invoicesrpc.IDecodeOfferRequest
+            ): Promise<invoicesrpc.DecodeOfferResponse>;
+            readonly name: 'DecodeOffer';
+            readonly path: '/invoicesrpc.Invoices/DecodeOffer';
+            readonly requestType: 'DecodeOfferRequest';
+            readonly responseType: 'DecodeOfferResponse';
+            readonly requestStream: undefined;
+            readonly responseStream: undefined;
+        };
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#listOffers}.
+         * @param error Error, if any
+         * @param [response] ListOffersResponse
+         */
+        type ListOffersCallback = (
+            error: Error | null,
+            response?: invoicesrpc.ListOffersResponse
+        ) => void;
+
+        /** Calls ListOffers. */
+        type ListOffers = {
+            (
+                request: invoicesrpc.IListOffersRequest,
+                callback: invoicesrpc.Invoices.ListOffersCallback
+            ): void;
+            (
+                request: invoicesrpc.IListOffersRequest
+            ): Promise<invoicesrpc.ListOffersResponse>;
+            readonly name: 'ListOffers';
+            readonly path: '/invoicesrpc.Invoices/ListOffers';
+            readonly requestType: 'ListOffersRequest';
+            readonly responseType: 'ListOffersResponse';
+            readonly requestStream: undefined;
+            readonly responseStream: undefined;
+        };
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#disableOffer}.
+         * @param error Error, if any
+         * @param [response] DisableOfferResponse
+         */
+        type DisableOfferCallback = (
+            error: Error | null,
+            response?: invoicesrpc.DisableOfferResponse
+        ) => void;
+
+        /** Calls DisableOffer. */
+        type DisableOffer = {
+            (
+                request: invoicesrpc.IDisableOfferRequest,
+                callback: invoicesrpc.Invoices.DisableOfferCallback
+            ): void;
+            (
+                request: invoicesrpc.IDisableOfferRequest
+            ): Promise<invoicesrpc.DisableOfferResponse>;
+            readonly name: 'DisableOffer';
+            readonly path: '/invoicesrpc.Invoices/DisableOffer';
+            readonly requestType: 'DisableOfferRequest';
+            readonly responseType: 'DisableOfferResponse';
+            readonly requestStream: undefined;
+            readonly responseStream: undefined;
+        };
+
+        /**
+         * Callback as used by {@link invoicesrpc.Invoices#enableOffer}.
+         * @param error Error, if any
+         * @param [response] EnableOfferResponse
+         */
+        type EnableOfferCallback = (
+            error: Error | null,
+            response?: invoicesrpc.EnableOfferResponse
+        ) => void;
+
+        /** Calls EnableOffer. */
+        type EnableOffer = {
+            (
+                request: invoicesrpc.IEnableOfferRequest,
+                callback: invoicesrpc.Invoices.EnableOfferCallback
+            ): void;
+            (
+                request: invoicesrpc.IEnableOfferRequest
+            ): Promise<invoicesrpc.EnableOfferResponse>;
+            readonly name: 'EnableOffer';
+            readonly path: '/invoicesrpc.Invoices/EnableOffer';
+            readonly requestType: 'EnableOfferRequest';
+            readonly responseType: 'EnableOfferResponse';
+            readonly requestStream: undefined;
+            readonly responseStream: undefined;
         };
     }
 
@@ -42502,6 +43159,1624 @@ export namespace invoicesrpc {
 
         /** Shape of a HtlcModifyResponse. */
         type $Shape = invoicesrpc.HtlcModifyResponse.$Properties;
+    }
+
+    /**
+     * Properties of a CreateOfferRequest.
+     * @deprecated Use invoicesrpc.CreateOfferRequest.$Properties instead.
+     */
+    interface ICreateOfferRequest
+        extends invoicesrpc.CreateOfferRequest.$Properties {}
+
+    /** Represents a CreateOfferRequest. */
+    class CreateOfferRequest {
+        /**
+         * Constructs a new CreateOfferRequest.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.CreateOfferRequest.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** CreateOfferRequest description. */
+        description: string;
+
+        /** CreateOfferRequest amount_msat. */
+        amount_msat: Long;
+
+        /** CreateOfferRequest absolute_expiry. */
+        absolute_expiry: Long;
+
+        /** CreateOfferRequest quantity_max. */
+        quantity_max?: Long | null;
+
+        /** CreateOfferRequest public_node_id. */
+        public_node_id: boolean;
+
+        /** CreateOfferRequest blinded_path_config. */
+        blinded_path_config?: lnrpc.BlindedPathConfig.$Properties | null;
+
+        /**
+         * Creates a new CreateOfferRequest instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns CreateOfferRequest instance
+         */
+        static create(
+            properties: invoicesrpc.CreateOfferRequest.$Shape
+        ): invoicesrpc.CreateOfferRequest &
+            invoicesrpc.CreateOfferRequest.$Shape;
+        static create(
+            properties?: invoicesrpc.CreateOfferRequest.$Properties
+        ): invoicesrpc.CreateOfferRequest;
+
+        /**
+         * Encodes the specified CreateOfferRequest message. Does not implicitly {@link invoicesrpc.CreateOfferRequest.verify|verify} messages.
+         * @param message CreateOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.CreateOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified CreateOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.CreateOfferRequest.verify|verify} messages.
+         * @param message CreateOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.CreateOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a CreateOfferRequest message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.CreateOfferRequest & invoicesrpc.CreateOfferRequest.$Shape} CreateOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.CreateOfferRequest &
+            invoicesrpc.CreateOfferRequest.$Shape;
+
+        /**
+         * Decodes a CreateOfferRequest message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.CreateOfferRequest & invoicesrpc.CreateOfferRequest.$Shape} CreateOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.CreateOfferRequest &
+            invoicesrpc.CreateOfferRequest.$Shape;
+
+        /**
+         * Verifies a CreateOfferRequest message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a CreateOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns CreateOfferRequest
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.CreateOfferRequest;
+
+        /**
+         * Creates a plain object from a CreateOfferRequest message. Also converts values to other types if specified.
+         * @param message CreateOfferRequest
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.CreateOfferRequest,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this CreateOfferRequest to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for CreateOfferRequest
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace CreateOfferRequest {
+        /** Properties of a CreateOfferRequest. */
+        interface $Properties {
+            /** CreateOfferRequest description */
+            description?: string | null;
+
+            /** CreateOfferRequest amount_msat */
+            amount_msat?: Long | null;
+
+            /** CreateOfferRequest absolute_expiry */
+            absolute_expiry?: Long | null;
+
+            /** CreateOfferRequest quantity_max */
+            quantity_max?: Long | null;
+
+            /** CreateOfferRequest public_node_id */
+            public_node_id?: boolean | null;
+
+            /** CreateOfferRequest blinded_path_config */
+            blinded_path_config?: lnrpc.BlindedPathConfig.$Properties | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a CreateOfferRequest. */
+        type $Shape = invoicesrpc.CreateOfferRequest.$Properties;
+    }
+
+    /**
+     * Properties of a CreateOfferResponse.
+     * @deprecated Use invoicesrpc.CreateOfferResponse.$Properties instead.
+     */
+    interface ICreateOfferResponse
+        extends invoicesrpc.CreateOfferResponse.$Properties {}
+
+    /** Represents a CreateOfferResponse. */
+    class CreateOfferResponse {
+        /**
+         * Constructs a new CreateOfferResponse.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.CreateOfferResponse.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** CreateOfferResponse offer. */
+        offer: string;
+
+        /** CreateOfferResponse offer_hash. */
+        offer_hash: Uint8Array;
+
+        /**
+         * Creates a new CreateOfferResponse instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns CreateOfferResponse instance
+         */
+        static create(
+            properties: invoicesrpc.CreateOfferResponse.$Shape
+        ): invoicesrpc.CreateOfferResponse &
+            invoicesrpc.CreateOfferResponse.$Shape;
+        static create(
+            properties?: invoicesrpc.CreateOfferResponse.$Properties
+        ): invoicesrpc.CreateOfferResponse;
+
+        /**
+         * Encodes the specified CreateOfferResponse message. Does not implicitly {@link invoicesrpc.CreateOfferResponse.verify|verify} messages.
+         * @param message CreateOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.CreateOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified CreateOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.CreateOfferResponse.verify|verify} messages.
+         * @param message CreateOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.CreateOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a CreateOfferResponse message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.CreateOfferResponse & invoicesrpc.CreateOfferResponse.$Shape} CreateOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.CreateOfferResponse &
+            invoicesrpc.CreateOfferResponse.$Shape;
+
+        /**
+         * Decodes a CreateOfferResponse message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.CreateOfferResponse & invoicesrpc.CreateOfferResponse.$Shape} CreateOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.CreateOfferResponse &
+            invoicesrpc.CreateOfferResponse.$Shape;
+
+        /**
+         * Verifies a CreateOfferResponse message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a CreateOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns CreateOfferResponse
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.CreateOfferResponse;
+
+        /**
+         * Creates a plain object from a CreateOfferResponse message. Also converts values to other types if specified.
+         * @param message CreateOfferResponse
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.CreateOfferResponse,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this CreateOfferResponse to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for CreateOfferResponse
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace CreateOfferResponse {
+        /** Properties of a CreateOfferResponse. */
+        interface $Properties {
+            /** CreateOfferResponse offer */
+            offer?: string | null;
+
+            /** CreateOfferResponse offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a CreateOfferResponse. */
+        type $Shape = invoicesrpc.CreateOfferResponse.$Properties;
+    }
+
+    /**
+     * Properties of a DecodeOfferRequest.
+     * @deprecated Use invoicesrpc.DecodeOfferRequest.$Properties instead.
+     */
+    interface IDecodeOfferRequest
+        extends invoicesrpc.DecodeOfferRequest.$Properties {}
+
+    /** Represents a DecodeOfferRequest. */
+    class DecodeOfferRequest {
+        /**
+         * Constructs a new DecodeOfferRequest.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.DecodeOfferRequest.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** DecodeOfferRequest offer. */
+        offer: string;
+
+        /**
+         * Creates a new DecodeOfferRequest instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns DecodeOfferRequest instance
+         */
+        static create(
+            properties: invoicesrpc.DecodeOfferRequest.$Shape
+        ): invoicesrpc.DecodeOfferRequest &
+            invoicesrpc.DecodeOfferRequest.$Shape;
+        static create(
+            properties?: invoicesrpc.DecodeOfferRequest.$Properties
+        ): invoicesrpc.DecodeOfferRequest;
+
+        /**
+         * Encodes the specified DecodeOfferRequest message. Does not implicitly {@link invoicesrpc.DecodeOfferRequest.verify|verify} messages.
+         * @param message DecodeOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.DecodeOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified DecodeOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.DecodeOfferRequest.verify|verify} messages.
+         * @param message DecodeOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.DecodeOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a DecodeOfferRequest message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.DecodeOfferRequest & invoicesrpc.DecodeOfferRequest.$Shape} DecodeOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.DecodeOfferRequest &
+            invoicesrpc.DecodeOfferRequest.$Shape;
+
+        /**
+         * Decodes a DecodeOfferRequest message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DecodeOfferRequest & invoicesrpc.DecodeOfferRequest.$Shape} DecodeOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.DecodeOfferRequest &
+            invoicesrpc.DecodeOfferRequest.$Shape;
+
+        /**
+         * Verifies a DecodeOfferRequest message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a DecodeOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns DecodeOfferRequest
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.DecodeOfferRequest;
+
+        /**
+         * Creates a plain object from a DecodeOfferRequest message. Also converts values to other types if specified.
+         * @param message DecodeOfferRequest
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.DecodeOfferRequest,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this DecodeOfferRequest to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for DecodeOfferRequest
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace DecodeOfferRequest {
+        /** Properties of a DecodeOfferRequest. */
+        interface $Properties {
+            /** DecodeOfferRequest offer */
+            offer?: string | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a DecodeOfferRequest. */
+        type $Shape = invoicesrpc.DecodeOfferRequest.$Properties;
+    }
+
+    /**
+     * Properties of a DecodeOfferResponse.
+     * @deprecated Use invoicesrpc.DecodeOfferResponse.$Properties instead.
+     */
+    interface IDecodeOfferResponse
+        extends invoicesrpc.DecodeOfferResponse.$Properties {}
+
+    /** Represents a DecodeOfferResponse. */
+    class DecodeOfferResponse {
+        /**
+         * Constructs a new DecodeOfferResponse.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.DecodeOfferResponse.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** DecodeOfferResponse offer_hash. */
+        offer_hash: Uint8Array;
+
+        /** DecodeOfferResponse description. */
+        description: string;
+
+        /** DecodeOfferResponse amount. */
+        amount?: Long | null;
+
+        /** DecodeOfferResponse issuer. */
+        issuer: string;
+
+        /** DecodeOfferResponse absolute_expiry. */
+        absolute_expiry?: Long | null;
+
+        /** DecodeOfferResponse quantity_max. */
+        quantity_max?: Long | null;
+
+        /** DecodeOfferResponse offer_issuer_id. */
+        offer_issuer_id: Uint8Array;
+
+        /** DecodeOfferResponse offer_paths. */
+        offer_paths: lnrpc.BlindedPath.$Properties[];
+
+        /** DecodeOfferResponse features. */
+        features: Uint8Array;
+
+        /** DecodeOfferResponse chains. */
+        chains: string[];
+
+        /** DecodeOfferResponse currency. */
+        currency: string;
+
+        /**
+         * Creates a new DecodeOfferResponse instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns DecodeOfferResponse instance
+         */
+        static create(
+            properties: invoicesrpc.DecodeOfferResponse.$Shape
+        ): invoicesrpc.DecodeOfferResponse &
+            invoicesrpc.DecodeOfferResponse.$Shape;
+        static create(
+            properties?: invoicesrpc.DecodeOfferResponse.$Properties
+        ): invoicesrpc.DecodeOfferResponse;
+
+        /**
+         * Encodes the specified DecodeOfferResponse message. Does not implicitly {@link invoicesrpc.DecodeOfferResponse.verify|verify} messages.
+         * @param message DecodeOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.DecodeOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified DecodeOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.DecodeOfferResponse.verify|verify} messages.
+         * @param message DecodeOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.DecodeOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a DecodeOfferResponse message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.DecodeOfferResponse & invoicesrpc.DecodeOfferResponse.$Shape} DecodeOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.DecodeOfferResponse &
+            invoicesrpc.DecodeOfferResponse.$Shape;
+
+        /**
+         * Decodes a DecodeOfferResponse message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DecodeOfferResponse & invoicesrpc.DecodeOfferResponse.$Shape} DecodeOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.DecodeOfferResponse &
+            invoicesrpc.DecodeOfferResponse.$Shape;
+
+        /**
+         * Verifies a DecodeOfferResponse message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a DecodeOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns DecodeOfferResponse
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.DecodeOfferResponse;
+
+        /**
+         * Creates a plain object from a DecodeOfferResponse message. Also converts values to other types if specified.
+         * @param message DecodeOfferResponse
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.DecodeOfferResponse,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this DecodeOfferResponse to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for DecodeOfferResponse
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace DecodeOfferResponse {
+        /** Properties of a DecodeOfferResponse. */
+        interface $Properties {
+            /** DecodeOfferResponse offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** DecodeOfferResponse description */
+            description?: string | null;
+
+            /** DecodeOfferResponse amount */
+            amount?: Long | null;
+
+            /** DecodeOfferResponse issuer */
+            issuer?: string | null;
+
+            /** DecodeOfferResponse absolute_expiry */
+            absolute_expiry?: Long | null;
+
+            /** DecodeOfferResponse quantity_max */
+            quantity_max?: Long | null;
+
+            /** DecodeOfferResponse offer_issuer_id */
+            offer_issuer_id?: Uint8Array | null;
+
+            /** DecodeOfferResponse offer_paths */
+            offer_paths?: lnrpc.BlindedPath.$Properties[] | null;
+
+            /** DecodeOfferResponse features */
+            features?: Uint8Array | null;
+
+            /** DecodeOfferResponse chains */
+            chains?: string[] | null;
+
+            /** DecodeOfferResponse currency */
+            currency?: string | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a DecodeOfferResponse. */
+        type $Shape = invoicesrpc.DecodeOfferResponse.$Properties;
+    }
+
+    /**
+     * Properties of a ListOffersRequest.
+     * @deprecated Use invoicesrpc.ListOffersRequest.$Properties instead.
+     */
+    interface IListOffersRequest
+        extends invoicesrpc.ListOffersRequest.$Properties {}
+
+    /** Represents a ListOffersRequest. */
+    class ListOffersRequest {
+        /**
+         * Constructs a new ListOffersRequest.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.ListOffersRequest.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** ListOffersRequest index_offset. */
+        index_offset: Long;
+
+        /** ListOffersRequest num_max_offers. */
+        num_max_offers: number;
+
+        /**
+         * Creates a new ListOffersRequest instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns ListOffersRequest instance
+         */
+        static create(
+            properties: invoicesrpc.ListOffersRequest.$Shape
+        ): invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape;
+        static create(
+            properties?: invoicesrpc.ListOffersRequest.$Properties
+        ): invoicesrpc.ListOffersRequest;
+
+        /**
+         * Encodes the specified ListOffersRequest message. Does not implicitly {@link invoicesrpc.ListOffersRequest.verify|verify} messages.
+         * @param message ListOffersRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.ListOffersRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified ListOffersRequest message, length delimited. Does not implicitly {@link invoicesrpc.ListOffersRequest.verify|verify} messages.
+         * @param message ListOffersRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.ListOffersRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a ListOffersRequest message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape} ListOffersRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape;
+
+        /**
+         * Decodes a ListOffersRequest message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape} ListOffersRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.ListOffersRequest & invoicesrpc.ListOffersRequest.$Shape;
+
+        /**
+         * Verifies a ListOffersRequest message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a ListOffersRequest message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns ListOffersRequest
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.ListOffersRequest;
+
+        /**
+         * Creates a plain object from a ListOffersRequest message. Also converts values to other types if specified.
+         * @param message ListOffersRequest
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.ListOffersRequest,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this ListOffersRequest to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for ListOffersRequest
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace ListOffersRequest {
+        /** Properties of a ListOffersRequest. */
+        interface $Properties {
+            /** ListOffersRequest index_offset */
+            index_offset?: Long | null;
+
+            /** ListOffersRequest num_max_offers */
+            num_max_offers?: number | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a ListOffersRequest. */
+        type $Shape = invoicesrpc.ListOffersRequest.$Properties;
+    }
+
+    /**
+     * Properties of an Offer.
+     * @deprecated Use invoicesrpc.Offer.$Properties instead.
+     */
+    interface IOffer extends invoicesrpc.Offer.$Properties {}
+
+    /** Represents an Offer. */
+    class Offer {
+        /**
+         * Constructs a new Offer.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.Offer.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** Offer index. */
+        index: Long;
+
+        /** Offer offer. */
+        offer: string;
+
+        /** Offer offer_hash. */
+        offer_hash: Uint8Array;
+
+        /** Offer disabled. */
+        disabled: boolean;
+
+        /** Offer creation_date. */
+        creation_date: Long;
+
+        /**
+         * Creates a new Offer instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns Offer instance
+         */
+        static create(
+            properties: invoicesrpc.Offer.$Shape
+        ): invoicesrpc.Offer & invoicesrpc.Offer.$Shape;
+        static create(
+            properties?: invoicesrpc.Offer.$Properties
+        ): invoicesrpc.Offer;
+
+        /**
+         * Encodes the specified Offer message. Does not implicitly {@link invoicesrpc.Offer.verify|verify} messages.
+         * @param message Offer message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.Offer.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified Offer message, length delimited. Does not implicitly {@link invoicesrpc.Offer.verify|verify} messages.
+         * @param message Offer message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.Offer.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes an Offer message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.Offer & invoicesrpc.Offer.$Shape} Offer
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.Offer & invoicesrpc.Offer.$Shape;
+
+        /**
+         * Decodes an Offer message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.Offer & invoicesrpc.Offer.$Shape} Offer
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.Offer & invoicesrpc.Offer.$Shape;
+
+        /**
+         * Verifies an Offer message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates an Offer message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns Offer
+         */
+        static fromObject(object: { [k: string]: any }): invoicesrpc.Offer;
+
+        /**
+         * Creates a plain object from an Offer message. Also converts values to other types if specified.
+         * @param message Offer
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.Offer,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this Offer to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for Offer
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace Offer {
+        /** Properties of an Offer. */
+        interface $Properties {
+            /** Offer index */
+            index?: Long | null;
+
+            /** Offer offer */
+            offer?: string | null;
+
+            /** Offer offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** Offer disabled */
+            disabled?: boolean | null;
+
+            /** Offer creation_date */
+            creation_date?: Long | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of an Offer. */
+        type $Shape = invoicesrpc.Offer.$Properties;
+    }
+
+    /**
+     * Properties of a ListOffersResponse.
+     * @deprecated Use invoicesrpc.ListOffersResponse.$Properties instead.
+     */
+    interface IListOffersResponse
+        extends invoicesrpc.ListOffersResponse.$Properties {}
+
+    /** Represents a ListOffersResponse. */
+    class ListOffersResponse {
+        /**
+         * Constructs a new ListOffersResponse.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.ListOffersResponse.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** ListOffersResponse offers. */
+        offers: invoicesrpc.Offer.$Properties[];
+
+        /** ListOffersResponse last_index_offset. */
+        last_index_offset: Long;
+
+        /**
+         * Creates a new ListOffersResponse instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns ListOffersResponse instance
+         */
+        static create(
+            properties: invoicesrpc.ListOffersResponse.$Shape
+        ): invoicesrpc.ListOffersResponse &
+            invoicesrpc.ListOffersResponse.$Shape;
+        static create(
+            properties?: invoicesrpc.ListOffersResponse.$Properties
+        ): invoicesrpc.ListOffersResponse;
+
+        /**
+         * Encodes the specified ListOffersResponse message. Does not implicitly {@link invoicesrpc.ListOffersResponse.verify|verify} messages.
+         * @param message ListOffersResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.ListOffersResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified ListOffersResponse message, length delimited. Does not implicitly {@link invoicesrpc.ListOffersResponse.verify|verify} messages.
+         * @param message ListOffersResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.ListOffersResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a ListOffersResponse message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.ListOffersResponse & invoicesrpc.ListOffersResponse.$Shape} ListOffersResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.ListOffersResponse &
+            invoicesrpc.ListOffersResponse.$Shape;
+
+        /**
+         * Decodes a ListOffersResponse message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.ListOffersResponse & invoicesrpc.ListOffersResponse.$Shape} ListOffersResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.ListOffersResponse &
+            invoicesrpc.ListOffersResponse.$Shape;
+
+        /**
+         * Verifies a ListOffersResponse message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a ListOffersResponse message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns ListOffersResponse
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.ListOffersResponse;
+
+        /**
+         * Creates a plain object from a ListOffersResponse message. Also converts values to other types if specified.
+         * @param message ListOffersResponse
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.ListOffersResponse,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this ListOffersResponse to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for ListOffersResponse
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace ListOffersResponse {
+        /** Properties of a ListOffersResponse. */
+        interface $Properties {
+            /** ListOffersResponse offers */
+            offers?: invoicesrpc.Offer.$Properties[] | null;
+
+            /** ListOffersResponse last_index_offset */
+            last_index_offset?: Long | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a ListOffersResponse. */
+        type $Shape = invoicesrpc.ListOffersResponse.$Properties;
+    }
+
+    /**
+     * Properties of a DisableOfferRequest.
+     * @deprecated Use invoicesrpc.DisableOfferRequest.$Properties instead.
+     */
+    interface IDisableOfferRequest
+        extends invoicesrpc.DisableOfferRequest.$Properties {}
+
+    /** Represents a DisableOfferRequest. */
+    class DisableOfferRequest {
+        /**
+         * Constructs a new DisableOfferRequest.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.DisableOfferRequest.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** DisableOfferRequest offer_hash. */
+        offer_hash: Uint8Array;
+
+        /**
+         * Creates a new DisableOfferRequest instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns DisableOfferRequest instance
+         */
+        static create(
+            properties: invoicesrpc.DisableOfferRequest.$Shape
+        ): invoicesrpc.DisableOfferRequest &
+            invoicesrpc.DisableOfferRequest.$Shape;
+        static create(
+            properties?: invoicesrpc.DisableOfferRequest.$Properties
+        ): invoicesrpc.DisableOfferRequest;
+
+        /**
+         * Encodes the specified DisableOfferRequest message. Does not implicitly {@link invoicesrpc.DisableOfferRequest.verify|verify} messages.
+         * @param message DisableOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.DisableOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified DisableOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.DisableOfferRequest.verify|verify} messages.
+         * @param message DisableOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.DisableOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a DisableOfferRequest message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.DisableOfferRequest & invoicesrpc.DisableOfferRequest.$Shape} DisableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.DisableOfferRequest &
+            invoicesrpc.DisableOfferRequest.$Shape;
+
+        /**
+         * Decodes a DisableOfferRequest message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DisableOfferRequest & invoicesrpc.DisableOfferRequest.$Shape} DisableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.DisableOfferRequest &
+            invoicesrpc.DisableOfferRequest.$Shape;
+
+        /**
+         * Verifies a DisableOfferRequest message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a DisableOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns DisableOfferRequest
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.DisableOfferRequest;
+
+        /**
+         * Creates a plain object from a DisableOfferRequest message. Also converts values to other types if specified.
+         * @param message DisableOfferRequest
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.DisableOfferRequest,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this DisableOfferRequest to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for DisableOfferRequest
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace DisableOfferRequest {
+        /** Properties of a DisableOfferRequest. */
+        interface $Properties {
+            /** DisableOfferRequest offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a DisableOfferRequest. */
+        type $Shape = invoicesrpc.DisableOfferRequest.$Properties;
+    }
+
+    /**
+     * Properties of a DisableOfferResponse.
+     * @deprecated Use invoicesrpc.DisableOfferResponse.$Properties instead.
+     */
+    interface IDisableOfferResponse
+        extends invoicesrpc.DisableOfferResponse.$Properties {}
+
+    /** Represents a DisableOfferResponse. */
+    class DisableOfferResponse {
+        /**
+         * Constructs a new DisableOfferResponse.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.DisableOfferResponse.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /**
+         * Creates a new DisableOfferResponse instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns DisableOfferResponse instance
+         */
+        static create(
+            properties: invoicesrpc.DisableOfferResponse.$Shape
+        ): invoicesrpc.DisableOfferResponse &
+            invoicesrpc.DisableOfferResponse.$Shape;
+        static create(
+            properties?: invoicesrpc.DisableOfferResponse.$Properties
+        ): invoicesrpc.DisableOfferResponse;
+
+        /**
+         * Encodes the specified DisableOfferResponse message. Does not implicitly {@link invoicesrpc.DisableOfferResponse.verify|verify} messages.
+         * @param message DisableOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.DisableOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified DisableOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.DisableOfferResponse.verify|verify} messages.
+         * @param message DisableOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.DisableOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes a DisableOfferResponse message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.DisableOfferResponse & invoicesrpc.DisableOfferResponse.$Shape} DisableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.DisableOfferResponse &
+            invoicesrpc.DisableOfferResponse.$Shape;
+
+        /**
+         * Decodes a DisableOfferResponse message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.DisableOfferResponse & invoicesrpc.DisableOfferResponse.$Shape} DisableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.DisableOfferResponse &
+            invoicesrpc.DisableOfferResponse.$Shape;
+
+        /**
+         * Verifies a DisableOfferResponse message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates a DisableOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns DisableOfferResponse
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.DisableOfferResponse;
+
+        /**
+         * Creates a plain object from a DisableOfferResponse message. Also converts values to other types if specified.
+         * @param message DisableOfferResponse
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.DisableOfferResponse,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this DisableOfferResponse to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for DisableOfferResponse
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace DisableOfferResponse {
+        /** Properties of a DisableOfferResponse. */
+        interface $Properties {
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of a DisableOfferResponse. */
+        type $Shape = invoicesrpc.DisableOfferResponse.$Properties;
+    }
+
+    /**
+     * Properties of an EnableOfferRequest.
+     * @deprecated Use invoicesrpc.EnableOfferRequest.$Properties instead.
+     */
+    interface IEnableOfferRequest
+        extends invoicesrpc.EnableOfferRequest.$Properties {}
+
+    /** Represents an EnableOfferRequest. */
+    class EnableOfferRequest {
+        /**
+         * Constructs a new EnableOfferRequest.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.EnableOfferRequest.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /** EnableOfferRequest offer_hash. */
+        offer_hash: Uint8Array;
+
+        /**
+         * Creates a new EnableOfferRequest instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns EnableOfferRequest instance
+         */
+        static create(
+            properties: invoicesrpc.EnableOfferRequest.$Shape
+        ): invoicesrpc.EnableOfferRequest &
+            invoicesrpc.EnableOfferRequest.$Shape;
+        static create(
+            properties?: invoicesrpc.EnableOfferRequest.$Properties
+        ): invoicesrpc.EnableOfferRequest;
+
+        /**
+         * Encodes the specified EnableOfferRequest message. Does not implicitly {@link invoicesrpc.EnableOfferRequest.verify|verify} messages.
+         * @param message EnableOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.EnableOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified EnableOfferRequest message, length delimited. Does not implicitly {@link invoicesrpc.EnableOfferRequest.verify|verify} messages.
+         * @param message EnableOfferRequest message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.EnableOfferRequest.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes an EnableOfferRequest message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.EnableOfferRequest & invoicesrpc.EnableOfferRequest.$Shape} EnableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.EnableOfferRequest &
+            invoicesrpc.EnableOfferRequest.$Shape;
+
+        /**
+         * Decodes an EnableOfferRequest message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.EnableOfferRequest & invoicesrpc.EnableOfferRequest.$Shape} EnableOfferRequest
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.EnableOfferRequest &
+            invoicesrpc.EnableOfferRequest.$Shape;
+
+        /**
+         * Verifies an EnableOfferRequest message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates an EnableOfferRequest message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns EnableOfferRequest
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.EnableOfferRequest;
+
+        /**
+         * Creates a plain object from an EnableOfferRequest message. Also converts values to other types if specified.
+         * @param message EnableOfferRequest
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.EnableOfferRequest,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this EnableOfferRequest to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for EnableOfferRequest
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace EnableOfferRequest {
+        /** Properties of an EnableOfferRequest. */
+        interface $Properties {
+            /** EnableOfferRequest offer_hash */
+            offer_hash?: Uint8Array | null;
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of an EnableOfferRequest. */
+        type $Shape = invoicesrpc.EnableOfferRequest.$Properties;
+    }
+
+    /**
+     * Properties of an EnableOfferResponse.
+     * @deprecated Use invoicesrpc.EnableOfferResponse.$Properties instead.
+     */
+    interface IEnableOfferResponse
+        extends invoicesrpc.EnableOfferResponse.$Properties {}
+
+    /** Represents an EnableOfferResponse. */
+    class EnableOfferResponse {
+        /**
+         * Constructs a new EnableOfferResponse.
+         * @param [properties] Properties to set
+         */
+        constructor(properties?: invoicesrpc.EnableOfferResponse.$Properties);
+
+        /** Unknown fields preserved while decoding when enabled */
+        $unknowns?: Uint8Array[];
+
+        /**
+         * Creates a new EnableOfferResponse instance using the specified properties.
+         * @param [properties] Properties to set
+         * @returns EnableOfferResponse instance
+         */
+        static create(
+            properties: invoicesrpc.EnableOfferResponse.$Shape
+        ): invoicesrpc.EnableOfferResponse &
+            invoicesrpc.EnableOfferResponse.$Shape;
+        static create(
+            properties?: invoicesrpc.EnableOfferResponse.$Properties
+        ): invoicesrpc.EnableOfferResponse;
+
+        /**
+         * Encodes the specified EnableOfferResponse message. Does not implicitly {@link invoicesrpc.EnableOfferResponse.verify|verify} messages.
+         * @param message EnableOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encode(
+            message: invoicesrpc.EnableOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Encodes the specified EnableOfferResponse message, length delimited. Does not implicitly {@link invoicesrpc.EnableOfferResponse.verify|verify} messages.
+         * @param message EnableOfferResponse message or plain object to encode
+         * @param [writer] Writer to encode to
+         * @returns Writer
+         */
+        static encodeDelimited(
+            message: invoicesrpc.EnableOfferResponse.$Properties,
+            writer?: $protobuf.Writer
+        ): $protobuf.Writer;
+
+        /**
+         * Decodes an EnableOfferResponse message from the specified reader or buffer.
+         * @param reader Reader or buffer to decode from
+         * @param [length] Message length if known beforehand
+         * @returns {invoicesrpc.EnableOfferResponse & invoicesrpc.EnableOfferResponse.$Shape} EnableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decode(
+            reader: $protobuf.Reader | Uint8Array,
+            length?: number
+        ): invoicesrpc.EnableOfferResponse &
+            invoicesrpc.EnableOfferResponse.$Shape;
+
+        /**
+         * Decodes an EnableOfferResponse message from the specified reader or buffer, length delimited.
+         * @param reader Reader or buffer to decode from
+         * @returns {invoicesrpc.EnableOfferResponse & invoicesrpc.EnableOfferResponse.$Shape} EnableOfferResponse
+         * @throws {Error} If the payload is not a reader or valid buffer
+         * @throws {$protobuf.util.ProtocolError} If required fields are missing
+         */
+        static decodeDelimited(
+            reader: $protobuf.Reader | Uint8Array
+        ): invoicesrpc.EnableOfferResponse &
+            invoicesrpc.EnableOfferResponse.$Shape;
+
+        /**
+         * Verifies an EnableOfferResponse message.
+         * @param message Plain object to verify
+         * @returns `null` if valid, otherwise the reason why it is not
+         */
+        static verify(message: { [k: string]: any }): string | null;
+
+        /**
+         * Creates an EnableOfferResponse message from a plain object. Also converts values to their respective internal types.
+         * @param object Plain object
+         * @returns EnableOfferResponse
+         */
+        static fromObject(object: {
+            [k: string]: any;
+        }): invoicesrpc.EnableOfferResponse;
+
+        /**
+         * Creates a plain object from an EnableOfferResponse message. Also converts values to other types if specified.
+         * @param message EnableOfferResponse
+         * @param [options] Conversion options
+         * @returns Plain object
+         */
+        static toObject(
+            message: invoicesrpc.EnableOfferResponse,
+            options?: $protobuf.IConversionOptions
+        ): { [k: string]: any };
+
+        /**
+         * Converts this EnableOfferResponse to JSON.
+         * @returns JSON object
+         */
+        toJSON(): { [k: string]: any };
+
+        /**
+         * Gets the type url for EnableOfferResponse
+         * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+         * @returns The type url
+         */
+        static getTypeUrl(prefix?: string): string;
+    }
+
+    namespace EnableOfferResponse {
+        /** Properties of an EnableOfferResponse. */
+        interface $Properties {
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+        }
+
+        /** Shape of an EnableOfferResponse. */
+        type $Shape = invoicesrpc.EnableOfferResponse.$Properties;
     }
 }
 
@@ -46310,6 +48585,9 @@ export namespace routerrpc {
         /** RouteFeeRequest timeout. */
         timeout: number;
 
+        /** RouteFeeRequest outgoing_chan_ids. */
+        outgoing_chan_ids: Long[];
+
         /**
          * Creates a new RouteFeeRequest instance using the specified properties.
          * @param [properties] Properties to set
@@ -46423,6 +48701,9 @@ export namespace routerrpc {
 
             /** RouteFeeRequest timeout */
             timeout?: number | null;
+
+            /** RouteFeeRequest outgoing_chan_ids */
+            outgoing_chan_ids?: Long[] | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -49244,6 +51525,9 @@ export namespace routerrpc {
         /** BuildRouteRequest first_hop_custom_records. */
         first_hop_custom_records: { [k: string]: Uint8Array };
 
+        /** BuildRouteRequest source_pub_key. */
+        source_pub_key: Uint8Array;
+
         /**
          * Creates a new BuildRouteRequest instance using the specified properties.
          * @param [properties] Properties to set
@@ -49363,6 +51647,9 @@ export namespace routerrpc {
 
             /** BuildRouteRequest first_hop_custom_records */
             first_hop_custom_records?: { [k: string]: Uint8Array } | null;
+
+            /** BuildRouteRequest source_pub_key */
+            source_pub_key?: Uint8Array | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -54587,6 +56874,9 @@ export namespace signrpc {
         /** SignMessageReq tag. */
         tag: Uint8Array;
 
+        /** SignMessageReq schnorr_sig_mul_tweak. */
+        schnorr_sig_mul_tweak: Uint8Array;
+
         /**
          * Creates a new SignMessageReq instance using the specified properties.
          * @param [properties] Properties to set
@@ -54707,6 +56997,9 @@ export namespace signrpc {
 
             /** SignMessageReq tag */
             tag?: Uint8Array | null;
+
+            /** SignMessageReq schnorr_sig_mul_tweak */
+            schnorr_sig_mul_tweak?: Uint8Array | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -59283,8 +61576,8 @@ export namespace walletrpc {
         /** LeaseOutputRequest expiration_seconds. */
         expiration_seconds: Long;
 
-        /** LeaseOutputRequest release_after_spend_confs. */
-        release_after_spend_confs: number;
+        /** LeaseOutputRequest no_expiry. */
+        no_expiry: boolean;
 
         /**
          * Creates a new LeaseOutputRequest instance using the specified properties.
@@ -59397,8 +61690,8 @@ export namespace walletrpc {
             /** LeaseOutputRequest expiration_seconds */
             expiration_seconds?: Long | null;
 
-            /** LeaseOutputRequest release_after_spend_confs */
-            release_after_spend_confs?: number | null;
+            /** LeaseOutputRequest no_expiry */
+            no_expiry?: boolean | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -59429,8 +61722,8 @@ export namespace walletrpc {
         /** LeaseOutputResponse expiration. */
         expiration: Long;
 
-        /** LeaseOutputResponse release_after_spend_confs. */
-        release_after_spend_confs: number;
+        /** LeaseOutputResponse no_expiry. */
+        no_expiry: boolean;
 
         /**
          * Creates a new LeaseOutputResponse instance using the specified properties.
@@ -59537,8 +61830,8 @@ export namespace walletrpc {
             /** LeaseOutputResponse expiration */
             expiration?: Long | null;
 
-            /** LeaseOutputResponse release_after_spend_confs */
-            release_after_spend_confs?: number | null;
+            /** LeaseOutputResponse no_expiry */
+            no_expiry?: boolean | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -60903,6 +63196,9 @@ export namespace walletrpc {
         /** ListAccountsResponse accounts. */
         accounts: walletrpc.Account.$Properties[];
 
+        /** ListAccountsResponse master_key_birthday_timestamp. */
+        master_key_birthday_timestamp: Long;
+
         /**
          * Creates a new ListAccountsResponse instance using the specified properties.
          * @param [properties] Properties to set
@@ -61010,6 +63306,9 @@ export namespace walletrpc {
         interface $Properties {
             /** ListAccountsResponse accounts */
             accounts?: walletrpc.Account.$Properties[] | null;
+
+            /** ListAccountsResponse master_key_birthday_timestamp */
+            master_key_birthday_timestamp?: Long | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
@@ -67688,8 +69987,8 @@ export namespace walletrpc {
         /** FundPsbtRequest lock_expiration_seconds. */
         lock_expiration_seconds: Long;
 
-        /** FundPsbtRequest input_release_after_spend_confs. */
-        input_release_after_spend_confs: number;
+        /** FundPsbtRequest input_lease_no_expiry. */
+        input_lease_no_expiry: boolean;
 
         /** FundPsbtRequest template. */
         template?: 'psbt' | 'raw' | 'coin_select';
@@ -67841,8 +70140,8 @@ export namespace walletrpc {
             /** FundPsbtRequest lock_expiration_seconds */
             lock_expiration_seconds?: Long | null;
 
-            /** FundPsbtRequest input_release_after_spend_confs */
-            input_release_after_spend_confs?: number | null;
+            /** FundPsbtRequest input_lease_no_expiry */
+            input_lease_no_expiry?: boolean | null;
 
             /** FundPsbtRequest template */
             template?: 'psbt' | 'raw' | 'coin_select';
@@ -67870,7 +70169,7 @@ export namespace walletrpc {
             max_fee_ratio?: number | null;
             custom_lock_id?: Uint8Array | null;
             lock_expiration_seconds?: Long | null;
-            input_release_after_spend_confs?: number | null;
+            input_lease_no_expiry?: boolean | null;
             $unknowns?: Uint8Array[];
         } & (
             | {
@@ -68413,11 +70712,11 @@ export namespace walletrpc {
         /** UtxoLease value. */
         value: Long;
 
-        /** UtxoLease release_after_spend_confs. */
-        release_after_spend_confs: number;
-
         /** UtxoLease confirmed_spend_height. */
         confirmed_spend_height: number;
+
+        /** UtxoLease no_expiry. */
+        no_expiry: boolean;
 
         /**
          * Creates a new UtxoLease instance using the specified properties.
@@ -68534,11 +70833,11 @@ export namespace walletrpc {
             /** UtxoLease value */
             value?: Long | null;
 
-            /** UtxoLease release_after_spend_confs */
-            release_after_spend_confs?: number | null;
-
             /** UtxoLease confirmed_spend_height */
             confirmed_spend_height?: number | null;
+
+            /** UtxoLease no_expiry */
+            no_expiry?: boolean | null;
 
             /** Unknown fields preserved while decoding when enabled */
             $unknowns?: Uint8Array[];
