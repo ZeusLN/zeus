@@ -33,6 +33,8 @@ import { themeColor } from '../utils/ThemeUtils';
 
 import Storage from '../storage';
 
+import { compareContactNames } from '../models/Contact';
+
 import SettingsStore, { DEFAULT_NOSTR_RELAYS } from '../stores/SettingsStore';
 import ContactStore, { CONTACTS_KEY } from '../stores/ContactStore';
 
@@ -489,7 +491,7 @@ export default class NostrContacts extends React.Component<
             const updatedContacts = [
                 ...existingContacts,
                 ...transformedContacts
-            ].sort((a, b) => a.name.localeCompare(b.name));
+            ].sort(compareContactNames);
 
             // Save the updated contacts to encrypted storage
             await Storage.setItem(CONTACTS_KEY, updatedContacts);
