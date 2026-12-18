@@ -48,30 +48,15 @@ export function RoutingHeader(props: any) {
         fullSize
     } = props;
 
-    const styles = StyleSheet.create({
-        header: {
-            flexDirection: 'row',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            padding: 16
-        },
-        wrapper: {
-            display: 'flex',
-            justifyContent: 'space-between',
-            height: BackendUtils.singleFeesEarnedTotal()
-                ? 55
-                : fullSize
-                ? 200
-                : 120,
-            padding: 16,
-            borderBottomLeftRadius: 40,
-            borderBottomRightRadius: 20
-        }
-    });
+    const wrapperHeight = BackendUtils.singleFeesEarnedTotal()
+        ? 55
+        : fullSize
+        ? 200
+        : 120;
 
     return (
         <View>
-            <View style={styles.wrapper}>
+            <View style={[styles.wrapper, { height: wrapperHeight }]}>
                 {!fullSize && (
                     <View style={{ alignItems: 'center' }}>
                         <Amount
@@ -129,3 +114,13 @@ export function RoutingHeader(props: any) {
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    wrapper: {
+        display: 'flex',
+        justifyContent: 'space-between',
+        padding: 16,
+        borderBottomLeftRadius: 40,
+        borderBottomRightRadius: 20
+    }
+});

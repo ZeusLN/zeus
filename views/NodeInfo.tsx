@@ -32,6 +32,182 @@ interface NodeInfoState {
     selectedIndex: number;
 }
 
+const NETWORK_INFO_FIELDS = [
+    {
+        key: 'num_channels',
+        labelKey: 'views.NetworkInfo.numChannels',
+        format: numberWithCommas
+    },
+    {
+        key: 'num_nodes',
+        labelKey: 'views.NetworkInfo.numNodes',
+        format: numberWithCommas
+    },
+    {
+        key: 'num_zombie_chans',
+        labelKey: 'views.NetworkInfo.numZombieChannels',
+        format: numberWithCommas
+    },
+    { key: 'graph_diameter', labelKey: 'views.NetworkInfo.graphDiameter' },
+    {
+        key: 'avg_out_degree',
+        labelKey: 'views.NetworkInfo.averageOutDegree'
+    },
+    { key: 'max_out_degree', labelKey: 'views.NetworkInfo.maxOutDegree' }
+] as const;
+
+const URIs = ({ uris }: { uris: Array<string> }) => (
+    <View>
+        {uris.map((uri, index) => (
+            <View
+                key={`${uri}-${index}`}
+                style={{
+                    marginBottom: index < uris.length - 1 ? 30 : 10
+                }}
+            >
+                <CollapsedQR
+                    value={uri}
+                    copyText={localeString('views.NodeInfo.copyUri')}
+                    valueStyle={{ marginBottom: 0 }}
+                />
+            </View>
+        ))}
+    </View>
+);
+
+const NodeInfoView = ({
+    nodeInfo,
+    enableCashu,
+    selectedMintPubkey,
+    lurkerMode
+}: {
+    nodeInfo: NodeInfoStore['nodeInfo'];
+    enableCashu?: boolean;
+    selectedMintPubkey?: string;
+    lurkerMode: boolean;
+}) => (
+    <React.Fragment>
+        {nodeInfo.alias && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.alias')}
+                value={nodeInfo.alias}
+                sensitive
+            />
+        )}
+
+        {nodeInfo.nodeId && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.pubkey')}
+                value={nodeInfo.nodeId}
+                sensitive
+                showCopyIcon
+            />
+        )}
+
+        {enableCashu && selectedMintPubkey && (
+            <KeyValue
+                keyValue={localeString('views.Settings.AddContact.cashuPubkey')}
+                value={selectedMintPubkey}
+                sensitive
+                showCopyIcon
+            />
+        )}
+        {nodeInfo.version && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.implementationVersion')}
+                value={nodeInfo.version}
+                sensitive
+            />
+        )}
+
+        {nodeInfo.version && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.zeusVersion').replace(
+                    'Zeus',
+                    'ZEUS'
+                )}
+                value={`v${version}`}
+            />
+        )}
+
+        {nodeInfo.synced_to_chain != null && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.synced')}
+                value={
+                    nodeInfo.synced_to_chain
+                        ? localeString('general.true')
+                        : localeString('general.false')
+                }
+                color={
+                    nodeInfo.synced_to_chain
+                        ? themeColor('success')
+                        : themeColor('error')
+                }
+            />
+        )}
+
+        {nodeInfo.synced_to_graph != null && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.syncedToGraph')}
+                value={
+                    nodeInfo.synced_to_graph
+                        ? localeString('general.true')
+                        : localeString('general.false')
+                }
+                color={
+                    nodeInfo.synced_to_graph
+                        ? themeColor('success')
+                        : themeColor('error')
+                }
+            />
+        )}
+
+        {nodeInfo.currentBlockHeight !== undefined && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.blockHeight')}
+                value={numberWithCommas(nodeInfo.currentBlockHeight)}
+            />
+        )}
+
+        {nodeInfo.block_hash && (
+            <KeyValue
+                keyValue={localeString('views.NodeInfo.blockHash')}
+                value={nodeInfo.block_hash}
+                showCopyIcon
+            />
+        )}
+
+        {nodeInfo.getURIs && nodeInfo.getURIs.length > 0 && !lurkerMode && (
+            <>
+                <KeyValue keyValue={localeString('views.NodeInfo.uris')} />
+                <URIs uris={nodeInfo.getURIs} />
+            </>
+        )}
+    </React.Fragment>
+);
+
+const NetworkInfoView = ({
+    networkInfo
+}: {
+    networkInfo: NodeInfoStore['networkInfo'];
+}) => (
+    <React.Fragment>
+        {NETWORK_INFO_FIELDS.map((field) => {
+            const value = networkInfo[field.key as keyof typeof networkInfo];
+            if (value != null) {
+                return (
+                    <KeyValue
+                        key={field.key}
+                        keyValue={localeString(field.labelKey)}
+                        value={'format' in field ? field.format(value) : value}
+                    />
+                );
+            }
+            return null;
+        })}
+    </React.Fragment>
+);
+
 @inject('NodeInfoStore', 'SettingsStore', 'CashuStore')
 @observer
 export default class NodeInfo extends React.Component<
@@ -41,30 +217,6 @@ export default class NodeInfo extends React.Component<
     state = {
         selectedIndex: 0
     };
-
-    networkInfoFields = [
-        {
-            key: 'num_channels',
-            labelKey: 'views.NetworkInfo.numChannels',
-            format: numberWithCommas
-        },
-        {
-            key: 'num_nodes',
-            labelKey: 'views.NetworkInfo.numNodes',
-            format: numberWithCommas
-        },
-        {
-            key: 'num_zombie_chans',
-            labelKey: 'views.NetworkInfo.numZombieChannels',
-            format: numberWithCommas
-        },
-        { key: 'graph_diameter', labelKey: 'views.NetworkInfo.graphDiameter' },
-        {
-            key: 'avg_out_degree',
-            labelKey: 'views.NetworkInfo.averageOutDegree'
-        },
-        { key: 'max_out_degree', labelKey: 'views.NetworkInfo.maxOutDegree' }
-    ];
 
     componentDidMount() {
         const { NodeInfoStore } = this.props;
@@ -86,156 +238,6 @@ export default class NodeInfo extends React.Component<
 
         const showNetworkInfo = BackendUtils.supportsNetworkInfo();
         const groupStyles = getButtonGroupStyles();
-
-        const URIs = (props: { uris: Array<string> }) => {
-            return (
-                <View>
-                    {props.uris.map((uri, index) => (
-                        <View
-                            key={index}
-                            style={{
-                                marginBottom:
-                                    index < props.uris.length - 1 ? 30 : 10
-                            }}
-                        >
-                            <CollapsedQR
-                                value={uri}
-                                copyText={localeString(
-                                    'views.NodeInfo.copyUri'
-                                )}
-                                valueStyle={{ marginBottom: 0 }}
-                            />
-                        </View>
-                    ))}
-                </View>
-            );
-        };
-
-        const NodeInfoView = () => (
-            <React.Fragment>
-                {nodeInfo.alias && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.alias')}
-                        value={nodeInfo.alias}
-                        sensitive
-                    />
-                )}
-
-                {nodeInfo.nodeId && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.pubkey')}
-                        value={nodeInfo.nodeId}
-                        sensitive
-                        showCopyIcon
-                    />
-                )}
-
-                {settings?.ecash?.enableCashu && selectedMintPubkey && (
-                    <KeyValue
-                        keyValue={localeString(
-                            'views.Settings.AddContact.cashuPubkey'
-                        )}
-                        value={selectedMintPubkey}
-                        sensitive
-                        showCopyIcon
-                    />
-                )}
-                {nodeInfo.version && (
-                    <KeyValue
-                        keyValue={localeString(
-                            'views.NodeInfo.implementationVersion'
-                        )}
-                        value={nodeInfo.version}
-                        sensitive
-                    />
-                )}
-
-                {nodeInfo.version && (
-                    <KeyValue
-                        keyValue={localeString(
-                            'views.NodeInfo.zeusVersion'
-                        ).replace('Zeus', 'ZEUS')}
-                        value={`v${version}`}
-                    />
-                )}
-
-                {nodeInfo.synced_to_chain != null && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.synced')}
-                        value={
-                            nodeInfo.synced_to_chain
-                                ? localeString('general.true')
-                                : localeString('general.false')
-                        }
-                        color={
-                            nodeInfo.synced_to_chain
-                                ? themeColor('success')
-                                : themeColor('error')
-                        }
-                    />
-                )}
-
-                {nodeInfo.synced_to_graph != null && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.syncedToGraph')}
-                        value={
-                            nodeInfo.synced_to_graph
-                                ? localeString('general.true')
-                                : localeString('general.false')
-                        }
-                        color={
-                            nodeInfo.synced_to_graph
-                                ? themeColor('success')
-                                : themeColor('error')
-                        }
-                    />
-                )}
-
-                {nodeInfo.currentBlockHeight !== undefined && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.blockHeight')}
-                        value={numberWithCommas(nodeInfo.currentBlockHeight)}
-                    />
-                )}
-
-                {nodeInfo.block_hash && (
-                    <KeyValue
-                        keyValue={localeString('views.NodeInfo.blockHash')}
-                        value={nodeInfo.block_hash}
-                        showCopyIcon
-                    />
-                )}
-
-                {nodeInfo.getURIs &&
-                    nodeInfo.getURIs.length > 0 &&
-                    !lurkerMode && (
-                        <>
-                            <KeyValue
-                                keyValue={localeString('views.NodeInfo.uris')}
-                            />
-                            <URIs uris={nodeInfo.getURIs} />
-                        </>
-                    )}
-            </React.Fragment>
-        );
-
-        const NetworkInfoView = () => (
-            <React.Fragment>
-                {this.networkInfoFields.map(({ key, labelKey, format }) => {
-                    const value = networkInfo[key as keyof typeof networkInfo];
-                    if (value != null) {
-                        return (
-                            <KeyValue
-                                key={key}
-                                keyValue={localeString(labelKey)}
-                                value={format ? format(value) : value}
-                            />
-                        );
-                    }
-                    return null;
-                })}
-            </React.Fragment>
-        );
 
         const buttonElement = (title: string, index: number) => (
             <Text
@@ -311,8 +313,17 @@ export default class NodeInfo extends React.Component<
                         />
                     }
                 >
-                    {selectedIndex === 0 && <NodeInfoView />}
-                    {selectedIndex === 1 && <NetworkInfoView />}
+                    {selectedIndex === 0 && (
+                        <NodeInfoView
+                            nodeInfo={nodeInfo}
+                            enableCashu={settings?.ecash?.enableCashu}
+                            selectedMintPubkey={selectedMintPubkey}
+                            lurkerMode={lurkerMode}
+                        />
+                    )}
+                    {selectedIndex === 1 && (
+                        <NetworkInfoView networkInfo={networkInfo} />
+                    )}
                 </ScrollView>
             </Screen>
         );
