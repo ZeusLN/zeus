@@ -16,8 +16,8 @@ const stopNode = async () => {
 
     if (implementation === 'embedded-lnd') {
         try {
+            // Resolves once LND has fully shut down
             await NativeModules.LndMobile.stopLnd();
-            await NativeModules.LndMobileTools.killLnd();
         } catch (e) {
             console.log('Error stopping LND:', e);
         }

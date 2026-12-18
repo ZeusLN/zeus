@@ -1,6 +1,5 @@
 package app.zeusln.zeus;
 
-import android.app.ActivityManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -53,7 +52,6 @@ import com.google.protobuf.ByteString;
 public class LndMobileService extends Service {
   private static final String TAG = "LndMobileService";
   private final int ONGOING_NOTIFICATION_ID = 1;
-  boolean lndStarted = false;
   boolean subscribeInvoicesStreamActive = false;
   Set<String> streamsStarted = new HashSet<String>();
 
@@ -203,7 +201,9 @@ public class LndMobileService extends Service {
 
             flags += LndMobile.LndStatus.SERVICE_BOUND.flag;
 
-            if (lndStarted) {
+            // Ask lnd itself: it stays running after StopDaemon returns,
+            // until it has fully shut down, and stops if it exits on its own
+            if (Lndmobile.isRunning()) {
               flags += LndMobile.LndStatus.PROCESS_STARTED.flag;
             }
 
@@ -469,7 +469,6 @@ public class LndMobileService extends Service {
 
           @Override
           public void onResponse(byte[] bytes) {
-            lndStarted = true;
             Message msg = Message.obtain(null, MSG_START_LND_RESULT, request, 0);
 
             Bundle bundle = new Bundle();
@@ -770,40 +769,29 @@ public class LndMobileService extends Service {
     }
   }
 
-  private boolean checkLndProcessExists() {
-    String packageName = getApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  private boolean killLndProcess() {
-    String packageName = getApplicationContext().getPackageName();
-    ActivityManager am = (ActivityManager) getSystemService(Context.ACTIVITY_SERVICE);
-    for (ActivityManager.RunningAppProcessInfo p : am.getRunningAppProcesses()) {
-      if (p.processName.equals(packageName + ":zeusLndMobile")) {
-        Process.killProcess(p.pid);
-        return true;
-      }
-    }
-    return false;
-  }
-
   private void stopLnd(Messenger recipient, int request) {
     if (notificationManager != null) {
       notificationManager.cancelAll();
     }
     isNotificationActive = false;
+
+    // StopDaemon never calls back when lnd is not running, so answer
+    // right away instead
+    if (!Lndmobile.isRunning()) {
+      sendStopResult(recipient, request, new byte[0]);
+      return;
+    }
+
     Lndmobile.stopDaemon(
       lnrpc.LightningOuterClass.StopRequest.newBuilder().build().toByteArray(),
       new Callback() {
         @Override
         public void onError(Exception e) {
-          lndStarted = false;
+          // lnd may have exited between the check above and this call
+          if (!Lndmobile.isRunning()) {
+            sendStopResult(recipient, request, new byte[0]);
+            return;
+          }
 
           if (recipient != null) {
             Message msg = Message.obtain(null, MSG_STOP_LND_RESULT, request, 0);
@@ -819,20 +807,38 @@ public class LndMobileService extends Service {
 
         @Override
         public void onResponse(byte[] bytes) {
-          lndStarted = false;
+          // StopDaemon only requests the shutdown. Reply once lnd has
+          // fully exited, so the caller can start lnd again or touch
+          // its files straight away
+          Lndmobile.waitForShutdown(new Callback() {
+            @Override
+            public void onError(Exception e) {
+              sendStopResult(recipient, request, bytes);
+            }
 
-          if (recipient != null) {
-            Message msg = Message.obtain(null, MSG_STOP_LND_RESULT, request, 0);
-
-            Bundle bundle = new Bundle();
-            bundle.putByteArray("response", bytes);
-            msg.setData(bundle);
-
-            sendToClient(recipient, msg);
-          }
+            @Override
+            public void onResponse(byte[] ignored) {
+              Log.i(TAG, "lnd has fully shut down");
+              sendStopResult(recipient, request, bytes);
+            }
+          });
         }
       }
     );
+  }
+
+  private void sendStopResult(Messenger recipient, int request, byte[] bytes) {
+    if (recipient == null) {
+      return;
+    }
+
+    Message msg = Message.obtain(null, MSG_STOP_LND_RESULT, request, 0);
+
+    Bundle bundle = new Bundle();
+    bundle.putByteArray("response", bytes);
+    msg.setData(bundle);
+
+    sendToClient(recipient, msg);
   }
 
   private void cancelGossipSync(Messenger recipient, int request) {
