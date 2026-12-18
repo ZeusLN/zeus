@@ -1,4 +1,3 @@
-import moment from 'moment';
 import { Filter } from '../stores/ActivityStore';
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -275,15 +274,11 @@ class ActivityFilterUtils {
         }
 
         if (filter.endDate) {
-            const endDate = moment(
-                new Date(
-                    filter.endDate.getFullYear(),
-                    filter.endDate.getMonth(),
-                    filter.endDate.getDate()
-                )
-            )
-                .add(1, 'day')
-                .toDate();
+            const endDate = new Date(
+                filter.endDate.getFullYear(),
+                filter.endDate.getMonth(),
+                filter.endDate.getDate() + 1
+            );
             filteredActivity = filteredActivity.filter((activity) => {
                 return activity.getDate.getTime() < endDate.getTime();
             });

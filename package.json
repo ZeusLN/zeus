@@ -114,7 +114,6 @@
     "message-port-polyfill": "0.2.0",
     "mobx": "5.15.7",
     "mobx-react": "6.1.4",
-    "moment": "2.31.0",
     "nostr-tools": "2.26.1",
     "object-hash": "3.0.0",
     "pako": "3.0.3",

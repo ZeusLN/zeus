@@ -9,7 +9,7 @@ import {
     ScrollView
 } from 'react-native';
 import { inject, observer } from 'mobx-react';
-import { duration } from 'moment';
+import humanizeDuration from 'humanize-duration';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { ChannelsHeader } from '../../components/Channels/ChannelsHeader';
@@ -178,7 +178,10 @@ export default class ChannelsPane extends React.PureComponent<
         };
 
         const forceCloseTimeLabel = (maturity: number) => {
-            return duration(maturity * 10, 'minutes').humanize();
+            return humanizeDuration(maturity * 10 * 60 * 1000, {
+                largest: 1,
+                round: true
+            });
         };
 
         if (channelsType === ChannelsType.Open) {

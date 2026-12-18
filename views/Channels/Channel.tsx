@@ -6,7 +6,7 @@ import { inject, observer } from 'mobx-react';
 import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import LinearGradient from '../../components/LinearGradient';
-import { duration } from 'moment';
+import humanizeDuration from 'humanize-duration';
 
 import Channel from '../../models/Channel';
 import ClosedChannel from '../../models/ClosedChannel';
@@ -882,10 +882,10 @@ export default class ChannelView extends React.Component<
                                 )}
                                 value={`${blocks_til_maturity} ${localeString(
                                     'general.blocks'
-                                )} (~${duration(
-                                    blocks_til_maturity * 10,
-                                    'minutes'
-                                ).humanize()})`}
+                                )} (~${humanizeDuration(
+                                    blocks_til_maturity * 10 * 60 * 1000,
+                                    { largest: 1, round: true }
+                                )})`}
                             />
                         )}
 
