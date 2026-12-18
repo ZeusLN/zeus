@@ -12,6 +12,28 @@ jest.mock('../../stores/Stores', () => ({
     activityStore: {},
     settingsStore: { settings: { ecash: { enableCashu: true } } }
 }));
+// Records whether each share call ran inside duringShareSheet
+const mockShareCalls: Array<{ options: any; insideDialog: boolean }> = [];
+let mockInsideDialog = false;
+jest.mock('react-native-share', () => ({
+    __esModule: true,
+    default: {
+        open: jest.fn(async (options: any) => {
+            mockShareCalls.push({ options, insideDialog: mockInsideDialog });
+            return { success: true };
+        })
+    }
+}));
+jest.mock('../../utils/BackgroundLockUtils', () => ({
+    duringShareSheet: async (task: () => Promise<any>) => {
+        mockInsideDialog = true;
+        try {
+            return await task();
+        } finally {
+            mockInsideDialog = false;
+        }
+    }
+}));
 jest.mock('../../utils/ActionUtils', () => ({
     confirmAction: jest.fn()
 }));
@@ -59,7 +81,7 @@ jest.mock('../../components/Text', () => {
 });
 
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import CashuTokenView from './CashuToken';
 import { confirmAction } from '../../utils/ActionUtils';
 
@@ -172,5 +194,29 @@ describe('CashuToken cleartext http:// mint', () => {
 
         expect(confirmAction).not.toHaveBeenCalled();
         expect(store.claimToken).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('CashuToken gift link', () => {
+    beforeEach(() => {
+        mockShareCalls.length = 0;
+    });
+
+    const byType = (type: string) =>
+        screen.root!.queryAll((node: any) => node.type === type)[0];
+
+    it('shares the link with the background lock suppressed', async () => {
+        await renderToken('https://mint.example.com');
+        // The QR tab holds the gift link share
+        await act(() => byType('ButtonGroup').props.onPress(1));
+
+        await act(() => byType('AnimatedQRDisplay').props.onShareGiftLink());
+
+        expect(mockShareCalls).toEqual([
+            {
+                options: { message: 'cashuBtoken', failOnCancel: false },
+                insideDialog: true
+            }
+        ]);
     });
 });

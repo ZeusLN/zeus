@@ -310,7 +310,10 @@ import WIFSweeper from './views/Tools/WIFSweeper';
 import { isLightTheme, themeColor } from './utils/ThemeUtils';
 import LinkingUtils from './utils/LinkingUtils';
 import { lockRouteGuard } from './utils/NavigationUtils';
-import { shouldSkipBackgroundLock } from './utils/BackgroundLockUtils';
+import {
+    shouldSkipBackgroundLock,
+    skippedBackgroundLockIsOverdue
+} from './utils/BackgroundLockUtils';
 import CreateWithdrawalRequest from './views/Tools/CreateWithdrawalRequest';
 import WithdrawalRequestInfo from './views/WithdrawalRequestInfo';
 import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
@@ -411,12 +414,15 @@ export default class App extends React.PureComponent {
                 !shouldSkipBackgroundLock()
             ) {
                 settingsStore.setLoginStatus(false);
-            } else if (
-                nextAppState === 'active' &&
-                this.navigation &&
-                settingsStore.loginRequired()
-            ) {
-                this.navigation.navigate('Lockscreen');
+            } else if (nextAppState === 'active' && this.navigation) {
+                // As in Wallet: a lock skipped for a system dialog is due
+                // after all if the user was away longer than its limit
+                if (skippedBackgroundLockIsOverdue()) {
+                    settingsStore.setLoginStatus(false);
+                }
+                if (settingsStore.loginRequired()) {
+                    this.navigation.navigate('Lockscreen');
+                }
             }
         }
 
