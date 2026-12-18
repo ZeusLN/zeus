@@ -22,7 +22,8 @@ export default class SwapsQRScanner extends BaseQRScanner {
                 params: {
                     initialInvoice: value,
                     initialAmountSats: satAmount,
-                    initialReverse: true
+                    initialReverse: true,
+                    initialFee: undefined
                 },
                 merge: true
             });
@@ -48,7 +49,8 @@ export default class SwapsQRScanner extends BaseQRScanner {
                 params: {
                     initialInvoice: value,
                     initialAmountSats: amount,
-                    initialReverse: false
+                    initialReverse: false,
+                    initialFee: undefined
                 },
                 merge: true
             });

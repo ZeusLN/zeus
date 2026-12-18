@@ -321,7 +321,8 @@ const TYPED = 'bc1qtypedbytheuser';
 const scanOf = (value: string, satAmount?: string) => ({
     initialInvoice: value,
     initialAmountSats: satAmount,
-    initialReverse: true
+    initialReverse: true,
+    initialFee: undefined
 });
 
 // AmountInput tells the form, then the keypad screen blurs it
@@ -404,5 +405,112 @@ describe('Swaps address after a QR scan', () => {
         await scan(TYPED);
 
         expect(address()).toBe(TYPED);
+    });
+});
+
+// what the Send shortcut puts in the route params
+const sendShortcut = (satAmount: string, fee?: string) => ({
+    initialInvoice: SCANNED,
+    initialAmountSats: satAmount,
+    initialReverse: true,
+    initialFee: fee
+});
+
+describe('Swaps reverse swap prefilled with an amount', () => {
+    beforeEach(() => {
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    const mempoolLookups = () =>
+        viewProps.FeeStore.getOnchainFeesviaMempool.mock.calls.length;
+
+    const startSwap = () => act(async () => initiate().props.onPress());
+
+    // (50000 + 400 + 300) / 0.995, rounded up. With the submarine formula
+    // it would be 50000 + 250 + 700 = 50950, and the address would
+    // receive less than asked.
+    it.each([
+        ['a mempool rate that keeps the claim quote', () => mempool(1)],
+        [
+            'a failed mempool lookup',
+            () => {
+                const offline = Promise.reject(new Error('offline'));
+                offline.catch(() => {});
+                return offline;
+            }
+        ]
+    ])('works out the send amount as a reverse swap with %s', async (_, m) => {
+        await renderView(m(), 300, sendShortcut('50000'));
+
+        expect(receiveInput().props.amount).toBe('50000');
+        expect(sendInput().props.amount).toBe('50955');
+    });
+
+    it('claims at the fee rate entered in Send', async () => {
+        const store = await renderView(
+            mempool(1),
+            300,
+            sendShortcut('50000', '25')
+        );
+
+        // (50000 + 400 + 25 x 152) / 0.995, rounded up
+        expect(sendInput().props.amount).toBe('54473');
+        expect(mempoolLookups()).toBe(0);
+
+        await startSwap();
+        expect(store.createReverseSwap).toHaveBeenCalledWith(
+            SCANNED,
+            54473,
+            '25',
+            expect.anything()
+        );
+    });
+
+    it('looks up a mempool rate when Send had no usable rate', async () => {
+        await renderView(mempool(25), 300, sendShortcut('50000', '0'));
+
+        expect(mempoolLookups()).toBe(1);
+        expect(sendInput().props.amount).toBe('54473');
+    });
+
+    it('keeps a user-edited claim fee after scanning a QR with an amount', async () => {
+        const initialParams = sendShortcut('50000', '25');
+        const store = await renderView(mempool(1), 300, initialParams);
+
+        await setFeeRate('5');
+
+        // SwapsQRScanner navigates back with merge: true and initialFee: undefined
+        const mergedParams = {
+            ...initialParams,
+            ...scanOf(TYPED, '60000')
+        };
+        await act(async () =>
+            screen.rerender(
+                <Swaps {...viewProps} route={{ params: mergedParams }} />
+            )
+        );
+
+        // (60000 + 400 + 5 x 152) / 0.995, rounded up
+        expect(sendInput().props.amount).toBe('61468');
+        await startSwap();
+        expect(store.createReverseSwap).toHaveBeenCalledWith(
+            TYPED,
+            61468,
+            '5',
+            expect.anything()
+        );
+    });
+
+    it('shows reverseClaimFeeRateRequired when clearing Send claim fee', async () => {
+        await renderView(mempool(1), 300, sendShortcut('50000', '25'));
+
+        await setFeeRate('');
+
+        expect(initiate().props.disabled).toBe(true);
+        expect(
+            byType('ErrorMessage').map((e: any) => e.props.message)
+        ).toContain('views.Swaps.reverseClaimFeeRateRequired');
     });
 });

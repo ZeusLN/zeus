@@ -9,6 +9,7 @@ jest.mock('../utils/LocaleUtils');
 jest.mock('react-native-blob-util', () => ({}));
 jest.mock('../utils/BackendUtils', () => ({
     supportsLightningSends: () => true,
+    supportsOnchainSends: jest.fn(() => true),
     supportsMPP: () => false,
     supportsAMP: () => false,
     supportsCustomFeeLimit: jest.fn(() => false),
@@ -44,6 +45,8 @@ jest.mock('../components/FeeLimit', () => 'FeeLimit');
 jest.mock('../components/Accordion', () => 'Accordion');
 jest.mock('../components/Header', () => 'Header');
 jest.mock('../components/HopPicker', () => 'HopPicker');
+jest.mock('../assets/images/SVG/QR.svg', () => 'QRIcon');
+jest.mock('../assets/images/SVG/Swap.svg', () => 'SwapIcon');
 jest.mock('../components/KeyValue', () => 'KeyValue');
 jest.mock('../components/LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../components/Screen', () => {
@@ -68,6 +71,7 @@ jest.mock('../utils/SleepUtils', () => ({
 }));
 
 import * as React from 'react';
+import { observable, runInAction } from 'mobx';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Invoice from '../models/Invoice';
 import BackendUtils from '../utils/BackendUtils';
@@ -129,11 +133,16 @@ const makeProps = ({
     payReqOverrides = {},
     routeParams = { paymentRequest: PAYMENT_REQUEST },
     InvoicesStore = makeInvoicesStore(payReqOverrides),
-    TransactionsStore = { paymentInFlight: false }
+    TransactionsStore = { paymentInFlight: false },
+    SwapStore = {
+        fetchSwapFeesForShortcut: jest.fn(),
+        canSubmarineSwap: jest.fn(() => false)
+    }
 }: {
     payReqOverrides?: object;
     routeParams?: object | null;
     TransactionsStore?: object;
+    SwapStore?: any;
     implementation?: string;
     lightningBalance?: number;
     isLightningReadyToSend?: jest.Mock;
@@ -168,11 +177,12 @@ const makeProps = ({
         InvoicesStore,
         NodeInfoStore: { nodeInfo: {}, isLightningReadyToSend },
         TransactionsStore,
+        SwapStore,
         LnurlPayStore: {},
         UnitsStore: {},
         ChannelsStore: {}
     };
-    return { props, BalanceStore, InvoicesStore, navigation, emit };
+    return { props, BalanceStore, InvoicesStore, SwapStore, navigation, emit };
 };
 
 // mounts one review and lets its decode, route estimate and settings land
@@ -1042,5 +1052,200 @@ describe('PaymentRequest sending', () => {
             'SendingLightning',
             expect.objectContaining({ paymentSequence: null })
         );
+    });
+});
+
+describe('PaymentRequest swap shortcut', () => {
+    afterEach(() =>
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true)
+    );
+
+    const swappable = () => ({
+        fetchSwapFeesForShortcut: jest.fn(),
+        canSubmarineSwap: jest.fn(() => true)
+    });
+
+    // Header is mocked, so draw its buttons on their own
+    const swapShortcut = async () => {
+        const right = hosts('Header')[0].props.rightComponent;
+        if (!right) return null;
+        await render(right);
+        return screen.queryByTestId('payment-request-swap-shortcut');
+    };
+
+    it('fetches swap rates for an invoice with an amount', async () => {
+        const { SwapStore } = await renderView({ implementation: 'lnd' });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates for a no-amount invoice', async () => {
+        const { SwapStore } = await renderView({
+            implementation: 'lnd',
+            payReqOverrides: { getRequestAmount: 0 }
+        });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates on a backend without on-chain sends', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
+        const { SwapStore } = await renderView({ implementation: 'lnd' });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches swap rates when the decoded invoice arrives', async () => {
+        const decode = deferred<any>();
+        const InvoicesStore = makeInvoicesStore();
+        InvoicesStore.getPayReq.mockReturnValue(decode.promise);
+        const { SwapStore } = await renderView({
+            implementation: 'lnd',
+            InvoicesStore
+        });
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+
+        decode.resolve(payReq);
+        await flush();
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates when the screen is left during the decode', async () => {
+        const decode = deferred<any>();
+        const InvoicesStore = makeInvoicesStore();
+        InvoicesStore.getPayReq.mockReturnValue(decode.promise);
+        const { SwapStore, unmount } = await renderView({
+            implementation: 'lnd',
+            InvoicesStore
+        });
+
+        await unmount();
+        decode.resolve(payReq);
+        await flush();
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches no swap rates when the screen is left during the route estimate', async () => {
+        const estimate = deferred<any>();
+        const InvoicesStore = makeInvoicesStore();
+        InvoicesStore.getRouteEstimate.mockReturnValue(estimate.promise);
+        const { SwapStore, unmount } = await renderView({
+            implementation: 'lnd',
+            InvoicesStore
+        });
+
+        await unmount();
+        estimate.resolve({ feeEstimate: null, successProbability: null });
+        await flush();
+
+        expect(SwapStore.fetchSwapFeesForShortcut).not.toHaveBeenCalled();
+    });
+
+    it('fetches swap rates once node info shows mainnet', async () => {
+        const nodeInfo = observable({ isMainNet: false });
+        const SwapStore: any = {
+            fetchSwapFeesForShortcut: jest.fn(),
+            canSubmarineSwap: jest.fn(() => false),
+            get swapShortcutsAvailable() {
+                return nodeInfo.isMainNet;
+            }
+        };
+        await renderView({ implementation: 'lnd', SwapStore });
+        const calls = SwapStore.fetchSwapFeesForShortcut.mock.calls.length;
+
+        await act(async () =>
+            runInAction(() => {
+                nodeInfo.isMainNet = true;
+            })
+        );
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalledTimes(
+            calls + 1
+        );
+    });
+
+    it('stops watching node info on unmount', async () => {
+        const nodeInfo = observable({ isMainNet: false });
+        const SwapStore: any = {
+            fetchSwapFeesForShortcut: jest.fn(),
+            canSubmarineSwap: jest.fn(() => false),
+            get swapShortcutsAvailable() {
+                return nodeInfo.isMainNet;
+            }
+        };
+        const { unmount } = await renderView({
+            implementation: 'lnd',
+            SwapStore
+        });
+        const calls = SwapStore.fetchSwapFeesForShortcut.mock.calls.length;
+
+        await unmount();
+        runInAction(() => {
+            nodeInfo.isMainNet = true;
+        });
+
+        expect(SwapStore.fetchSwapFeesForShortcut).toHaveBeenCalledTimes(calls);
+    });
+
+    it('opens Swaps with the invoice and its amount for a submarine swap', async () => {
+        const SwapStore = swappable();
+        const { navigation } = await renderView({
+            implementation: 'lnd',
+            SwapStore
+        });
+
+        expect(SwapStore.canSubmarineSwap).toHaveBeenLastCalledWith(1000);
+        await fireEvent.press((await swapShortcut())!);
+
+        expect(navigation.navigate).toHaveBeenCalledWith('Swaps', {
+            initialInvoice: PAYMENT_REQUEST,
+            initialAmountSats: '1000',
+            initialReverse: false
+        });
+    });
+
+    it('hides the shortcut without a payment request to hand over', async () => {
+        await renderView({
+            implementation: 'lnd',
+            SwapStore: swappable(),
+            routeParams: null
+        });
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut when the amount cannot be swapped', async () => {
+        await renderView({ implementation: 'lnd' });
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut for an expired invoice', async () => {
+        await renderView({
+            implementation: 'lnd',
+            SwapStore: swappable(),
+            payReqOverrides: { isExpiredNow: () => true }
+        });
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut for a no-amount invoice', async () => {
+        await renderView({
+            implementation: 'lnd',
+            SwapStore: swappable(),
+            payReqOverrides: { getRequestAmount: 0 }
+        });
+
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('hides the shortcut on a backend without on-chain sends', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
+        await renderView({ implementation: 'lnd', SwapStore: swappable() });
+
+        expect(await swapShortcut()).toBeNull();
     });
 });
