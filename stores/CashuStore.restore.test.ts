@@ -799,4 +799,61 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(pendingReads).toBe(1);
         expect(CashuDevKit.restore).not.toHaveBeenCalled();
     });
+
+    it('stops initial restore when reset runs during the pending-list read', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const pendingRead = deferred<any>();
+        const Storage = jest.requireMock('../storage');
+        const originalGetItem = Storage.getItem.getMockImplementation();
+        Storage.getItem.mockImplementation(async (key: string) => {
+            if (key === pendingKey) {
+                return pendingRead.promise;
+            }
+            return mockStorage.get(key) ?? false;
+        });
+
+        const store = createStore();
+        try {
+            const init = store.initializeWallets();
+            expect(await settlesWithin(init)).toBe(false);
+
+            store.reset();
+            pendingRead.resolve(false);
+            await init;
+        } finally {
+            Storage.getItem.mockImplementation(originalGetItem);
+        }
+
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+    });
+
+    it('stops initial restore when reset runs during the pending-marker write', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const pendingWrite = deferred<void>();
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    await pendingWrite.promise;
+                }
+                mockStorage.set(key, value);
+            }
+        );
+
+        const store = createStore();
+        try {
+            const init = store.initializeWallets();
+            expect(await settlesWithin(init)).toBe(false);
+
+            store.reset();
+            pendingWrite.resolve(undefined);
+            await init;
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+    });
 });
