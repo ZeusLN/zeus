@@ -7,6 +7,9 @@ jest.mock('../../storage', () => ({
     __esModule: true,
     default: { getItem: jest.fn() }
 }));
+jest.mock('../../utils/BackendUtils', () => ({
+    supportsOnchainBalance: jest.fn(() => true)
+}));
 jest.mock('../../utils/MigrationUtils', () => ({
     IS_BACKED_UP_KEY: 'backup-complete-v2'
 }));

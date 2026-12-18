@@ -15,6 +15,7 @@ import Text from '../components/Text';
 import { ErrorMessage } from '../components/SuccessErrorMessage';
 
 import { confirmAction } from '../utils/ActionUtils';
+import BackendUtils from '../utils/BackendUtils';
 import { getButtonGroupStyles } from '../utils/buttonGroupStyles';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -57,11 +58,11 @@ export default class PayCodeView extends React.Component<
     }
 
     render() {
-        const { navigation, OffersStore, SettingsStore } = this.props;
+        const { navigation, OffersStore } = this.props;
         const { payCode, infoIndex } = this.state;
         const { active, label, single_use, offer_id, bolt12, used } = payCode;
         const { loading, error_msg } = OffersStore;
-        const supportsLabels = SettingsStore!.implementation !== 'ldk-node';
+        const supportsLabels = BackendUtils.supportsOfferLabels();
 
         const qrValue = `lightning:${bolt12}`;
 

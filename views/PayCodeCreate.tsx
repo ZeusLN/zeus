@@ -16,6 +16,7 @@ import {
     WarningMessage
 } from '../components/SuccessErrorMessage';
 
+import BackendUtils from '../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
@@ -59,17 +60,12 @@ export default class PayCodeCreateView extends React.Component<
     }
 
     render() {
-        const {
-            navigation,
-            ChannelsStore,
-            ModalStore,
-            OffersStore,
-            SettingsStore
-        } = this.props;
+        const { navigation, ChannelsStore, ModalStore, OffersStore } =
+            this.props;
         const { description, label, singleUse } = this.state;
         const { loading, error_msg } = OffersStore;
         const hasOpenChannels = ChannelsStore.channels.length > 0;
-        const supportsLabels = SettingsStore!.implementation !== 'ldk-node';
+        const supportsLabels = BackendUtils.supportsOfferLabels();
 
         const InfoButton = () => (
             <View style={{ marginRight: 5 }}>

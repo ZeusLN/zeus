@@ -397,4 +397,7 @@ export default class NostrWalletConnect {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => false;
     supportsNostrWalletConnectService = () => false;
+    supportsAnnouncedChannels = () => false;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => false;
 }

@@ -146,7 +146,7 @@ export default class ImportAccount extends React.Component<
     }
 
     render() {
-        const { navigation, UTXOsStore, SettingsStore } = this.props;
+        const { navigation, UTXOsStore } = this.props;
         const {
             name,
             extended_public_key,
@@ -158,7 +158,6 @@ export default class ImportAccount extends React.Component<
             understood
         } = this.state;
         const { errorMsg, importingAccount } = UTXOsStore;
-        const { implementation } = SettingsStore;
 
         const trimmedName = name.trim();
         const trimmedExtendedPublicKey = extended_public_key.trim();
@@ -241,7 +240,7 @@ export default class ImportAccount extends React.Component<
                                 'views.ImportAccount.Warning.text3'
                             ).replace('Zeus', 'ZEUS')}
                         </Text>
-                        {implementation !== 'embedded-lnd' && (
+                        {!BackendUtils.supportsAccountImportRescan() && (
                             <Text
                                 style={{
                                     ...styles.warningText,
