@@ -393,15 +393,13 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
                 (global as any).lastAmountInput.onAmountChange(amount, sats);
             });
         await change('1', 1);
-        // the unit button: the same digit, now 1 BTC, above the balance
+        // the unit button: the same digit, now 1 BTC
         unitsStore.units = 'BTC';
         try {
             await change('1', 100_000_000);
+            // 1 BTC is a valid budget even though it is above the balance
             await press(NEXT);
-            expect(
-                screen.getByText(`error:${NWC}.validation.budgetAboveLimit`)
-            ).toBeTruthy();
-            expect(screen.getByText(STEP(2, 3, 'budget'))).toBeTruthy();
+            expect(screen.getByText(STEP(3, 3, 'review'))).toBeTruthy();
         } finally {
             unitsStore.units = 'sats';
         }

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { Icon } from '@rneui/themed';
 
 import Amount from '../../../../components/Amount';
@@ -73,7 +73,6 @@ interface BudgetSectionProps {
     form: NWCConnectionForm;
     input: BudgetInput;
     maxBudgetSats: number;
-    maxBudgetSource: 'lightning' | 'cashu';
     // what the connection has spent this period, when editing
     spentSats?: number;
     // the budget the edited connection is saved with: it can be kept even
@@ -96,7 +95,6 @@ export default function BudgetSection(props: BudgetSectionProps) {
         form,
         input,
         maxBudgetSats,
-        maxBudgetSource,
         spentSats,
         originalBudgetSats,
         periodStart,
@@ -116,13 +114,11 @@ export default function BudgetSection(props: BudgetSectionProps) {
     const sats = (value: number) =>
         `${numberWithCommas(value)} ${localeString('general.sats')}`;
 
-    const hasBalance = maxBudgetSats > 0;
     const canPick = (pick: number) =>
-        isWithinBudgetLimit(pick, { maxBudgetSats, originalBudgetSats });
+        isWithinBudgetLimit(pick, { originalBudgetSats });
     const isEditing = spentSats !== undefined;
     const belowSpent =
         isEditing && form.budgetSats > 0 && form.budgetSats <= spentSats;
-    const showsAmount = hasBalance || isEditing;
 
     // the amount in the other unit: fiat when there is a rate to show,
     // sats when the amount is already in fiat or BTC
@@ -157,149 +153,132 @@ export default function BudgetSection(props: BudgetSectionProps) {
                     />
                 }
             >
-                {showsAmount ? (
-                    <View style={styles.amount}>
-                        <AmountInput
-                            hideConversion
-                            amount={input.amount}
-                            forceUnit={input.forceUnit}
-                            hideUnitChangeButton={!!input.forceUnit}
-                            locked={disabled}
-                            onAmountChange={(
-                                amount: string,
-                                satAmount: string | number
-                            ) =>
-                                onChangeInput(
-                                    { ...input, amount: amount || '' },
-                                    satAmount
-                                )
-                            }
-                        />
-                        <View style={styles.equivalent}>
-                            {input.error ? (
-                                <Body small color="warning">
-                                    {input.error}
-                                </Body>
-                            ) : (
-                                equivalentUnits && (
-                                    <View style={styles.equivalentRow}>
-                                        {/* Amount marks a fiat amount as
+                <View style={styles.amount}>
+                    <AmountInput
+                        hideConversion
+                        amount={input.amount}
+                        forceUnit={input.forceUnit}
+                        hideUnitChangeButton={!!input.forceUnit}
+                        locked={disabled}
+                        onAmountChange={(
+                            amount: string,
+                            satAmount: string | number
+                        ) =>
+                            onChangeInput(
+                                { ...input, amount: amount || '' },
+                                satAmount
+                            )
+                        }
+                    />
+                    <View style={styles.equivalent}>
+                        {input.error ? (
+                            <Body small color="warning">
+                                {input.error}
+                            </Body>
+                        ) : (
+                            equivalentUnits && (
+                                <View style={styles.equivalentRow}>
+                                    {/* Amount marks a fiat amount as
                                             approximate itself */}
-                                        {equivalentUnits !== 'fiat' && (
-                                            <Body color="secondaryText">
-                                                ≈{' '}
-                                            </Body>
-                                        )}
-                                        <Amount
-                                            sats={form.budgetSats}
-                                            fixedUnits={equivalentUnits}
-                                            color="secondaryText"
-                                        />
-                                    </View>
-                                )
-                            )}
-                        </View>
-                        <View style={styles.quickPicks}>
-                            {BUDGET_QUICK_PICKS.map((pick) => {
-                                const selected = form.budgetSats === pick;
-                                return (
-                                    <Pill
-                                        key={pick}
-                                        title={sats(pick)}
-                                        width="31%"
-                                        height={36}
-                                        // larger text or a longer word for
-                                        // sats would wrap and be cut off
-                                        shrinkToFit
-                                        borderWidth={1}
-                                        borderColor={
-                                            selected
-                                                ? themeColor('highlight')
-                                                : themeColor('secondaryText')
-                                        }
-                                        backgroundColor={
-                                            selected
-                                                ? themeColor('highlight')
-                                                : undefined
-                                        }
-                                        textColor={
-                                            selected
-                                                ? themeColor('background')
-                                                : canPick(pick)
-                                                ? themeColor('text')
-                                                : themeColor('secondaryText')
-                                        }
-                                        onPress={
-                                            disabled || !canPick(pick)
-                                                ? undefined
-                                                : () => onQuickPick(pick)
-                                        }
+                                    {equivalentUnits !== 'fiat' && (
+                                        <Body color="secondaryText">≈ </Body>
+                                    )}
+                                    <Amount
+                                        sats={form.budgetSats}
+                                        fixedUnits={equivalentUnits}
+                                        color="secondaryText"
                                     />
-                                );
-                            })}
-                        </View>
-                        <View style={styles.hint}>
-                            <View style={styles.balanceRow}>
-                                <Body small color="secondaryText">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.availableBalance'
-                                    )}
-                                </Body>
-                                <Body small>{sats(maxBudgetSats)}</Body>
-                            </View>
-                            {isEditing && form.budgetSats > 0 && (
-                                <Body small color="secondaryText">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.budgetUsed',
-                                        {
-                                            spent: numberWithCommas(spentSats),
-                                            budget: sats(form.budgetSats)
-                                        }
-                                    )}
-                                </Body>
-                            )}
-                        </View>
-                        {belowSpent && (
-                            <Notice
-                                text={localeString(
-                                    form.budgetRenewal ===
-                                        BudgetRenewalType.Never
-                                        ? 'views.Settings.NostrWalletConnect.warning.budgetBelowSpentNoRenewal'
-                                        : 'views.Settings.NostrWalletConnect.warning.budgetBelowSpent'
-                                )}
-                            />
+                                </View>
+                            )
                         )}
                     </View>
-                ) : (
-                    <View
-                        style={[
-                            styles.noBalance,
-                            { backgroundColor: themeColor('secondary') }
-                        ]}
-                    >
-                        <Body color="secondaryText">
-                            {maxBudgetSource === 'cashu'
-                                ? localeString(
-                                      'views.Settings.NostrWalletConnect.noCashuBalanceAvailable'
-                                  )
-                                : localeString(
-                                      'views.Settings.NostrWalletConnect.noBalanceAvailable'
-                                  )}
-                        </Body>
-                        {canOfferCashuSwitch && (
-                            <TouchableOpacity
-                                onPress={onOpenNWCSettings}
-                                style={styles.cashuLink}
-                            >
-                                <Body color="highlight">
+                    <View style={styles.quickPicks}>
+                        {BUDGET_QUICK_PICKS.map((pick) => {
+                            const selected = form.budgetSats === pick;
+                            return (
+                                <Pill
+                                    key={pick}
+                                    title={sats(pick)}
+                                    width="31%"
+                                    height={36}
+                                    // larger text or a longer word for
+                                    // sats would wrap and be cut off
+                                    shrinkToFit
+                                    borderWidth={1}
+                                    borderColor={
+                                        selected
+                                            ? themeColor('highlight')
+                                            : themeColor('secondaryText')
+                                    }
+                                    backgroundColor={
+                                        selected
+                                            ? themeColor('highlight')
+                                            : undefined
+                                    }
+                                    textColor={
+                                        selected
+                                            ? themeColor('background')
+                                            : canPick(pick)
+                                            ? themeColor('text')
+                                            : themeColor('secondaryText')
+                                    }
+                                    onPress={
+                                        disabled || !canPick(pick)
+                                            ? undefined
+                                            : () => onQuickPick(pick)
+                                    }
+                                />
+                            );
+                        })}
+                    </View>
+                    <View style={styles.hint}>
+                        <View style={styles.balanceRow}>
+                            <Body small color="secondaryText">
+                                {localeString(
+                                    'views.Settings.NostrWalletConnect.availableBalance'
+                                )}
+                            </Body>
+                            <Body small>{sats(maxBudgetSats)}</Body>
+                        </View>
+                        {isEditing && form.budgetSats > 0 && (
+                            <Body small color="secondaryText">
+                                {localeString(
+                                    'views.Settings.NostrWalletConnect.budgetUsed',
+                                    {
+                                        spent: numberWithCommas(spentSats),
+                                        budget: sats(form.budgetSats)
+                                    }
+                                )}
+                            </Body>
+                        )}
+                        {maxBudgetSats === 0 && canOfferCashuSwitch && (
+                            <Body small color="secondaryText">
+                                {localeString(
+                                    'views.Settings.NostrWalletConnect.noLightningBalancePayFromCashu'
+                                )}{' '}
+                                <Text
+                                    style={{
+                                        color: themeColor('highlight')
+                                    }}
+                                    onPress={onOpenNWCSettings}
+                                >
                                     {localeString(
                                         'views.Settings.NostrWalletConnect.enableCashuInSettings'
                                     )}
-                                </Body>
-                            </TouchableOpacity>
+                                </Text>
+                            </Body>
                         )}
                     </View>
-                )}
+                    {belowSpent && (
+                        <Notice
+                            text={localeString(
+                                form.budgetRenewal === BudgetRenewalType.Never
+                                    ? 'views.Settings.NostrWalletConnect.warning.budgetBelowSpentNoRenewal'
+                                    : 'views.Settings.NostrWalletConnect.warning.budgetBelowSpent'
+                            )}
+                        />
+                    )}
+                </View>
             </FormSection>
 
             <FormSection
@@ -314,7 +293,7 @@ export default function BudgetSection(props: BudgetSectionProps) {
                         !disabled && onChangeRenewal(renewalOptions[index].key)
                     }
                 />
-                {showsAmount && form.budgetSats > 0 && (
+                {form.budgetSats > 0 && (
                     <InfoNote>
                         <Body small color="secondaryText">
                             {localeString(SUMMARY_KEYS[form.budgetRenewal], {
@@ -365,14 +344,5 @@ const styles = StyleSheet.create({
     balanceRow: {
         flexDirection: 'row',
         justifyContent: 'space-between'
-    },
-    noBalance: {
-        marginHorizontal: 10,
-        padding: 20,
-        alignItems: 'center',
-        borderRadius: 8
-    },
-    cashuLink: {
-        marginTop: 10
     }
 });
