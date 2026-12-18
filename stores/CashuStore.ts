@@ -142,7 +142,7 @@ const OFFLINE_SWEEP_WAIT_MS = 30000;
 // not answer in time (for a swap, within the mint's NUT-19 window). It has no
 // protocol code (50000 over the FFI), so the native modules reject it as
 // GENERIC_ERROR and mapCDKError maps it to Generic. Checked against CDK
-// 0.18.7. Recheck on a CDK bump: an exact-text match breaks silently if
+// 0.18.8. Recheck on a CDK bump: an exact-text match breaks silently if
 // Error::Timeout is reworded
 const CDK_TIMEOUT_MESSAGE = 'Operation timeout';
 const isNetworkOrTimeoutError = (error: any) =>

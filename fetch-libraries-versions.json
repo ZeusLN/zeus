@@ -10,9 +10,9 @@
         "iosSha256": "46fbbb89c3d72bcc2cabc8a85684f99c2a5f9260c9d2edd99b2594a5bbcef08f"
     },
     "cdk": {
-        "version": "0.18.7",
-        "androidSha256": "710951feaf4b64527ccdb29470619d00e4a636505cb5be88ad4fa6a7356c9329",
-        "iosSha256": "3015e6b19241faf5b9bc19150ad5de712bc84bd047cbbeeff4c0a9238869b9ee",
+        "version": "0.18.8",
+        "androidSha256": "01221fe589439028a33375667040f14b40eb9c925a43f1e58285a5291e282cf1",
+        "iosSha256": "34be0a4ce0dafa660f55ec9e611b443824ec68dd75e0d9bb6b6909748af15931",
         "iosBindingsSha256": "dcc3e6a79f0ab2673074ec49b320e14cf30ab6d6881580676a291d33b325a259"
     },
     "zeus-cashu-restore": {
