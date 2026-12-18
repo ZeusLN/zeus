@@ -59,7 +59,6 @@ import FiatStore from '../../stores/FiatStore';
 import SettingsStore from '../../stores/SettingsStore';
 import FeeStore from '../../stores/FeeStore';
 import NodeInfoStore from '../../stores/NodeInfoStore';
-import LSPStore from '../../stores/LSPStore';
 
 import ArrowDown from '../../assets/images/SVG/Arrow_down.svg';
 import CaretDown from '../../assets/images/SVG/Caret Down.svg';
@@ -84,7 +83,6 @@ interface SwapProps {
     SettingsStore: SettingsStore;
     FeeStore: FeeStore;
     NodeInfoStore: NodeInfoStore;
-    LSPStore: LSPStore;
 }
 
 interface SwapState {
@@ -95,6 +93,11 @@ interface SwapState {
     inputDisplay: string;
     outputDisplay: string;
     invoice: string;
+    // The invoice the Generate button made and the LSP fee it was priced
+    // with (null when it is not LSP-wrapped). The fee row is shown only
+    // while that invoice is in the field, not for a pasted one.
+    generatedInvoice: string;
+    generatedInvoiceLspFee: number | null;
     isValid: boolean;
     error: string;
     apiUpdates: any;
@@ -125,8 +128,7 @@ interface SwapState {
     'FiatStore',
     'SettingsStore',
     'FeeStore',
-    'NodeInfoStore',
-    'LSPStore'
+    'NodeInfoStore'
 )
 @observer
 export default class Swap extends React.PureComponent<SwapProps, SwapState> {
@@ -142,6 +144,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         inputDisplay: '',
         outputDisplay: '',
         invoice: '',
+        generatedInvoice: '',
+        generatedInvoiceLspFee: null as number | null,
         isValid: false,
         apiUpdates: '',
         error: '',
@@ -714,27 +718,6 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         ) {
             this.checkIsValid();
         }
-
-        if (
-            (prevState.outputSats !== this.state.outputSats ||
-                prevState.enableLSP !== this.state.enableLSP) &&
-            this.state.enableLSP &&
-            !this.state.reverse &&
-            !this.state.flowLspNotConfigured
-        ) {
-            const { LSPStore } = this.props;
-            const outputSats = new BigNumber(this.state.outputSats);
-            if (outputSats.isGreaterThan(0)) {
-                // errors are surfaced through LSPStore.flow_error
-                LSPStore.getZeroConfFee(outputSats.toNumber() * 1000).catch(
-                    () => {}
-                );
-            } else {
-                LSPStore.resetFee();
-            }
-        } else if (prevState.enableLSP && !this.state.enableLSP) {
-            this.props.LSPStore.resetFee();
-        }
     }
 
     componentWillUnmount() {
@@ -1024,8 +1007,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
             UnitsStore,
             InvoicesStore,
             FiatStore,
-            SettingsStore,
-            LSPStore
+            SettingsStore
         } = this.props;
         const {
             reverse,
@@ -1044,13 +1026,26 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
             showRescueKeyBtn,
             enableLSP,
             flowLspNotConfigured,
-            feeRateLookupDone
+            feeRateLookupDone,
+            generatedInvoice,
+            generatedInvoiceLspFee
         } = this.state;
         const { subInfo, reverseInfo, loading, apiError, clearError } =
             SwapStore;
         const info: any = reverse ? reverseInfo : subInfo;
         const { units } = UnitsStore;
-        const { zeroConfFee } = LSPStore;
+        // The fee the invoice in the field was priced with. Not
+        // LSPStore.zeroConfFee: that is shared with other invoice requests
+        // and does not apply to a pasted invoice.
+        const invoiceLspFee =
+            enableLSP &&
+            !!invoice &&
+            invoice === generatedInvoice &&
+            generatedInvoiceLspFee !== null
+                ? generatedInvoiceLspFee
+                : undefined;
+        // a boolean, so a fee of 0 is not rendered as a bare text child
+        const showLspFee = invoiceLspFee !== undefined;
 
         const { fiatRates } = FiatStore;
         const { settings, updateSettings } = SettingsStore;
@@ -2207,13 +2202,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                         justifyContent:
                                                             'space-between',
                                                         alignItems: 'center',
-                                                        marginBottom:
-                                                            zeroConfFee !==
-                                                                undefined &&
-                                                            invoice &&
-                                                            enableLSP
-                                                                ? 8
-                                                                : 0
+                                                        marginBottom: showLspFee
+                                                            ? 8
+                                                            : 0
                                                     }}
                                                 >
                                                     <Text
@@ -2270,80 +2261,76 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                         }}
                                                     />
                                                 </View>
-                                                {zeroConfFee !== undefined &&
-                                                    enableLSP &&
-                                                    invoice && (
-                                                        <TouchableOpacity
-                                                            onPress={() => {
-                                                                this.isNavigatingAway =
-                                                                    true;
-                                                                navigation.navigate(
-                                                                    new BigNumber(
-                                                                        zeroConfFee
-                                                                    ).gt(1000)
-                                                                        ? 'LspExplanationFees'
-                                                                        : 'LspExplanationRouting'
-                                                                );
+                                                {showLspFee && (
+                                                    <TouchableOpacity
+                                                        onPress={() => {
+                                                            this.isNavigatingAway =
+                                                                true;
+                                                            navigation.navigate(
+                                                                new BigNumber(
+                                                                    invoiceLspFee
+                                                                ).gt(1000)
+                                                                    ? 'LspExplanationFees'
+                                                                    : 'LspExplanationRouting'
+                                                            );
+                                                        }}
+                                                    >
+                                                        <View
+                                                            style={{
+                                                                backgroundColor:
+                                                                    themeColor(
+                                                                        'secondary'
+                                                                    ),
+                                                                borderRadius: 10,
+                                                                top: 10,
+                                                                padding: 15,
+                                                                borderWidth: 0.5
                                                             }}
                                                         >
-                                                            <View
+                                                            <Text
                                                                 style={{
-                                                                    backgroundColor:
-                                                                        themeColor(
-                                                                            'secondary'
-                                                                        ),
-                                                                    borderRadius: 10,
-                                                                    top: 10,
-                                                                    padding: 15,
-                                                                    borderWidth: 0.5
+                                                                    fontFamily:
+                                                                        'Roboto-Medium',
+                                                                    color: themeColor(
+                                                                        'text'
+                                                                    ),
+                                                                    marginBottom: 5
                                                                 }}
                                                             >
-                                                                <Text
-                                                                    style={{
-                                                                        fontFamily:
-                                                                            'Roboto-Medium',
-                                                                        color: themeColor(
-                                                                            'text'
-                                                                        ),
-                                                                        marginBottom: 5
-                                                                    }}
-                                                                >
-                                                                    {localeString(
-                                                                        new BigNumber(
-                                                                            zeroConfFee
-                                                                        ).gt(
-                                                                            1000
-                                                                        )
-                                                                            ? 'views.Receive.lspExplainer'
-                                                                            : 'views.Receive.lspExplainerRouting'
-                                                                    )}
-                                                                </Text>
-                                                                <Amount
-                                                                    sats={
-                                                                        zeroConfFee
-                                                                    }
-                                                                    fixedUnits="sats"
-                                                                />
-                                                                <Text
-                                                                    style={{
-                                                                        fontFamily:
-                                                                            'Roboto-Medium',
-                                                                        color: themeColor(
-                                                                            'secondaryText'
-                                                                        ),
-                                                                        fontSize: 15,
-                                                                        top: 5,
-                                                                        textAlign:
-                                                                            'right'
-                                                                    }}
-                                                                >
-                                                                    {localeString(
-                                                                        'general.tapToLearnMore'
-                                                                    )}
-                                                                </Text>
-                                                            </View>
-                                                        </TouchableOpacity>
-                                                    )}
+                                                                {localeString(
+                                                                    new BigNumber(
+                                                                        invoiceLspFee
+                                                                    ).gt(1000)
+                                                                        ? 'views.Receive.lspExplainer'
+                                                                        : 'views.Receive.lspExplainerRouting'
+                                                                )}
+                                                            </Text>
+                                                            <Amount
+                                                                sats={
+                                                                    invoiceLspFee
+                                                                }
+                                                                fixedUnits="sats"
+                                                            />
+                                                            <Text
+                                                                style={{
+                                                                    fontFamily:
+                                                                        'Roboto-Medium',
+                                                                    color: themeColor(
+                                                                        'secondaryText'
+                                                                    ),
+                                                                    fontSize: 15,
+                                                                    top: 5,
+                                                                    textAlign:
+                                                                        'right'
+                                                                }}
+                                                            >
+                                                                {localeString(
+                                                                    'general.tapToLearnMore'
+                                                                )}
+                                                            </Text>
+                                                        </View>
+                                                    </TouchableOpacity>
+                                                )}
                                             </View>
                                         )}
 
@@ -2393,6 +2380,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                 onPress={async () => {
                                                     this.setState({
                                                         invoice: '',
+                                                        generatedInvoice: '',
+                                                        generatedInvoiceLspFee:
+                                                            null,
                                                         fetchingInvoice: true
                                                     });
                                                     try {
@@ -2407,34 +2397,38 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                             return;
                                                         }
 
-                                                        await InvoicesStore.createUnifiedInvoice(
-                                                            {
-                                                                memo: '',
-                                                                value:
-                                                                    outputSats.toString() ||
-                                                                    '0',
-                                                                expirySeconds:
-                                                                    settings
-                                                                        ?.invoices
-                                                                        ?.expirySeconds ||
-                                                                    '3600',
-                                                                // only where the LSP switch and fee are shown
-                                                                useLsp:
-                                                                    !!enableLSP &&
-                                                                    BackendUtils.supportsFlowLSP() &&
-                                                                    !flowLspNotConfigured &&
-                                                                    !reverse
-                                                            }
-                                                        );
+                                                        const created =
+                                                            await InvoicesStore.createUnifiedInvoice(
+                                                                {
+                                                                    memo: '',
+                                                                    value:
+                                                                        outputSats.toString() ||
+                                                                        '0',
+                                                                    expirySeconds:
+                                                                        settings
+                                                                            ?.invoices
+                                                                            ?.expirySeconds ||
+                                                                        '3600',
+                                                                    // only where the LSP switch and fee are shown
+                                                                    useLsp:
+                                                                        !!enableLSP &&
+                                                                        BackendUtils.supportsFlowLSP() &&
+                                                                        !flowLspNotConfigured &&
+                                                                        !reverse
+                                                                }
+                                                            );
 
+                                                        // From this request's result, not the
+                                                        // InvoicesStore fields: those belong to a
+                                                        // newer request if one was made meanwhile.
                                                         if (reverse) {
                                                             if (
-                                                                InvoicesStore.onChainAddress
+                                                                created?.onChainAddress
                                                             ) {
                                                                 this.setState(
                                                                     {
                                                                         invoice:
-                                                                            InvoicesStore.onChainAddress,
+                                                                            created.onChainAddress,
                                                                         error: ''
                                                                     },
                                                                     () =>
@@ -2451,12 +2445,17 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                             }
                                                         } else {
                                                             if (
-                                                                InvoicesStore.payment_request
+                                                                created?.paymentRequest
                                                             ) {
                                                                 this.setState(
                                                                     {
                                                                         invoice:
-                                                                            InvoicesStore.payment_request,
+                                                                            created.paymentRequest,
+                                                                        generatedInvoice:
+                                                                            created.paymentRequest,
+                                                                        generatedInvoiceLspFee:
+                                                                            created.lspFeeSats ??
+                                                                            null,
                                                                         error: ''
                                                                     },
                                                                     () =>
