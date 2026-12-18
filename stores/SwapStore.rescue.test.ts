@@ -61,6 +61,10 @@ jest.mock('../storage', () => {
                 store[key] = value;
                 return true;
             }),
+            removeItem: jest.fn(async (key: string) => {
+                delete store[key];
+                return true;
+            }),
             __store: store
         }
     };
@@ -1206,6 +1210,28 @@ describe('SwapStore key index after a rescue key restore', () => {
 
         expect(index).toBe(0);
         expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+    });
+
+    it('clears a stale counter before writing a restored rescue key', async () => {
+        delete storageBacking[SWAPS_RESCUE_KEY];
+        storageBacking[SWAPS_LAST_USED_KEY] = '0';
+        hostLists(HOST_SWAPS);
+        const store = newStore();
+
+        await store.restoreRescueKey(RESCUE_MNEMONIC);
+
+        expect(storageBacking[SWAPS_RESCUE_KEY]).toBe(RESCUE_MNEMONIC);
+        expect(storageBacking[SWAPS_LAST_USED_KEY]).toBeUndefined();
+        const removeOrder = (Storage.removeItem as jest.Mock).mock
+            .invocationCallOrder[0];
+        const setOrder = (Storage.setItem as jest.Mock).mock
+            .invocationCallOrder[0];
+        expect(removeOrder).toBeLessThan(setOrder);
+
+        const { index } = await store.generateNewKey();
+
+        expect(index).toBe(2);
+        expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledTimes(1);
     });
 
     it('moves the counter past the swaps found by Restore swaps', async () => {

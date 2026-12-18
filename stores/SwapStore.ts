@@ -2335,6 +2335,16 @@ export default class SwapStore {
     };
 
     @action
+    public restoreRescueKey = async (mnemonic: string): Promise<void> =>
+        this.withKeyIndex(async () => {
+            // clear any stale counter before writing the key so an
+            // interrupted restore never leaves the restored key paired
+            // with an old counter that would skip skipUsedKeyIndexes
+            await Storage.removeItem(SWAPS_LAST_USED_KEY);
+            await Storage.setItem(SWAPS_RESCUE_KEY, mnemonic);
+        });
+
+    @action
     public getLastUsedKey = async (): Promise<number> => {
         const storedKey = await Storage.getItem(SWAPS_LAST_USED_KEY);
         const index = storedKey ? parseInt(storedKey, 10) : 0;
