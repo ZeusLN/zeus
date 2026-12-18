@@ -13,6 +13,7 @@ export default class OffersStore {
     public listOffers = async () => {
         this.loading = true;
         this.error = false;
+        this.error_msg = '';
 
         await BackendUtils.listOffers()
             .then((data: any) => {
@@ -21,10 +22,12 @@ export default class OffersStore {
                     this.loading = false;
                 });
             })
-            .catch(() => {
+            .catch((e: any) => {
+                const errorMsg = errorToUserFriendly(e);
                 runInAction(() => {
                     this.offers = [];
                     this.error = true;
+                    this.error_msg = errorMsg;
                     this.loading = false;
                 });
             });
@@ -37,6 +40,27 @@ export default class OffersStore {
         this.error_msg = '';
 
         return await BackendUtils.disableOffer({ offer_id })
+            .then((data: any) => {
+                this.loading = false;
+                return data;
+            })
+            .catch((e: any) => {
+                const errorMsg = errorToUserFriendly(e);
+                runInAction(() => {
+                    this.error = true;
+                    this.error_msg = errorMsg;
+                    this.loading = false;
+                });
+            });
+    };
+
+    @action
+    public enableOffer = async (offer_id: string) => {
+        this.loading = true;
+        this.error = false;
+        this.error_msg = '';
+
+        return await BackendUtils.enableOffer({ offer_id })
             .then((data: any) => {
                 this.loading = false;
                 return data;

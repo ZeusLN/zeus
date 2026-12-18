@@ -2463,10 +2463,14 @@ export default class LdkNode {
     supportsLSPS1native = () => false; // Disabled - Olympus doesn't support native LSPS1 over custom messages
     supportsLSPS7native = () => true;
     supportsOffers = () => true;
+    supportsPayingOffers = () => true;
     // Paying an offer dispatches the payment directly (no invoice is handed
     // back), so the UI must route it through the offer review screen
     supportsOffersDirectPay = () => true;
     supportsListingOffers = () => false;
+    supportsEnablingOffers = () => false;
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
     supportsBolt12Address = () => false;
     supportsBolt11BlindedRoutes = () => false;
     supportsAddressesWithDerivationPaths = () => false;

@@ -337,8 +337,20 @@ describe('embedded LND start with an invalid lndDir', () => {
         expect(lndMobile.index.writeConfig).toHaveBeenCalledWith(
             expect.objectContaining({ lndDir: 'lnd' })
         );
+        const writtenConfig = (lndMobile.index.writeConfig as jest.Mock).mock
+            .calls[0][0].config;
+        expect(writtenConfig).toContain('protocol.bolt12-offers=true');
         expect(repairGraphDb).toHaveBeenCalledWith('lnd', 'mainnet');
         expect(lndMobile.index.initialize).toHaveBeenCalledTimes(1);
+    });
+
+    it('initializeLnd omits protocol.bolt12-offers on legacy bolt DB wallets', async () => {
+        await initializeLnd({ lndDir: 'lnd', isSqlite: false });
+
+        const writtenConfig = (lndMobile.index.writeConfig as jest.Mock).mock
+            .calls[0][0].config;
+        expect(writtenConfig).toContain('db.use-native-sql=false');
+        expect(writtenConfig).not.toContain('protocol.bolt12-offers');
     });
 
     it.each(invalidDirs)(

@@ -18,6 +18,7 @@ export default class NodeInfoStore {
     @observable public testnet: boolean;
     @observable public regtest: boolean;
     @observable public supportsOffers: boolean;
+    @observable public supportsPayingOffers: boolean;
     @observable public supportsListingOffers: boolean;
     channelsStore: ChannelsStore;
     settingsStore: SettingsStore;
@@ -38,6 +39,7 @@ export default class NodeInfoStore {
         this.testnet = false;
         this.errorMsg = '';
         this.supportsOffers = false;
+        this.supportsPayingOffers = false;
         this.supportsListingOffers = false;
     };
 
@@ -82,6 +84,8 @@ export default class NodeInfoStore {
                         this.loading = false;
                         this.error = false;
                         this.supportsOffers = BackendUtils.supportsOffers();
+                        this.supportsPayingOffers =
+                            BackendUtils.supportsPayingOffers();
                         this.supportsListingOffers =
                             BackendUtils.supportsListingOffers();
                     });

@@ -200,6 +200,7 @@ class BackendUtils {
     listOffers = (...args: any[]) => this.call('listOffers', args);
     createOffer = (...args: any[]) => this.call('createOffer', args);
     disableOffer = (...args: any[]) => this.call('disableOffer', args);
+    enableOffer = (...args: any[]) => this.call('enableOffer', args);
     fetchInvoiceFromOffer = (...args: any[]) =>
         this.call('fetchInvoiceFromOffer', args);
     decodeOffer = (...args: any[]) => this.call('decodeOffer', args);
@@ -292,8 +293,12 @@ class BackendUtils {
     supportsChannelBatching = () => this.call('supportsChannelBatching');
     supportsChannelFundMax = () => this.call('supportsChannelFundMax');
     supportsOffers = () => this.call('supportsOffers');
+    supportsPayingOffers = () => this.call('supportsPayingOffers');
     supportsOffersDirectPay = () => this.call('supportsOffersDirectPay');
     supportsListingOffers = () => this.call('supportsListingOffers');
+    supportsEnablingOffers = () => this.call('supportsEnablingOffers');
+    supportsOfferLabels = () => this.call('supportsOfferLabels');
+    supportsSingleUseOffers = () => this.call('supportsSingleUseOffers');
     supportsBolt12Address = () => this.call('supportsBolt12Address');
     supportsBolt11BlindedRoutes = () =>
         this.call('supportsBolt11BlindedRoutes');

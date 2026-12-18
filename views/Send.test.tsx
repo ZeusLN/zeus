@@ -128,7 +128,10 @@ const renderView = async ({
                 ContactStore: { contacts: [] },
                 InvoicesStore,
                 ModalStore: {},
-                NodeInfoStore: { supportsOffers: true },
+                NodeInfoStore: {
+                    supportsOffers: true,
+                    supportsPayingOffers: true
+                },
                 SettingsStore: {
                     implementation: 'lnd',
                     settings: storeSettings,
@@ -280,7 +283,7 @@ describe('Send request arriving on the open screen', () => {
             ContactStore: { contacts: [] },
             InvoicesStore: {},
             ModalStore: {},
-            NodeInfoStore: { supportsOffers: true },
+            NodeInfoStore: { supportsOffers: true, supportsPayingOffers: true },
             SettingsStore: {
                 implementation: 'lnd',
                 settings: {},

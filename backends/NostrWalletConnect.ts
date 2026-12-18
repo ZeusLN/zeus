@@ -386,7 +386,11 @@ export default class NostrWalletConnect {
     supportsLSPS1customMessage = () => false;
     supportsLSPS1rest = () => false;
     supportsOffers = () => false;
+    supportsPayingOffers = () => false;
     supportsListingOffers = () => false;
+    supportsEnablingOffers = () => false;
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
     supportsBolt12Address = () => false;
     supportsBolt11BlindedRoutes = () => false;
     supportsAddressesWithDerivationPaths = () => false;

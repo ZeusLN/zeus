@@ -1,6 +1,14 @@
 import LND from './LND';
+import { settingsStore } from '../stores/Stores';
 import OpenChannelRequest from '../models/OpenChannelRequest';
 import Base64Utils from './../utils/Base64Utils';
+import {
+    buildLndCreateOfferRequest,
+    LndCreateOfferParams,
+    normalizeLndCreateOfferResponse,
+    normalizeLndDecodeOfferResponse,
+    normalizeLndListOffersResponse
+} from './../utils/Bolt12OfferUtils';
 import { markNodeResponded } from './../utils/PaymentLookupUtils';
 import { TransactionPageRequest } from '../utils/OnchainTransactionUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -549,6 +557,37 @@ export default class EmbeddedLND extends LND {
     terminateWatchtowerSession = async (sessionId: string) =>
         await WatchtowerClientTerminateSession(sessionId);
 
+    // BOLT 12 / Offers (LND v0.22+, requires SQLite / native SQL)
+    createOffer = async (data: LndCreateOfferParams = {}) => {
+        const resp = await lndMobile.index.createOffer(
+            buildLndCreateOfferRequest(data)
+        );
+        return normalizeLndCreateOfferResponse(resp, data.description);
+    };
+
+    listOffers = async (params?: {
+        index_offset?: number;
+        num_max_offers?: number;
+    }) => {
+        const resp = await lndMobile.index.listOffers(params);
+        return normalizeLndListOffersResponse(resp);
+    };
+
+    disableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await lndMobile.index.disableOffer(offer_id);
+        return { offer_id, active: false };
+    };
+
+    enableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await lndMobile.index.enableOffer(offer_id);
+        return { offer_id, active: true };
+    };
+
+    decodeOffer = async ({ offer }: { offer: string }) => {
+        const resp = await lndMobile.index.decodeOffer(offer);
+        return normalizeLndDecodeOfferResponse(resp);
+    };
+
     // rHash arrives hex encoded from the Receive view
     watchInvoicePaid = (
         { rHash }: { rHash: string },
@@ -723,9 +762,17 @@ export default class EmbeddedLND extends LND {
     supportsChannelFundMax = () => true;
     supportsLSPScustomMessage = () => true;
     supportsLSPS1rest = () => false;
-    supportsOffers = () => false;
-    supportsListingOffers = () => false;
-    supportsBolt12Address = () => false;
+    supportsOffers = () =>
+        Boolean(settingsStore.isSqlite) && this.supports('v0.22.0');
+    supportsPayingOffers = () => false;
+    supportsListingOffers = () =>
+        Boolean(settingsStore.isSqlite) && this.supports('v0.22.0');
+    supportsEnablingOffers = () =>
+        Boolean(settingsStore.isSqlite) && this.supports('v0.22.0');
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
+    supportsBolt12Address = () =>
+        Boolean(settingsStore.isSqlite) && this.supports('v0.22.0');
     supportsBolt11BlindedRoutes = () => this.supports('v0.18.3');
     supportsAddressesWithDerivationPaths = () => this.supports('v0.18.0');
     supportsCustomFeeLimit = () => true;

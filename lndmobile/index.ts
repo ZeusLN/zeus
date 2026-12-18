@@ -718,6 +718,142 @@ export const cancelInvoice = async (
 /**
  * @throws
  */
+export const createOffer = async ({
+    description,
+    amount_msat,
+    absolute_expiry,
+    quantity_max,
+    public_node_id,
+    blinded_path_config
+}: {
+    description?: string;
+    amount_msat?: number;
+    absolute_expiry?: number;
+    quantity_max?: number;
+    public_node_id?: boolean;
+    blinded_path_config?: lnrpc.IBlindedPathConfig;
+} = {}): Promise<invoicesrpc.CreateOfferResponse> => {
+    const options: invoicesrpc.ICreateOfferRequest = {};
+    if (description) {
+        options.description = description;
+    }
+    if (amount_msat != null && amount_msat > 0) {
+        options.amount_msat = Long.fromNumber(amount_msat, true);
+    }
+    if (absolute_expiry != null && absolute_expiry > 0) {
+        options.absolute_expiry = Long.fromNumber(absolute_expiry, true);
+    }
+    if (quantity_max != null) {
+        options.quantity_max = Long.fromNumber(quantity_max, true);
+    }
+    if (public_node_id) {
+        options.public_node_id = true;
+    }
+    if (blinded_path_config) {
+        options.blinded_path_config = blinded_path_config;
+    }
+    return await sendCommand<
+        invoicesrpc.ICreateOfferRequest,
+        invoicesrpc.CreateOfferRequest,
+        invoicesrpc.CreateOfferResponse
+    >({
+        request: invoicesrpc.CreateOfferRequest,
+        response: invoicesrpc.CreateOfferResponse,
+        method: 'InvoicesCreateOffer',
+        options
+    });
+};
+
+/**
+ * @throws
+ */
+export const decodeOffer = async (
+    offer: string
+): Promise<invoicesrpc.DecodeOfferResponse> => {
+    return await sendCommand<
+        invoicesrpc.IDecodeOfferRequest,
+        invoicesrpc.DecodeOfferRequest,
+        invoicesrpc.DecodeOfferResponse
+    >({
+        request: invoicesrpc.DecodeOfferRequest,
+        response: invoicesrpc.DecodeOfferResponse,
+        method: 'InvoicesDecodeOffer',
+        options: { offer }
+    });
+};
+
+/**
+ * @throws
+ */
+export const listOffers = async ({
+    index_offset,
+    num_max_offers
+}: {
+    index_offset?: number;
+    num_max_offers?: number;
+} = {}): Promise<invoicesrpc.ListOffersResponse> => {
+    const options: invoicesrpc.IListOffersRequest = {};
+    if (index_offset != null && index_offset > 0) {
+        options.index_offset = Long.fromNumber(index_offset, true);
+    }
+    if (num_max_offers != null && num_max_offers > 0) {
+        options.num_max_offers = num_max_offers;
+    }
+    return await sendCommand<
+        invoicesrpc.IListOffersRequest,
+        invoicesrpc.ListOffersRequest,
+        invoicesrpc.ListOffersResponse
+    >({
+        request: invoicesrpc.ListOffersRequest,
+        response: invoicesrpc.ListOffersResponse,
+        method: 'InvoicesListOffers',
+        options
+    });
+};
+
+/**
+ * @throws
+ */
+export const disableOffer = async (
+    offerHash: string
+): Promise<invoicesrpc.DisableOfferResponse> => {
+    return await sendCommand<
+        invoicesrpc.IDisableOfferRequest,
+        invoicesrpc.DisableOfferRequest,
+        invoicesrpc.DisableOfferResponse
+    >({
+        request: invoicesrpc.DisableOfferRequest,
+        response: invoicesrpc.DisableOfferResponse,
+        method: 'InvoicesDisableOffer',
+        options: {
+            offer_hash: Base64Utils.hexToBytes(offerHash)
+        }
+    });
+};
+
+/**
+ * @throws
+ */
+export const enableOffer = async (
+    offerHash: string
+): Promise<invoicesrpc.EnableOfferResponse> => {
+    return await sendCommand<
+        invoicesrpc.IEnableOfferRequest,
+        invoicesrpc.EnableOfferRequest,
+        invoicesrpc.EnableOfferResponse
+    >({
+        request: invoicesrpc.EnableOfferRequest,
+        response: invoicesrpc.EnableOfferResponse,
+        method: 'InvoicesEnableOffer',
+        options: {
+            offer_hash: Base64Utils.hexToBytes(offerHash)
+        }
+    });
+};
+
+/**
+ * @throws
+ */
 export const lookupInvoice = async (rHash: string): Promise<lnrpc.Invoice> => {
     const response = await sendCommand<
         lnrpc.IPaymentHash,
