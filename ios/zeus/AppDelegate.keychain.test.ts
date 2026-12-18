@@ -36,9 +36,9 @@ const extractCheck = () => {
 //   save          the app saves an internet password, as after onboarding
 //   check-saved   exit 3 if that saved item was deleted since
 //   write         JS of this install writes a device-local keychain item
-//   ask           KeychainAudit asks whether the reinstall flag is still
+//   ask           ZeusSecureStorage asks whether the reinstall flag is still
 //                 pending; the answers are reported as "asked"
-//   read          KeychainAudit reads the reinstall flag; the answers are
+//   read          ZeusSecureStorage reads the reinstall flag; the answers are
 //                 reported as "read"
 // LOCAL_ITEMS=1 starts with device-local items an earlier install left, and
 // FIRST_UNLOCK_PENDING=1 makes keychain reads fail until unlock or active:1,
@@ -736,13 +736,13 @@ describe('AppDelegate deferred keychain check wiring', () => {
         );
         expect(run).toContain('_localKeychainItemsAtLaunch');
         expect(run).toContain('removeObserver:self');
-        // Releases keychainSurvivedReinstall calls waiting in KeychainAudit.m
+        // Releases keychainSurvivedReinstall calls waiting in ZeusSecureStorage.m
         expect(run).toContain(
             'postNotificationName:kFirstRunKeychainCheckDidRunNotification'
         );
     });
 
-    it('exposes the pending state and notification name KeychainAudit.m waits on', () => {
+    it('exposes the pending state and notification name ZeusSecureStorage.m waits on', () => {
         expect(source).toContain(
             'kFirstRunKeychainCheckDidRunNotification = @"ZeusFirstRunKeychainCheckDidRun"'
         );
@@ -752,7 +752,7 @@ describe('AppDelegate deferred keychain check wiring', () => {
         );
 
         const audit = fs.readFileSync(
-            path.join(__dirname, '..', 'KeychainAudit.m'),
+            path.join(__dirname, '..', 'ZeusSecureStorage.m'),
             'utf8'
         );
         const survived = audit.slice(

@@ -15,36 +15,6 @@ const mockKeychain = {
     failSettingsRead: false
 };
 
-jest.mock('react-native-keychain', () => ({
-    ACCESSIBLE: {
-        AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY:
-            'AccessibleAfterFirstUnlockThisDeviceOnly'
-    },
-    getInternetCredentials: jest.fn(async (server: string, opts?: any) => {
-        // nothing in the synchronizable partition
-        if (opts?.cloudSync === true) return false;
-        if (
-            mockKeychain.failSettingsRead &&
-            server === 'zeus:zeus-settings-v2'
-        ) {
-            throw new Error('Could not decrypt data');
-        }
-        const password = mockKeychain.items.get(server);
-        return password === undefined
-            ? false
-            : { server, username: server, password };
-    }),
-    setInternetCredentials: jest.fn(
-        async (server: string, _username: string, password: string) => {
-            mockKeychain.items.set(server, password);
-            return { service: server, storage: 'fake' };
-        }
-    ),
-    resetInternetCredentials: jest.fn(async (opts: any) => {
-        mockKeychain.items.delete(opts.server);
-    })
-}));
-
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'new-dir') }));
 jest.mock('./LndMobileUtils', () => ({
     optimizeNeutrinoPeers: jest.fn(),
@@ -119,6 +89,38 @@ jest.mock('./TorUtils', () => ({
 jest.mock('../stores/Stores', () => ({
     settingsStore: { settings: {} }
 }));
+
+import { NativeModules } from 'react-native';
+
+NativeModules.ZeusSecureStorage = {
+    get: jest.fn(async (server: string, cloudSync: boolean) => {
+        // nothing in the synchronizable partition
+        if (cloudSync === true) return null;
+        if (
+            mockKeychain.failSettingsRead &&
+            server === 'zeus:zeus-settings-v2'
+        ) {
+            throw new Error('Could not decrypt data');
+        }
+        const value = mockKeychain.items.get(server);
+        return value === undefined ? null : value;
+    }),
+    set: jest.fn(async (server: string, value: string) => {
+        mockKeychain.items.set(server, value);
+        return true;
+    }),
+    remove: jest.fn(async (server: string) => {
+        mockKeychain.items.delete(server);
+        return true;
+    }),
+    listServers: jest.fn(async (cloudSync: boolean) =>
+        cloudSync ? [] : [...mockKeychain.items.keys()]
+    ),
+    wipe: jest.fn(async () => {
+        mockKeychain.items.clear();
+        return true;
+    })
+};
 
 import SettingsStore, { STORAGE_KEY } from '../stores/SettingsStore';
 import { createOnboardingWallet } from './WalletCreationUtils';

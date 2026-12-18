@@ -10,7 +10,7 @@ static const NSTimeInterval kKeychainClearRetryDelay = 0.1;
 
 /**
  Set when a fresh install finds device-local keychain items left by an earlier install on this
- device. JS reads it through KeychainAudit.m and then does not copy the iCloud Keychain
+ device. JS reads it through ZeusSecureStorage.m and then does not copy the iCloud Keychain
  partition back into the device-local one, so a reinstall starts empty as the first-run clear
  intends. Never cleared: the install stays a reinstall.
  */
@@ -26,7 +26,7 @@ static NSString *StandardDefaultsPath(void) {
 }
 
 /**
- Notification AppDelegate posts once a deferred first-run check has run. KeychainAudit.m waits
+ Notification AppDelegate posts once a deferred first-run check has run. ZeusSecureStorage.m waits
  for it before answering keychainSurvivedReinstall, so the name is repeated there.
  */
 static NSString *const kFirstRunKeychainCheckDidRunNotification = @"ZeusFirstRunKeychainCheckDidRun";
@@ -160,7 +160,7 @@ static BOOL RunPendingKeychainCheck(BOOL *pending, BOOL protectedDataAvailable, 
 
 /**
  Whether a deferred first-run check can still set KEYCHAIN_SURVIVED_REINSTALL, so
- keychainSurvivedReinstall in KeychainAudit.m has to wait for it. When HAS_RUN_BEFORE reads YES
+ keychainSurvivedReinstall in ZeusSecureStorage.m has to wait for it. When HAS_RUN_BEFORE reads YES
  through defaults or in the file, the check returns before touching the flag, so its current
  value is final and an existing install launched while locked gets its answer at once. YES is
  never wrong: an unreadable defaults file reads NO, and nothing clears HAS_RUN_BEFORE. Once the
@@ -257,12 +257,12 @@ static BOOL KeychainSurvivedReinstall(NSString *defaultsPath) {
   }
 }
 
-// Read by KeychainAudit.m, which holds keychainSurvivedReinstall until this is NO
+// Read by ZeusSecureStorage.m, which holds keychainSurvivedReinstall until this is NO
 - (BOOL)firstRunKeychainCheckPending {
   return ReinstallFlagPending(_keychainCheckPending, StandardDefaultsPath());
 }
 
-// Read by KeychainAudit.m to answer keychainSurvivedReinstall
+// Read by ZeusSecureStorage.m to answer keychainSurvivedReinstall
 - (BOOL)keychainSurvivedReinstallFlag {
   return KeychainSurvivedReinstall(StandardDefaultsPath());
 }
