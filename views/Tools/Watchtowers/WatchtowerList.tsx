@@ -77,15 +77,22 @@ export default class Watchtowers extends React.Component<
     };
 
     private focusListener?: () => void;
+    private blurListener?: () => void;
     // Only the most recent request may update the screen
     private requestId = 0;
     private unmounted = false;
+    // React Navigation also emits focus on mount, which the mount load
+    // already covers. Reload on focus only after the screen was left.
+    private hasBlurred = false;
 
     componentDidMount() {
-        // Subscribe before the first load so a focus event during it is
-        // not missed and the listener exists before any unmount
+        // Subscribe before the first load so the listeners exist before
+        // any unmount
+        this.blurListener = this.props.navigation.addListener('blur', () => {
+            this.hasBlurred = true;
+        });
         this.focusListener = this.props.navigation.addListener('focus', () => {
-            this.loadWatchtowers();
+            if (this.hasBlurred) this.loadWatchtowers();
         });
         this.loadWatchtowers();
     }
@@ -93,10 +100,10 @@ export default class Watchtowers extends React.Component<
     componentWillUnmount() {
         this.unmounted = true;
         this.requestId++;
-        if (this.focusListener) {
-            this.focusListener();
-            this.focusListener = undefined;
-        }
+        this.focusListener?.();
+        this.blurListener?.();
+        this.focusListener = undefined;
+        this.blurListener = undefined;
     }
 
     private isCurrent = (requestId: number) =>
@@ -104,7 +111,9 @@ export default class Watchtowers extends React.Component<
 
     loadWatchtowers = async (refreshing = false) => {
         const requestId = ++this.requestId;
-        this.setState({ loading: true, refreshing, error: '' });
+        // Keep a previous error until this request settles, so a retry
+        // does not flash the empty state
+        this.setState({ loading: true, refreshing });
 
         try {
             const response: WatchtowerListResponse = requireWatchtowerResult(
@@ -117,7 +126,8 @@ export default class Watchtowers extends React.Component<
                     : [],
                 loading: false,
                 loaded: true,
-                refreshing: false
+                refreshing: false,
+                error: ''
             });
         } catch (error: any) {
             if (!this.isCurrent(requestId)) return;
@@ -357,7 +367,7 @@ export default class Watchtowers extends React.Component<
                             <View style={{ marginRight: 8 }}>
                                 <LoadingIndicator size={24} />
                             </View>
-                        ) : loaded && !error ? (
+                        ) : !loading && loaded && !error ? (
                             <AddButton />
                         ) : undefined
                     }

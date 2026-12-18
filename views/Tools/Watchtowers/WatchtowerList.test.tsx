@@ -14,11 +14,20 @@ jest.mock('../../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
-jest.mock('../../../components/Header', () => () => null);
+jest.mock('../../../components/Header', () => ({ rightComponent }: any) => (
+    <>{rightComponent}</>
+));
 jest.mock('../../../components/Button', () => {
     const { Pressable, Text } = require('react-native');
+    // Like the real Button, press does not wait for the handler's promise
     return ({ title, onPress, disabled }: any) => (
-        <Pressable role="button" onPress={onPress} disabled={disabled}>
+        <Pressable
+            role="button"
+            onPress={() => {
+                onPress?.();
+            }}
+            disabled={disabled}
+        >
             <Text>{title}</Text>
         </Pressable>
     );
@@ -112,6 +121,7 @@ describe('WatchtowerList', () => {
             .mockReturnValueOnce(second.promise);
 
         const { navigation } = await renderList();
+        await act(async () => navigation.listeners.blur());
         await act(async () => navigation.listeners.focus());
 
         await act(async () => second.resolve({ towers: [TOWER] }));
@@ -131,6 +141,7 @@ describe('WatchtowerList', () => {
             .mockReturnValueOnce(second.promise);
 
         const { navigation } = await renderList();
+        await act(async () => navigation.listeners.blur());
         await act(async () => navigation.listeners.focus());
 
         await act(async () => second.resolve({ towers: [TOWER] }));
@@ -150,12 +161,16 @@ describe('WatchtowerList', () => {
             'focus',
             expect.any(Function)
         );
+        expect(navigation.addListener).toHaveBeenCalledWith(
+            'blur',
+            expect.any(Function)
+        );
 
         await view.unmount();
-        expect(navigation.unsubscribe).toHaveBeenCalledTimes(1);
+        expect(navigation.unsubscribe).toHaveBeenCalledTimes(2);
 
         await act(async () => pending.resolve({ towers: [TOWER] }));
-        expect(navigation.addListener).toHaveBeenCalledTimes(1);
+        expect(navigation.addListener).toHaveBeenCalledTimes(2);
     });
 
     it('shows the empty message only after loading finishes', async () => {
@@ -260,5 +275,61 @@ describe('WatchtowerList', () => {
         expect(
             screen.getByText('views.Tools.watchtowers.status.mixed')
         ).toBeTruthy();
+    });
+
+    it('loads once on mount and again only after the screen was left', async () => {
+        listWatchtowers.mockResolvedValue({ towers: [TOWER] });
+        const { navigation } = await renderList();
+        await flush();
+
+        // React Navigation emits focus on mount as well
+        await act(async () => navigation.listeners.focus());
+        expect(listWatchtowers).toHaveBeenCalledTimes(1);
+
+        await act(async () => navigation.listeners.blur());
+        await act(async () => navigation.listeners.focus());
+        expect(listWatchtowers).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the error while a retry is in flight', async () => {
+        listWatchtowers.mockRejectedValueOnce(new Error('offline'));
+        await renderList();
+        await flush();
+
+        const pending = deferred();
+        listWatchtowers.mockReturnValueOnce(pending.promise);
+        await fireEvent.press(
+            screen.getByRole('button', { name: 'general.retry' })
+        );
+
+        expect(screen.getByText('offline')).toBeTruthy();
+        expect(
+            screen.queryByText('views.Tools.watchtowers.noWatchtowers')
+        ).toBeNull();
+
+        await act(async () => pending.resolve({ towers: [TOWER] }));
+        expect(screen.queryByText('offline')).toBeNull();
+        expect(screen.getByText(PUBKEY_HEX)).toBeTruthy();
+    });
+
+    it('keeps Add hidden while refreshing from an error', async () => {
+        listWatchtowers.mockRejectedValueOnce(new Error('offline'));
+        await renderList();
+        await flush();
+        expect(screen.queryByLabelText('general.add')).toBeNull();
+
+        const pending = deferred();
+        listWatchtowers.mockReturnValueOnce(pending.promise);
+        await act(async () => {
+            refreshControl().props.onRefresh();
+        });
+
+        expect(screen.queryByLabelText('general.add')).toBeNull();
+        expect(
+            screen.queryByText('views.Tools.watchtowers.noWatchtowers')
+        ).toBeNull();
+
+        await act(async () => pending.resolve({ towers: [] }));
+        expect(screen.getByLabelText('general.add')).toBeTruthy();
     });
 });
