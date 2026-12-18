@@ -528,12 +528,21 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             }
 
             applySystemNavigationBarTheme();
+            // A failed read leaves the in-memory defaults, which carry no
+            // PIN or passphrase, so loginRequired() cannot see the user's
+            // lock. Neither start the session (it would outlive the next
+            // successful read and skip the Lockscreen on wallet selection)
+            // nor open POS or a wallet on them: fall through to the
+            // no-wallet route until a read succeeds.
+            const settingsUnknown = SettingsStore.settingsLoadFailed;
             const loginRequired = SettingsStore.loginRequired();
             const posEnabled =
+                !settingsUnknown &&
                 settings?.pos?.posEnabled &&
                 settings.pos.posEnabled !== PosEnabled.Disabled;
 
-            if (!loginRequired) SettingsStore.setLoginStatus(true);
+            if (!loginRequired && !settingsUnknown)
+                SettingsStore.setLoginStatus(true);
 
             if (posEnabled && posStatus === 'inactive' && loginRequired) {
                 navigation.navigate('Lockscreen', { shareIntentData });
@@ -556,6 +565,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             } else if (loginRequired) {
                 navigation.navigate('Lockscreen', { shareIntentData });
             } else if (
+                !settingsUnknown &&
                 settings &&
                 settings.nodes &&
                 settings.nodes.length > 0

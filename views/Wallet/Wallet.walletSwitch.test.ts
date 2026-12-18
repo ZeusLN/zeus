@@ -582,6 +582,52 @@ describe('session start', () => {
         );
     });
 
+    // A failed read leaves the defaults (no PIN) in memory. Logging in on
+    // them would keep the session unlocked once the next read restores the
+    // PIN (#6095).
+    it('does not start the session when the settings read failed', async () => {
+        const { settings, view, runner, refresh } = setup(1, {
+            realLogin: true
+        });
+        const stored = {
+            ...settings.settings,
+            pinVerifier: await deriveVerifier('1234', Buffer.alloc(16, 1))
+        };
+        view.props.navigation.reset = jest.fn();
+        jest.spyOn(view, 'fetchData');
+        // without the PIN, and with wallets and POS still in memory, so
+        // only the failed-read guard keeps them from opening
+        settings.settings = {
+            ...settings.settings,
+            pos: { posEnabled: 'standalone' }
+        };
+        settings.settingsLoadFailed = true;
+
+        await runner.run(refresh);
+
+        expect(settings.loggedIn).toBe(false);
+        expect(settings.sessionStarted()).toBe(false);
+        expect(settings.posStatus).toBe('unselected');
+        expect(view.fetchData).not.toHaveBeenCalled();
+        expect(view.props.navigation.navigate).not.toHaveBeenCalled();
+        expect(view.props.navigation.reset).toHaveBeenCalledWith({
+            index: 0,
+            routes: [{ name: 'IntroSplash' }]
+        });
+
+        // the next read succeeds and the PIN is back
+        settings.settings = stored;
+        settings.settingsLoadFailed = false;
+
+        await runner.run(refresh);
+
+        expect(settings.loggedIn).toBe(false);
+        expect(view.props.navigation.navigate).toHaveBeenCalledWith(
+            'Lockscreen',
+            { shareIntentData: undefined }
+        );
+    });
+
     // The shared image is read before the login check, from the app that
     // shared it. A sending app that never serves it must not keep start-up
     // from opening the Lockscreen.
