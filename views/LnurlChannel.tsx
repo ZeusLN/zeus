@@ -16,7 +16,6 @@ import {
     ErrorMessage
 } from '../components/SuccessErrorMessage';
 
-import ChannelsStore from '../stores/ChannelsStore';
 import NodeInfoStore from '../stores/NodeInfoStore';
 
 import { getLnurlHost, isLnurlCallbackAllowed } from '../utils/LnurlPayUtils';
@@ -28,7 +27,6 @@ import BackendUtils from '../utils/BackendUtils';
 
 interface LnurlChannelProps {
     navigation: NativeStackNavigationProp<any, any>;
-    ChannelsStore: ChannelsStore;
     NodeInfoStore: NodeInfoStore;
     route: Route<'LnurlChannel', { lnurlParams: any }>;
 }
@@ -39,18 +37,25 @@ interface LnurlChannelState {
     node_pubkey_string: string;
     host: string;
     k1: string;
-    connectingToPeer: boolean;
+    loading: boolean;
     peerSuccess: boolean;
     lnurlChannelSuccess: boolean;
     errorMsgPeer: string;
 }
 
-@inject('ChannelsStore', 'NodeInfoStore')
+@inject('NodeInfoStore')
 @observer
-export default class LnurlChannel extends React.Component<
+export class LnurlChannelView extends React.Component<
     LnurlChannelProps,
     LnurlChannelState
 > {
+    // synchronous guards - state updates are batched, so a second press or
+    // switch toggle can land before a `loading` or `lnurlChannelSuccess`
+    // update commits
+    private requestInFlight = false;
+    private channelRequested = false;
+    private unmounted = false;
+
     constructor(props: LnurlChannelProps) {
         super(props);
 
@@ -63,7 +68,7 @@ export default class LnurlChannel extends React.Component<
                 node_pubkey_string: '',
                 host: '',
                 k1: '',
-                connectingToPeer: false,
+                loading: false,
                 peerSuccess: false,
                 lnurlChannelSuccess: false,
                 errorMsgPeer: ''
@@ -83,66 +88,108 @@ export default class LnurlChannel extends React.Component<
         const lnurl = route.params?.lnurlParams;
 
         const { pubkey, host } = NodeUriUtils.processNodeUri(lnurl.uri);
+        // LUD-02 requires node_key@ip:port; without a host there is
+        // nothing to dial
+        if (!host) {
+            throw new Error(localeString('views.OpenChannel.hostRequired'));
+        }
+        // Refuse a callback that would reach internal infrastructure or
+        // leak in cleartext (SSRF-by-callback) here, so Connect stays
+        // disabled and the peer is never dialed for a request that would
+        // be refused
+        if (!isLnurlCallbackAllowed(lnurl.callback).ok) {
+            throw new Error(localeString('utils.lnurl.unsafeCallback'));
+        }
         return {
-            uri: lnurl.uri,
             domain: getLnurlHost(lnurl.callback),
             node_pubkey_string: pubkey,
             host,
             k1: lnurl.k1,
-            localnodeids: [],
-            localnodeid: '',
             privateChannel: true,
-            connectingToPeer: false,
+            loading: false,
             peerSuccess: false,
             lnurlChannelSuccess: false,
-            errorMsgPeer: 'Error'
+            errorMsgPeer: ''
         };
     }
 
-    triggerConnect() {
-        const { node_pubkey_string, host } = this.state;
-        this.setState({ connectingToPeer: true });
+    componentWillUnmount() {
+        this.unmounted = true;
+    }
 
-        BackendUtils.connectPeer({
+    // only contact the service-supplied peer after explicit user confirmation
+    private handleConnectPress = async () => {
+        if (this.requestInFlight || this.channelRequested) return;
+        this.requestInFlight = true;
+        this.setState({ loading: true, errorMsgPeer: '' });
+
+        try {
+            const connected = await this.triggerConnect();
+            // the user backed out while the connect was pending
+            if (!connected || this.unmounted) return;
+
+            const accepted = await this.sendValues();
+            if (accepted) await this.persistPeer();
+        } catch (error: any) {
+            this.setState({ errorMsgPeer: error.toString() });
+        } finally {
+            this.requestInFlight = false;
+            this.setState({ loading: false });
+        }
+    };
+
+    private connectPeer = (perm: boolean) => {
+        const { node_pubkey_string, host } = this.state;
+        return BackendUtils.connectPeer({
             addr: {
                 pubkey: node_pubkey_string,
                 host
-            }
-        })
+            },
+            perm
+        });
+    };
+
+    // The service accepted the request and will open a channel to us. LDK
+    // Node only persists the peer of an inbound channel when the graph has
+    // an address for it, so persist it here or the channel may not
+    // reconnect after a restart. Other backends are already connected and
+    // treat this as a no-op or an 'already connected' error.
+    private persistPeer = async () => {
+        try {
+            await this.connectPeer(true);
+        } catch {
+            // best effort: the channel request already succeeded
+        }
+    };
+
+    triggerConnect(): Promise<boolean> {
+        // don't persist a peer the user hasn't opened a channel with
+        return this.connectPeer(false)
             .then(() => {
-                this.setState({ connectingToPeer: false });
                 this.setState({ peerSuccess: true });
+                return true;
             })
             .catch((error: any) => {
-                // handle error
-                const msg = error.toString();
-                this.setState({
-                    connectingToPeer: false,
-                    errorMsgPeer: msg,
-                    peerSuccess: msg.includes('already')
-                });
+                // handle error - branch on the error itself, not on
+                // this.state.errorMsgPeer, which setState does not
+                // update synchronously
+                const errorMsgPeer = error.toString();
+                this.setState({ errorMsgPeer });
+
+                // we're already connected to the peer, so we can proceed
+                if (errorMsgPeer.includes('already')) {
+                    this.setState({ peerSuccess: true });
+                    return true;
+                }
+
+                return false;
             });
     }
-    componentDidMount() {
-        this.triggerConnect();
-    }
 
-    sendValues() {
+    async sendValues(): Promise<boolean> {
         const { route, NodeInfoStore } = this.props;
         const { domain, k1 } = this.state;
         const lnurl = route.params?.lnurlParams;
-        if (!isLnurlCallbackAllowed(lnurl.callback).ok) {
-            // Never fetch a callback that would reach internal infrastructure
-            // or leak in cleartext (SSRF-by-callback)
-            Alert.alert(
-                localeString('general.error'),
-                localeString('utils.lnurl.unsafeCallback'),
-                [{ text: localeString('general.ok'), onPress: () => void 0 }],
-                { cancelable: false }
-            );
-            return;
-        }
-
         const u = url.parse(lnurl.callback);
         const qs = querystring.parse(u.query);
         qs.k1 = k1;
@@ -155,42 +202,77 @@ export default class LnurlChannel extends React.Component<
         u.search = querystring.stringify(qs);
         u.query = querystring.stringify(qs);
 
-        fetchLnurlUrl(url.format(u))
-            .then((response: any) => {
-                try {
-                    const data = response.json();
-                    return data;
-                } catch (err) {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ errorMsgPeer: response.text() });
-                    return { status: 'ERROR', reason: response.text() };
+        let reason: string;
+        try {
+            const response = await fetchLnurlUrl(url.format(u));
+            const httpStatus = response?.info?.()?.status;
+            const httpOk =
+                typeof httpStatus === 'number' &&
+                httpStatus >= 200 &&
+                httpStatus < 300;
+            const fallbackReason =
+                !httpOk && typeof httpStatus === 'number'
+                    ? `HTTP ${httpStatus}`
+                    : localeString('error.unexpectedResponse');
+
+            let data: any;
+            let parsed = false;
+            try {
+                data = response.json();
+                parsed = true;
+            } catch {
+                // fall back to text body below
+            }
+
+            if (parsed) {
+                // LUD-02 requires a 2xx response with {"status": "OK"}
+                if (httpOk && data?.status === 'OK') {
+                    this.channelRequested = true;
+                    if (!this.unmounted) {
+                        this.setState({
+                            peerSuccess: false,
+                            lnurlChannelSuccess: true
+                        });
+                    }
+                    return true;
                 }
-            })
-            .catch((err: any) => ({
-                status: 'ERROR',
-                reason: err.message
-            }))
-            .then((data: any) => {
-                if (data.status === 'ERROR') {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ errorMsgPeer: data.reason });
-                    Alert.alert(
-                        `[error] ${domain} says:`,
-                        data.reason,
-                        [
-                            {
-                                text: localeString('general.ok'),
-                                onPress: () => void 0
-                            }
-                        ],
-                        { cancelable: false }
-                    );
-                    return;
-                } else {
-                    this.setState({ peerSuccess: false });
-                    this.setState({ lnurlChannelSuccess: true });
+
+                const serviceReason = [
+                    data?.reason,
+                    data?.detail,
+                    data?.error,
+                    data?.message
+                ].find(
+                    (v: any) => typeof v === 'string' && v.trim().length > 0
+                );
+                reason = serviceReason ? serviceReason.trim() : fallbackReason;
+            } else {
+                const text =
+                    typeof response?.text === 'function' ? response.text() : '';
+                reason =
+                    (typeof text === 'string' && text.trim()) || fallbackReason;
+            }
+        } catch (err: any) {
+            reason =
+                err?.message ||
+                err?.toString?.() ||
+                localeString('error.unexpectedResponse');
+        }
+
+        if (this.unmounted) return false;
+        this.setState({ peerSuccess: false, errorMsgPeer: reason });
+        Alert.alert(
+            `[error] ${domain} says:`,
+            reason,
+            [
+                {
+                    text: localeString('general.ok'),
+                    onPress: () => void 0
                 }
-            });
+            ],
+            { cancelable: false }
+        );
+        return false;
     }
 
     render() {
@@ -198,9 +280,11 @@ export default class LnurlChannel extends React.Component<
         const {
             domain,
             privateChannel,
+            loading,
             peerSuccess,
             lnurlChannelSuccess,
-            errorMsgPeer
+            errorMsgPeer,
+            node_pubkey_string
         } = this.state;
         const lnurl = route.params?.lnurlParams;
 
@@ -263,11 +347,19 @@ export default class LnurlChannel extends React.Component<
                             </Text>
                             <Switch
                                 value={!privateChannel}
-                                onValueChange={() =>
+                                disabled={loading || lnurlChannelSuccess}
+                                onValueChange={() => {
+                                    if (
+                                        this.requestInFlight ||
+                                        this.channelRequested
+                                    ) {
+                                        return;
+                                    }
                                     this.setState({
-                                        privateChannel: !privateChannel
-                                    })
-                                }
+                                        privateChannel:
+                                            !this.state.privateChannel
+                                    });
+                                }}
                             />
                         </>
                     </View>
@@ -279,15 +371,17 @@ export default class LnurlChannel extends React.Component<
                                 size: 25,
                                 color: themeColor('background')
                             }}
-                            onPress={() => {
-                                this.sendValues();
-                            }}
-                            disabled={!peerSuccess}
+                            onPress={this.handleConnectPress}
+                            disabled={
+                                loading ||
+                                lnurlChannelSuccess ||
+                                !node_pubkey_string
+                            }
                         />
                     </View>
 
                     <View style={styles.content}>
-                        {this.state.connectingToPeer && <LoadingIndicator />}
+                        {loading && <LoadingIndicator />}
                         {peerSuccess && (
                             <SuccessMessage
                                 message={localeString(
@@ -317,6 +411,19 @@ export default class LnurlChannel extends React.Component<
             </Screen>
         );
     }
+}
+
+// The screen copies the request into state when it mounts, and navigate()
+// to an open LnurlChannel only swaps its route params. Keying the screen by
+// the request mounts a new instance for a new link, so the node that is
+// shown is the one dialed, and the callback goes out with its own k1.
+export default function LnurlChannel(props: LnurlChannelProps) {
+    return (
+        <LnurlChannelView
+            key={JSON.stringify(props.route?.params?.lnurlParams)}
+            {...props}
+        />
+    );
 }
 
 const styles = StyleSheet.create({
