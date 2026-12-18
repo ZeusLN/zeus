@@ -62,3 +62,27 @@ describe('CollapsedQR enlarged view', () => {
         expect(codesDrawn()).toBe(2);
     });
 });
+
+// The copy button copies a secret through copySensitive only when told
+describe('CollapsedQR copy button', () => {
+    const copyButton = () =>
+        screen.container.queryAll((n: any) => n.type === 'CopyButton')[0];
+
+    it('marks the copy sensitive when the QR holds a secret', async () => {
+        await render(
+            <CollapsedQR value="zprv-secret" expanded hideText sensitive />
+        );
+
+        expect(copyButton().props).toMatchObject({
+            copyValue: 'zprv-secret',
+            sensitive: true
+        });
+    });
+
+    it('leaves an ordinary copy as it is', async () => {
+        await render(<CollapsedQR value="lnbc1invoice" expanded hideText />);
+
+        expect(copyButton().props.copyValue).toBe('lnbc1invoice');
+        expect(copyButton().props.sensitive).toBeFalsy();
+    });
+});

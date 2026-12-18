@@ -251,7 +251,12 @@ export default class NWCConnectionQR extends React.Component<
             </Text>
 
             <View style={styles.qrCard}>
-                <CollapsedQR value={nostrUrl} hideText={true} expanded />
+                <CollapsedQR
+                    value={nostrUrl}
+                    hideText={true}
+                    expanded
+                    sensitive
+                />
             </View>
 
             {this.isViewOnly ? (

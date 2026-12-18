@@ -2492,3 +2492,29 @@ describe('WalletConfiguration', () => {
         });
     });
 });
+
+describe('WalletConfiguration saved lndhub account QR', () => {
+    // The account QR holds the login and the password
+    it('marks the account address sensitive for the copy button', async () => {
+        await renderView(
+            {
+                implementation: 'lndhub',
+                lndhubUrl: 'https://lndhub.example.com',
+                existingAccount: true,
+                username: 'alice',
+                password: 'secret',
+                certVerification: true
+            },
+            { saved: true }
+        );
+
+        const qrCodes = screen.container.queryAll(
+            (n: any) => n.type === 'CollapsedQR'
+        );
+        expect(qrCodes).toHaveLength(1);
+        expect(qrCodes[0].props).toMatchObject({
+            value: 'lndhub://alice:secret@https://lndhub.example.com',
+            sensitive: true
+        });
+    });
+});
