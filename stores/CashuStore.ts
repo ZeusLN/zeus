@@ -5270,7 +5270,14 @@ export default class CashuStore {
                 this.onDemandMintUrls = cdkMintUrls.filter(
                     (cdkKey) => !localNorm.has(this.normalizeMintUrl(cdkKey))
                 );
-                const pendingRestoreMints = await this.getPendingRestoreMints();
+                const isCurrent = () =>
+                    !this.walletChangedSince(session, lndDir);
+                if (!isCurrent()) return;
+
+                const pendingRestoreMints = await this.getPendingRestoreMints(
+                    lndDir
+                );
+                if (!isCurrent()) return;
 
                 for (const mintUrl of localMintUrls) {
                     const inCdk = cdkMintUrls.some(
@@ -5280,7 +5287,12 @@ export default class CashuStore {
                     );
                     if (!inCdk) {
                         // Restore any existing funds for this mint
-                        await this.addMintAndRestore(mintUrl, lndDir);
+                        await this.addMintAndRestore(
+                            mintUrl,
+                            lndDir,
+                            isCurrent
+                        );
+                        if (!isCurrent()) return;
                     } else if (
                         pendingRestoreMints.includes(
                             this.normalizeMintUrl(mintUrl)
