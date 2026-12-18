@@ -46,6 +46,19 @@ const activityItem = (timestamp: number) => ({
     getDate: new Date(timestamp * 1000)
 });
 
+const deferred = (value?: any) => {
+    let settle = () => {};
+    const fn = jest.fn(
+        () =>
+            new Promise<any>((resolve) => {
+                settle = () => resolve(value);
+            })
+    );
+    return { fn, resolve: () => settle() };
+};
+
+const flushPromises = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe('ActivityStore scoped LND fetches', () => {
     beforeEach(() => {
         (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(true);
@@ -254,6 +267,263 @@ describe('ActivityStore scoped LND fetches', () => {
             refreshedInvoice,
             refreshedPayment
         ]);
+    });
+
+    it('loads Cashu and swaps alongside the node calls, one node call at a time', async () => {
+        (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(false);
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
+
+        try {
+            const getPayments = deferred();
+            const getTransactions = deferred();
+            const getInvoices = deferred();
+            const loadTransactions = deferred();
+            const fetchAndUpdateSwaps = deferred();
+            const cashuStore = {
+                checkPendingItems: jest.fn(),
+                loadTransactions: loadTransactions.fn,
+                cdkInvoices: [],
+                payments: [],
+                cdkPayments: [],
+                invoices: []
+            };
+            const store = new ActivityStore(
+                {
+                    implementation: 'ldk-node',
+                    settings: { ecash: { enableCashu: true } }
+                } as any,
+                { payments: [], getPayments: getPayments.fn } as any,
+                { invoices: [], getInvoices: getInvoices.fn } as any,
+                {
+                    transactions: [],
+                    getTransactions: getTransactions.fn
+                } as any,
+                cashuStore as any,
+                {
+                    swaps: [],
+                    fetchAndUpdateSwaps: fetchAndUpdateSwaps.fn
+                } as any,
+                { nodeInfo: {} } as any
+            );
+
+            const pending = store.getActivityAndFilter(
+                undefined,
+                DEFAULT_FILTERS
+            );
+
+            expect(getPayments.fn).toHaveBeenCalledTimes(1);
+            expect(loadTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(fetchAndUpdateSwaps.fn).toHaveBeenCalledTimes(1);
+            expect(getTransactions.fn).not.toHaveBeenCalled();
+            expect(getInvoices.fn).not.toHaveBeenCalled();
+
+            getPayments.resolve();
+            await flushPromises();
+            expect(getTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(getInvoices.fn).not.toHaveBeenCalled();
+
+            getTransactions.resolve();
+            await flushPromises();
+            expect(getInvoices.fn).toHaveBeenCalledTimes(1);
+
+            getInvoices.resolve();
+            loadTransactions.resolve();
+            fetchAndUpdateSwaps.resolve();
+            await pending;
+        } finally {
+            (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(true);
+            (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(
+                false
+            );
+            (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(
+                false
+            );
+        }
+    });
+
+    it('runs each scoped LND fetch with its canonical refresh, one pair at a time', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
+
+        try {
+            const scopedPayment = activityItem(3);
+            const scopedInvoice = activityItem(4);
+            const fetchPayments = deferred([scopedPayment]);
+            const getPayments = deferred();
+            const getTransactions = deferred();
+            const fetchInvoices = deferred({
+                invoices: [scopedInvoice],
+                count: 1
+            });
+            const getInvoices = deferred();
+            const fetchAndUpdateSwaps = deferred();
+            const store = new ActivityStore(
+                { implementation: 'lnd', settings: {} } as any,
+                {
+                    payments: [],
+                    getPayments: getPayments.fn,
+                    fetchPayments: fetchPayments.fn
+                } as any,
+                {
+                    invoices: [],
+                    getInvoices: getInvoices.fn,
+                    fetchInvoices: fetchInvoices.fn
+                } as any,
+                {
+                    transactions: [],
+                    getTransactions: getTransactions.fn
+                } as any,
+                { checkPendingItems: jest.fn() } as any,
+                {
+                    swaps: [],
+                    fetchAndUpdateSwaps: fetchAndUpdateSwaps.fn
+                } as any,
+                { nodeInfo: { version: '0.20.0-beta' } } as any
+            );
+
+            const pending = store.getActivityAndFilter(undefined, {
+                ...DEFAULT_FILTERS,
+                startDate: new Date(2024, 4, 10),
+                endDate: new Date(2024, 4, 12)
+            });
+
+            expect(fetchPayments.fn).toHaveBeenCalledTimes(1);
+            expect(getPayments.fn).toHaveBeenCalledTimes(1);
+            expect(fetchAndUpdateSwaps.fn).toHaveBeenCalledTimes(1);
+            expect(getTransactions.fn).not.toHaveBeenCalled();
+
+            fetchPayments.resolve();
+            await flushPromises();
+            // the canonical payments refresh is still out
+            expect(getTransactions.fn).not.toHaveBeenCalled();
+
+            getPayments.resolve();
+            await flushPromises();
+            expect(getTransactions.fn).toHaveBeenCalledTimes(1);
+            expect(fetchInvoices.fn).not.toHaveBeenCalled();
+
+            getTransactions.resolve();
+            await flushPromises();
+            expect(fetchInvoices.fn).toHaveBeenCalledTimes(1);
+            expect(getInvoices.fn).toHaveBeenCalledTimes(1);
+
+            fetchInvoices.resolve();
+            getInvoices.resolve();
+            fetchAndUpdateSwaps.resolve();
+            await pending;
+
+            expect(store.activity).toEqual([scopedInvoice, scopedPayment]);
+        } finally {
+            (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(
+                false
+            );
+        }
+    });
+
+    it('scopes payments but not invoices when only a start date is set', async () => {
+        const canonicalPayment = activityItem(1);
+        const canonicalInvoice = activityItem(2);
+        const scopedPayment = activityItem(3);
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [canonicalPayment],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([scopedPayment])
+            } as any,
+            {
+                invoices: [canonicalInvoice],
+                getInvoices: jest.fn(),
+                fetchInvoices: jest.fn()
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        await store.getActivityAndFilter(undefined, {
+            ...DEFAULT_FILTERS,
+            startDate: new Date(2024, 4, 10)
+        });
+
+        expect(store.activity).toEqual([scopedPayment, canonicalInvoice]);
+    });
+
+    it('shows no invoices when the scoped invoice fetch fails', async () => {
+        const scopedPayment = activityItem(3);
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([scopedPayment])
+            } as any,
+            {
+                // the canonical invoices fall outside the selected range
+                invoices: [activityItem(2)],
+                getInvoices: jest.fn(),
+                fetchInvoices: jest
+                    .fn()
+                    .mockRejectedValue(new Error('Request timeout'))
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        await store.getActivityAndFilter(undefined, {
+            ...DEFAULT_FILTERS,
+            endDate: new Date(2024, 4, 12)
+        });
+
+        expect(store.activity).toEqual([scopedPayment]);
+    });
+
+    it('waits for the canonical invoice refresh on a scoped load', async () => {
+        let resolveCanonical = () => {};
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([])
+            } as any,
+            {
+                invoices: [],
+                getInvoices: jest.fn(
+                    () =>
+                        new Promise<void>((resolve) => {
+                            resolveCanonical = resolve;
+                        })
+                ),
+                fetchInvoices: jest
+                    .fn()
+                    .mockResolvedValue({ invoices: [], count: 0 })
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+
+        let settled = false;
+        const pending = store
+            .getActivityAndFilter(undefined, {
+                ...DEFAULT_FILTERS,
+                endDate: new Date(2024, 4, 12)
+            })
+            .then(() => {
+                settled = true;
+            });
+
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(settled).toBe(false);
+
+        resolveCanonical();
+        await pending;
+        expect(settled).toBe(true);
     });
 });
 
