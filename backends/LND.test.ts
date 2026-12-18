@@ -216,12 +216,15 @@ describe('LND.createInvoice', () => {
 });
 
 describe('LND.watchInvoicePaid', () => {
+    // LND's REST API returns the preimage in base64; callers get hex
+    const PREIMAGE = '0f'.repeat(32);
     // a settled lookupInvoice result paying `sats`
     const settled = (sats: number) => ({
         settled: true,
         state: 'SETTLED',
         amt_paid_sat: String(sats),
-        payment_request: 'lnbc1test'
+        payment_request: 'lnbc1test',
+        r_preimage: Buffer.from(PREIMAGE, 'hex').toString('base64')
     });
     const open = () => ({ settled: false, state: 'OPEN', value: '7100' });
 
@@ -256,8 +259,23 @@ describe('LND.watchInvoicePaid', () => {
         expect(onPaid).toHaveBeenCalledTimes(1);
         expect(onPaid).toHaveBeenCalledWith({
             amountSat: 7100,
-            tx: 'lnbc1test'
+            tx: 'lnbc1test',
+            preimage: PREIMAGE
         });
+    });
+
+    it('passes no preimage when the node returns none', async () => {
+        lookupInvoice.mockResolvedValue({
+            ...settled(7100),
+            r_preimage: null
+        });
+        const onPaid = jest.fn();
+        lnd.watchInvoicePaid({ rHash: 'AQID' }, onPaid);
+
+        await tick();
+
+        expect(onPaid).toHaveBeenCalledTimes(1);
+        expect(onPaid.mock.calls[0][0].preimage).toBeUndefined();
     });
 
     it('fires when the node invoice is for less than the Receive amount', async () => {
@@ -271,7 +289,8 @@ describe('LND.watchInvoicePaid', () => {
 
         expect(onPaid).toHaveBeenCalledWith({
             amountSat: 900,
-            tx: 'lnbc1test'
+            tx: 'lnbc1test',
+            preimage: PREIMAGE
         });
     });
 

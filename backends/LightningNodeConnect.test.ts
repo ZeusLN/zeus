@@ -1622,6 +1622,7 @@ describe('LightningNodeConnect', () => {
         });
 
         it('reports the settlement of the watched invoice', async () => {
+            const preimage = '0f'.repeat(32);
             const { onPaid } = await watch();
 
             emit(update(WATCHED, { settled: false }));
@@ -1632,7 +1633,7 @@ describe('LightningNodeConnect', () => {
                     settled: true,
                     amt_paid_sat: '300000',
                     payment_request: 'lnbc3m1watched',
-                    r_preimage: 'cHJlaW1hZ2U='
+                    r_preimage: Buffer.from(preimage, 'hex').toString('base64')
                 })
             );
 
@@ -1640,7 +1641,7 @@ describe('LightningNodeConnect', () => {
             expect(onPaid).toHaveBeenCalledWith({
                 amountSat: 300000,
                 tx: 'lnbc3m1watched',
-                preimage: 'cHJlaW1hZ2U='
+                preimage
             });
             expect(listenerCount()).toBe(0);
         });

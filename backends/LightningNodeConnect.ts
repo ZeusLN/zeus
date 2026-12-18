@@ -1265,7 +1265,10 @@ export default class LightningNodeConnect {
                         onPaid({
                             amountSat: Number(result.amt_paid_sat),
                             tx: result.payment_request,
+                            // bytes fields are base64 in the node's JSON
                             preimage: result.r_preimage
+                                ? Base64Utils.base64ToHex(result.r_preimage)
+                                : undefined
                         });
                     }
                 } catch (error) {

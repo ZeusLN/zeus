@@ -1,6 +1,7 @@
 // The custom tip amount field on a standalone POS order. Left empty, the tip
 // is 21% of the subtotal in sats whatever the display units are (#5854).
-// Mounts the real Order view; child components are host elements.
+// Mounts the real Order view; child components are host elements. Also covers
+// the payment row of the receipt printed for a paid order (#5835).
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
@@ -49,7 +50,7 @@ import OrderView from './Order';
 
 // A $5.00 order at $100,000 per BTC: the subtotal is 5,000 sats and the
 // default tip is 1,050 sats, $1.05 or 0.00001050 BTC
-const mountOrder = async (units: string) => {
+const mountOrder = async (units: string, payment?: any) => {
     const navigation = { navigate: jest.fn(), goBack: jest.fn() };
     const order = {
         id: 'order-1',
@@ -61,7 +62,8 @@ const mountOrder = async (units: string) => {
             }
         ],
         total_money: { amount: 500, sats: 0 },
-        total_tax_money: { amount: 0 }
+        total_tax_money: { amount: 0 },
+        payment
     };
     await render(
         <OrderView
@@ -176,5 +178,73 @@ describe('Order custom tip amount left empty', () => {
                 .trim();
         expect(row('pos.views.Order.tipFiat')).toBe('$1.05');
         expect(row('pos.views.Order.totalFiat')).toBe('$6.05');
+    });
+});
+
+describe('Order receipt payment row', () => {
+    const PREIMAGE = '0f'.repeat(32);
+    const PAYMENT_HASH = 'ab'.repeat(32);
+    const TXID = 'cd'.repeat(32);
+    const PAYMENT_REQUEST = 'lnbcrt50u1test';
+
+    const originalOS = Platform.OS;
+    beforeEach(() => {
+        jest.clearAllMocks();
+        Platform.OS = 'android';
+    });
+    afterEach(() => {
+        Platform.OS = originalOS;
+    });
+
+    // the label and value printed below the payment type
+    const printedPayment = async (payment: any) => {
+        await mountOrder('sats', {
+            orderId: 'order-1',
+            orderTotal: '5000',
+            orderTip: '0',
+            exchangeRate: '$100,000.00 BTC/USD',
+            rate: 100000,
+            ...payment
+        });
+        await act(async () =>
+            button('pos.views.Order.printReceipt').props.onPress()
+        );
+        const { html } = (RNPrint.print as jest.Mock).mock.calls[0][0];
+        const cells = [...html.matchAll(/<td[^>]*>([^<]*)<\/td>/g)].map(
+            ([, text]) => text.trim()
+        );
+        const type = cells.indexOf('pos.views.Order.paymentType');
+        expect(type).toBeGreaterThan(-1);
+        return cells.slice(type + 2, type + 4);
+    };
+
+    it.each([
+        [
+            'the preimage',
+            { type: 'ln', tx: PAYMENT_REQUEST, preimage: PREIMAGE },
+            ['views.Send.rPreimage', PREIMAGE]
+        ],
+        [
+            'the payment request of a payment stored without a preimage',
+            { type: 'ln', tx: PAYMENT_REQUEST },
+            ['views.Invoice.paymentRequest', PAYMENT_REQUEST]
+        ],
+        [
+            'the payment request of a payment stored with an empty preimage',
+            { type: 'ln', tx: PAYMENT_REQUEST, preimage: '' },
+            ['views.Invoice.paymentRequest', PAYMENT_REQUEST]
+        ],
+        [
+            'the payment hash of an LDK Node payment',
+            { type: 'ln', tx: PAYMENT_HASH },
+            ['views.Invoice.paymentHash', PAYMENT_HASH]
+        ],
+        [
+            'the transaction ID of an on-chain payment',
+            { type: 'onchain', tx: TXID },
+            ['views.SendingOnChain.txid', TXID]
+        ]
+    ])('shows %s', async (_, payment, row) => {
+        expect(await printedPayment(payment)).toEqual(row);
     });
 });

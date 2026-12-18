@@ -469,12 +469,27 @@ export default class OrderView extends React.Component<OrderProps, OrderState> {
                     : localeString('general.onchain')
             );
 
-            templateHtml += receiptHtmlRows(
-                order.payment.type === 'ln'
-                    ? localeString('views.Send.rPreimage')
-                    : localeString('views.SendingOnChain.txid'),
-                order.payment.preimage ?? order.payment.tx
-            );
+            const { type, tx, preimage } = order.payment;
+            if (type !== 'ln') {
+                templateHtml += receiptHtmlRows(
+                    localeString('views.SendingOnChain.txid'),
+                    tx
+                );
+            } else if (preimage) {
+                templateHtml += receiptHtmlRows(
+                    localeString('views.Send.rPreimage'),
+                    preimage
+                );
+            } else {
+                // No preimage was stored: tx is the payment hash on LDK
+                // Node and the payment request on every other backend
+                templateHtml += receiptHtmlRows(
+                    /^[0-9a-f]{64}$/i.test(tx)
+                        ? localeString('views.Invoice.paymentHash')
+                        : localeString('views.Invoice.paymentRequest'),
+                    tx
+                );
+            }
         }
 
         // Determine tax display label for receipt

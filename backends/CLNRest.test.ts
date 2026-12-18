@@ -83,10 +83,12 @@ describe('CLNRest.getURL', () => {
 });
 
 describe('CLNRest.watchInvoicePaid', () => {
+    const PREIMAGE = '0f'.repeat(32);
     const paid = (sats: number) => ({
         status: 'paid',
         amount_received_msat: sats * 1000,
-        bolt11: 'lnbc1test'
+        bolt11: 'lnbc1test',
+        payment_preimage: PREIMAGE
     });
     const unpaid = () => ({ status: 'unpaid', amount_msat: 7100000 });
 
@@ -118,7 +120,11 @@ describe('CLNRest.watchInvoicePaid', () => {
 
         expect(lookupInvoice).toHaveBeenCalledWith({ r_hash: 'abcd' });
         expect(onPaid).toHaveBeenCalledTimes(1);
-        expect(onPaid.mock.calls[0][0].amountSat).toBe(7100);
+        expect(onPaid).toHaveBeenCalledWith({
+            amountSat: 7100,
+            tx: 'lnbc1test',
+            preimage: PREIMAGE
+        });
     });
 
     it('fires for an amountless invoice paid any amount', async () => {
