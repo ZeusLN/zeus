@@ -3121,10 +3121,20 @@ export default class SettingsStore {
             return result;
         }
 
-        await this.updateSettings({
-            isBiometryEnabled: true,
-            biometryKeyBound: true
-        });
+        try {
+            const updated = await this.updateSettings({
+                isBiometryEnabled: true,
+                biometryKeyBound: true
+            });
+            if (!updated?.isBiometryEnabled || !updated?.biometryKeyBound) {
+                await deleteBiometryKey();
+                return 'failed';
+            }
+        } catch (error) {
+            console.error('Failed to persist biometric settings', error);
+            await deleteBiometryKey();
+            return 'failed';
+        }
         return 'success';
     };
 

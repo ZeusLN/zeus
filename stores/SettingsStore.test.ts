@@ -2779,6 +2779,38 @@ describe('SettingsStore biometrics', () => {
             expect(BiometricMock.verifyBiometry).not.toHaveBeenCalled();
             expect(persistedSettings().isBiometryEnabled).toBeFalsy();
         });
+
+        it('deletes the key and returns failed when setSettings refuses the write', async () => {
+            const store = await loadStore({ pinVerifier });
+            jest.spyOn(store, 'setSettings').mockResolvedValue(false);
+
+            await expect(store.enableBiometry('Unlock')).resolves.toBe(
+                'failed'
+            );
+
+            expect(BiometricMock.deleteBiometryKey).toHaveBeenCalled();
+            expect(store.settings.isBiometryEnabled).toBeFalsy();
+            expect(store.settings.biometryKeyBound).toBeFalsy();
+        });
+
+        it('deletes the key and returns failed when updateSettings rejects', async () => {
+            const errorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            const store = await loadStore({ pinVerifier });
+            jest.spyOn(store, 'updateSettings').mockRejectedValue(
+                new Error('keychain locked')
+            );
+
+            await expect(store.enableBiometry('Unlock')).resolves.toBe(
+                'failed'
+            );
+
+            expect(BiometricMock.deleteBiometryKey).toHaveBeenCalled();
+            expect(persistedSettings().isBiometryEnabled).toBeFalsy();
+            expect(persistedSettings().biometryKeyBound).toBeFalsy();
+            errorSpy.mockRestore();
+        });
     });
 
     describe('authenticateWithBiometry', () => {
