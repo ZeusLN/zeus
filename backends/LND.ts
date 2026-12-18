@@ -6,6 +6,13 @@ import Base64Utils from './../utils/Base64Utils';
 import VersionUtils from './../utils/VersionUtils';
 import { localeString } from './../utils/LocaleUtils';
 import {
+    buildLndCreateOfferRequest,
+    LndCreateOfferParams,
+    normalizeLndCreateOfferResponse,
+    normalizeLndDecodeOfferResponse,
+    normalizeLndListOffersResponse
+} from './../utils/Bolt12OfferUtils';
+import {
     LndInvoiceListParams,
     LndPaymentListParams,
     lndInvoiceMemo,
@@ -1068,6 +1075,54 @@ export default class LND {
             {}
         );
 
+    // BOLT 12 / Offers (LND v0.22+)
+    createOffer = async (data: LndCreateOfferParams = {}) => {
+        const resp = await this.postRequest(
+            '/v2/invoices/createoffer',
+            buildLndCreateOfferRequest(data)
+        );
+        return normalizeLndCreateOfferResponse(resp, data.description);
+    };
+
+    listOffers = async (params?: {
+        index_offset?: number;
+        num_max_offers?: number;
+    }) => {
+        const query: Record<string, number> = {};
+        if (params?.index_offset != null && params.index_offset > 0) {
+            query.index_offset = params.index_offset;
+        }
+        if (params?.num_max_offers != null && params.num_max_offers > 0) {
+            query.num_max_offers = params.num_max_offers;
+        }
+        const resp = await this.getRequest(
+            '/v2/invoices/offers',
+            Object.keys(query).length ? query : undefined
+        );
+        return normalizeLndListOffersResponse(resp);
+    };
+
+    disableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await this.postRequest('/v2/invoices/disableoffer', {
+            offer_hash: Base64Utils.hexToBase64(offer_id)
+        });
+        return { offer_id, active: false };
+    };
+
+    enableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await this.postRequest('/v2/invoices/enableoffer', {
+            offer_hash: Base64Utils.hexToBase64(offer_id)
+        });
+        return { offer_id, active: true };
+    };
+
+    decodeOffer = async ({ offer }: { offer: string }) => {
+        const resp = await this.getRequest(
+            `/v2/invoices/decodeoffer/${encodeURIComponent(offer)}`
+        );
+        return normalizeLndDecodeOfferResponse(resp);
+    };
+
     supportsWatchtowerClient = () => true;
     supportsPeers = () => true;
     supportsMessageSigning = () => true;
@@ -1120,9 +1175,13 @@ export default class LND {
     supportsChannelFundMax = () => true;
     supportsLSPScustomMessage = () => true;
     supportsLSPS1rest = () => true;
-    supportsOffers = (): Promise<boolean> | boolean => false;
-    supportsListingOffers = () => false;
-    supportsBolt12Address = () => false;
+    supportsOffers = (): Promise<boolean> | boolean => this.supports('v0.22.0');
+    supportsPayingOffers = () => false;
+    supportsListingOffers = () => this.supports('v0.22.0');
+    supportsEnablingOffers = () => this.supports('v0.22.0');
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
+    supportsBolt12Address = () => this.supports('v0.22.0');
     supportsBolt11BlindedRoutes = () => this.supports('v0.18.3');
     supportsAddressesWithDerivationPaths = () => this.supports('v0.18.0');
     supportsCustomFeeLimit = () => true;

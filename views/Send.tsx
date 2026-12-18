@@ -846,7 +846,7 @@ export default class Send extends React.Component<SendProps, SendState> {
 
         const paymentOptions = [localeString('views.Send.lnPayment')];
 
-        if (NodeInfoStore.supportsOffers) {
+        if (NodeInfoStore.supportsPayingOffers) {
             paymentOptions.push(
                 localeString('views.Settings.Bolt12Address'),
                 localeString('views.Settings.Bolt12Offer')
@@ -1555,7 +1555,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                             </React.Fragment>
                         )}
                     {transactionType === 'BOLT 12' &&
-                        NodeInfoStore.supportsOffers && (
+                        NodeInfoStore.supportsPayingOffers && (
                             <React.Fragment>
                                 <AmountInput
                                     amount={amount}
@@ -1620,7 +1620,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                             </React.Fragment>
                         )}
                     {transactionType === 'BOLT 12' &&
-                        !NodeInfoStore.supportsOffers && (
+                        !NodeInfoStore.supportsPayingOffers && (
                             <Text
                                 style={{
                                     ...styles.text,
@@ -1911,7 +1911,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                 // paymentInFlight: match every other send
                                 // button
                                 disabled={
-                                    !NodeInfoStore.supportsOffers ||
+                                    !NodeInfoStore.supportsPayingOffers ||
                                     loading ||
                                     TransactionsStore.paymentInFlight
                                 }

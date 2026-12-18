@@ -16,6 +16,13 @@ import CredentialStore, {
 import OpenChannelRequest from '../models/OpenChannelRequest';
 
 import Base64Utils from '../utils/Base64Utils';
+import {
+    buildLndCreateOfferRequest,
+    LndCreateOfferParams,
+    normalizeLndCreateOfferResponse,
+    normalizeLndDecodeOfferResponse,
+    normalizeLndListOffersResponse
+} from '../utils/Bolt12OfferUtils';
 import { snakeize } from '../utils/DataFormatUtils';
 import {
     decideLncPayEvent,
@@ -1420,6 +1427,52 @@ export default class LightningNodeConnect {
             })
             .then((data: any) => snakeize(data));
 
+    // BOLT 12 / Offers (LND v0.22+)
+    createOffer = async (data: LndCreateOfferParams = {}) => {
+        const resp = await this.lnc.lnd.invoices
+            .createOffer(buildLndCreateOfferRequest(data))
+            .then((res: any) => snakeize(res));
+        return normalizeLndCreateOfferResponse(resp, data.description);
+    };
+
+    listOffers = async (params?: {
+        index_offset?: number;
+        num_max_offers?: number;
+    }) => {
+        const req: Record<string, number> = {};
+        if (params?.index_offset != null && params.index_offset > 0) {
+            req.index_offset = params.index_offset;
+        }
+        if (params?.num_max_offers != null && params.num_max_offers > 0) {
+            req.num_max_offers = params.num_max_offers;
+        }
+        const resp = await this.lnc.lnd.invoices
+            .listOffers(req)
+            .then((res: any) => snakeize(res));
+        return normalizeLndListOffersResponse(resp);
+    };
+
+    disableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await this.lnc.lnd.invoices.disableOffer({
+            offer_hash: Base64Utils.hexToBase64(offer_id)
+        });
+        return { offer_id, active: false };
+    };
+
+    enableOffer = async ({ offer_id }: { offer_id: string }) => {
+        await this.lnc.lnd.invoices.enableOffer({
+            offer_hash: Base64Utils.hexToBase64(offer_id)
+        });
+        return { offer_id, active: true };
+    };
+
+    decodeOffer = async ({ offer }: { offer: string }) => {
+        const resp = await this.lnc.lnd.invoices
+            .decodeOffer({ offer })
+            .then((res: any) => snakeize(res));
+        return normalizeLndDecodeOfferResponse(resp);
+    };
+
     supportsWatchtowerClient = () => true;
     supportsPeers = () => true;
     supportsMessageSigning = () => this.permSignMessage;
@@ -1472,9 +1525,13 @@ export default class LightningNodeConnect {
     supportsChannelFundMax = () => true;
     supportsLSPScustomMessage = () => true;
     supportsLSPS1rest = () => true;
-    supportsOffers = () => false;
-    supportsListingOffers = () => false;
-    supportsBolt12Address = () => false;
+    supportsOffers = () => this.supports('v0.22.0');
+    supportsPayingOffers = () => false;
+    supportsListingOffers = () => this.supports('v0.22.0');
+    supportsEnablingOffers = () => this.supports('v0.22.0');
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
+    supportsBolt12Address = () => this.supports('v0.22.0');
     supportsBolt11BlindedRoutes = () => this.supports('v0.18.3');
     supportsAddressesWithDerivationPaths = () => this.supports('v0.18.0');
     supportsCustomFeeLimit = () => true;
