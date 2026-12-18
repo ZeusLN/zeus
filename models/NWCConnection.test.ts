@@ -19,7 +19,7 @@ jest.mock('../utils/NostrConnectUtils', () => ({
 
 import { autorun } from 'mobx';
 
-import NWCConnection from './NWCConnection';
+import NWCConnection, { ConnectionWarningType } from './NWCConnection';
 
 const baseConnection = () =>
     new NWCConnection({
@@ -622,5 +622,28 @@ describe('NWCConnection received amounts', () => {
         );
 
         expect(connection.lastReceivedActivitySats).toBe(400);
+    });
+});
+
+describe('NWCConnection wallet balance warning', () => {
+    const lowBalance = (connection: NWCConnection) =>
+        connection.warnings.some(
+            (w) => w.type === ConnectionWarningType.WalletBalanceLowerThanBudget
+        );
+
+    it('does not warn when the balance covers the whole budget', () => {
+        const connection = baseConnection();
+        connection.syncWarnings(100000);
+        expect(lowBalance(connection)).toBe(false);
+        connection.syncWarnings(150000);
+        expect(lowBalance(connection)).toBe(false);
+    });
+
+    it('warns once the balance drops below the budget, and clears after', () => {
+        const connection = baseConnection();
+        expect(connection.syncWarnings(99999)).toBe(true);
+        expect(lowBalance(connection)).toBe(true);
+        expect(connection.syncWarnings(100000)).toBe(true);
+        expect(lowBalance(connection)).toBe(false);
     });
 });
