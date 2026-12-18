@@ -367,27 +367,29 @@ export default class NWCConnectionsList extends React.Component<
                                             'secondaryText'
                                         )}
                                     />
-                                    {connection.budgetRenewal !== 'never' && (
-                                        <Text
-                                            style={[
-                                                styles.budgetDetailText,
-                                                {
-                                                    color: themeColor(
-                                                        'secondaryText'
-                                                    )
-                                                }
-                                            ]}
-                                        >
-                                            {`· ${
-                                                NostrConnectUtils.getBudgetRenewalOptions().find(
-                                                    (option) =>
-                                                        option.key ===
-                                                        connection.budgetRenewal
-                                                )?.title ??
-                                                connection.budgetRenewal
-                                            }`}
-                                        </Text>
-                                    )}
+                                    {!!connection.budgetRenewal &&
+                                        connection.budgetRenewal !==
+                                            'never' && (
+                                            <Text
+                                                style={[
+                                                    styles.budgetDetailText,
+                                                    {
+                                                        color: themeColor(
+                                                            'secondaryText'
+                                                        )
+                                                    }
+                                                ]}
+                                            >
+                                                {`· ${
+                                                    NostrConnectUtils.getBudgetRenewalOptions().find(
+                                                        (option) =>
+                                                            option.key ===
+                                                            connection.budgetRenewal
+                                                    )?.title ??
+                                                    connection.budgetRenewal
+                                                }`}
+                                            </Text>
+                                        )}
                                 </View>
                             </View>
                         </View>

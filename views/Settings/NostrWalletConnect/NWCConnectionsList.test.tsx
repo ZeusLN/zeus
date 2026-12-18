@@ -274,4 +274,21 @@ describe('NWCConnectionsList', () => {
             screen.getByRole('progressbar').props.accessibilityValue
         ).toEqual({ min: 0, max: 100, now: 60 });
     });
+
+    it('shows no renewal for a budget saved without one', async () => {
+        await renderList(
+            buildConnection({
+                maxAmountSats: 10000,
+                remainingBudget: 10000,
+                totalSpendSats: 0,
+                effectiveSpendSats: 0,
+                budgetUsagePercentage: 0,
+                budgetRenewal: undefined,
+                hasPaymentPermissions: () => true
+            }),
+            async () => undefined
+        );
+        expect(screen.getByText('amount:0')).toBeOnTheScreen();
+        expect(screen.queryByText(/^· /)).toBeNull();
+    });
 });
