@@ -68,7 +68,14 @@ export default function ExpirySection(props: ExpirySectionProps) {
                             selectedValue={form.customExpiryUnit}
                             disabled={disabled}
                             values={NostrConnectUtils.TIME_UNITS.map(
-                                (unit) => ({ key: unit, value: unit })
+                                (unit) => ({
+                                    key: unit,
+                                    translateKey:
+                                        NostrConnectUtils.TIME_UNIT_LABEL_KEYS[
+                                            unit
+                                        ],
+                                    value: unit
+                                })
                             )}
                             onValueChange={(unit: TimeUnit) =>
                                 onChangeCustomExpiry({ unit })

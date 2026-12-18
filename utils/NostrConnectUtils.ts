@@ -213,14 +213,43 @@ export default class NostrConnectUtils {
         return ['payment_received', 'payment_sent'];
     }
 
-    static get TIME_UNITS(): TimeUnit[] {
-        return [
-            localeString('time.hours'),
-            localeString('time.days'),
-            localeString('time.weeks'),
-            localeString('time.months'),
-            localeString('time.years')
-        ];
+    /**
+     * The custom expiry units. These are the values stored and compared;
+     * show TIME_UNIT_LABEL_KEYS translated in their place.
+     */
+    static readonly TIME_UNITS: TimeUnit[] = [
+        'Hours',
+        'Days',
+        'Weeks',
+        'Months',
+        'Years'
+    ];
+
+    static readonly TIME_UNIT_LABEL_KEYS: Record<TimeUnit, string> = {
+        Hours: 'time.hours',
+        Days: 'time.days',
+        Weeks: 'time.weeks',
+        Months: 'time.months',
+        Years: 'time.years'
+    };
+
+    /**
+     * A stored custom expiry unit as a TimeUnit. Connections saved before
+     * the units were fixed stored the unit's label in the app's language at
+     * the time (e.g. "Stunden"), so a label in the current language is
+     * matched too. Anything else counts as Days, as before.
+     */
+    static normalizeTimeUnit(unit?: string): TimeUnit {
+        if (!unit) return 'Days';
+        const lower = unit.toLowerCase();
+        const found = NostrConnectUtils.TIME_UNITS.find(
+            (timeUnit) =>
+                timeUnit.toLowerCase() === lower ||
+                localeString(
+                    NostrConnectUtils.TIME_UNIT_LABEL_KEYS[timeUnit]
+                ).toLowerCase() === lower
+        );
+        return found || 'Days';
     }
     static getAvailablePermissions(): IndividualPermissionOption[] {
         return [
@@ -466,25 +495,25 @@ export default class NostrConnectUtils {
 
     static calculateCustomExpiryDate(value: number, unit: TimeUnit): Date {
         const now = new Date();
-        const unitLower = unit.toLowerCase();
-
-        if (unitLower.includes('hours')) {
-            return new Date(now.getTime() + value * 60 * 60 * 1000);
-        } else if (unitLower.includes('days')) {
-            return new Date(now.getTime() + value * 24 * 60 * 60 * 1000);
-        } else if (unitLower.includes('weeks')) {
-            return new Date(now.getTime() + value * 7 * 24 * 60 * 60 * 1000);
-        } else if (unitLower.includes('months')) {
-            const newDate = new Date(now);
-            newDate.setMonth(newDate.getMonth() + value);
-            return newDate;
-        } else if (unitLower.includes('years')) {
-            const newDate = new Date(now);
-            newDate.setFullYear(newDate.getFullYear() + value);
-            return newDate;
+        const HOUR_MS = 60 * 60 * 1000;
+        switch (NostrConnectUtils.normalizeTimeUnit(unit)) {
+            case 'Hours':
+                return new Date(now.getTime() + value * HOUR_MS);
+            case 'Weeks':
+                return new Date(now.getTime() + value * 7 * 24 * HOUR_MS);
+            case 'Months': {
+                const date = new Date(now);
+                date.setMonth(date.getMonth() + value);
+                return date;
+            }
+            case 'Years': {
+                const date = new Date(now);
+                date.setFullYear(date.getFullYear() + value);
+                return date;
+            }
+            default:
+                return new Date(now.getTime() + value * 24 * HOUR_MS);
         }
-
-        return new Date(now.getTime() + value * 24 * 60 * 60 * 1000);
     }
 
     /**
