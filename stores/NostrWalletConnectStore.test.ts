@@ -119,7 +119,10 @@ import {
 import Storage from '../storage';
 import IOSAudioKeepAliveUtils from '../utils/IOSAudioKeepAliveUtils';
 import BackendUtils from '../utils/BackendUtils';
-import NWCConnection, { BudgetRenewalType } from '../models/NWCConnection';
+import NWCConnection, {
+    BudgetRenewalType,
+    ConnectionActivityStatus
+} from '../models/NWCConnection';
 import Invoice from '../models/Invoice';
 import CashuInvoice from '../models/CashuInvoice';
 import Payment from '../models/Payment';
@@ -3283,7 +3286,7 @@ describe('NostrWalletConnectStore payment notifications', () => {
                 store as any
             ).reconcilePendingLightningMakeInvoice(connection, activity);
             (store as any).settleMakeInvoice(connection, activity, () => {
-                activity.status = 'success';
+                activity.status = ConnectionActivityStatus.Success;
             });
             release(false);
             await reconcile;
@@ -3430,7 +3433,7 @@ describe('NostrWalletConnectStore payment notifications', () => {
             it('stores the paid invoice on a settled activity that still holds the unpaid one, without notifying', async () => {
                 const { store, cashuStore, activity, relay } =
                     await startWithCashuInvoice();
-                activity.status = 'success';
+                activity.status = ConnectionActivityStatus.Success;
                 cashuStore.invoices = [cashuInvoice(true)];
 
                 const returned =
@@ -3465,7 +3468,7 @@ describe('NostrWalletConnectStore payment notifications', () => {
                     store as any
                 ).reconcilePendingCashuMakeInvoice(connection, activity);
                 (store as any).settleMakeInvoice(connection, activity, () => {
-                    activity.status = 'success';
+                    activity.status = ConnectionActivityStatus.Success;
                 });
                 release({ isPaid: false });
                 await reconcile;
@@ -5050,7 +5053,7 @@ describe('NostrWalletConnectStore connection data scoping', () => {
             expect(askedNodes).not.toContain('node-b');
             expect(
                 store.connections[0].activity.every(
-                    (a) => a.status === 'pending'
+                    (a) => a.status === ConnectionActivityStatus.Pending
                 )
             ).toBe(true);
             expect(persistedConnections().map((c) => c.id)).toEqual([
@@ -5072,7 +5075,8 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                 store as any,
                 'reconcilePendingMakeInvoiceActivity'
             ).mockImplementation(async () => {
-                connection.activity[0].status = 'success';
+                connection.activity[0].status =
+                    ConnectionActivityStatus.Success;
                 // the wallet is switched while the lookups run
                 settingsStore.connectionSeq += 1;
                 return connection.activity[0];
@@ -5095,7 +5099,8 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                 store as any,
                 'reconcilePendingMakeInvoiceActivity'
             ).mockImplementation(async () => {
-                connection.activity[0].status = 'success';
+                connection.activity[0].status =
+                    ConnectionActivityStatus.Success;
                 return connection.activity[0];
             });
 
@@ -6452,7 +6457,7 @@ describe('NostrWalletConnectStore activity prune', () => {
             id: 'lnbc-make-new',
             type: 'make_invoice',
             payment_source: 'lightning',
-            status: 'success',
+            status: ConnectionActivityStatus.Success,
             createdAt: new Date('2024-06-01T00:00:00Z')
         });
 
@@ -6494,7 +6499,7 @@ describe('NostrWalletConnectStore activity prune', () => {
             id: 'lnbc-make-new',
             type: 'make_invoice',
             payment_source: 'lightning',
-            status: 'success',
+            status: ConnectionActivityStatus.Success,
             createdAt: new Date('2024-06-01T00:00:00Z')
         });
 

@@ -41,6 +41,7 @@ jest.mock('../../../utils/NostrConnectUtils', () => ({
     canReleasePayInvoiceHold: jest.fn()
 }));
 
+import { ConnectionActivityStatus } from '../../../models/ConnectionActivityStatus';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 import NWCConnectionActivity from './NWCConnectionActivity';
 
@@ -88,7 +89,7 @@ const stuckPayment = () => ({
     id: 'lnbc1stuck',
     type: 'pay_invoice',
     payment_source: 'lightning',
-    status: 'pending',
+    status: ConnectionActivityStatus.Pending,
     satAmount: 1000,
     paymentHash: 'ab'.repeat(32),
     createdAt: new Date(Date.now() - 2 * 60 * 60 * 1000)
@@ -147,7 +148,7 @@ describe('NWCConnectionActivity pay_invoice hold release', () => {
         await renderActivity([
             {
                 ...stuckPayment(),
-                status: 'success',
+                status: ConnectionActivityStatus.Success,
                 isHoldReleased: true,
                 isBudgetDebited: true
             }
@@ -188,7 +189,7 @@ describe('NWCConnectionActivity pay_invoice hold release', () => {
 describe('NWCConnectionActivity make_invoice subtitle', () => {
     const nostrichIcons = () =>
         screen.container.queryAll((n) => n.type === 'NostrichIcon');
-    const madeInvoice = (status: string, isZap: boolean) => ({
+    const madeInvoice = (status: ConnectionActivityStatus, isZap: boolean) => ({
         id: 'lnbc1zap',
         type: 'make_invoice',
         payment_source: 'lightning',
@@ -199,14 +200,18 @@ describe('NWCConnectionActivity make_invoice subtitle', () => {
     });
 
     it('shows a paid zap invoice as a zap, with the Nostrich icon', async () => {
-        await renderActivity([madeInvoice('success', true)]);
+        await renderActivity([
+            madeInvoice(ConnectionActivityStatus.Success, true)
+        ]);
 
         expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
         expect(nostrichIcons()).toHaveLength(1);
     });
 
     it('shows other paid invoices as Lightning', async () => {
-        await renderActivity([madeInvoice('success', false)]);
+        await renderActivity([
+            madeInvoice(ConnectionActivityStatus.Success, false)
+        ]);
 
         expect(
             screen.getByText('general.lightning: Great post')
@@ -215,7 +220,9 @@ describe('NWCConnectionActivity make_invoice subtitle', () => {
     });
 
     it('shows a pending zap invoice as a zap, with the Nostrich icon', async () => {
-        await renderActivity([madeInvoice('pending', true)]);
+        await renderActivity([
+            madeInvoice(ConnectionActivityStatus.Pending, true)
+        ]);
 
         expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
         expect(nostrichIcons()).toHaveLength(1);
