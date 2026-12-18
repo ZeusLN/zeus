@@ -610,6 +610,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         index: 0,
                         routes: [{ name: 'IntroSplash' }]
                     });
+                    // Users who removed all wallets still land here; ask once
+                    // per launch if legacy export files remain in iOS Documents
+                    promptLegacyExportCleanup(SettingsStore);
                 }
             }
         } catch (error) {

@@ -598,6 +598,26 @@ describe('session start', () => {
         expect(mockPromptLegacyExportCleanup).not.toHaveBeenCalled();
     });
 
+    it('prompts for legacy export cleanup when resetting to IntroSplash with no wallets', async () => {
+        const { settings, view, runner, refresh } = setup(1, {
+            realLogin: true
+        });
+        settings.settings = {
+            ...settings.settings,
+            nodes: []
+        };
+        view.props.navigation.reset = jest.fn();
+
+        await runner.run(refresh);
+
+        expect(view.props.navigation.reset).toHaveBeenCalledWith({
+            index: 0,
+            routes: [{ name: 'IntroSplash' }]
+        });
+        expect(mockPromptLegacyExportCleanup).toHaveBeenCalledTimes(1);
+        expect(mockPromptLegacyExportCleanup).toHaveBeenCalledWith(settings);
+    });
+
     // The shared image is read before the login check, from the app that
     // shared it. A sending app that never serves it must not keep start-up
     // from opening the Lockscreen.
