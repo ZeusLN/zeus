@@ -17,8 +17,7 @@ import { localeString } from './LocaleUtils';
 import SettingsStore, {
     Node,
     Settings,
-    getLspConfigForNetwork,
-    getTrustedZeroConfPeers
+    getLdkNodeLspConfig
 } from '../stores/SettingsStore';
 
 interface WalletCreationParams {
@@ -149,29 +148,18 @@ async function createOnboardingWalletCore(params: WalletCreationParams) {
         const nodeDir = uuidv4();
 
         try {
-            const lspConfig = getLspConfigForNetwork(
-                settings || ({} as Settings),
-                'mainnet'
-            );
-            const lsps1Token = settings?.lsps1Token;
-
-            const lsps1Config =
-                lspConfig.lsps1Pubkey && lspConfig.lsps1Host
-                    ? {
-                          nodeId: lspConfig.lsps1Pubkey,
-                          address: lspConfig.lsps1Host,
-                          token: lsps1Token || null
-                      }
-                    : undefined;
-
-            const trustedPeers = getTrustedZeroConfPeers(lspConfig);
+            // Wallet.tsx doesn't rebuild the node it was just given, so it
+            // starts with the LSP config a later start would pass
+            const { lsps1Config, lsps2Config, trustedPeers0conf } =
+                getLdkNodeLspConfig(settings || ({} as Settings), 'mainnet');
 
             const response = await createLdkNodeWallet({
                 nodeDir,
                 network: 'mainnet',
                 scorerUrl: DEFAULT_SCORER_URL,
                 lsps1Config,
-                trustedPeers0conf: trustedPeers
+                lsps2Config,
+                trustedPeers0conf
             });
 
             if (response && response.mnemonic) {

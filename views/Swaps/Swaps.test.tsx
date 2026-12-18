@@ -129,7 +129,8 @@ const renderView = async (
         NodeInfoStore: {
             testnet: false,
             flowLspNotConfigured: () => ({
-                flowLspNotConfigured: true
+                flowLspNotConfigured: true,
+                lspNotConfigured: true
             })
         },
         LSPStore: { resetFee: jest.fn() }

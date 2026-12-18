@@ -73,7 +73,8 @@ const renderPane = async () => {
                 FiatStore: {},
                 NodeInfoStore: {
                     flowLspNotConfigured: () => ({
-                        flowLspNotConfigured: true
+                        flowLspNotConfigured: true,
+                        lspNotConfigured: true
                     })
                 },
                 SettingsStore,

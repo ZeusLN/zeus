@@ -197,6 +197,11 @@ export default class NodeInfoStore {
 
         return {
             flowLspNotConfigured: nodeNotConfigured || noFlowHost,
+            // for what LSPS2 serves too: a dedicated LSPS2 LSP needs no
+            // Flow host
+            lspNotConfigured:
+                nodeNotConfigured ||
+                (noFlowHost && !BackendUtils.isLsps2Active()),
             // the node's own part, for the LSP settings checklist
             nodeNotConfigured,
             restIsConfigured,
