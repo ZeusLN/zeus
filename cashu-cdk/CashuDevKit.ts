@@ -45,6 +45,12 @@ export function mapCDKError(error: any): CDKError {
     const message = parseCashuDevKitError(error);
     const normalizedMessage = message.toLowerCase();
 
+    // The native initializeWallet dropped the wallet it opened because a
+    // later initializeWallet or a teardown of the open wallet came after it
+    if (error?.code === 'INIT_SUPERSEDED') {
+        return { type: CDKErrorType.InitSuperseded, message };
+    }
+
     if (
         normalizedMessage.includes('11000') &&
         normalizedMessage.includes('quote amount not as requested')
