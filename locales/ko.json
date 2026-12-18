@@ -390,6 +390,7 @@
     "views.Settings.WalletConfiguration.deleteWallet.channelsWarningLdkVssError": "This wallet has open or pending channels, and cloud backup to your VSS server is currently unavailable. Their latest state is stored only on this device and cannot be restored from your seed. Deleting this wallet can lose channel funds. Close your channels first.",
     "views.Settings.WalletConfiguration.deleteWallet.exportChannels": "채널 내보내기",
     "views.Settings.WalletConfiguration.deleteWallet.balanceWarning": "이 지갑에는 온체인 잔액이 있습니다. 진행하기 전에 시드를 백업하세요.",
+    "views.Settings.WalletConfiguration.deleteWallet.notLoadedWarning": "Could not check this wallet's channels or balance because the node has not finished loading. Deleting this wallet removes local channel data from this device and can lose channel funds, even with your seed. Wait for the node to load first, and back up your seed before deleting.",
     "views.Settings.WalletConfiguration.deleteWallet.failed": "This wallet could not be deleted. Try again.",
     "views.Settings.WalletConfiguration.deleteWallet.dataDirError": "Some of this wallet's data could not be removed from disk and may still contain wallet and channel state. Retry, or skip to leave the data behind.",
     "views.Settings.WalletConfiguration.duplicateWallet": "지갑 설정 복제",
