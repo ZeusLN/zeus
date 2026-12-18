@@ -243,6 +243,49 @@ describe('LightningAddressStore', () => {
         });
     });
 
+    describe('preference saves', () => {
+        it('counts pending saves and ends them', () => {
+            const store = newStore();
+            const first = store.beginPreferenceSave();
+            const second = store.beginPreferenceSave();
+            expect(store.preferenceSaves).toBe(2);
+            store.endPreferenceSave(first);
+            store.endPreferenceSave(second);
+            expect(store.preferenceSaves).toBe(0);
+        });
+
+        it('keeps and clears unsaved values', () => {
+            const store = newStore();
+            const generation = store.beginPreferenceSave();
+            store.setPreferenceUnsaved(generation, 'allowComments', true, true);
+            expect(store.unsavedPreferences).toEqual({ allowComments: true });
+            store.setPreferenceUnsaved(generation, 'allowComments', false);
+            expect(store.unsavedPreferences).toEqual({});
+        });
+
+        it('drops pending saves and unsaved values on reset', () => {
+            const store = newStore();
+            const generation = store.beginPreferenceSave();
+            store.setPreferenceUnsaved(generation, 'allowComments', true, true);
+            store.reset();
+            expect(store.preferenceSaves).toBe(0);
+            expect(store.unsavedPreferences).toEqual({});
+        });
+
+        it('ignores a save from before reset', () => {
+            const store = newStore();
+            const stale = store.beginPreferenceSave();
+            store.reset();
+            const current = store.beginPreferenceSave();
+            store.endPreferenceSave(stale);
+            store.setPreferenceUnsaved(stale, 'allowComments', true, true);
+            expect(store.preferenceSaves).toBe(1);
+            expect(store.unsavedPreferences).toEqual({});
+            store.endPreferenceSave(current);
+            expect(store.preferenceSaves).toBe(0);
+        });
+    });
+
     describe('redeemAllOpenPaymentsCashu', () => {
         it('redeems oldest first and only checks the mint on the last payment', async () => {
             const store = newStore();

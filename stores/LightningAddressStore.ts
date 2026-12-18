@@ -85,6 +85,12 @@ export default class LightningAddressStore {
     @observable public image: string | null = null;
     @observable public bio: string | null = null;
     @observable public loading: boolean = false;
+    // Preference updates still being saved. Kept here rather than in the
+    // settings screen so it survives leaving and reopening the screen.
+    @observable public preferenceSaves: number = 0;
+    // Preference values ZEUS Pay accepted that this device could not save.
+    // Also kept here so a screen reopened before the save failed shows them.
+    @observable public unsavedPreferences: { [key: string]: any } = {};
     @observable public redeeming: boolean = false;
     @observable public redeemingAll: boolean = false;
     @observable public error: boolean = false;
@@ -995,6 +1001,8 @@ export default class LightningAddressStore {
         this.zeusPlusAnnualFeeSats = undefined;
         this.legacyAccount = false;
         this.perks = [];
+        this.preferenceSaves = 0;
+        this.unsavedPreferences = {};
     };
 
     @action
@@ -1078,5 +1086,31 @@ export default class LightningAddressStore {
             });
             throw error;
         }
+    };
+
+    // The generation read at the start identifies the wallet a save belongs
+    // to: after reset() its result is not applied to the next wallet.
+    @action
+    public beginPreferenceSave = (): number => {
+        this.preferenceSaves++;
+        return this.generation;
+    };
+
+    @action
+    public endPreferenceSave = (generation: number) => {
+        if (generation !== this.generation) return;
+        this.preferenceSaves = Math.max(0, this.preferenceSaves - 1);
+    };
+
+    @action
+    public setPreferenceUnsaved = (
+        generation: number,
+        key: string,
+        unsaved: boolean,
+        value?: any
+    ) => {
+        if (generation !== this.generation) return;
+        const { [key]: _removed, ...rest } = this.unsavedPreferences;
+        this.unsavedPreferences = unsaved ? { ...rest, [key]: value } : rest;
     };
 }
