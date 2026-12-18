@@ -1,34 +1,88 @@
 import { settingsStore } from '../stores/Stores';
 import { parseLdkNodeError } from './ErrorUtils';
 import { isReservedSigningMessage } from './LnurlAuthUtils';
-// LND
-import LND from '../backends/LND';
-import LightningNodeConnect from '../backends/LightningNodeConnect';
-import EmbeddedLND from '../backends/EmbeddedLND';
-// LDK Node
-import LdkNode from '../backends/LdkNode';
-// Core Lightning
-import CLNRest from '../backends/CLNRest';
-// Custodial
-import LndHub from '../backends/LndHub';
-import NostrWalletConnect from '../backends/NostrWalletConnect';
+// Type-only imports keep unused backends (and their heavy transitive trees
+// like lndmobile/proto, ldknode, lnc-rn, and @getalby/sdk) out of cold start.
+import type LND from '../backends/LND';
+import type LightningNodeConnect from '../backends/LightningNodeConnect';
+import type EmbeddedLND from '../backends/EmbeddedLND';
+import type LdkNode from '../backends/LdkNode';
+import type CLNRest from '../backends/CLNRest';
+import type LndHub from '../backends/LndHub';
+import type NostrWalletConnect from '../backends/NostrWalletConnect';
+
+export type BackendMethodName =
+    | keyof LND
+    | keyof LightningNodeConnect
+    | keyof EmbeddedLND
+    | keyof LdkNode
+    | keyof CLNRest
+    | keyof LndHub
+    | keyof NostrWalletConnect;
 
 class BackendUtils {
-    lnd: LND;
-    lightningNodeConnect: LightningNodeConnect;
-    embeddedLND: EmbeddedLND;
-    ldkNode: LdkNode;
-    clnRest: CLNRest;
-    lndHub: LndHub;
-    nostrWalletConnect: NostrWalletConnect;
-    constructor() {
-        this.lnd = new LND();
-        this.lightningNodeConnect = new LightningNodeConnect();
-        this.embeddedLND = new EmbeddedLND();
-        this.ldkNode = new LdkNode();
-        this.clnRest = new CLNRest();
-        this.lndHub = new LndHub();
-        this.nostrWalletConnect = new NostrWalletConnect();
+    private _lnd?: LND;
+    private _lightningNodeConnect?: LightningNodeConnect;
+    private _embeddedLND?: EmbeddedLND;
+    private _ldkNode?: LdkNode;
+    private _clnRest?: CLNRest;
+    private _lndHub?: LndHub;
+    private _nostrWalletConnect?: NostrWalletConnect;
+
+    get lnd(): LND {
+        if (!this._lnd) {
+            const Ctor = require('../backends/LND').default;
+            this._lnd = new Ctor();
+        }
+        return this._lnd!;
+    }
+
+    get lightningNodeConnect(): LightningNodeConnect {
+        if (!this._lightningNodeConnect) {
+            const Ctor = require('../backends/LightningNodeConnect').default;
+            this._lightningNodeConnect = new Ctor();
+        }
+        return this._lightningNodeConnect!;
+    }
+
+    get embeddedLND(): EmbeddedLND {
+        if (!this._embeddedLND) {
+            const Ctor = require('../backends/EmbeddedLND').default;
+            this._embeddedLND = new Ctor();
+        }
+        return this._embeddedLND!;
+    }
+
+    get ldkNode(): LdkNode {
+        if (!this._ldkNode) {
+            const Ctor = require('../backends/LdkNode').default;
+            this._ldkNode = new Ctor();
+        }
+        return this._ldkNode!;
+    }
+
+    get clnRest(): CLNRest {
+        if (!this._clnRest) {
+            const Ctor = require('../backends/CLNRest').default;
+            this._clnRest = new Ctor();
+        }
+        return this._clnRest!;
+    }
+
+    get lndHub(): LndHub {
+        if (!this._lndHub) {
+            const Ctor = require('../backends/LndHub').default;
+            this._lndHub = new Ctor();
+        }
+        return this._lndHub!;
+    }
+
+    get nostrWalletConnect(): NostrWalletConnect {
+        if (!this._nostrWalletConnect) {
+            const Ctor = require('../backends/NostrWalletConnect').default;
+            this._nostrWalletConnect = new Ctor();
+        }
+        return this._nostrWalletConnect!;
     }
 
     getClass = () => {
@@ -52,6 +106,9 @@ class BackendUtils {
                 return this.lnd;
         }
     };
+
+    private dispatch = <K extends BackendMethodName>(funcName: K, args?: any) =>
+        this.call(funcName, args);
 
     call = (funcName: string, args?: any) => {
         const cls: any = this.getClass();
@@ -80,58 +137,61 @@ class BackendUtils {
         return result;
     };
 
-    getTransactions = (...args: any[]) => this.call('getTransactions', args);
-    getChannels = (...args: any[]) => this.call('getChannels', args);
+    getTransactions = (...args: any[]) =>
+        this.dispatch('getTransactions', args);
+    getChannels = (...args: any[]) => this.dispatch('getChannels', args);
     getPendingChannels = (...args: any[]) =>
-        this.call('getPendingChannels', args);
+        this.dispatch('getPendingChannels', args);
     getClosedChannels = (...args: any[]) =>
-        this.call('getClosedChannels', args);
-    getChannelInfo = (...args: any[]) => this.call('getChannelInfo', args);
+        this.dispatch('getClosedChannels', args);
+    getChannelInfo = (...args: any[]) => this.dispatch('getChannelInfo', args);
     getBlockchainBalance = (...args: any[]) =>
-        this.call('getBlockchainBalance', args);
+        this.dispatch('getBlockchainBalance', args);
     getLightningBalance = (...args: any[]) =>
-        this.call('getLightningBalance', args);
-    sendCoins = (...args: any[]) => this.call('sendCoins', args);
+        this.dispatch('getLightningBalance', args);
+    sendCoins = (...args: any[]) => this.dispatch('sendCoins', args);
     sendCustomMessage = (...args: any[]) =>
-        this.call('sendCustomMessage', args);
+        this.dispatch('sendCustomMessage', args);
     subscribeCustomMessages = (...args: any[]) =>
-        this.call('subscribeCustomMessages', args);
-    getMyNodeInfo = (...args: any[]) => this.call('getMyNodeInfo', args);
-    getNetworkInfo = (...args: any[]) => this.call('getNetworkInfo', args);
-    getRecoveryInfo = (...args: any[]) => this.call('getRecoveryInfo', args);
-    getInvoices = (...args: any[]) => this.call('getInvoices', args);
-    createInvoice = (...args: any[]) => this.call('createInvoice', args);
-    getPayments = (...args: any[]) => this.call('getPayments', args);
-    lookupPayment = (...args: any[]) => this.call('lookupPayment', args);
-    getNewAddress = (...args: any[]) => this.call('getNewAddress', args);
+        this.dispatch('subscribeCustomMessages', args);
+    getMyNodeInfo = (...args: any[]) => this.dispatch('getMyNodeInfo', args);
+    getNetworkInfo = (...args: any[]) => this.dispatch('getNetworkInfo', args);
+    getRecoveryInfo = (...args: any[]) =>
+        this.dispatch('getRecoveryInfo', args);
+    getInvoices = (...args: any[]) => this.dispatch('getInvoices', args);
+    createInvoice = (...args: any[]) => this.dispatch('createInvoice', args);
+    getPayments = (...args: any[]) => this.dispatch('getPayments', args);
+    lookupPayment = (...args: any[]) => this.dispatch('lookupPayment', args);
+    getNewAddress = (...args: any[]) => this.dispatch('getNewAddress', args);
     getNewChangeAddress = (...args: any[]) =>
-        this.call('getNewChangeAddress', args);
-    openChannelSync = (...args: any[]) => this.call('openChannelSync', args);
+        this.dispatch('getNewChangeAddress', args);
+    openChannelSync = (...args: any[]) =>
+        this.dispatch('openChannelSync', args);
     openChannelStream = (...args: any[]) =>
-        this.call('openChannelStream', args);
-    connectPeer = (...args: any[]) => this.call('connectPeer', args);
-    listPeers = (...args: any[]) => this.call('listPeers', args);
-    disconnectPeer = (...args: any[]) => this.call('disconnectPeer', args);
+        this.dispatch('openChannelStream', args);
+    connectPeer = (...args: any[]) => this.dispatch('connectPeer', args);
+    listPeers = (...args: any[]) => this.dispatch('listPeers', args);
+    disconnectPeer = (...args: any[]) => this.dispatch('disconnectPeer', args);
     decodePaymentRequest = (...args: any[]) =>
-        this.call('decodePaymentRequest', args);
+        this.dispatch('decodePaymentRequest', args);
     payLightningInvoice = (...args: any[]) =>
-        this.call('payLightningInvoice', args);
+        this.dispatch('payLightningInvoice', args);
     payLightningInvoiceStreaming = (...args: any[]) =>
         this.call('payLightningInvoiceStreaming', args);
-    sendKeysend = (...args: any[]) => this.call('sendKeysend', args);
-    closeChannel = (...args: any[]) => this.call('closeChannel', args);
-    getNodeInfo = (...args: any[]) => this.call('getNodeInfo', args);
-    getFees = (...args: any[]) => this.call('getFees', args);
-    setFees = (...args: any[]) => this.call('setFees', args);
+    sendKeysend = (...args: any[]) => this.dispatch('sendKeysend', args);
+    closeChannel = (...args: any[]) => this.dispatch('closeChannel', args);
+    getNodeInfo = (...args: any[]) => this.dispatch('getNodeInfo', args);
+    getFees = (...args: any[]) => this.dispatch('getFees', args);
+    setFees = (...args: any[]) => this.dispatch('setFees', args);
     updateChannelPolicy = (...args: any[]) =>
-        this.call('updateChannelPolicy', args);
-    getRoutes = (...args: any[]) => this.call('getRoutes', args);
+        this.dispatch('updateChannelPolicy', args);
+    getRoutes = (...args: any[]) => this.dispatch('getRoutes', args);
     getForwardingHistory = (...args: any[]) =>
-        this.call('getForwardingHistory', args);
-    getUTXOs = (...args: any[]) => this.call('getUTXOs', args);
-    listAccounts = (...args: any[]) => this.call('listAccounts', args);
-    importAccount = (...args: any[]) => this.call('importAccount', args);
-    listAddresses = (...args: any[]) => this.call('listAddresses', args);
+        this.dispatch('getForwardingHistory', args);
+    getUTXOs = (...args: any[]) => this.dispatch('getUTXOs', args);
+    listAccounts = (...args: any[]) => this.dispatch('listAccounts', args);
+    importAccount = (...args: any[]) => this.dispatch('importAccount', args);
+    listAddresses = (...args: any[]) => this.dispatch('listAddresses', args);
     // Backstop for every caller that signs with the node key through
     // BackendUtils. Each backend's lnurlAuth calls its own signMessage
     // directly, so LNURL-auth is not affected. The Olympus restore flow in
@@ -143,176 +203,190 @@ class BackendUtils {
                       'Refusing to sign the LNURL-auth key derivation phrase'
                   )
               )
-            : this.call('signMessage', args);
-    verifyMessage = (...args: any[]) => this.call('verifyMessage', args);
+            : this.dispatch('signMessage', args);
+    verifyMessage = (...args: any[]) => this.dispatch('verifyMessage', args);
     signMessageWithAddr = (...args: any[]) =>
-        this.call('signMessageWithAddr', args);
+        this.dispatch('signMessageWithAddr', args);
     verifyMessageWithAddr = (...args: any[]) =>
-        this.call('verifyMessageWithAddr', args);
-    lnurlAuth = (...args: any[]) => this.call('lnurlAuth', args);
+        this.dispatch('verifyMessageWithAddr', args);
+    lnurlAuth = (...args: any[]) => this.dispatch('lnurlAuth', args);
 
-    fundPsbt = (...args: any[]) => this.call('fundPsbt', args);
-    releaseOutput = (...args: any[]) => this.call('releaseOutput', args);
-    abandonChannel = (...args: any[]) => this.call('abandonChannel', args);
-    signPsbt = (...args: any[]) => this.call('signPsbt', args);
-    finalizePsbt = (...args: any[]) => this.call('finalizePsbt', args);
+    fundPsbt = (...args: any[]) => this.dispatch('fundPsbt', args);
+    releaseOutput = (...args: any[]) => this.dispatch('releaseOutput', args);
+    abandonChannel = (...args: any[]) => this.dispatch('abandonChannel', args);
+    signPsbt = (...args: any[]) => this.dispatch('signPsbt', args);
+    finalizePsbt = (...args: any[]) => this.dispatch('finalizePsbt', args);
     publishTransaction = (...args: any[]) =>
-        this.call('publishTransaction', args);
-    fundingStateStep = (...args: any[]) => this.call('fundingStateStep', args);
-    bumpFee = (...args: any[]) => this.call('bumpFee', args);
+        this.dispatch('publishTransaction', args);
+    fundingStateStep = (...args: any[]) =>
+        this.dispatch('fundingStateStep', args);
+    bumpFee = (...args: any[]) => this.dispatch('bumpFee', args);
     bumpForceCloseFee = (...args: any[]) =>
-        this.call('bumpForceCloseFee', args);
-    lookupInvoice = (...args: any[]) => this.call('lookupInvoice', args);
+        this.dispatch('bumpForceCloseFee', args);
+    lookupInvoice = (...args: any[]) => this.dispatch('lookupInvoice', args);
     // return an unsubscribe function, or false on backends
     // with no real-time payment detection
-    watchInvoicePaid = (...args: any[]) => this.call('watchInvoicePaid', args);
+    watchInvoicePaid = (...args: any[]) =>
+        this.dispatch('watchInvoicePaid', args);
     watchOnchainReceived = (...args: any[]) =>
-        this.call('watchOnchainReceived', args);
-    subscribeInvoice = (...args: any[]) => this.call('subscribeInvoice', args);
+        this.dispatch('watchOnchainReceived', args);
+    subscribeInvoice = (...args: any[]) =>
+        this.dispatch('subscribeInvoice', args);
     subscribeInvoices = (...args: any[]) =>
-        this.call('subscribeInvoices', args);
+        this.dispatch('subscribeInvoices', args);
     subscribeTransactions = (...args: any[]) =>
-        this.call('subscribeTransactions', args);
+        this.dispatch('subscribeTransactions', args);
     // returns an unsubscribe function
     watchActivityUpdates = (...args: any[]) =>
-        this.call('watchActivityUpdates', args);
-    initChanAcceptor = (...args: any[]) => this.call('initChanAcceptor', args);
-    rescan = (...args: any[]) => this.call('rescan', args);
+        this.dispatch('watchActivityUpdates', args);
+    initChanAcceptor = (...args: any[]) =>
+        this.dispatch('initChanAcceptor', args);
+    rescan = (...args: any[]) => this.dispatch('rescan', args);
 
     // LSPS1 Native (for embedded LDK Node)
     lsps1RequestChannel = (...args: any[]) =>
-        this.call('lsps1RequestChannel', args);
+        this.dispatch('lsps1RequestChannel', args);
     lsps1CheckOrderStatus = (...args: any[]) =>
-        this.call('lsps1CheckOrderStatus', args);
+        this.dispatch('lsps1CheckOrderStatus', args);
     requestLsps1Liquidity = (...args: any[]) =>
-        this.call('requestLsps1Liquidity', args);
+        this.dispatch('requestLsps1Liquidity', args);
     checkLsps1OrderStatus = (...args: any[]) =>
-        this.call('checkLsps1OrderStatus', args);
+        this.dispatch('checkLsps1OrderStatus', args);
 
     // LSPS7 Native (for embedded LDK Node)
     lsps7GetExtendableChannels = (...args: any[]) =>
-        this.call('lsps7GetExtendableChannels', args);
-    lsps7CreateOrder = (...args: any[]) => this.call('lsps7CreateOrder', args);
+        this.dispatch('lsps7GetExtendableChannels', args);
+    lsps7CreateOrder = (...args: any[]) =>
+        this.dispatch('lsps7CreateOrder', args);
     lsps7CheckOrderStatus = (...args: any[]) =>
-        this.call('lsps7CheckOrderStatus', args);
+        this.dispatch('lsps7CheckOrderStatus', args);
 
     // BOLT 12 / Offers
-    listOffers = (...args: any[]) => this.call('listOffers', args);
-    createOffer = (...args: any[]) => this.call('createOffer', args);
-    disableOffer = (...args: any[]) => this.call('disableOffer', args);
+    listOffers = (...args: any[]) => this.dispatch('listOffers', args);
+    createOffer = (...args: any[]) => this.dispatch('createOffer', args);
+    disableOffer = (...args: any[]) => this.dispatch('disableOffer', args);
     fetchInvoiceFromOffer = (...args: any[]) =>
-        this.call('fetchInvoiceFromOffer', args);
-    decodeOffer = (...args: any[]) => this.call('decodeOffer', args);
-    payOffer = (...args: any[]) => this.call('payOffer', args);
+        this.dispatch('fetchInvoiceFromOffer', args);
+    decodeOffer = (...args: any[]) => this.dispatch('decodeOffer', args);
+    payOffer = (...args: any[]) => this.dispatch('payOffer', args);
     createWithdrawalRequest = (...args: any[]) =>
-        this.call('createWithdrawalRequest', args);
+        this.dispatch('createWithdrawalRequest', args);
     redeemWithdrawalRequest = (...args: any[]) =>
-        this.call('redeemWithdrawalRequest', args);
+        this.dispatch('redeemWithdrawalRequest', args);
 
     // Watchtowers
-    listWatchtowers = (...args: any[]) => this.call('listWatchtowers', args);
-    addWatchtower = (...args: any[]) => this.call('addWatchtower', args);
-    removeWatchtower = (...args: any[]) => this.call('removeWatchtower', args);
+    listWatchtowers = (...args: any[]) =>
+        this.dispatch('listWatchtowers', args);
+    addWatchtower = (...args: any[]) => this.dispatch('addWatchtower', args);
+    removeWatchtower = (...args: any[]) =>
+        this.dispatch('removeWatchtower', args);
     getWatchtowerInfo = (...args: any[]) =>
-        this.call('getWatchtowerInfo', args);
+        this.dispatch('getWatchtowerInfo', args);
     deactivateWatchtower = (...args: any[]) =>
-        this.call('deactivateWatchtower', args);
+        this.dispatch('deactivateWatchtower', args);
     getWatchtowerStats = (...args: any[]) =>
-        this.call('getWatchtowerStats', args);
+        this.dispatch('getWatchtowerStats', args);
     getWatchtowerPolicy = (...args: any[]) =>
-        this.call('getWatchtowerPolicy', args);
+        this.dispatch('getWatchtowerPolicy', args);
     terminateWatchtowerSession = (...args: any[]) =>
-        this.call('terminateWatchtowerSession', args);
+        this.dispatch('terminateWatchtowerSession', args);
 
     // lndhub
-    login = (...args: any[]) => this.call('login', args);
+    login = (...args: any[]) => this.dispatch('login', args);
 
     // services
     supportsNostrWalletConnectService = () =>
-        this.call('supportsNostrWalletConnectService');
-    supportsWatchtowerClient = () => this.call('supportsWatchtowerClient');
-    supportsPeers = () => this.call('supportsPeers');
-    supportsFlowLSP = () => this.call('supportsFlowLSP');
-    supportsLSPScustomMessage = () => this.call('supportsLSPScustomMessage');
-    supportsLSPS1rest = () => this.call('supportsLSPS1rest');
-    supportsLSPS1native = () => this.call('supportsLSPS1native');
-    supportsLSPS7native = () => this.call('supportsLSPS7native');
-    supportsMessageSigning = () => this.call('supportsMessageSigning');
+        this.dispatch('supportsNostrWalletConnectService');
+    supportsWatchtowerClient = () => this.dispatch('supportsWatchtowerClient');
+    supportsPeers = () => this.dispatch('supportsPeers');
+    supportsFlowLSP = () => this.dispatch('supportsFlowLSP');
+    supportsLSPScustomMessage = () =>
+        this.dispatch('supportsLSPScustomMessage');
+    supportsLSPS1rest = () => this.dispatch('supportsLSPS1rest');
+    supportsLSPS1native = () => this.dispatch('supportsLSPS1native');
+    supportsLSPS7native = () => this.dispatch('supportsLSPS7native');
+    supportsMessageSigning = () => this.dispatch('supportsMessageSigning');
     supportsMessageVerification = () =>
-        this.call('supportsMessageVerification');
-    requiresVerifyPubkey = () => this.call('requiresVerifyPubkey');
-    supportsLnurlAuth = () => this.call('supportsLnurlAuth');
-    supportsOnchainBalance = () => this.call('supportsOnchainBalance');
-    supportsOnchainSends = () => this.call('supportsOnchainSends');
-    supportsOnchainReceiving = () => this.call('supportsOnchainReceiving');
+        this.dispatch('supportsMessageVerification');
+    requiresVerifyPubkey = () => this.dispatch('requiresVerifyPubkey');
+    supportsLnurlAuth = () => this.dispatch('supportsLnurlAuth');
+    supportsOnchainBalance = () => this.dispatch('supportsOnchainBalance');
+    supportsOnchainSends = () => this.dispatch('supportsOnchainSends');
+    supportsOnchainReceiving = () => this.dispatch('supportsOnchainReceiving');
     supportsUnconfirmedTransactionOrigin = () =>
-        this.call('supportsUnconfirmedTransactionOrigin');
-    supportsLightningSends = () => this.call('supportsLightningSends');
-    supportsKeysend = () => this.call('supportsKeysend');
-    supportsPaymentLookup = () => this.call('supportsPaymentLookup');
-    supportsChannelManagement = () => this.call('supportsChannelManagement');
+        this.dispatch('supportsUnconfirmedTransactionOrigin');
+    supportsLightningSends = () => this.dispatch('supportsLightningSends');
+    supportsKeysend = () => this.dispatch('supportsKeysend');
+    supportsPaymentLookup = () => this.dispatch('supportsPaymentLookup');
+    supportsChannelManagement = () =>
+        this.dispatch('supportsChannelManagement');
     supportsCircularRebalancing = () =>
-        this.call('supportsCircularRebalancing');
-    supportsForceClose = () => this.call('supportsForceClose');
-    supportsPendingChannels = () => this.call('supportsPendingChannels');
-    supportsClosedChannels = () => this.call('supportsClosedChannels');
-    supportsMPP = () => this.call('supportsMPP');
-    supportsAMP = () => this.call('supportsAMP');
-    supportsCoinControl = () => this.call('supportsCoinControl');
-    supportsChannelCoinControl = () => this.call('supportsChannelCoinControl');
-    supportsHopPicking = () => this.call('supportsHopPicking');
-    supportsAccounts = () => this.call('supportsAccounts');
+        this.dispatch('supportsCircularRebalancing');
+    supportsForceClose = () => this.dispatch('supportsForceClose');
+    supportsPendingChannels = () => this.dispatch('supportsPendingChannels');
+    supportsClosedChannels = () => this.dispatch('supportsClosedChannels');
+    supportsMPP = () => this.dispatch('supportsMPP');
+    supportsAMP = () => this.dispatch('supportsAMP');
+    supportsCoinControl = () => this.dispatch('supportsCoinControl');
+    supportsChannelCoinControl = () =>
+        this.dispatch('supportsChannelCoinControl');
+    supportsHopPicking = () => this.dispatch('supportsHopPicking');
+    supportsAccounts = () => this.dispatch('supportsAccounts');
     supportsAccountImportRescan = () =>
-        this.call('supportsAccountImportRescan');
-    supportsRouting = () => this.call('supportsRouting');
-    supportsForwardingHistory = () => this.call('supportsForwardingHistory');
-    supportsNodeInfo = () => this.call('supportsNodeInfo');
-    singleFeesEarnedTotal = () => this.call('singleFeesEarnedTotal');
+        this.dispatch('supportsAccountImportRescan');
+    supportsRouting = () => this.dispatch('supportsRouting');
+    supportsForwardingHistory = () =>
+        this.dispatch('supportsForwardingHistory');
+    supportsNodeInfo = () => this.dispatch('supportsNodeInfo');
+    singleFeesEarnedTotal = () => this.dispatch('singleFeesEarnedTotal');
     supportsAddressTypeSelection = () =>
-        this.call('supportsAddressTypeSelection');
-    supportsTaproot = () => this.call('supportsTaproot');
-    supportsBumpFee = () => this.call('supportsBumpFee');
-    supportsOnchainSendFeeRate = () => this.call('supportsOnchainSendFeeRate');
-    supportsChannelOpenFeeRate = () => this.call('supportsChannelOpenFeeRate');
+        this.dispatch('supportsAddressTypeSelection');
+    supportsTaproot = () => this.dispatch('supportsTaproot');
+    supportsBumpFee = () => this.dispatch('supportsBumpFee');
+    supportsOnchainSendFeeRate = () =>
+        this.dispatch('supportsOnchainSendFeeRate');
+    supportsChannelOpenFeeRate = () =>
+        this.dispatch('supportsChannelOpenFeeRate');
     supportsChannelOpenMinConfs = () =>
-        this.call('supportsChannelOpenMinConfs');
-    supportsNetworkInfo = () => this.call('supportsNetworkInfo');
+        this.dispatch('supportsChannelOpenMinConfs');
+    supportsNetworkInfo = () => this.dispatch('supportsNetworkInfo');
     supportsSimpleTaprootChannels = () =>
-        this.call('supportsSimpleTaprootChannels');
-    supportsCustomPreimages = () => this.call('supportsCustomPreimages');
+        this.dispatch('supportsSimpleTaprootChannels');
+    supportsCustomPreimages = () => this.dispatch('supportsCustomPreimages');
     supportsDescriptionHashInvoices = () =>
-        this.call('supportsDescriptionHashInvoices');
+        this.dispatch('supportsDescriptionHashInvoices');
     supportsDescriptionHashOnlyInvoices = () =>
-        this.call('supportsDescriptionHashOnlyInvoices');
-    supportsSweep = () => this.call('supportsSweep');
-    supportsOnchainSendMax = () => this.call('supportsOnchainSendMax');
-    supportsChannelMemo = () => this.call('supportsChannelMemo');
-    supportsWithdrawalRequests = () => this.call('supportsWithdrawalRequests');
-    supportsOnchainBatching = () => this.call('supportsOnchainBatching');
-    supportsChannelBatching = () => this.call('supportsChannelBatching');
-    supportsChannelFundMax = () => this.call('supportsChannelFundMax');
-    supportsOffers = () => this.call('supportsOffers');
-    supportsOffersDirectPay = () => this.call('supportsOffersDirectPay');
-    supportsListingOffers = () => this.call('supportsListingOffers');
-    supportsBolt12Address = () => this.call('supportsBolt12Address');
+        this.dispatch('supportsDescriptionHashOnlyInvoices');
+    supportsSweep = () => this.dispatch('supportsSweep');
+    supportsOnchainSendMax = () => this.dispatch('supportsOnchainSendMax');
+    supportsChannelMemo = () => this.dispatch('supportsChannelMemo');
+    supportsWithdrawalRequests = () =>
+        this.dispatch('supportsWithdrawalRequests');
+    supportsOnchainBatching = () => this.dispatch('supportsOnchainBatching');
+    supportsChannelBatching = () => this.dispatch('supportsChannelBatching');
+    supportsChannelFundMax = () => this.dispatch('supportsChannelFundMax');
+    supportsOffers = () => this.dispatch('supportsOffers');
+    supportsOffersDirectPay = () => this.dispatch('supportsOffersDirectPay');
+    supportsListingOffers = () => this.dispatch('supportsListingOffers');
+    supportsBolt12Address = () => this.dispatch('supportsBolt12Address');
     supportsBolt11BlindedRoutes = () =>
-        this.call('supportsBolt11BlindedRoutes');
+        this.dispatch('supportsBolt11BlindedRoutes');
     supportsAddressesWithDerivationPaths = () =>
-        this.call('supportsAddressesWithDerivationPaths');
-    supportsCustomFeeLimit = () => this.call('supportsCustomFeeLimit');
-    isLNDBased = () => this.call('isLNDBased');
-    supportInboundFees = () => this.call('supportInboundFees');
+        this.dispatch('supportsAddressesWithDerivationPaths');
+    supportsCustomFeeLimit = () => this.dispatch('supportsCustomFeeLimit');
+    isLNDBased = () => this.dispatch('isLNDBased');
+    supportInboundFees = () => this.dispatch('supportInboundFees');
     supportsAddressMessageSigning = () =>
-        this.call('supportsAddressMessageSigning');
+        this.dispatch('supportsAddressMessageSigning');
     supportsDevTools = () => {
-        return this.isLNDBased() || this.call('supportsDevTools');
+        return this.isLNDBased() || this.dispatch('supportsDevTools');
     };
-    supportsCashuWallet = () => this.call('supportsCashuWallet');
+    supportsCashuWallet = () => this.dispatch('supportsCashuWallet');
     supportsLightningAddress = () =>
         this.supportsCustomPreimages() || this.supportsCashuWallet();
-    supportsNestedSegWit = () => this.call('supportsNestedSegWit');
+    supportsNestedSegWit = () => this.dispatch('supportsNestedSegWit');
     supportsSettingInvoiceExpiration = () =>
-        this.call('supportsSettingInvoiceExpiration');
+        this.dispatch('supportsSettingInvoiceExpiration');
     supportsForwardingHistoryChannelFilter = (nodeInfoVersion?: string) => {
         const VersionUtils = require('./VersionUtils').default;
         return (
@@ -330,26 +404,27 @@ class BackendUtils {
     };
 
     // LNC
-    initLNC = (...args: any[]) => this.call('initLNC', args);
-    connect = (...args: any[]) => this.call('connect', args);
-    checkPerms = () => this.call('checkPerms');
-    isConnected = (...args: any[]) => this.call('isConnected', args);
-    disconnect = (...args: any[]) => this.call('disconnect', args);
+    initLNC = (...args: any[]) => this.dispatch('initLNC', args);
+    connect = (...args: any[]) => this.dispatch('connect', args);
+    checkPerms = () => this.dispatch('checkPerms');
+    isConnected = (...args: any[]) => this.dispatch('isConnected', args);
+    disconnect = (...args: any[]) => this.dispatch('disconnect', args);
 
     // NWC
-    initNWC = (...args: any[]) => this.call('initNWC', args);
+    initNWC = (...args: any[]) => this.dispatch('initNWC', args);
 
     // CLN - Routes used for CLN circular rebalancing
     askReneCreateLayer = (...args: any[]) =>
-        this.call('askReneCreateLayer', args);
+        this.dispatch('askReneCreateLayer', args);
     askReneUpdateChannel = (...args: any[]) =>
-        this.call('askReneUpdateChannel', args);
+        this.dispatch('askReneUpdateChannel', args);
     askReneRemoveLayer = (...args: any[]) =>
-        this.call('askReneRemoveLayer', args);
-    sendPay = (...args: any[]) => this.call('sendPay', args);
-    waitSendPay = (...args: any[]) => this.call('waitSendPay', args);
+        this.dispatch('askReneRemoveLayer', args);
+    sendPay = (...args: any[]) => this.dispatch('sendPay', args);
+    waitSendPay = (...args: any[]) => this.dispatch('waitSendPay', args);
 
-    clearCachedCalls = (...args: any[]) => this.call('clearCachedCalls', args);
+    clearCachedCalls = (...args: any[]) =>
+        this.dispatch('clearCachedCalls', args);
 }
 
 const backendUtils = new BackendUtils();
