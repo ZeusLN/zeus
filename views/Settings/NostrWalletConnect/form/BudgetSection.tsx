@@ -183,7 +183,13 @@ export default function BudgetSection(props: BudgetSectionProps) {
                             ) : (
                                 equivalentUnits && (
                                     <View style={styles.equivalentRow}>
-                                        <Body color="secondaryText">≈ </Body>
+                                        {/* Amount marks a fiat amount as
+                                            approximate itself */}
+                                        {equivalentUnits !== 'fiat' && (
+                                            <Body color="secondaryText">
+                                                ≈{' '}
+                                            </Body>
+                                        )}
                                         <Amount
                                             sats={form.budgetSats}
                                             fixedUnits={equivalentUnits}
