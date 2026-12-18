@@ -22,7 +22,7 @@ import InvoicesStore from '../../stores/InvoicesStore';
 import NodeInfoStore from '../../stores/NodeInfoStore';
 import LSPS1OrderResponse from './OrderResponse';
 
-import { LSPOrderState } from '../../models/LSP';
+import { isResponseForOrder, LSPOrderState } from '../../models/LSP';
 
 interface OrderProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -64,7 +64,6 @@ export default class LSPS1Order extends React.Component<
         const { LSPStore, route } = this.props;
         let temporaryOrder: any;
         const id = route.params?.orderId;
-        const orderShouldUpdate = route.params?.orderShouldUpdate;
 
         console.log('Looking for order in storage...');
         Storage.getItem(LSPS_ORDERS_KEY)
@@ -89,9 +88,14 @@ export default class LSPS1Order extends React.Component<
                             order: temporaryOrder?.order
                         });
 
-                        this.watchForReply(id, orderShouldUpdate);
+                        // an error left by an earlier request is not this
+                        // order's, and hardware back skips onBack
+                        LSPStore.error = false;
+                        LSPStore.error_msg = '';
 
-                        let request: Promise<void> | undefined;
+                        this.watchForReply();
+
+                        let request: Promise<any> | undefined;
                         if (temporaryOrder?.native) {
                             // Native LSPS1 order
                             request = LSPStore.lsps1GetOrderNative(id);
@@ -107,8 +111,16 @@ export default class LSPS1Order extends React.Component<
                             );
                         }
 
+                        const returnsReply =
+                            temporaryOrder?.native ||
+                            BackendUtils.supportsLSPS1rest();
                         request?.then(
-                            () => this.handleRequestSettled(),
+                            (reply: any) =>
+                                this.handleRequestSettled(
+                                    false,
+                                    reply,
+                                    returnsReply
+                                ),
                             () => this.handleRequestSettled(true)
                         );
                     } else {
@@ -133,35 +145,52 @@ export default class LSPS1Order extends React.Component<
         this.replyDisposer?.();
     }
 
+    // Shows this order's reply, and stores it once the order is finished.
+    // Returns false for anything else.
+    private applyReply = (orderData: any): boolean => {
+        const { LSPStore, route } = this.props;
+        // every get_order caller writes to the shared slot, so it can hold
+        // another order's reply
+        if (!isResponseForOrder(orderData, route.params?.orderId)) return false;
+        const result = orderData?.result || orderData;
+        this.replyReceived = true;
+        this.setState({ order: orderData, fetchOldOrder: false });
+        console.log('Latest Order state fetched!');
+        if (
+            (result.order_state === LSPOrderState.COMPLETED ||
+                result.order_state === LSPOrderState.FAILED) &&
+            !route.params?.orderShouldUpdate
+        ) {
+            LSPStore.updateOrderInStorage(orderData);
+        }
+        return true;
+    };
+
     // Applies this order's reply whenever the store receives it, including
     // one that lands after the request timed out.
-    private watchForReply = (id: string, orderShouldUpdate: boolean) => {
+    private watchForReply = () => {
         const { LSPStore } = this.props;
         this.replyDisposer = reaction(
             () => LSPStore.getOrderResponse,
-            (orderData) => {
-                const result = orderData?.result || orderData;
-                // the slot is shared with the other order requests
-                if (result?.order_id !== id) return;
-                this.replyReceived = true;
-                this.setState({ order: orderData, fetchOldOrder: false });
-                console.log('Latest Order state fetched!');
-                if (
-                    (result.order_state === LSPOrderState.COMPLETED ||
-                        result.order_state === LSPOrderState.FAILED) &&
-                    !orderShouldUpdate
-                ) {
-                    LSPStore.updateOrderInStorage(orderData);
-                }
-            }
+            (orderData) => this.applyReply(orderData)
         );
     };
 
     // The stored order stays on screen when the request failed or rejected
-    private handleRequestSettled = (rejected = false) => {
+    private handleRequestSettled = (
+        rejected = false,
+        reply?: any,
+        returnsReply = false
+    ) => {
         const { LSPStore } = this.props;
         if (this.isUnmounted || this.replyReceived) return;
-        if (rejected || LSPStore.error) {
+        // the REST and LDK Node requests resolve with their own reply, which
+        // a newer get_order keeps out of the slot
+        if (this.applyReply(reply)) return;
+        // a REST or native request resolves without a reply only when it
+        // failed, and a newer get_order keeps that error out of the store
+        const failed = returnsReply && !reply;
+        if (rejected || failed || LSPStore.error) {
             // a rejection ran no store error path, so error_msg is not its
             // own, and an error reply can come without a message
             this.setState({
