@@ -88,14 +88,8 @@ import SettingsStore, {
 } from '../../stores/SettingsStore';
 import NodeInfoStore from '../../stores/NodeInfoStore';
 import SwapStore from '../../stores/SwapStore';
-import {
-    SWAPS_RESCUE_KEY,
-    isValidRescueKey,
-    rescueKeyRestoreError
-} from '../../utils/SwapUtils';
+import { isValidRescueKey, rescueKeyRestoreError } from '../../utils/SwapUtils';
 import { addRecoveryWallet } from '../../utils/WalletRecoveryUtils';
-
-import Storage from '../../storage';
 
 import EyeClosed from '../../assets/images/SVG/eye_closed.svg';
 import EyeOpened from '../../assets/images/SVG/eye_opened.svg';
@@ -1599,8 +1593,7 @@ export default class SeedRecovery extends React.PureComponent<
                                                 return;
                                             }
 
-                                            await Storage.setItem(
-                                                SWAPS_RESCUE_KEY,
+                                            await SwapStore.restoreRescueKey(
                                                 mnemonic
                                             );
 
