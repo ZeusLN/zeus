@@ -229,17 +229,36 @@ export default class Security extends React.Component<
             return;
         }
 
-        const isVerified = await verifyBiometry(
-            localeString('views.Settings.Security.Biometrics.prompt')
+        const promptMessage = localeString(
+            'views.Settings.Security.Biometrics.prompt'
         );
 
-        if (isVerified) {
-            this.setState({ isBiometryEnabled: value });
-            SettingsStore.updateSettings({
-                isBiometryEnabled: value
-            });
+        if (value) {
+            const result = await SettingsStore.enableBiometry(promptMessage);
+            if (result === 'success') {
+                this.setState({ isBiometryEnabled: true });
+            } else if (result !== 'cancelled') {
+                this.showBiometryError(
+                    'views.Settings.Security.Biometrics.enableFailed'
+                );
+            }
+            return;
         }
+
+        // Turning biometrics off only removes an unlock method from a session
+        // that is already unlocked, so only a cancel keeps them on. Requiring
+        // a successful verification would leave them stuck on whenever the
+        // key stops working without being reported as invalidated.
+        const result = await verifyBiometry(promptMessage);
+        if (result === 'cancelled') return;
+        await SettingsStore.disableBiometry();
+        this.setState({ isBiometryEnabled: false });
     }
+
+    showBiometryError = (localeKey: string) =>
+        this.props.ModalStore.toggleInfoModal({
+            text: localeString(localeKey)
+        });
 
     renderSeparator = () => (
         <View
