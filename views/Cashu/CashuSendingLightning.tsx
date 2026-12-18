@@ -94,6 +94,8 @@ export default class CashuSendingLightning extends React.Component<
 
     private mounted = false;
 
+    private noteReadSeq = 0;
+
     constructor(props: CashuSendingLightningProps) {
         super(props);
         this.state = {
@@ -134,6 +136,7 @@ export default class CashuSendingLightning extends React.Component<
         );
 
         this.focusListener = navigation.addListener('focus', () => {
+            const readSeq = ++this.noteReadSeq;
             const noteKey = CashuStore.noteKey;
             if (!noteKey) {
                 this.setState({ storedNotes: '' });
@@ -141,10 +144,14 @@ export default class CashuSendingLightning extends React.Component<
             }
             Storage.getItem(noteKey)
                 .then((storedNotes) => {
+                    if (readSeq !== this.noteReadSeq) return;
                     this.setState({ storedNotes: storedNotes || '' });
                 })
                 .catch((error) => {
                     console.error('Error retrieving notes:', error);
+                    if (readSeq === this.noteReadSeq) {
+                        this.setState({ storedNotes: '' });
+                    }
                 });
         });
 
@@ -245,6 +252,7 @@ export default class CashuSendingLightning extends React.Component<
 
     componentWillUnmount(): void {
         this.mounted = false;
+        this.noteReadSeq++;
         this.cancelPaymentKickoff?.();
         if (this.focusListener) {
             this.focusListener();
@@ -446,6 +454,7 @@ export default class CashuSendingLightning extends React.Component<
                                 feeAmount={paymentFee}
                                 paymentDuration={paymentDuration}
                                 memo={payReq?.getMemo}
+                                note={storedNotes || undefined}
                                 contact={matchedContact}
                                 lightningAddress={lightningAddress}
                                 paymentHash={payment_hash}

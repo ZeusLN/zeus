@@ -40,6 +40,7 @@ interface PaymentDetailsSheetProps {
     contact?: Contact | null;
     lightningAddress?: string;
     memo?: string;
+    note?: string;
     paymentHash?: string;
     paymentPreimage?: string;
     enhancedPath?: any;
@@ -267,6 +268,7 @@ export default class PaymentDetailsSheet extends React.Component<PaymentDetailsS
             feeAmount,
             paymentDuration,
             memo,
+            note,
             paymentHash,
             paymentPreimage
         } = this.props;
@@ -405,6 +407,16 @@ export default class PaymentDetailsSheet extends React.Component<PaymentDetailsS
                                                     'views.Invoice.memo'
                                                 )}
                                                 value={memo}
+                                            />
+                                        ) : null}
+
+                                        {note ? (
+                                            <KeyValue
+                                                keyValue={localeString(
+                                                    'general.note'
+                                                )}
+                                                value={note}
+                                                sensitive
                                             />
                                         ) : null}
 

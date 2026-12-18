@@ -58,7 +58,9 @@ jest.mock('../utils/ThemeUtils', () => ({
     themeColor: (color: string) =>
         color === 'background' ? '#0d1b2a' : '#000000'
 }));
-jest.mock('../storage', () => ({}));
+jest.mock('../storage', () => ({
+    getItem: jest.fn().mockResolvedValue('')
+}));
 jest.mock('../stores/Stores');
 jest.mock('../assets/images/SVG/Clock.svg', () => 'Clock');
 jest.mock('../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
@@ -79,6 +81,7 @@ import BackendUtils from '../utils/BackendUtils';
 import { loadDonationLnurl } from '../utils/DonationUtils';
 import { getFeePercentage } from '../utils/AmountUtils';
 import Payment from '../models/Payment';
+import Storage from '../storage';
 import SendingLightning from './SendingLightning';
 
 const TRY_AGAIN = 'views.SendingLightning.tryAgain';
@@ -1176,5 +1179,236 @@ describe('SendingLightning donation payment sequence', () => {
         await update({ loading: false, status: 'SUCCEEDED' });
 
         expect(loadDonationLnurl).not.toHaveBeenCalled();
+    });
+});
+
+describe('SendingLightning note', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it('passes the saved note to PaymentDetailsSheet and clears it when removed', async () => {
+        const listeners: Record<string, () => void> = {};
+        const navigation = {
+            goBack: jest.fn(),
+            popTo: jest.fn(),
+            addListener: jest.fn((event: string, cb: () => void) => {
+                listeners[event] = cb;
+                return jest.fn();
+            })
+        };
+        const TransactionsStore: any = {
+            loading: false,
+            error: false,
+            error_msg: null,
+            payment_hash: 'aa'.repeat(32),
+            payment_preimage: 'bb'.repeat(32),
+            payment_fee: null,
+            payment_error: null,
+            noteKey: `note-${'aa'.repeat(32)}`,
+            paymentDuration: null,
+            status: 'SUCCEEDED'
+        };
+
+        await render(
+            <SendingLightning
+                {...({
+                    navigation,
+                    route: {
+                        key: 'SendingLightning',
+                        name: 'SendingLightning'
+                    },
+                    TransactionsStore,
+                    BalanceStore: { getCombinedBalance: jest.fn() },
+                    ChannelsStore: { getChannels: jest.fn() },
+                    PaymentsStore: {
+                        getPayments: jest.fn().mockResolvedValue([
+                            {
+                                payment_preimage: 'bb'.repeat(32),
+                                getMemo: 'coffee'
+                            }
+                        ])
+                    },
+                    ContactStore: { contacts: [] },
+                    LnurlPayStore: {},
+                    NodeInfoStore: { nodeInfo: {} }
+                } as any)}
+            />
+        );
+
+        const detailsProps = () =>
+            screen.container.queryAll(
+                (n) => n.type === 'PaymentDetailsSheet'
+            )[0].props;
+
+        expect(detailsProps().note).toBeUndefined();
+
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('dinner split');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('dinner split'));
+        await waitFor(() => expect(detailsProps().memo).toBe('coffee'));
+
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce(null);
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBeUndefined());
+        expect(detailsProps().memo).toBe('coffee');
+    });
+
+    it('ignores a stale focus read that resolves after a newer clear', async () => {
+        const listeners: Record<string, () => void> = {};
+        const navigation = {
+            goBack: jest.fn(),
+            popTo: jest.fn(),
+            addListener: jest.fn((event: string, cb: () => void) => {
+                listeners[event] = cb;
+                return jest.fn();
+            })
+        };
+        const TransactionsStore: any = {
+            loading: false,
+            error: false,
+            error_msg: null,
+            payment_hash: 'aa'.repeat(32),
+            payment_preimage: 'bb'.repeat(32),
+            payment_fee: null,
+            payment_error: null,
+            noteKey: `note-${'aa'.repeat(32)}`,
+            paymentDuration: null,
+            status: 'SUCCEEDED'
+        };
+
+        await render(
+            <SendingLightning
+                {...({
+                    navigation,
+                    route: {
+                        key: 'SendingLightning',
+                        name: 'SendingLightning'
+                    },
+                    TransactionsStore,
+                    BalanceStore: { getCombinedBalance: jest.fn() },
+                    ChannelsStore: { getChannels: jest.fn() },
+                    PaymentsStore: {
+                        getPayments: jest.fn().mockResolvedValue([])
+                    },
+                    ContactStore: { contacts: [] },
+                    LnurlPayStore: {},
+                    NodeInfoStore: { nodeInfo: {} }
+                } as any)}
+            />
+        );
+
+        let resolveStale!: (value: any) => void;
+        const staleRead = new Promise((resolve) => {
+            resolveStale = resolve;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRead)
+            .mockResolvedValueOnce(null);
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+
+        await act(async () => {
+            resolveStale('removed note');
+            await Promise.resolve();
+        });
+
+        const detailsProps = screen.container.queryAll(
+            (n) => n.type === 'PaymentDetailsSheet'
+        )[0].props;
+        expect(detailsProps.note).toBeUndefined();
+    });
+
+    it('clears the note on a rejected focus read, and ignores a stale rejection', async () => {
+        const errorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        const listeners: Record<string, () => void> = {};
+        const navigation = {
+            goBack: jest.fn(),
+            popTo: jest.fn(),
+            addListener: jest.fn((event: string, cb: () => void) => {
+                listeners[event] = cb;
+                return jest.fn();
+            })
+        };
+        const TransactionsStore: any = {
+            loading: false,
+            error: false,
+            error_msg: null,
+            payment_hash: 'aa'.repeat(32),
+            payment_preimage: 'bb'.repeat(32),
+            payment_fee: null,
+            payment_error: null,
+            noteKey: `note-${'aa'.repeat(32)}`,
+            paymentDuration: null,
+            status: 'SUCCEEDED'
+        };
+
+        await render(
+            <SendingLightning
+                {...({
+                    navigation,
+                    route: {
+                        key: 'SendingLightning',
+                        name: 'SendingLightning'
+                    },
+                    TransactionsStore,
+                    BalanceStore: { getCombinedBalance: jest.fn() },
+                    ChannelsStore: { getChannels: jest.fn() },
+                    PaymentsStore: {
+                        getPayments: jest.fn().mockResolvedValue([])
+                    },
+                    ContactStore: { contacts: [] },
+                    LnurlPayStore: {},
+                    NodeInfoStore: { nodeInfo: {} }
+                } as any)}
+            />
+        );
+
+        const detailsProps = () =>
+            screen.container.queryAll(
+                (n) => n.type === 'PaymentDetailsSheet'
+            )[0].props;
+
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('saved note');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('saved note'));
+
+        (Storage.getItem as jest.Mock).mockRejectedValueOnce(
+            new Error('storage failure')
+        );
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBeUndefined());
+
+        let rejectStale!: (err: Error) => void;
+        const staleRead = new Promise((_, reject) => {
+            rejectStale = reject;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRead)
+            .mockResolvedValueOnce('fresh note');
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('fresh note'));
+
+        await act(async () => {
+            rejectStale(new Error('late failure'));
+            await Promise.resolve();
+        });
+        expect(detailsProps().note).toBe('fresh note');
+        errorSpy.mockRestore();
     });
 });

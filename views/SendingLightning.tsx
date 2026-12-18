@@ -124,6 +124,8 @@ export default class SendingLightning extends React.Component<
 
     private pendingExitDisposer: (() => void) | undefined;
 
+    private noteReadSeq = 0;
+
     constructor(props: SendingLightningProps) {
         super(props);
         this.paymentSequence = props.route.params?.paymentSequence ?? null;
@@ -151,16 +153,22 @@ export default class SendingLightning extends React.Component<
 
         this.focusListener = navigation.addListener('focus', () => {
             this.setState({ showDonationInfo: false });
+            const readSeq = ++this.noteReadSeq;
             const noteKey: string = TransactionsStore.noteKey;
-            if (!noteKey) return;
+            if (!noteKey) {
+                this.setState({ storedNotes: '' });
+                return;
+            }
             Storage.getItem(noteKey)
                 .then((storedNotes) => {
-                    if (storedNotes) {
-                        this.setState({ storedNotes });
-                    }
+                    if (readSeq !== this.noteReadSeq) return;
+                    this.setState({ storedNotes: storedNotes || '' });
                 })
                 .catch((error) => {
                     console.error('Error retrieving notes:', error);
+                    if (readSeq === this.noteReadSeq) {
+                        this.setState({ storedNotes: '' });
+                    }
                 });
         });
 
@@ -387,6 +395,7 @@ export default class SendingLightning extends React.Component<
     }
 
     componentWillUnmount(): void {
+        this.noteReadSeq++;
         if (this.focusListener) {
             this.focusListener();
         }
@@ -641,6 +650,7 @@ export default class SendingLightning extends React.Component<
                                 feeAmount={feeAmount}
                                 paymentDuration={paymentDuration}
                                 memo={currentPayment?.getMemo}
+                                note={storedNotes || undefined}
                                 contact={matchedContact}
                                 lightningAddress={lightningAddress}
                                 paymentHash={payment_hash}
