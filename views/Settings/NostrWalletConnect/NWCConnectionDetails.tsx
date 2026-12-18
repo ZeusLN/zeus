@@ -12,7 +12,6 @@ import { Route } from '@react-navigation/native';
 
 import Screen from '../../../components/Screen';
 import Header from '../../../components/Header';
-import { Body } from '../../../components/text/Body';
 import Button from '../../../components/Button';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import KeyValue from '../../../components/KeyValue';
@@ -33,8 +32,9 @@ import NostrWalletConnectStore from '../../../stores/NostrWalletConnectStore';
 
 import NWCConnection from '../../../models/NWCConnection';
 import EditIcon from '../../../assets/images/SVG/Edit.svg';
-import Checkmark from '../../../assets/images/SVG/Checkmark.svg';
 import ClockIcon from '../../../assets/images/SVG/Clock.svg';
+
+import PermissionChips from './PermissionChips';
 
 interface NWCConnectionDetailsProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -656,103 +656,32 @@ export default class NWCConnectionDetails extends React.Component<
                                     </Accordion>
                                 </View>
                                 <View style={styles.section}>
-                                    <View style={styles.sectionTitle}>
-                                        <Body bold>
-                                            {localeString(
-                                                'views.Settings.NostrWalletConnect.permissions'
-                                            )}
-                                        </Body>
-                                        <Body>
-                                            {localeString(
-                                                'views.Settings.NostrWalletConnect.permissionsCount',
+                                    <PermissionChips
+                                        permissions={connection.permissions}
+                                        onPressPermission={(permission) =>
+                                            this.props.ModalStore.toggleInfoModal(
                                                 {
-                                                    count: connection
-                                                        .permissions.length,
-                                                    total: NostrConnectUtils.getAvailablePermissions()
-                                                        .length
+                                                    title: permission.title,
+                                                    text: [
+                                                        localeString(
+                                                            connection.permissions.includes(
+                                                                permission.key
+                                                            )
+                                                                ? 'views.Settings.NostrWalletConnect.permissions.allowed'
+                                                                : 'views.Settings.NostrWalletConnect.permissions.notAllowed'
+                                                        ),
+                                                        NostrConnectUtils.getPermissionDetail(
+                                                            permission.key,
+                                                            {
+                                                                hasBudget:
+                                                                    connection.hasBudgetLimit
+                                                            }
+                                                        )
+                                                    ]
                                                 }
-                                            )}
-                                        </Body>
-                                    </View>
-
-                                    <View style={styles.permissionsList}>
-                                        {NostrConnectUtils.getAvailablePermissions()
-                                            .sort((a, b) => {
-                                                const aActive =
-                                                    connection.permissions.includes(
-                                                        a.key
-                                                    );
-                                                const bActive =
-                                                    connection.permissions.includes(
-                                                        b.key
-                                                    );
-                                                if (aActive && !bActive)
-                                                    return -1;
-                                                if (!aActive && bActive)
-                                                    return 1;
-                                                return 0;
-                                            })
-                                            .map((permissionOption) => {
-                                                const isActive =
-                                                    connection.permissions.includes(
-                                                        permissionOption.key
-                                                    );
-                                                return (
-                                                    <View
-                                                        key={
-                                                            permissionOption.key
-                                                        }
-                                                        style={
-                                                            styles.permissionItem
-                                                        }
-                                                    >
-                                                        <View
-                                                            style={{
-                                                                opacity:
-                                                                    isActive
-                                                                        ? 1
-                                                                        : 0.3
-                                                            }}
-                                                        >
-                                                            <Checkmark
-                                                                fill={
-                                                                    isActive
-                                                                        ? themeColor(
-                                                                              'success'
-                                                                          )
-                                                                        : themeColor(
-                                                                              'secondaryText'
-                                                                          )
-                                                                }
-                                                                width={16}
-                                                                height={16}
-                                                                style={
-                                                                    styles.permissionIcon
-                                                                }
-                                                            />
-                                                        </View>
-                                                        <Text
-                                                            style={[
-                                                                styles.permissionText,
-                                                                {
-                                                                    color: isActive
-                                                                        ? themeColor(
-                                                                              'text'
-                                                                          )
-                                                                        : themeColor(
-                                                                              'secondaryText'
-                                                                          )
-                                                                }
-                                                            ]}
-                                                        >
-                                                            {NostrConnectUtils.getPermissionShortDescription(
-                                                                permissionOption.key
-                                                            )}
-                                                        </Text>
-                                                    </View>
-                                                );
-                                            })}
-                                    </View>
+                                            )
+                                        }
+                                    />
                                 </View>
                             </View>
                         </ScrollView>
@@ -777,23 +706,31 @@ export default class NWCConnectionDetails extends React.Component<
                                     </Text>
                                 </View>
                             )}
+                            {/* one main action; Regenerate and Delete share a
+                                quieter style, Delete marked by its red */}
                             <Button
                                 title={localeString(
                                     'views.Settings.NostrWalletConnect.viewConnectionSecret'
                                 )}
+                                icon={{ name: 'qr-code', size: 22 }}
                                 onPress={() =>
                                     this.viewConnectionSecret(connection.id)
                                 }
                                 disabled={regenerating || deleting}
-                                secondary
                                 noUppercase
                             />
                             <View style={styles.actionRow}>
                                 <Button
                                     title={localeString('general.regenerate')}
-                                    icon={{ name: 'autorenew', size: 22 }}
+                                    icon={{
+                                        name: 'autorenew',
+                                        size: 22,
+                                        color: themeColor('text')
+                                    }}
+                                    titleStyle={{ color: themeColor('text') }}
                                     onPress={this.confirmRegenerateConnection}
                                     disabled={regenerating || deleting}
+                                    secondary
                                     adaptiveWidth
                                     containerStyle={styles.actionButton}
                                     noUppercase
@@ -808,10 +745,10 @@ export default class NWCConnectionDetails extends React.Component<
                                     onPress={() =>
                                         this.deleteConnection(connection)
                                     }
-                                    warning
                                     disabled={
                                         loading || deleting || regenerating
                                     }
+                                    warning
                                     adaptiveWidth
                                     containerStyle={styles.actionButton}
                                     noUppercase
@@ -845,27 +782,6 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         gap: 4,
         marginBottom: 12
-    },
-    permissionsList: {
-        flex: 1,
-        marginTop: 6
-    },
-    permissionItem: {
-        paddingVertical: 10,
-        marginBottom: 4,
-        borderRadius: 10,
-        marginTop: 4,
-        flexDirection: 'row',
-        alignItems: 'center'
-    },
-    permissionIcon: {
-        marginRight: 8
-    },
-    permissionText: {
-        fontSize: 14,
-        fontFamily: 'Roboto-Regular',
-        textTransform: 'capitalize',
-        fontWeight: '500'
     },
     bottomContainer: {
         paddingHorizontal: 20,

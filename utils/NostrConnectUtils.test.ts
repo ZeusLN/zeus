@@ -3272,3 +3272,38 @@ describe('NostrConnectUtils request mark', () => {
         }
     });
 });
+
+describe('NostrConnectUtils.getPermissionDetail', () => {
+    const P = 'views.Settings.NostrWalletConnect.permissions.';
+
+    it('explains balance and payments by whether there is a budget', () => {
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: true
+            })
+        ).toBe(`${P}getBalanceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: false
+            })
+        ).toBe(`${P}getBalanceDetail`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: true
+            })
+        ).toBe(`${P}payInvoiceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: false
+            })
+        ).toBe(`${P}payInvoiceDetail`);
+    });
+
+    it('explains every permission a connection can have', () => {
+        for (const { key } of NostrConnectUtils.getAvailablePermissions()) {
+            expect(
+                NostrConnectUtils.getPermissionDetail(key, { hasBudget: false })
+            ).toMatch(/Detail$/);
+        }
+    });
+});
