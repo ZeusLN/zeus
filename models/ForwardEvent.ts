@@ -3,29 +3,29 @@ import BaseModel from './BaseModel';
 import DateTimeUtils from './../utils/DateTimeUtils';
 
 export default class ForwardEvent extends BaseModel {
-    amt_out: string;
-    amt_in: string;
-    chan_id_out: string;
-    chan_id_in: string;
-    fee: string;
-    fee_msat: string;
-    timestamp: string;
+    declare amt_out: string;
+    declare amt_in: string;
+    declare chan_id_out: string;
+    declare chan_id_in: string;
+    declare fee: string;
+    declare fee_msat: string;
+    declare timestamp: string;
 
     // CLNRest
-    created_index: string;
-    in_channel: string;
-    in_msat: string;
-    status: string;
-    received_time: string;
-    in_htlc_id: string;
-    out_channel: string;
-    out_htlc_id: string;
-    updated_index: string;
-    style: string;
-    out_msat: string;
-    resolved_time: string;
-    failcode: string;
-    failreason: string;
+    declare created_index: string;
+    declare in_channel: string;
+    declare in_msat: string;
+    declare status: string;
+    declare received_time: string;
+    declare in_htlc_id: string;
+    declare out_channel: string;
+    declare out_htlc_id: string;
+    declare updated_index: string;
+    declare style: string;
+    declare out_msat: string;
+    declare resolved_time: string;
+    declare failcode: string;
+    declare failreason: string;
 
     @computed public get getTime(): string {
         return DateTimeUtils.listFormattedDate(

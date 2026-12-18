@@ -43,22 +43,22 @@ export const normalizeContactData = (data: any) => {
 };
 
 export default class Contact extends BaseModel {
-    id: string; // deprecated
-    public contactId: string;
-    public lnAddress: Array<string>;
-    public bolt12Address: Array<string>;
-    public bolt12Offer: Array<string>;
-    public noffer: Array<string>;
-    public onchainAddress: Array<string>;
-    public pubkey: Array<string>;
-    public cashuPubkey: Array<string>;
-    public nip05: Array<string>;
-    public nostrNpub: Array<string>;
-    public name: string;
-    public description: string;
-    public photo: string | null;
-    public banner: string | null;
-    public isFavourite: boolean;
+    declare id: string; // deprecated
+    public declare contactId: string;
+    public declare lnAddress: Array<string>;
+    public declare bolt12Address: Array<string>;
+    public declare bolt12Offer: Array<string>;
+    public declare noffer: Array<string>;
+    public declare onchainAddress: Array<string>;
+    public declare pubkey: Array<string>;
+    public declare cashuPubkey: Array<string>;
+    public declare nip05: Array<string>;
+    public declare nostrNpub: Array<string>;
+    public declare name: string;
+    public declare description: string;
+    public declare photo: string | null;
+    public declare banner: string | null;
+    public declare isFavourite: boolean;
 
     constructor(data?: any) {
         super(normalizeContactData(data));

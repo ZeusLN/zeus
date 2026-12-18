@@ -18,23 +18,23 @@ export interface LineItem {
 }
 
 export default class Order extends BaseModel {
-    id: string;
-    updated_at: string;
-    created_at: string;
+    declare id: string;
+    declare updated_at: string;
+    declare created_at: string;
     // set by Square when the order reaches a terminal state (the sale);
     // unlike updated_at, a later change such as a refund does not move it
-    closed_at?: string;
-    total_tax_money: {
+    declare closed_at?: string;
+    declare total_tax_money: {
         amount: number;
         currency: string;
     };
-    total_money: {
+    declare total_money: {
         amount: number;
         currency: string;
         sats?: number;
     };
-    line_items: Array<LineItem>;
-    payment?: orderPaymentInfo;
+    declare line_items: Array<LineItem>;
+    declare payment?: orderPaymentInfo;
 
     @computed public get model(): string {
         return localeString('general.order');

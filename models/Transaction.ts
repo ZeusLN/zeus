@@ -26,26 +26,26 @@ interface PreviousOutpoint {
 }
 
 export default class Transaction extends BaseModel {
-    public amount: number;
-    public block_hash: string;
-    public block_height: number;
-    public dest_addresses: Array<string>;
-    public num_confirmations: number;
-    public time_stamp: string;
-    public tx_hash: string;
-    public total_fees: string;
-    public output_details: Array<OutputDetail>;
-    public previous_outpoints: Array<PreviousOutpoint>;
-    public raw_tx_hex: string;
+    public declare amount: number;
+    public declare block_hash: string;
+    public declare block_height: number;
+    public declare dest_addresses: Array<string>;
+    public declare num_confirmations: number;
+    public declare time_stamp: string;
+    public declare tx_hash: string;
+    public declare total_fees: string;
+    public declare output_details: Array<OutputDetail>;
+    public declare previous_outpoints: Array<PreviousOutpoint>;
+    public declare raw_tx_hex: string;
     // c-lightning
-    public value: number | string;
-    public amount_msat: number;
-    public blockheight: number;
-    public status: string;
-    public txid: string;
-    public outputs: number;
-    public address: string;
-    public note: string | null;
+    public declare value: number | string;
+    public declare amount_msat: number;
+    public declare blockheight: number;
+    public declare status: string;
+    public declare txid: string;
+    public declare outputs: number;
+    public declare address: string;
+    public declare note: string | null;
 
     @computed public get model(): string {
         return localeString('general.transaction');

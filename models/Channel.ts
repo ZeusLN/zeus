@@ -13,73 +13,73 @@ interface HTLC {
 }
 
 export default class Channel extends BaseModel {
-    commit_weight: string;
-    local_balance: string;
-    commit_fee: string;
-    csv_delay: number;
-    channel_point: string;
-    chan_id: string;
-    fee_per_kw: string;
-    total_satoshis_received: string;
-    pending_htlcs: Array<HTLC>;
-    pendingOpen: any;
-    pendingClose: any;
-    forceClose: any;
-    closing: any;
-    blocks_til_maturity: any;
-    chain_hash: string;
-    closing_tx_hash: string;
-    closing_txid: string;
-    settled_balance: any;
-    time_locked_balance: any;
-    num_updates: string;
-    close_address?: string;
+    declare commit_weight: string;
+    declare local_balance: string;
+    declare commit_fee: string;
+    declare csv_delay: number;
+    declare channel_point: string;
+    declare chan_id: string;
+    declare fee_per_kw: string;
+    declare total_satoshis_received: string;
+    declare pending_htlcs: Array<HTLC>;
+    declare pendingOpen: any;
+    declare pendingClose: any;
+    declare forceClose: any;
+    declare closing: any;
+    declare blocks_til_maturity: any;
+    declare chain_hash: string;
+    declare closing_tx_hash: string;
+    declare closing_txid: string;
+    declare settled_balance: any;
+    declare time_locked_balance: any;
+    declare num_updates: string;
+    declare close_address?: string;
     @observable
     active: boolean;
-    remote_balance: string;
-    unsettled_balance: string;
-    total_satoshis_sent: string;
-    remote_pubkey: string;
-    capacity: string;
-    private: boolean;
-    initiator?: boolean;
-    peer_scid_alias?: string;
-    zero_conf_confirmed_scid?: number;
-    alias_scids?: Array<number>; // array uint64
-    local_chan_reserve_sat?: string;
-    remote_chan_reserve_sat?: string;
-    zero_conf?: boolean;
-    commitment_type?: string;
-    open_initiator?: string | number;
-    close_initiator?: string | number;
+    declare remote_balance: string;
+    declare unsettled_balance: string;
+    declare total_satoshis_sent: string;
+    declare remote_pubkey: string;
+    declare capacity: string;
+    declare private: boolean;
+    declare initiator?: boolean;
+    declare peer_scid_alias?: string;
+    declare zero_conf_confirmed_scid?: number;
+    declare alias_scids?: Array<number>; // array uint64
+    declare local_chan_reserve_sat?: string;
+    declare remote_chan_reserve_sat?: string;
+    declare zero_conf?: boolean;
+    declare commitment_type?: string;
+    declare open_initiator?: string | number;
+    declare close_initiator?: string | number;
     // c-lightning
     @observable
     state: string;
-    close_height: number;
+    declare close_height: number;
     // CLN v23.05 msat deprecations
-    msatoshi_total: string;
-    msatoshi_to_us: string;
-    total_msat: string;
-    to_us_msat: string;
+    declare msatoshi_total: string;
+    declare msatoshi_to_us: string;
+    declare total_msat: string;
+    declare to_us_msat: string;
     // CLN v23.05 msat new
-    total: string;
-    to_us: string;
-    short_channel_id: string; // CLN
-    close_cause: string;
+    declare total: string;
+    declare to_us: string;
+    declare short_channel_id: string; // CLN
+    declare close_cause: string;
 
-    channel_id?: string;
-    alias?: string;
+    declare channel_id?: string;
+    declare alias?: string;
     // pending
-    remote_node_pub?: string;
+    declare remote_node_pub?: string;
     // LND/LNC: confirmation progress computed from height delta
-    confirmations_until_active?: number;
-    confirmation_height?: number;
+    declare confirmations_until_active?: number;
+    declare confirmation_height?: number;
     // LDK: provides direct counts instead of height-based fields
-    confirmations?: number;
-    confirmations_required?: number;
+    declare confirmations?: number;
+    declare confirmations_required?: number;
 
     // enrichments
-    displayName?: string;
+    declare displayName?: string;
 
     public getConfirmations(currentBlockHeight?: number): {
         current: number;

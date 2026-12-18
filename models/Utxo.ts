@@ -9,19 +9,19 @@ interface Outpoint {
 
 export default class Utxo extends BaseModel {
     @observable address: string;
-    account: string;
-    confirmations?: string | number;
-    outpoint: Outpoint;
-    txid: string;
-    output: string | number;
-    pk_script: string;
-    amount_sat: number | string;
-    value: number | string;
+    declare account: string;
+    declare confirmations?: string | number;
+    declare outpoint: Outpoint;
+    declare txid: string;
+    declare output: string | number;
+    declare pk_script: string;
+    declare amount_sat: number | string;
+    declare value: number | string;
     // CLR
-    status: string;
-    reserved: boolean;
-    blockheight: number;
-    amount_msat: number;
+    declare status: string;
+    declare reserved: boolean;
+    declare blockheight: number;
+    declare amount_msat: number;
 
     @computed public get isUnconfirmed(): boolean {
         return this.getConfs <= 0;

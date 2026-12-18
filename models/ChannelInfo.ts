@@ -14,35 +14,35 @@ export interface RoutingPolicy {
 }
 
 export default class ChannelInfo extends BaseModel {
-    channel_id?: string;
-    chan_point?: string;
-    last_update?: number;
-    node1_pub?: string;
-    node2_pub?: string;
-    node_1_pub?: string;
-    node_2_pub?: string;
-    capacity?: string;
-    node1_policy?: RoutingPolicy;
-    node2_policy?: RoutingPolicy;
-    node_1_policy?: RoutingPolicy;
-    node_2_policy?: RoutingPolicy;
+    declare channel_id?: string;
+    declare chan_point?: string;
+    declare last_update?: number;
+    declare node1_pub?: string;
+    declare node2_pub?: string;
+    declare node_1_pub?: string;
+    declare node_2_pub?: string;
+    declare capacity?: string;
+    declare node1_policy?: RoutingPolicy;
+    declare node2_policy?: RoutingPolicy;
+    declare node_1_policy?: RoutingPolicy;
+    declare node_2_policy?: RoutingPolicy;
 
     // CLNRest
-    channel_flags?: number;
-    message_flags?: number;
-    features?: string;
-    direction?: number;
-    source?: string;
-    destination?: string;
-    public?: boolean;
-    active?: boolean;
-    amount_msat?: number;
-    short_channel_id?: string;
-    delay: number;
-    htlc_minimum_msat: number;
-    htlc_maximum_msat: number;
-    base_fee_millisatoshi: number;
-    fee_per_millionth: number;
+    declare channel_flags?: number;
+    declare message_flags?: number;
+    declare features?: string;
+    declare direction?: number;
+    declare source?: string;
+    declare destination?: string;
+    declare public?: boolean;
+    declare active?: boolean;
+    declare amount_msat?: number;
+    declare short_channel_id?: string;
+    declare delay: number;
+    declare htlc_minimum_msat: number;
+    declare htlc_maximum_msat: number;
+    declare base_fee_millisatoshi: number;
+    declare fee_per_millionth: number;
 
     @computed
     public get node1Policy(): RoutingPolicy | undefined {

@@ -22,40 +22,40 @@ interface preimageBuffer {
 }
 
 export default class Payment extends BaseModel {
-    private payment_hash: string | { data: number[]; type: string }; // object if lndhub
-    creation_date?: string;
-    value?: string | number; // lnd deprecated
-    value_sat?: string | number;
-    fee_sat?: string;
-    fee_msat?: string;
-    payment_preimage: string;
-    path: Array<string>;
-    bolt: string;
+    private declare payment_hash: string | { data: number[]; type: string }; // object if lndhub
+    declare creation_date?: string;
+    declare value?: string | number; // lnd deprecated
+    declare value_sat?: string | number;
+    declare fee_sat?: string;
+    declare fee_msat?: string;
+    declare payment_preimage: string;
+    declare path: Array<string>;
+    declare bolt: string;
     // embedded LND returns the numeric lnrpc enum
-    status: string | lnrpc.Payment.PaymentStatus;
-    state?: string; // NWC (NIP-47): settled, pending, failed
-    payment_request: string;
-    failure_reason?: string | number;
+    declare status: string | lnrpc.Payment.PaymentStatus;
+    declare state?: string; // NWC (NIP-47): settled, pending, failed
+    declare payment_request: string;
+    declare failure_reason?: string | number;
     // c-lightning
-    id?: string;
-    destination?: string;
-    amount_msat?: string;
-    amount_sent_msat?: string;
-    msatoshi_sent?: string;
-    msatoshi?: string;
-    created_at?: string;
-    timestamp?: string;
-    preimage: any | preimageBuffer;
-    bolt11?: string;
-    htlcs?: Array<any>;
-    nodes?: any;
+    declare id?: string;
+    declare destination?: string;
+    declare amount_msat?: string;
+    declare amount_sent_msat?: string;
+    declare msatoshi_sent?: string;
+    declare msatoshi?: string;
+    declare created_at?: string;
+    declare timestamp?: string;
+    declare preimage: any | preimageBuffer;
+    declare bolt11?: string;
+    declare htlcs?: Array<any>;
+    declare nodes?: any;
     // NWC
-    amount?: number;
-    fees_paid?: number;
-    invoice?: string;
+    declare amount?: number;
+    declare fees_paid?: number;
+    declare invoice?: string;
     // LndHub
-    fee?: string | number;
-    payment_route?: { total_fees?: string | number };
+    declare fee?: string | number;
+    declare payment_route?: { total_fees?: string | number };
 
     constructor(data?: any, nodes?: any) {
         super(data);
