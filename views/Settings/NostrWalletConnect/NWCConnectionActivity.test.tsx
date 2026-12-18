@@ -81,7 +81,7 @@ const renderActivity = async (activity: any[]) => {
     );
     await act(async () => onFocus());
 
-    return { navigation, NostrWalletConnectStore, ModalStore };
+    return { navigation, NostrWalletConnectStore, ModalStore, onFocus };
 };
 
 const stuckPayment = () => ({
@@ -220,4 +220,42 @@ describe('NWCConnectionActivity make_invoice subtitle', () => {
         expect(screen.getByText('general.zap: Great post')).toBeOnTheScreen();
         expect(nostrichIcons()).toHaveLength(1);
     });
+});
+
+describe('NWC activity refresh ordering', () => {
+    it.each(['success', 'failure'])(
+        'ignores a late %s from an earlier focus',
+        async (outcome) => {
+            const { onFocus, NostrWalletConnectStore } = await renderActivity(
+                []
+            );
+            const { getActivities } = NostrWalletConnectStore;
+            let finish!: () => void;
+            getActivities
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((resolve, reject) => {
+                            finish = () => {
+                                if (outcome === 'failure')
+                                    reject(new Error('Earlier refresh failed'));
+                                else resolve({ name: 'App', activity: [] });
+                            };
+                        })
+                )
+                .mockResolvedValueOnce({
+                    name: 'App',
+                    activity: [stuckPayment()]
+                });
+
+            await act(async () => {
+                onFocus();
+            });
+            await act(async () => {
+                onFocus();
+            });
+            expect(screen.getByText(IN_TRANSIT)).toBeOnTheScreen();
+            await act(async () => finish());
+            expect(screen.getByText(IN_TRANSIT)).toBeOnTheScreen();
+        }
+    );
 });
