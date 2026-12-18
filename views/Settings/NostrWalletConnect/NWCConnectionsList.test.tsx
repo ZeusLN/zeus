@@ -1,5 +1,5 @@
 import React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -11,7 +11,12 @@ jest.mock('../../../components/Screen', () => {
     return ({ children }: any) => <View>{children}</View>;
 });
 jest.mock('../../../components/Header', () => () => null);
-jest.mock('../../../components/Button', () => () => null);
+jest.mock('../../../components/Button', () => {
+    const { Pressable } = require('react-native');
+    return ({ title, onPress }: any) => (
+        <Pressable accessibilityLabel={title} onPress={onPress} />
+    );
+});
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SuccessErrorMessage', () => ({
     ErrorMessage: () => null
@@ -38,6 +43,15 @@ jest.mock('../../../utils/DateTimeUtils', () => ({
     listFormattedDateShort: jest.fn(() => 'date')
 }));
 jest.mock('../../../utils/UrlUtils', () => ({ goToUrl: jest.fn() }));
+jest.mock('../../../utils/NostrConnectUtils', () => ({
+    __esModule: true,
+    default: {
+        getBudgetRenewalOptions: () => [
+            { key: 'never', title: 'never' },
+            { key: 'monthly', title: 'renewal:monthly' }
+        ]
+    }
+}));
 jest.mock('../../../models/NWCConnection', () => ({
     __esModule: true,
     default: class {},
@@ -90,6 +104,9 @@ const findOnRefresh = (node: any): (() => void) => {
     return found;
 };
 
+// the navigation of the last list rendered
+let navigation: { navigate: jest.Mock };
+
 const renderList = async (
     connection: any,
     refresh: () => Promise<void>,
@@ -101,18 +118,19 @@ const renderList = async (
         loadConnections: jest.fn(() => Promise.resolve()),
         refreshPendingMakeInvoices: jest.fn(refresh)
     };
+    navigation = { navigate: jest.fn() };
     await render(
         <NWCConnectionsList
             navigation={
                 {
+                    ...navigation,
                     // the initial focus event loads the list
                     addListener: jest.fn(
                         (event: string, callback: () => void) => {
                             if (event === 'focus') callback();
                         }
                     ),
-                    removeListener: jest.fn(),
-                    navigate: jest.fn()
+                    removeListener: jest.fn()
                 } as any
             }
             SettingsStore={{ connecting } as any}
@@ -123,6 +141,20 @@ const renderList = async (
 };
 
 describe('NWCConnectionsList', () => {
+    it('adds a connection from the button at the bottom', async () => {
+        await renderList(buildConnection(), () => Promise.resolve());
+        await act(async () => {
+            fireEvent.press(
+                screen.getByLabelText(
+                    'views.Settings.NostrWalletConnect.addConnection'
+                )
+            );
+        });
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'AddOrEditNWCConnection'
+        );
+    });
+
     it('re-renders a row when a refresh promotes an invoice in place', async () => {
         const connection = buildConnection();
         let finishRefresh: () => void = () => undefined;
@@ -208,5 +240,32 @@ describe('NWCConnectionsList', () => {
         );
 
         expect(screen.getByText('tag:ReadOnly')).toBeOnTheScreen();
+    });
+
+    it('tags only an expired connection, not an active one', async () => {
+        await renderList(buildConnection(), async () => undefined);
+        expect(screen.queryByText('tag:Active')).not.toBeOnTheScreen();
+        expect(screen.queryByText('tag:Expired')).not.toBeOnTheScreen();
+
+        await renderList(
+            buildConnection({ isExpired: true, isActive: false }),
+            async () => undefined
+        );
+        expect(screen.getByText('tag:Expired')).toBeOnTheScreen();
+    });
+
+    it('shows the budget renewal period translated', async () => {
+        await renderList(
+            buildConnection({
+                maxAmountSats: 10000,
+                remainingBudget: 4000,
+                totalSpendSats: 6000,
+                budgetUsagePercentage: 60,
+                budgetRenewal: 'monthly',
+                hasPaymentPermissions: () => true
+            }),
+            async () => undefined
+        );
+        expect(screen.getByText('(renewal:monthly)')).toBeOnTheScreen();
     });
 });
