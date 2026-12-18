@@ -22,6 +22,8 @@ jest.mock('../../utils/DonationUtils', () => ({
 }));
 jest.mock('../../utils/UrlUtils', () => ({}));
 jest.mock('../../storage', () => ({}));
+jest.mock('../../utils/NetworkUtils', () => ({}));
+jest.mock('../../stores/Stores', () => ({}));
 jest.mock('../../components/Amount', () => 'Amount');
 jest.mock('../../components/Button', () => 'Button');
 jest.mock('../../components/DonationGiftIcon', () => 'DonationGiftIcon');
