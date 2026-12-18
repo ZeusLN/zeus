@@ -82,7 +82,7 @@ export default class LSPS1Order extends React.Component<
                     if (order) {
                         const parsedOrder = JSON.parse(order);
                         temporaryOrder = parsedOrder;
-                        console.log('Order found in storage->', temporaryOrder);
+                        console.log('Order found in storage');
 
                         this.setState({
                             loading: false,
