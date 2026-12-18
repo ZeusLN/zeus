@@ -66,6 +66,53 @@ const renderNostrContact = async (nostrContact: any) => {
 const iconsOfType = (type: string) =>
     screen.container.queryAll((n) => n.type === type);
 
+// Opens Bob's card and presses Save to contacts. The card has an empty
+// contactId, as a zeuscontact: card for a contact saved before v0.8.1 has
+// (#5908).
+const saveBobCard = async () => {
+    const navigation = {
+        addListener: jest.fn(),
+        navigate: jest.fn(),
+        popTo: jest.fn()
+    };
+    await render(
+        <ContactDetails
+            {...({
+                navigation,
+                route: {
+                    params: {
+                        nostrContact: {
+                            contactId: '',
+                            name: 'Bob',
+                            description: '',
+                            lnAddress: ['bob@example.com'],
+                            bolt12Address: [],
+                            bolt12Offer: [],
+                            noffer: [],
+                            onchainAddress: [],
+                            nip05: [],
+                            nostrNpub: [],
+                            pubkey: [],
+                            cashuPubkey: []
+                        },
+                        isNostrContact: true
+                    }
+                },
+                ContactStore: { setPrefillContact: jest.fn() }
+            } as any)}
+        />
+    );
+    await waitFor(() =>
+        expect(screen.getByText('bob@example.com')).toBeOnTheScreen()
+    );
+
+    const saveButton = screen.root!.queryAll(
+        (n: any) => n.props.title === 'views.ContactDetails.saveToContacts'
+    )[0];
+    await act(async () => saveButton.props.onPress());
+    return { navigation };
+};
+
 describe('ContactDetails', () => {
     // the jest config does not reset mocks between tests
     beforeEach(() => {
@@ -96,8 +143,6 @@ describe('ContactDetails', () => {
         expect(nostrichIcons[0].props.fill).toBe('#FFD93F');
     });
 
-    // a zeuscontact: card for a contact saved before v0.8.1 has an empty
-    // contactId (#5908)
     it('saves a card with an empty contactId under a new one and keeps the stored contacts', async () => {
         const stored = [
             {
@@ -114,46 +159,7 @@ describe('ContactDetails', () => {
         (Storage.getItem as jest.Mock).mockResolvedValue(
             JSON.stringify(stored)
         );
-        const navigation = {
-            addListener: jest.fn(),
-            navigate: jest.fn(),
-            popTo: jest.fn()
-        };
-        await render(
-            <ContactDetails
-                {...({
-                    navigation,
-                    route: {
-                        params: {
-                            nostrContact: {
-                                contactId: '',
-                                name: 'Bob',
-                                description: '',
-                                lnAddress: ['bob@example.com'],
-                                bolt12Address: [],
-                                bolt12Offer: [],
-                                noffer: [],
-                                onchainAddress: [],
-                                nip05: [],
-                                nostrNpub: [],
-                                pubkey: [],
-                                cashuPubkey: []
-                            },
-                            isNostrContact: true
-                        }
-                    },
-                    ContactStore: { setPrefillContact: jest.fn() }
-                } as any)}
-            />
-        );
-        await waitFor(() =>
-            expect(screen.getByText('bob@example.com')).toBeOnTheScreen()
-        );
-
-        const saveButton = screen.root!.queryAll(
-            (n: any) => n.props.title === 'views.ContactDetails.saveToContacts'
-        )[0];
-        await act(async () => saveButton.props.onPress());
+        const { navigation } = await saveBobCard();
 
         expect(Storage.setItem).toHaveBeenCalledTimes(1);
         const [key, saved] = (Storage.setItem as jest.Mock).mock.calls[0];
@@ -168,6 +174,24 @@ describe('ContactDetails', () => {
         expect(bob.contactId).toEqual(expect.any(String));
         expect(bob.contactId).not.toBe('');
         expect(bob.lnAddress).toEqual(['bob@example.com']);
+        expect(navigation.popTo).toHaveBeenCalledWith('Contacts');
+    });
+
+    it('saves the card as the only contact when none are stored', async () => {
+        // the beforeEach getItem resolves null: no contacts stored yet
+        const { navigation } = await saveBobCard();
+
+        expect(Storage.getItem).toHaveBeenCalledWith('contacts');
+        expect(Storage.setItem).toHaveBeenCalledTimes(1);
+        const [key, saved] = (Storage.setItem as jest.Mock).mock.calls[0];
+        expect(key).toBe('contacts');
+        expect(saved).toHaveLength(1);
+        expect(saved[0]).toMatchObject({
+            name: 'Bob',
+            lnAddress: ['bob@example.com']
+        });
+        expect(saved[0].contactId).toEqual(expect.any(String));
+        expect(saved[0].contactId).not.toBe('');
         expect(navigation.popTo).toHaveBeenCalledWith('Contacts');
     });
 });
