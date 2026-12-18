@@ -83,6 +83,7 @@ import { SwapType } from '../models/Swap';
 import Bolt11Utils from '../utils/Bolt11Utils';
 import {
     SWAPS_KEY,
+    SWAPS_LAST_USED_KEY,
     SWAPS_RESCUE_KEY,
     buildSubmarineSwapLeaves,
     deriveReverseSwapOutputKey
@@ -175,6 +176,7 @@ const hostWithoutTheCheck = () =>
 
 const newStore = () => {
     storageBacking[SWAPS_RESCUE_KEY] = RESCUE_MNEMONIC;
+    storageBacking[SWAPS_LAST_USED_KEY] = '0';
     const store = new SwapStore(
         { nodeInfo: { nodeId: 'node-pubkey', isTestNet: false } } as any,
         { settings: {}, implementation: 'lnd' } as any

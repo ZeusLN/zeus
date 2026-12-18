@@ -664,6 +664,7 @@ describe('SwapStore.createSubmarineSwap', () => {
     // invoice's payment hash, so the response passes its checks
     const create = async (id: string) => {
         storageBacking[SWAPS_RESCUE_KEY] = RESCUE_MNEMONIC;
+        storageBacking[SWAPS_LAST_USED_KEY] = '0';
         (ReactNativeBlobUtil.fetch as jest.Mock).mockImplementation(
             async (_method: string, url: string, _headers: any, body: any) => {
                 if (url.endsWith('/blocks/tip/height')) {
