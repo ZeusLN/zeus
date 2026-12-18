@@ -57,7 +57,6 @@ import FiatStore from '../../stores/FiatStore';
 import SettingsStore from '../../stores/SettingsStore';
 import FeeStore from '../../stores/FeeStore';
 import NodeInfoStore from '../../stores/NodeInfoStore';
-import LSPStore from '../../stores/LSPStore';
 
 import ArrowDown from '../../assets/images/SVG/Arrow_down.svg';
 import CaretDown from '../../assets/images/SVG/Caret Down.svg';
@@ -82,7 +81,6 @@ interface SwapProps {
     SettingsStore: SettingsStore;
     FeeStore: FeeStore;
     NodeInfoStore: NodeInfoStore;
-    LSPStore: LSPStore;
 }
 
 interface SwapState {
@@ -127,8 +125,7 @@ interface SwapState {
     'FiatStore',
     'SettingsStore',
     'FeeStore',
-    'NodeInfoStore',
-    'LSPStore'
+    'NodeInfoStore'
 )
 @observer
 export default class Swap extends React.PureComponent<SwapProps, SwapState> {
@@ -671,27 +668,6 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         ) {
             this.checkIsValid();
         }
-
-        if (
-            (prevState.outputSats !== this.state.outputSats ||
-                prevState.enableLSP !== this.state.enableLSP) &&
-            this.state.enableLSP &&
-            !this.state.reverse &&
-            !this.state.flowLspNotConfigured
-        ) {
-            const { LSPStore } = this.props;
-            const outputSats = new BigNumber(this.state.outputSats);
-            if (outputSats.isGreaterThan(0)) {
-                // errors are surfaced through LSPStore.flow_error
-                LSPStore.getZeroConfFee(outputSats.toNumber() * 1000).catch(
-                    () => {}
-                );
-            } else {
-                LSPStore.resetFee();
-            }
-        } else if (prevState.enableLSP && !this.state.enableLSP) {
-            this.props.LSPStore.resetFee();
-        }
     }
 
     componentWillUnmount() {
@@ -994,9 +970,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         const info: any = reverse ? reverseInfo : subInfo;
         const { units } = UnitsStore;
         // The fee the invoice in the field was priced with. Not
-        // LSPStore.zeroConfFee: that is the latest preview, which an amount
-        // recalculation replaces while the invoice stays, and it does not
-        // apply to a pasted invoice.
+        // LSPStore.zeroConfFee: that is shared with other invoice requests
+        // and does not apply to a pasted invoice.
         const invoiceLspFee =
             enableLSP &&
             !!invoice &&

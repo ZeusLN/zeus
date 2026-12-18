@@ -753,13 +753,11 @@ describe('Swaps: LSP fee shown with the invoice', () => {
         await pressGenerate(view);
 
         // the host's network fee changes: the amount received is worked
-        // out again and a new preview is asked for it
+        // out again without asking for an unused LSP fee preview
         swapStore.subInfo.fees.minerFees = 500;
         view.recalculateAmounts();
         expect(view.state.outputSats).not.toEqual(SUBMARINE_AMOUNTS.outputSats);
-        expect(lspStore.getZeroConfFee).toHaveBeenCalledWith(
-            Number(view.state.outputSats) * 1000
-        );
+        expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
         lspStore.zeroConfFee = 500;
 
         expect(view.state.invoice).toBe('lnbc-wrapped');
@@ -775,6 +773,32 @@ describe('Swaps: LSP fee shown with the invoice', () => {
         );
         expect(view.state.invoice).toBe('');
         expect(feeRow(view, navigate)).toBeUndefined();
+        expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
+        expect(lspStore.resetFee).not.toHaveBeenCalled();
+    });
+
+    it('does not request or reset LSP preview fees on amount edits or LSP toggles', async () => {
+        const { view, lspStore, swapStore } = makeView({
+            rHash: 'hash',
+            paymentRequest: 'lnbc-wrapped',
+            lspFeeSats: 10000
+        });
+
+        find(view, (e) => e.type === 'AmountInput').props.onAmountChange(
+            '90000',
+            '90000'
+        );
+        swapStore.subInfo.fees.minerFees = 500;
+        view.recalculateAmounts();
+        find(view, (e) => e.type === 'AmountInput').props.onAmountChange(
+            '',
+            ''
+        );
+        await find(view, (e) => e.type === 'Switch').props.onValueChange();
+        await find(view, (e) => e.type === 'Switch').props.onValueChange();
+
+        expect(lspStore.getZeroConfFee).not.toHaveBeenCalled();
+        expect(lspStore.resetFee).not.toHaveBeenCalled();
     });
 
     it('shows no fee for a pasted invoice', async () => {
