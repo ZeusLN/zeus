@@ -16,7 +16,6 @@ import {
     ErrorMessage
 } from '../components/SuccessErrorMessage';
 
-import ChannelsStore from '../stores/ChannelsStore';
 import NodeInfoStore from '../stores/NodeInfoStore';
 
 import { getLnurlHost, isLnurlCallbackAllowed } from '../utils/LnurlPayUtils';
@@ -28,7 +27,6 @@ import BackendUtils from '../utils/BackendUtils';
 
 interface LnurlChannelProps {
     navigation: NativeStackNavigationProp<any, any>;
-    ChannelsStore: ChannelsStore;
     NodeInfoStore: NodeInfoStore;
     route: Route<'LnurlChannel', { lnurlParams: any }>;
 }
@@ -45,15 +43,17 @@ interface LnurlChannelState {
     errorMsgPeer: string;
 }
 
-@inject('ChannelsStore', 'NodeInfoStore')
+@inject('NodeInfoStore')
 @observer
 export class LnurlChannelView extends React.Component<
     LnurlChannelProps,
     LnurlChannelState
 > {
-    // synchronous guard - state updates are batched, so a second press can
-    // land before a `loading` update commits
+    // synchronous guards - state updates are batched, so a second press or
+    // switch toggle can land before a `loading` or `lnurlChannelSuccess`
+    // update commits
     private requestInFlight = false;
+    private channelRequested = false;
     private unmounted = false;
 
     constructor(props: LnurlChannelProps) {
@@ -101,13 +101,10 @@ export class LnurlChannelView extends React.Component<
             throw new Error(localeString('utils.lnurl.unsafeCallback'));
         }
         return {
-            uri: lnurl.uri,
             domain: getLnurlHost(lnurl.callback),
             node_pubkey_string: pubkey,
             host,
             k1: lnurl.k1,
-            localnodeids: [],
-            localnodeid: '',
             privateChannel: true,
             loading: false,
             peerSuccess: false,
@@ -122,7 +119,7 @@ export class LnurlChannelView extends React.Component<
 
     // only contact the service-supplied peer after explicit user confirmation
     private handleConnectPress = async () => {
-        if (this.requestInFlight) return;
+        if (this.requestInFlight || this.channelRequested) return;
         this.requestInFlight = true;
         this.setState({ loading: true, errorMsgPeer: '' });
 
@@ -141,37 +138,33 @@ export class LnurlChannelView extends React.Component<
         }
     };
 
+    private connectPeer = (perm: boolean) => {
+        const { node_pubkey_string, host } = this.state;
+        return BackendUtils.connectPeer({
+            addr: {
+                pubkey: node_pubkey_string,
+                host
+            },
+            perm
+        });
+    };
+
     // The service accepted the request and will open a channel to us. LDK
     // Node only persists the peer of an inbound channel when the graph has
     // an address for it, so persist it here or the channel may not
     // reconnect after a restart. Other backends are already connected and
     // treat this as a no-op or an 'already connected' error.
     private persistPeer = async () => {
-        const { node_pubkey_string, host } = this.state;
         try {
-            await BackendUtils.connectPeer({
-                addr: {
-                    pubkey: node_pubkey_string,
-                    host
-                },
-                perm: true
-            });
+            await this.connectPeer(true);
         } catch {
             // best effort: the channel request already succeeded
         }
     };
 
     triggerConnect(): Promise<boolean> {
-        const { node_pubkey_string, host } = this.state;
-
-        return BackendUtils.connectPeer({
-            addr: {
-                pubkey: node_pubkey_string,
-                host
-            },
-            // don't persist a peer the user hasn't opened a channel with
-            perm: false
-        })
+        // don't persist a peer the user hasn't opened a channel with
+        return this.connectPeer(false)
             .then(() => {
                 this.setState({ peerSuccess: true });
                 return true;
@@ -234,10 +227,13 @@ export class LnurlChannelView extends React.Component<
             if (parsed) {
                 // LUD-02 requires a 2xx response with {"status": "OK"}
                 if (httpOk && data?.status === 'OK') {
-                    this.setState({
-                        peerSuccess: false,
-                        lnurlChannelSuccess: true
-                    });
+                    this.channelRequested = true;
+                    if (!this.unmounted) {
+                        this.setState({
+                            peerSuccess: false,
+                            lnurlChannelSuccess: true
+                        });
+                    }
                     return true;
                 }
 
@@ -263,6 +259,7 @@ export class LnurlChannelView extends React.Component<
                 localeString('error.unexpectedResponse');
         }
 
+        if (this.unmounted) return false;
         this.setState({ peerSuccess: false, errorMsgPeer: reason });
         Alert.alert(
             `[error] ${domain} says:`,
@@ -350,11 +347,19 @@ export class LnurlChannelView extends React.Component<
                             </Text>
                             <Switch
                                 value={!privateChannel}
-                                onValueChange={() =>
+                                disabled={loading || lnurlChannelSuccess}
+                                onValueChange={() => {
+                                    if (
+                                        this.requestInFlight ||
+                                        this.channelRequested
+                                    ) {
+                                        return;
+                                    }
                                     this.setState({
-                                        privateChannel: !privateChannel
-                                    })
-                                }
+                                        privateChannel:
+                                            !this.state.privateChannel
+                                    });
+                                }}
                             />
                         </>
                     </View>

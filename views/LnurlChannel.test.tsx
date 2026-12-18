@@ -66,7 +66,6 @@ const viewFor = (params: any) => (
     <LnurlChannel
         navigation={{} as any}
         route={{ params: { lnurlParams: params } } as any}
-        ChannelsStore={{} as any}
         NodeInfoStore={{ nodeInfo: { getPubkey: 'localpubkey' } } as any}
     />
 );
@@ -491,6 +490,87 @@ describe('LnurlChannel', () => {
                 expect.anything()
             );
             expect(connectButton()).toBeDisabled();
+        });
+
+        it('disables the announced switch while connecting and after success, and re-enables on error', async () => {
+            let connected!: () => void;
+            connectPeer.mockReturnValueOnce(
+                new Promise<void>((resolve) => {
+                    connected = resolve;
+                })
+            );
+            await renderView();
+            const toggle = () => screen.getByRole('switch');
+
+            expect(toggle()).toBeEnabled();
+            const press = pressConnect();
+            await tick();
+
+            expect(toggle()).toBeDisabled();
+            await fireEvent(toggle(), 'change', {
+                nativeEvent: { value: true }
+            });
+            expect(toggle()).not.toBeChecked();
+
+            await act(async () => {
+                connected();
+                await press;
+                await tick();
+            });
+
+            expect(callbackQuery().get('private')).toBe('1');
+            expect(toggle()).toBeDisabled();
+            await fireEvent(toggle(), 'change', {
+                nativeEvent: { value: true }
+            });
+            expect(toggle()).not.toBeChecked();
+
+            // After a failed request, the switch is editable again
+            connectPeer.mockRejectedValueOnce(new Error('connection refused'));
+            await renderView({ ...lnurlParams, k1: 'retry-k1' });
+            await pressConnect();
+            expect(toggle()).toBeEnabled();
+            await fireEvent(toggle(), 'change', {
+                nativeEvent: { value: true }
+            });
+            expect(toggle()).toBeChecked();
+        });
+
+        it('suppresses the callback error alert when replaced while the callback is pending', async () => {
+            let resolveCallback!: (value: any) => void;
+            lnurlFetch.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveCallback = resolve;
+                })
+            );
+            const { rerender } = await renderView();
+
+            const press = pressConnect();
+            await tick();
+            expect(lnurlFetch).toHaveBeenCalledTimes(1);
+
+            const OTHER =
+                '02aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
+            await rerender(
+                viewFor({
+                    domain: 'other.example.com',
+                    k1: 'def456',
+                    callback: 'https://other.example.com/channel',
+                    uri: `${OTHER}@4.4.4.4:9735`
+                })
+            );
+
+            await act(async () => {
+                resolveCallback(
+                    jsonResponse({ status: 'ERROR', reason: 'stale error' })
+                );
+                await press;
+                await tick();
+            });
+
+            expect(Alert.alert).not.toHaveBeenCalled();
+            expect(screen.queryByText('stale error')).toBeNull();
+            expect(screen.getByText('other.example.com')).toBeOnTheScreen();
         });
     });
 });
