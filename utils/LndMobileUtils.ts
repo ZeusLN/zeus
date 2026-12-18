@@ -316,7 +316,9 @@ const writeLndConfig = async ({
     protocol.wumbo-channels=true
     protocol.option-scid-alias=true
     protocol.zero-conf=true
-    protocol.simple-taproot-chans=true
+    protocol.simple-taproot-chans=true${
+        isSqlite ? '\n    protocol.bolt12-offers=true' : ''
+    }
 
     [routerrpc]
     routerrpc.estimator=${

@@ -55,7 +55,12 @@ jest.mock('../stores/Stores', () => ({
 import {
     addInvoice,
     clearTrackPaymentStreams,
+    createOffer,
+    decodeOffer,
+    disableOffer,
+    enableOffer,
     listInvoices,
+    listOffers,
     listPayments,
     queryRoutes,
     sendKeysendPaymentV2,
@@ -64,7 +69,7 @@ import {
     trackPaymentV2
 } from './index';
 import { sendCommand, sendStreamCommand } from './utils';
-import { lnrpc, routerrpc } from '../proto/lightning';
+import { invoicesrpc, lnrpc, routerrpc } from '../proto/lightning';
 import Base64Utils from '../utils/Base64Utils';
 
 const { __emitter: emitter } = jest.requireMock('../utils/LndMobileUtils');
@@ -748,5 +753,87 @@ describe('queryRoutes', () => {
         await queryRoutes('02ab', 5000 as any);
 
         expect(sentRequest().fee_limit).toBeNull();
+    });
+});
+
+describe('BOLT 12 offer RPCs', () => {
+    beforeEach(() => {
+        (sendCommand as jest.Mock).mockReset().mockResolvedValue({});
+    });
+
+    const roundTrip = <T>(codec: any): T => {
+        const { request, options } = (sendCommand as jest.Mock).mock
+            .calls[0][0];
+        return codec.decode(request.encode(request.create(options)).finish());
+    };
+
+    it('encodes InvoicesCreateOffer with description and optional fields', async () => {
+        await createOffer({
+            description: 'Coffee',
+            amount_msat: 5000,
+            absolute_expiry: 1_900_000_000,
+            quantity_max: 2,
+            public_node_id: true
+        });
+
+        expect((sendCommand as jest.Mock).mock.calls[0][0].method).toBe(
+            'InvoicesCreateOffer'
+        );
+        const sent = roundTrip<invoicesrpc.CreateOfferRequest>(
+            invoicesrpc.CreateOfferRequest
+        );
+        expect(sent.description).toBe('Coffee');
+        expect(sent.amount_msat.toString()).toBe('5000');
+        expect(sent.absolute_expiry.toString()).toBe('1900000000');
+        expect(sent.quantity_max?.toString()).toBe('2');
+        expect(sent.public_node_id).toBe(true);
+    });
+
+    it('encodes InvoicesDecodeOffer', async () => {
+        await decodeOffer('lno1offer');
+
+        expect((sendCommand as jest.Mock).mock.calls[0][0].method).toBe(
+            'InvoicesDecodeOffer'
+        );
+        const sent = roundTrip<invoicesrpc.DecodeOfferRequest>(
+            invoicesrpc.DecodeOfferRequest
+        );
+        expect(sent.offer).toBe('lno1offer');
+    });
+
+    it('encodes InvoicesListOffers with optional pagination', async () => {
+        await listOffers({ index_offset: 3, num_max_offers: 50 });
+
+        expect((sendCommand as jest.Mock).mock.calls[0][0].method).toBe(
+            'InvoicesListOffers'
+        );
+        const sent = roundTrip<invoicesrpc.ListOffersRequest>(
+            invoicesrpc.ListOffersRequest
+        );
+        expect(sent.index_offset.toString()).toBe('3');
+        expect(sent.num_max_offers).toBe(50);
+    });
+
+    it('encodes InvoicesDisableOffer and InvoicesEnableOffer with raw hash bytes', async () => {
+        await disableOffer(HASH_HEX);
+
+        expect((sendCommand as jest.Mock).mock.calls[0][0].method).toBe(
+            'InvoicesDisableOffer'
+        );
+        const disabled = roundTrip<invoicesrpc.DisableOfferRequest>(
+            invoicesrpc.DisableOfferRequest
+        );
+        expect(Buffer.from(disabled.offer_hash).toString('hex')).toBe(HASH_HEX);
+
+        (sendCommand as jest.Mock).mockReset().mockResolvedValue({});
+        await enableOffer(HASH_HEX);
+
+        expect((sendCommand as jest.Mock).mock.calls[0][0].method).toBe(
+            'InvoicesEnableOffer'
+        );
+        const enabled = roundTrip<invoicesrpc.EnableOfferRequest>(
+            invoicesrpc.EnableOfferRequest
+        );
+        expect(Buffer.from(enabled.offer_hash).toString('hex')).toBe(HASH_HEX);
     });
 });

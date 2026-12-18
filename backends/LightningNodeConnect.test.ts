@@ -2140,3 +2140,110 @@ describe('LightningNodeConnect watchtowers', () => {
         ).rejects.toThrow('watchtower client not active');
     });
 });
+
+describe('LightningNodeConnect BOLT 12 offers', () => {
+    const HASH_HEX = '56'.repeat(32);
+    const HASH_B64 = Buffer.from(HASH_HEX, 'hex').toString('base64');
+
+    it('gates offer capability flags on LND v0.22+ and keeps paying offers false', () => {
+        const backend = new LightningNodeConnect();
+
+        nodeInfoStore.nodeInfo = { version: '0.21.9-beta' };
+        expect(backend.supportsOffers()).toBe(false);
+        expect(backend.supportsListingOffers()).toBe(false);
+        expect(backend.supportsEnablingOffers()).toBe(false);
+        expect(backend.supportsBolt12Address()).toBe(false);
+        expect(backend.supportsPayingOffers()).toBe(false);
+        expect(backend.supportsOfferLabels()).toBe(false);
+        expect(backend.supportsSingleUseOffers()).toBe(false);
+
+        nodeInfoStore.nodeInfo = { version: '0.22.0-beta' };
+        expect(backend.supportsOffers()).toBe(true);
+        expect(backend.supportsListingOffers()).toBe(true);
+        expect(backend.supportsEnablingOffers()).toBe(true);
+        expect(backend.supportsBolt12Address()).toBe(true);
+        expect(backend.supportsPayingOffers()).toBe(false);
+    });
+
+    it('calls lnc.lnd.invoices offer RPCs and normalizes camelCase responses', async () => {
+        const backend: any = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        const createOffer = jest.fn(async () => ({
+            offer: 'lno1lnc',
+            offerHash: HASH_B64
+        }));
+        const listOffers = jest.fn(async () => ({
+            offers: [
+                {
+                    index: '7',
+                    offer: 'lno1lnc',
+                    offerHash: HASH_B64,
+                    disabled: false,
+                    creationDate: '1766000000'
+                }
+            ],
+            lastIndexOffset: '7'
+        }));
+        const disableOffer = jest.fn(async () => ({}));
+        const enableOffer = jest.fn(async () => ({}));
+        const decodeOffer = jest.fn(async () => ({
+            offerHash: HASH_B64,
+            description: 'LNC Coffee',
+            amount: '2000',
+            issuer: 'Alice'
+        }));
+        lnc.lnd.invoices = {
+            createOffer,
+            listOffers,
+            disableOffer,
+            enableOffer,
+            decodeOffer
+        };
+
+        expect(
+            await backend.createOffer({ description: 'LNC Coffee' })
+        ).toEqual({
+            bolt12: 'lno1lnc',
+            offer_id: HASH_HEX,
+            description: 'LNC Coffee',
+            active: true
+        });
+        expect(createOffer).toHaveBeenCalledWith({ description: 'LNC Coffee' });
+
+        expect(await backend.listOffers({ num_max_offers: 10 })).toEqual({
+            offers: [
+                {
+                    offer_id: HASH_HEX,
+                    bolt12: 'lno1lnc',
+                    active: true,
+                    description: '',
+                    creation_date: 1766000000,
+                    index: 7
+                }
+            ],
+            last_index_offset: 7
+        });
+        expect(listOffers).toHaveBeenCalledWith({ num_max_offers: 10 });
+
+        expect(await backend.disableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: false
+        });
+        expect(disableOffer).toHaveBeenCalledWith({ offer_hash: HASH_B64 });
+
+        expect(await backend.enableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: true
+        });
+        expect(enableOffer).toHaveBeenCalledWith({ offer_hash: HASH_B64 });
+
+        expect(await backend.decodeOffer({ offer: 'lno1lnc' })).toMatchObject({
+            offerId: HASH_HEX,
+            description: 'LNC Coffee',
+            amountType: 'bitcoin',
+            amountMsats: 2000,
+            issuer: 'Alice'
+        });
+        expect(decodeOffer).toHaveBeenCalledWith({ offer: 'lno1lnc' });
+    });
+});

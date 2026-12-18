@@ -31,6 +31,11 @@ const mockQueryRoutes = jest.fn();
 const mockSignMessageNodePubkey = jest.fn();
 const mockVerifyMessageNodePubkey = jest.fn();
 const mockPublishTransaction = jest.fn();
+const mockCreateOffer = jest.fn();
+const mockListOffers = jest.fn();
+const mockDisableOffer = jest.fn();
+const mockEnableOffer = jest.fn();
+const mockDecodeOffer = jest.fn();
 jest.mock('../lndmobile/LndMobileInjection', () => ({
     __esModule: true,
     default: {
@@ -45,7 +50,12 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
             sendPaymentV2Sync: (...args: any[]) =>
                 mockSendPaymentV2Sync(...args),
             sendKeysendPaymentV2: (...args: any[]) =>
-                mockSendKeysendPaymentV2(...args)
+                mockSendKeysendPaymentV2(...args),
+            createOffer: (...args: any[]) => mockCreateOffer(...args),
+            listOffers: (...args: any[]) => mockListOffers(...args),
+            disableOffer: (...args: any[]) => mockDisableOffer(...args),
+            enableOffer: (...args: any[]) => mockEnableOffer(...args),
+            decodeOffer: (...args: any[]) => mockDecodeOffer(...args)
         },
         channel: {
             closeChannel: (...args: any[]) => mockCloseChannel(...args),
@@ -1083,5 +1093,115 @@ describe('EmbeddedLND.getRoutes', () => {
             undefined,
             undefined
         );
+    });
+});
+
+describe('EmbeddedLND BOLT 12 offers', () => {
+    const HASH_HEX = '34'.repeat(32);
+    const HASH_BYTES = Uint8Array.from(Buffer.from(HASH_HEX, 'hex'));
+    const { settingsStore, nodeInfoStore } = require('../stores/Stores');
+
+    beforeEach(() => {
+        mockCreateOffer.mockReset();
+        mockListOffers.mockReset();
+        mockDisableOffer.mockReset();
+        mockEnableOffer.mockReset();
+        mockDecodeOffer.mockReset();
+        settingsStore.isSqlite = true;
+        nodeInfoStore.nodeInfo = { version: '0.22.0-beta-zeus.1' };
+    });
+
+    it('enables receiving offers only on SQLite wallets running LND v0.22+', () => {
+        const backend = new EmbeddedLND();
+
+        expect(backend.supportsOffers()).toBe(true);
+        expect(backend.supportsListingOffers()).toBe(true);
+        expect(backend.supportsEnablingOffers()).toBe(true);
+        expect(backend.supportsBolt12Address()).toBe(true);
+        expect(backend.supportsPayingOffers()).toBe(false);
+        expect(backend.supportsOfferLabels()).toBe(false);
+        expect(backend.supportsSingleUseOffers()).toBe(false);
+
+        settingsStore.isSqlite = false;
+        expect(backend.supportsOffers()).toBe(false);
+        expect(backend.supportsListingOffers()).toBe(false);
+        expect(backend.supportsEnablingOffers()).toBe(false);
+        expect(backend.supportsBolt12Address()).toBe(false);
+
+        settingsStore.isSqlite = true;
+        nodeInfoStore.nodeInfo = { version: '0.21.0-beta' };
+        expect(backend.supportsOffers()).toBe(false);
+        expect(backend.supportsListingOffers()).toBe(false);
+    });
+
+    it('routes create, list, disable, enable, and decode through lndmobile', async () => {
+        const backend = new EmbeddedLND();
+
+        mockCreateOffer.mockResolvedValueOnce({
+            offer: 'lno1embedded',
+            offer_hash: HASH_BYTES
+        });
+        expect(await backend.createOffer({ description: 'Coffee' })).toEqual({
+            bolt12: 'lno1embedded',
+            offer_id: HASH_HEX,
+            description: 'Coffee',
+            active: true
+        });
+        expect(mockCreateOffer).toHaveBeenCalledWith({ description: 'Coffee' });
+
+        mockListOffers.mockResolvedValueOnce({
+            offers: [
+                {
+                    index: 2,
+                    offer: 'lno1embedded',
+                    offer_hash: HASH_BYTES,
+                    disabled: true,
+                    creation_date: 1766000000
+                }
+            ],
+            last_index_offset: 2
+        });
+        expect(await backend.listOffers()).toEqual({
+            offers: [
+                {
+                    offer_id: HASH_HEX,
+                    bolt12: 'lno1embedded',
+                    active: false,
+                    description: '',
+                    creation_date: 1766000000,
+                    index: 2
+                }
+            ],
+            last_index_offset: 2
+        });
+
+        mockDisableOffer.mockResolvedValueOnce({});
+        expect(await backend.disableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: false
+        });
+        expect(mockDisableOffer).toHaveBeenCalledWith(HASH_HEX);
+
+        mockEnableOffer.mockResolvedValueOnce({});
+        expect(await backend.enableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: true
+        });
+        expect(mockEnableOffer).toHaveBeenCalledWith(HASH_HEX);
+
+        mockDecodeOffer.mockResolvedValueOnce({
+            offer_hash: HASH_BYTES,
+            description: 'Coffee',
+            amount: 5000
+        });
+        expect(
+            await backend.decodeOffer({ offer: 'lno1embedded' })
+        ).toMatchObject({
+            offerId: HASH_HEX,
+            description: 'Coffee',
+            amountType: 'bitcoin',
+            amountMsats: 5000
+        });
+        expect(mockDecodeOffer).toHaveBeenCalledWith('lno1embedded');
     });
 });

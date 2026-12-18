@@ -5,6 +5,7 @@ import BaseModel from './BaseModel';
 import Base64Utils from '../utils/Base64Utils';
 import DateTimeUtils from '../utils/DateTimeUtils';
 import Bolt11Utils, { DecodedBolt11 } from '../utils/Bolt11Utils';
+import { lndOfferHashToHex } from '../utils/Bolt12OfferUtils';
 import { localeString } from '../utils/LocaleUtils';
 import {
     decodeMemo,
@@ -60,6 +61,12 @@ export default class Invoice extends BaseModel {
     public htlcs: Array<HTLC>;
     public is_amp?: boolean;
     public is_blinded?: boolean;
+    public bolt12_detail?: {
+        offer_hash?: any;
+        invreq_payer_id?: any;
+        quantity?: string | number;
+        payer_note?: string;
+    };
     // Core Lightning
     public bolt11: string;
     public label: string;
@@ -222,6 +229,14 @@ export default class Invoice extends BaseModel {
 
     @computed public get getKeysendMessageOrMemo(): string | undefined {
         return this.getKeysendMessage || this.getMemo;
+    }
+
+    @computed public get getOfferHash(): string {
+        return lndOfferHashToHex(this.bolt12_detail?.offer_hash);
+    }
+
+    @computed public get getPayerNote(): string | undefined {
+        return this.bolt12_detail?.payer_note || undefined;
     }
 
     @computed public get isPaid(): boolean {

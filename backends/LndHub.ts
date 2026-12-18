@@ -289,7 +289,11 @@ export default class LndHub extends LND {
     supportsBolt11BlindedRoutes = () => false;
     supportsAddressesWithDerivationPaths = () => false;
     supportsOffers = () => false;
+    supportsPayingOffers = () => false;
     supportsListingOffers = () => false;
+    supportsEnablingOffers = () => false;
+    supportsOfferLabels = () => false;
+    supportsSingleUseOffers = () => false;
     supportsBolt12Address = () => false;
     supportsCustomFeeLimit = () => false;
     isLNDBased = () => false;

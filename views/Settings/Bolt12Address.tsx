@@ -101,7 +101,10 @@ export default class Bolt12AddressSettings extends React.Component<
         try {
             const data = await BackendUtils.listOffers();
             const match = (data?.offers || []).find(
-                (offer: any) => offer.label === address && offer.bolt12
+                (offer: any) =>
+                    (offer.label === address ||
+                        offer.description === address) &&
+                    offer.bolt12
             );
             if (!match) return;
             if (this.state.existingLocalPart !== localPart) return;
