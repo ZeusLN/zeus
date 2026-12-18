@@ -449,6 +449,48 @@ describe('clearAllData Tor data', () => {
         expect(mockedAsyncStorageClear).toHaveBeenCalled();
         expect(EncryptedStorage.clear).toHaveBeenCalled();
     });
+
+    // Every second before the settings blob is gone is one in which a
+    // force-stop leaves every seed on the device
+    it('deletes the seeds without waiting for Tor to stop', async () => {
+        const { Tor } = require('react-native-nitro-tor');
+        const TorUtils = jest.requireActual('./TorUtils');
+        // Tor was started by this JS context and its shutdown hangs
+        Tor.http.request.mockResolvedValueOnce({ statusCode: 200 });
+        await TorUtils.doTorRequest(
+            'http://example.onion',
+            TorUtils.RequestMethod.GET
+        );
+        Tor.daemon.stop.mockReturnValueOnce(new Promise(() => {}));
+        mockedClearTorData.mockImplementationOnce(TorUtils.clearTorData);
+
+        jest.useFakeTimers();
+        try {
+            let finished = false;
+            const wipe = clearAllData().then(() => {
+                finished = true;
+            });
+            await jest.advanceTimersByTimeAsync(
+                TorUtils.TOR_STOP_TIMEOUT_MS - 1
+            );
+
+            expect(Tor.daemon.stop).toHaveBeenCalledTimes(1);
+            expect(removedKeys()).toContain('zeus-settings-v2');
+            // still recorded, so a launch after a kill here deletes Tor's data
+            expect(finished).toBe(false);
+            expect(EncryptedStorage.removeItem).not.toHaveBeenCalledWith(
+                'wipe-pending'
+            );
+
+            await jest.advanceTimersByTimeAsync(1);
+            await wipe;
+            expect(EncryptedStorage.removeItem).toHaveBeenCalledWith(
+                'wipe-pending'
+            );
+        } finally {
+            jest.useRealTimers();
+        }
+    });
 });
 
 // The wipe runs on the duress path, so a failed directory deletion must be

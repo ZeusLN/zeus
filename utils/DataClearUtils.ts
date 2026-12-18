@@ -1139,13 +1139,12 @@ export async function clearAllData(): Promise<void> {
     await clearCDKDatabase();
 
     // 2b2. Stop Tor and delete its data directories. Their guard and
-    // consensus state shows Tor was used. clearTorData bounds its wait for
-    // the daemon to stop, so it cannot hold up the rest of the wipe.
-    try {
-        await clearTorData();
-    } catch (e) {
-        console.warn('[ClearData] Error clearing Tor data:', e);
-    }
+    // consensus state shows Tor was used. Waiting for the daemon to stop can
+    // take up to TOR_STOP_TIMEOUT_MS, and the settings blob with every seed
+    // is only deleted in step 3, so this is awaited after step 8.
+    const torDataCleared = clearTorData().catch((e) =>
+        console.warn('[ClearData] Error clearing Tor data:', e)
+    );
 
     // 2c. Stop and delete the on-disk LND/LDK node data directories. These
     // hold channel + wallet state and are not covered by the keychain/Cashu
@@ -1261,6 +1260,10 @@ export async function clearAllData(): Promise<void> {
     // clearing action (see clearKeychainBackingStore).
     await clearKeychainEntries();
     await clearKeychainBackingStore();
+
+    // 9. Finish 2b2 while the wipe is still recorded as pending. It writes
+    // nothing to the keychain, so it can end after step 8.
+    await torDataCleared;
 
     try {
         await EncryptedStorage.removeItem(WIPE_PENDING_KEY);
