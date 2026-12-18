@@ -42,6 +42,9 @@ describe('ConnectivityStore', () => {
     beforeEach(() => {
         jest.clearAllMocks();
         mockListeners.clear();
+        (NetInfo.fetch as jest.Mock).mockImplementation(
+            () => new Promise(() => {})
+        );
         store = new ConnectivityStore({ settings: {} } as any);
     });
 
@@ -246,6 +249,197 @@ describe('ConnectivityStore', () => {
 
         expect(NetInfo.addEventListener).toHaveBeenCalledTimes(1);
         expect(NetInfo.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    describe('checkNow', () => {
+        beforeEach(() => {
+            // Default to an active interface whose internet reachability is
+            // not yet known so probe tests exercise the HTTP race path.
+            (NetInfo.fetch as jest.Mock).mockResolvedValue({
+                isConnected: true,
+                isInternetReachable: null
+            });
+        });
+
+        // Probes that only settle when their abort signal fires
+        const mockHangingProbes = () => {
+            const fetchMock = jest.fn(
+                (_url: string, { signal }: { signal: any }) =>
+                    new Promise((_resolve, reject) =>
+                        signal.addEventListener('abort', () =>
+                            reject(new Error('aborted'))
+                        )
+                    )
+            );
+            global.fetch = fetchMock as any;
+            return fetchMock;
+        };
+
+        it('marks offline immediately without probing when NetInfo reports disconnected', async () => {
+            (NetInfo.fetch as jest.Mock).mockResolvedValue({
+                isConnected: false,
+                isInternetReachable: false
+            });
+            const fetchMock = jest.fn();
+            global.fetch = fetchMock as any;
+
+            await expect(store.checkNow()).resolves.toBe(false);
+
+            expect(store.isOffline).toBe(true);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
+
+        it('marks online immediately without probing when NetInfo already confirms reachability', async () => {
+            (NetInfo.fetch as jest.Mock).mockResolvedValue({
+                isConnected: true,
+                isInternetReachable: true
+            });
+            const fetchMock = jest.fn();
+            global.fetch = fetchMock as any;
+            const onReconnect = jest.fn();
+            store.onReconnect(onReconnect);
+            store.start();
+            emit({ isConnected: false });
+
+            await expect(store.checkNow()).resolves.toBe(true);
+
+            expect(store.isOffline).toBe(false);
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(onReconnect).toHaveBeenCalledTimes(1);
+        });
+
+        it('resolves online on the first successful probe and aborts slower probes', async () => {
+            const signals: Array<{ aborted: boolean }> = [];
+            let callIndex = 0;
+            global.fetch = jest.fn(
+                (_url: string, { signal }: { signal: any }) => {
+                    signals.push(signal);
+                    if (callIndex++ === 0) {
+                        return Promise.resolve({});
+                    }
+                    return new Promise((_resolve, reject) =>
+                        signal.addEventListener('abort', () =>
+                            reject(new Error('aborted'))
+                        )
+                    );
+                }
+            ) as any;
+
+            await expect(store.checkNow()).resolves.toBe(true);
+
+            expect(store.isOffline).toBe(false);
+            expect(signals).toHaveLength(3);
+            expect(signals[1].aborted).toBe(true);
+            expect(signals[2].aborted).toBe(true);
+        });
+
+        it('falls back to HTTP probes when NetInfo.fetch rejects', async () => {
+            (NetInfo.fetch as jest.Mock).mockRejectedValue(
+                new Error('netinfo failed')
+            );
+            global.fetch = jest.fn(() => Promise.resolve({})) as any;
+
+            await expect(store.checkNow()).resolves.toBe(true);
+            expect(store.isOffline).toBe(false);
+        });
+
+        it('marks offline when every probe fails', async () => {
+            global.fetch = jest.fn(() =>
+                Promise.reject(new Error('offline'))
+            ) as any;
+
+            await expect(store.checkNow()).resolves.toBe(false);
+
+            expect(store.isOffline).toBe(true);
+        });
+
+        it('marks online and fires onReconnect when a probe succeeds after being offline', async () => {
+            const onReconnect = jest.fn();
+            store.onReconnect(onReconnect);
+            store.start();
+            emit({ isConnected: false });
+            global.fetch = jest.fn(() => Promise.resolve({})) as any;
+
+            await expect(store.checkNow()).resolves.toBe(true);
+
+            expect(store.isOffline).toBe(false);
+            expect(onReconnect).toHaveBeenCalledTimes(1);
+        });
+
+        it('gives up on probes after 1.5s and marks offline', async () => {
+            jest.useFakeTimers();
+            mockHangingProbes();
+
+            const result = store.checkNow();
+            // Let the mocked NetInfo.fetch() resolve so probe timers are armed
+            await Promise.resolve();
+            jest.advanceTimersByTime(1499);
+            expect(store.isOffline).toBe(false);
+            jest.advanceTimersByTime(1);
+
+            await expect(result).resolves.toBe(false);
+            expect(store.isOffline).toBe(true);
+        });
+
+        it('does not probe when the offline check is disabled', async () => {
+            const fetchMock = jest.fn();
+            global.fetch = fetchMock as any;
+            store = new ConnectivityStore({
+                settings: { networking: { disableOfflineCheck: true } }
+            } as any);
+
+            await expect(store.checkNow()).resolves.toBe(true);
+
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(NetInfo.fetch).not.toHaveBeenCalled();
+            expect(store.isOffline).toBe(false);
+        });
+
+        it('keeps a NetInfo-triggered check from probing while it runs', async () => {
+            const { fetchMock, settle } = mockPendingProbes();
+            store.start();
+
+            const result = store.checkNow();
+            emit(UNREACHABLE);
+            await flushPromises();
+            settle(false);
+            await result;
+
+            expect(fetchMock).toHaveBeenCalledTimes(3);
+        });
+
+        it('ignores its result after monitoring stops', async () => {
+            const { settle } = mockPendingProbes();
+            store.start();
+
+            const result = store.checkNow();
+            await flushPromises();
+            store.stop();
+            settle(false);
+
+            await expect(result).resolves.toBe(false);
+            expect(store.isOffline).toBe(false);
+        });
+
+        it('ignores NetInfo.fetch result if monitoring stops while it is pending', async () => {
+            let resolveFetch!: (state: any) => void;
+            (NetInfo.fetch as jest.Mock).mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFetch = resolve;
+                })
+            );
+            const fetchMock = jest.fn();
+            global.fetch = fetchMock as any;
+            store.start();
+
+            const result = store.checkNow();
+            store.stop();
+            resolveFetch({ isConnected: false });
+
+            await expect(result).resolves.toBe(false);
+            expect(store.isOffline).toBe(false);
+            expect(fetchMock).not.toHaveBeenCalled();
+        });
     });
 
     it.each([
