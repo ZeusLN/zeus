@@ -30,10 +30,13 @@ import { localeString } from '../../../utils/LocaleUtils';
 
 import NostrWalletConnectStore from '../../../stores/NostrWalletConnectStore';
 
-import NWCConnection from '../../../models/NWCConnection';
+import NWCConnection, {
+    BudgetRenewalType
+} from '../../../models/NWCConnection';
 import EditIcon from '../../../assets/images/SVG/Edit.svg';
 import ClockIcon from '../../../assets/images/SVG/Clock.svg';
 
+import BudgetDonut from './BudgetDonut';
 import PermissionChips from './PermissionChips';
 
 interface NWCConnectionDetailsProps {
@@ -435,6 +438,26 @@ export default class NWCConnectionDetails extends React.Component<
                             showsVerticalScrollIndicator={false}
                         >
                             <View>
+                                {connection.hasBudgetLimit ? (
+                                    <BudgetDonut
+                                        limitSats={connection.maxAmountSats!}
+                                        spentSats={connection.totalSpendSats}
+                                        pendingSats={
+                                            connection.pendingSpendSats
+                                        }
+                                        remainingSats={
+                                            connection.remainingBudget
+                                        }
+                                        usedPercent={
+                                            connection.budgetUsagePercentage
+                                        }
+                                        renewal={
+                                            (connection.budgetRenewal as BudgetRenewalType) ||
+                                            BudgetRenewalType.Never
+                                        }
+                                        periodStart={connection.lastBudgetReset}
+                                    />
+                                ) : null}
                                 <View style={styles.section}>
                                     <View style={styles.sectionTitle}>
                                         <Text
@@ -477,119 +500,25 @@ export default class NWCConnectionDetails extends React.Component<
                                         />
                                     )}
 
-                                    {connection.maxAmountSats ? (
-                                        <KeyValue
-                                            keyValue={localeString(
-                                                'views.Settings.NostrWalletConnect.budget'
-                                            )}
-                                            value={
-                                                <View
-                                                    style={{
-                                                        flexDirection: 'row',
-                                                        alignItems: 'center',
-                                                        flexShrink: 1,
-                                                        gap: 4
-                                                    }}
-                                                >
-                                                    <Amount
-                                                        sats={
-                                                            connection.maxAmountSats
-                                                        }
-                                                        toggleable
-                                                    />
-                                                    {connection.budgetRenewal !==
-                                                        'never' && (
-                                                        <Text
-                                                            style={{
-                                                                fontFamily:
-                                                                    'Roboto-Regular',
-                                                                color: themeColor(
-                                                                    'text'
-                                                                )
-                                                            }}
-                                                        >
-                                                            {`(${
-                                                                NostrConnectUtils.getBudgetRenewalOptions().find(
-                                                                    (option) =>
-                                                                        option.key ===
-                                                                        connection.budgetRenewal
-                                                                )?.title ??
-                                                                connection.budgetRenewal
-                                                            })`}
-                                                        </Text>
-                                                    )}
-                                                </View>
-                                            }
-                                        />
-                                    ) : null}
-
-                                    {connection.maxAmountSats && (
-                                        <>
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.remainingBudget'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        sats={
-                                                            connection.remainingBudget
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
-
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.totalSpent'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        sats={
-                                                            connection.totalSpendSats
-                                                        }
-                                                        toggleable
-                                                        debit
-                                                    />
-                                                }
-                                            />
-
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.totalReceived'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        credit
-                                                        sats={
-                                                            connection.totalReceivedActivitySats
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
-                                        </>
-                                    )}
-
-                                    {!connection.maxAmountSats &&
+                                    {(connection.hasBudgetLimit ||
                                         connection.hasPermission(
                                             'make_invoice'
-                                        ) && (
-                                            <KeyValue
-                                                keyValue={localeString(
-                                                    'views.Settings.NostrWalletConnect.totalReceived'
-                                                )}
-                                                value={
-                                                    <Amount
-                                                        credit
-                                                        sats={
-                                                            connection.totalReceivedActivitySats
-                                                        }
-                                                        toggleable
-                                                    />
-                                                }
-                                            />
-                                        )}
+                                        )) && (
+                                        <KeyValue
+                                            keyValue={localeString(
+                                                'views.Settings.NostrWalletConnect.totalReceived'
+                                            )}
+                                            value={
+                                                <Amount
+                                                    credit
+                                                    sats={
+                                                        connection.totalReceivedActivitySats
+                                                    }
+                                                    toggleable
+                                                />
+                                            }
+                                        />
+                                    )}
 
                                     <KeyValue
                                         keyValue={localeString(
