@@ -1,5 +1,5 @@
 import React from 'react';
-import { render, screen } from '@testing-library/react-native';
+import { act, render, screen } from '@testing-library/react-native';
 
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -29,16 +29,26 @@ jest.mock('../../../utils/RestartUtils', () => ({
     restartNeeded: jest.fn()
 }));
 jest.mock('../../../utils/IOSAudioKeepAliveUtils', () => ({
-    isAvailable: jest.fn(() => false)
+    isAvailable: jest.fn(() => false),
+    getStatus: jest.fn(async () => ({ isActive: true, playerPlaying: true })),
+    setTrack: jest.fn(),
+    setTrackPreference: jest.fn(),
+    setMuted: jest.fn()
 }));
 
 import BackendUtils from '../../../utils/BackendUtils';
+import IOSAudioKeepAliveUtils from '../../../utils/IOSAudioKeepAliveUtils';
 import NWCSettings from './NWCSettings';
 
 const CASHU_ROW = 'views.Settings.NostrWalletConnect.switchToCashuWallet';
 
-const renderWithSettings = async (settings: any) => {
+const renderWithSettings = async (
+    settings: any,
+    ref?: React.Ref<NWCSettings>,
+    liveSession = false
+) => {
     const NostrWalletConnectStore = {
+        iosAudioKeepAliveActive: liveSession,
         loadLud16Enabled: jest.fn(() => Promise.resolve()),
         cashuEnabled: false,
         persistentNWCServiceEnabled: false,
@@ -46,6 +56,7 @@ const renderWithSettings = async (settings: any) => {
     };
     await render(
         <NWCSettings
+            ref={ref}
             navigation={{} as any}
             SettingsStore={{ settings, settingsUpdateInProgress: false } as any}
             NostrWalletConnectStore={NostrWalletConnectStore as any}
@@ -90,4 +101,16 @@ describe('NWCSettings', () => {
         });
         expect(cashuRow()).not.toBeOnTheScreen();
     });
+});
+
+it('saves a different track chosen during a live NWC preview without switching playback', async () => {
+    const ref = React.createRef<NWCSettings>();
+    await renderWithSettings({}, ref, true);
+    await act(async () => ref.current!.togglePreview(1));
+    expect(IOSAudioKeepAliveUtils.setTrack).toHaveBeenCalledWith(1);
+    await act(async () => ref.current!.selectTrack(2));
+    expect(IOSAudioKeepAliveUtils.setMuted).toHaveBeenLastCalledWith(true);
+    expect(IOSAudioKeepAliveUtils.setTrackPreference).toHaveBeenCalledWith(2);
+    expect(IOSAudioKeepAliveUtils.setTrack).toHaveBeenCalledTimes(1);
+    expect(ref.current!.state.previewingIndex).toBeNull();
 });

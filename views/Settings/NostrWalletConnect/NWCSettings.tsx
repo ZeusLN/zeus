@@ -230,6 +230,11 @@ export default class NWCSettings extends React.Component<
             await IOSAudioKeepAliveUtils.setTrack(persistTrackIndex);
         } else if (liveNwc && status?.playerPlaying) {
             await IOSAudioKeepAliveUtils.setMuted(true);
+            if (persistTrackIndex !== this.state.selectedTrackIndex) {
+                await IOSAudioKeepAliveUtils.setTrackPreference(
+                    persistTrackIndex
+                );
+            }
         } else if (status?.isActive && status?.playerPlaying) {
             await IOSAudioKeepAliveUtils.stop();
             await IOSAudioKeepAliveUtils.setTrack(persistTrackIndex);
