@@ -1,8 +1,8 @@
 {
     "embedded-lnd": {
-        "version": "v0.21.8-beta-zeus",
-        "androidSha256": "2afde0d7cd2d1040c14463fc3a0880c62ac06451df3dc155b06bfbc200f889ca",
-        "iosSha256": "2acc8eb31106e15f5fc27caccc30c9667a541e505922c312abef1f27b258674b"
+        "version": "v0.22.0-beta-zeus",
+        "androidSha256": "23f382a68408d3d37549f1fb582621ec4710da00ce0dd376aed59987b99db1e4",
+        "iosSha256": "1948fcccfd9358f1d4ca8714e6a5a81f299c5c2e2ccbe72e0efbd68b8bd9cabd"
     },
     "ldk-node": {
         "version": "v0.7.1-zeus-rl-0.2.9",
