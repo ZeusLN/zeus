@@ -2226,7 +2226,6 @@
     "views.Settings.NostrWalletConnect.noBalanceAvailable": "No Lightning balance available",
     "views.Settings.NostrWalletConnect.noCashuBalanceAvailable": "No Cashu balance available",
     "views.Settings.NostrWalletConnect.enableCashuInSettings": "Enable Cashu in NWC Settings",
-    "views.Settings.NostrWalletConnect.budgetPlaceholder": "Enter amount in sats",
     "views.Settings.NostrWalletConnect.validation.budgetRequired": "A budget is required when the app can send payments",
     "views.Settings.NostrWalletConnect.validation.budgetAboveLimit": "The budget is more than the balance available for this connection",
     "views.Settings.NostrWalletConnect.validation.invalidRelay": "Enter a valid relay URL starting with wss://",
