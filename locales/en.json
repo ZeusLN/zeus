@@ -1914,6 +1914,7 @@
     "stores.NostrWalletConnectStore.error.nwcWalletServiceNotFound": "NWC Wallet Service not found for relay: {{relayUrl}}",
     "stores.NostrWalletConnectStore.error.serviceNotReady": "Service not ready",
     "stores.NostrWalletConnectStore.error.failedToDeleteConnection": "Failed to delete connection",
+    "stores.NostrWalletConnectStore.error.failedToCreateConnection": "Failed to create connection",
     "stores.NostrWalletConnectStore.error.failedToUpdateConnection": "Failed to update connection",
     "stores.NostrWalletConnectStore.error.failedToStoreServiceKeys": "Failed to store service keys",
     "stores.NostrWalletConnectStore.error.failedToStorePrivateKey": "Failed to store private key",
