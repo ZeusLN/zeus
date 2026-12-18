@@ -2204,6 +2204,7 @@
     "views.Settings.NostrWalletConnect.budgetRenewal": "Budget Renewal",
     "views.Settings.NostrWalletConnect.noBalanceAvailable": "No Lightning balance available",
     "views.Settings.NostrWalletConnect.noCashuBalanceAvailable": "No Cashu balance available",
+    "views.Settings.NostrWalletConnect.noLightningBalancePayFromCashu": "No Lightning balance available. Pay from Cashu instead?",
     "views.Settings.NostrWalletConnect.enableCashuInSettings": "Enable Cashu in NWC Settings",
     "views.Settings.NostrWalletConnect.budgetPlaceholder": "Enter amount in sats",
     "views.Settings.NostrWalletConnect.validation.budgetRequired": "A budget is required when the app can send payments",
