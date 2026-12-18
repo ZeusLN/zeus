@@ -605,6 +605,9 @@ export async function stopLnd(
     }
 }
 
+/** Slow phases of startLnd after the daemon has started */
+export type LndStartPhase = 'unlocking' | 'waitingForRpc';
+
 /**
  * Starts the LND process and waits for it to reach a ready state
  * @param lndDir - LND data directory path
@@ -612,6 +615,8 @@ export async function stopLnd(
  * @param isTorEnabled - Whether Tor is enabled
  * @param isTestnet - Whether to run on testnet
  * @param isRecovery - Whether this is a wallet recovery (skips folder existence check)
+ * @param onProgress - Called as startup reaches each slow phase, so a caller can
+ *   show it. Must not throw; an error it throws is logged and ignored.
  * @throws Error if LND folder is missing, startup fails, or timeout occurs
  */
 export async function startLnd({
@@ -619,13 +624,15 @@ export async function startLnd({
     walletPassword,
     isTorEnabled = false,
     isTestnet = false,
-    isRecovery = false
+    isRecovery = false,
+    onProgress
 }: {
     lndDir: string;
     walletPassword: string;
     isTorEnabled: boolean;
     isTestnet: boolean;
     isRecovery?: boolean;
+    onProgress?: (phase: LndStartPhase) => void;
 }) {
     assertValidNodeDir(lndDir);
     const { startLnd, decodeState, subscribeState } = lndMobile.index;
@@ -673,6 +680,7 @@ export async function startLnd({
         decodeState,
         subscribeState,
         walletPassword,
+        onProgress,
         unlockWallet
     });
 }
@@ -850,16 +858,28 @@ async function waitForLndReady({
     decodeState,
     subscribeState,
     walletPassword,
+    onProgress,
     unlockWallet
 }: {
     decodeState: (data: string) => lnrpc.SubscribeStateResponse;
     subscribeState: () => Promise<string>;
     walletPassword: string;
+    onProgress?: (phase: LndStartPhase) => void;
     unlockWallet: (password: string) => Promise<void>;
 }): Promise<boolean> {
     let unlockAttempted = false;
 
+    // Progress is only shown to the user, so it must never break startup
+    const reportProgress = (phase: LndStartPhase) => {
+        try {
+            onProgress?.(phase);
+        } catch (e) {
+            log.w('startLnd onProgress failed', [e]);
+        }
+    };
+
     const handleRpcReady = async (context: string) => {
+        reportProgress('waitingForRpc');
         await waitForRpcReady();
         if (walletPassword && !syncStore.isSyncing) {
             log.d('Starting sync');
@@ -923,6 +943,7 @@ async function waitForLndReady({
                             log.d('Wallet is locked');
                             if (!unlockAttempted && walletPassword) {
                                 unlockAttempted = true;
+                                reportProgress('unlocking');
                                 await unlockWallet(walletPassword);
                                 log.d('Wallet unlocked successfully');
                             }
@@ -932,6 +953,7 @@ async function waitForLndReady({
                             log.d(
                                 'Wallet unlocked - waiting for RPC to become active'
                             );
+                            reportProgress('waitingForRpc');
                             break;
 
                         case lnrpc.WalletState.RPC_ACTIVE:

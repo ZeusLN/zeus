@@ -246,7 +246,14 @@ export default class SyncStore {
             // startSyncing() takes over
             await sleep(2000);
             if (!isCurrent()) return;
-            this.getNodeInfo().then(() => this.setSyncInfo());
+            // Not awaited, so the loop keeps its pace; the next tick
+            // retries. Catch here so a failure while LND is still
+            // starting or locked isn't an unhandled rejection
+            this.getNodeInfo()
+                .then(() => this.setSyncInfo())
+                .catch((error: any) =>
+                    console.log('Sync info update failed:', error)
+                );
 
             // only query Mempool instance every 30 seconds
             // a success here swaps an estimated tip back to a real one
@@ -264,11 +271,17 @@ export default class SyncStore {
     };
 
     public checkRecoveryStatus = () => {
-        BackendUtils.getRecoveryInfo().then((data: any) => {
-            if (data.recovery_mode && !data.recovery_finished) {
-                this.startRecovering();
-            }
-        });
+        BackendUtils.getRecoveryInfo()
+            .then((data: any) => {
+                if (data.recovery_mode && !data.recovery_finished) {
+                    this.startRecovering();
+                }
+            })
+            // Runs on every refresh, including while LND is still starting
+            // or locked; the next refresh checks again
+            .catch((error: any) =>
+                console.log('Recovery status check failed:', error)
+            );
     };
 
     private getRecoveryStatus = async () => {

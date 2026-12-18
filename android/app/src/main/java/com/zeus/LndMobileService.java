@@ -36,6 +36,8 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import android.os.HandlerThread;
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -296,6 +298,25 @@ public class LndMobileService extends Service {
     }
   }
 
+  // lnd's gRPC errors read "rpc error: code = <Code> desc = <description>".
+  // The description may span lines, hence DOTALL.
+  private static final Pattern GRPC_ERROR = Pattern.compile("code = (\\S+) desc = (.*)", Pattern.DOTALL);
+
+  // Split a gRPC error into error_code and error_desc. Messages that don't
+  // follow that format, including a missing message, keep the whole text as
+  // the description instead of throwing.
+  static void putGrpcError(Bundle bundle, String message) {
+    String text = message != null ? message : "unknown";
+    Matcher matcher = GRPC_ERROR.matcher(text);
+    if (matcher.find()) {
+      bundle.putString("error_code", matcher.group(1));
+      bundle.putString("error_desc", matcher.group(2));
+    } else {
+      bundle.putString("error_code", "Error");
+      bundle.putString("error_desc", text);
+    }
+  }
+
   class LndCallback implements lndmobile.Callback {
     private final Messenger recipient;
     private final String method;
@@ -316,14 +337,7 @@ public class LndMobileService extends Service {
 
       bundle.putString("method", method);
 
-      if (message.contains("code = ") && message.contains("desc = ")) {
-        bundle.putString("error_code", message.substring(message.indexOf("code = ") + 7, message.indexOf(" desc = ")));
-        bundle.putString("error_desc", message.substring(message.indexOf("desc = ") + 7));
-      }
-      else {
-        bundle.putString("error_code", "Error");
-        bundle.putString("error_desc", message);
-      }
+      putGrpcError(bundle, message);
 
       bundle.putString("error", message);
       msg.setData(bundle);
@@ -369,14 +383,7 @@ public class LndMobileService extends Service {
       bundle.putString("method", method);
       bundle.putString("request_id", requestId);
 
-      if (message.contains("code = ") && message.contains("desc = ")) {
-        bundle.putString("error_code", message.substring(message.indexOf("code = ") + 7, message.indexOf(" desc = ")));
-        bundle.putString("error_desc", message.substring(message.indexOf("desc = ") + 7));
-      }
-      else {
-        bundle.putString("error_code", "Error");
-        bundle.putString("error_desc", message);
-      }
+      putGrpcError(bundle, message);
 
       msg.setData(bundle);
 
