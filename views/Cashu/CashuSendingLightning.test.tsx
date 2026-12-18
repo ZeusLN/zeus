@@ -735,5 +735,43 @@ describe('CashuSendingLightning note', () => {
             await Promise.resolve();
         });
         expect(detailsProps().note).toBeUndefined();
+
+        const errorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('for Alice');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('for Alice'));
+
+        (Storage.getItem as jest.Mock).mockRejectedValueOnce(
+            new Error('storage failure')
+        );
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBeUndefined());
+
+        let rejectStale!: (err: Error) => void;
+        const staleRejection = new Promise((_, reject) => {
+            rejectStale = reject;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRejection)
+            .mockResolvedValueOnce('for Bob');
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+        await waitFor(() => expect(detailsProps().note).toBe('for Bob'));
+
+        await act(async () => {
+            rejectStale(new Error('late failure'));
+            await Promise.resolve();
+        });
+        expect(detailsProps().note).toBe('for Bob');
+        errorSpy.mockRestore();
     });
 });

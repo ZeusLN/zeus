@@ -202,6 +202,9 @@ export default class MultimintPayment extends React.Component<
                 })
                 .catch((error) => {
                     console.error('Error retrieving notes:', error);
+                    if (readSeq === this.noteReadSeq) {
+                        this.setState({ storedNotes: '' });
+                    }
                 });
         });
 

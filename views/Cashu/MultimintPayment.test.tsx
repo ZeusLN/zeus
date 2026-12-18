@@ -299,6 +299,52 @@ describe('MultimintPayment pays the plan it was handed', () => {
             await Promise.resolve();
         });
         expect(hosts('PaymentDetailsSheet')[0].props.note).toBeUndefined();
+
+        const errorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        (Storage.getItem as jest.Mock).mockResolvedValueOnce('split bill');
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() =>
+            expect(hosts('PaymentDetailsSheet')[0].props.note).toBe(
+                'split bill'
+            )
+        );
+
+        (Storage.getItem as jest.Mock).mockRejectedValueOnce(
+            new Error('storage failure')
+        );
+        await act(async () => {
+            listeners.focus();
+        });
+        await waitFor(() =>
+            expect(hosts('PaymentDetailsSheet')[0].props.note).toBeUndefined()
+        );
+
+        let rejectStale!: (err: Error) => void;
+        const staleRejection = new Promise((_, reject) => {
+            rejectStale = reject;
+        });
+        (Storage.getItem as jest.Mock)
+            .mockReturnValueOnce(staleRejection)
+            .mockResolvedValueOnce('dinner');
+
+        await act(async () => {
+            listeners.focus();
+            listeners.focus();
+        });
+        await waitFor(() =>
+            expect(hosts('PaymentDetailsSheet')[0].props.note).toBe('dinner')
+        );
+
+        await act(async () => {
+            rejectStale(new Error('late failure'));
+            await Promise.resolve();
+        });
+        expect(hosts('PaymentDetailsSheet')[0].props.note).toBe('dinner');
+        errorSpy.mockRestore();
     });
 
     it('shows a paid invoice as sent when another payment left an error on the store', async () => {
