@@ -237,7 +237,34 @@ describe('InvoicesStore.getRouteEstimate', () => {
 
         expect(BackendUtils.getRoutes).toHaveBeenCalledWith([
             lndDecodeResponse.destination,
+            2,
             2
+        ]);
+    });
+
+    // with no fee limit lnd leaves out routes costing over 5% of an amount
+    // above 1,000 sats, and there is no estimate
+    it('allows a route fee up to the amount', async () => {
+        const pay_req = payReq({ num_satoshis: '5000', num_msat: '5000000' });
+
+        await newStore().getRouteEstimate(pay_req);
+
+        expect(BackendUtils.getRoutes).toHaveBeenCalledWith([
+            lndDecodeResponse.destination,
+            5000,
+            5000
+        ]);
+    });
+
+    // a 0 sat fee limit would leave only free routes
+    it('sends no fee limit for a request with no amount', async () => {
+        const pay_req = payReq({ num_satoshis: '0', num_msat: '0' });
+
+        await newStore().getRouteEstimate(pay_req);
+
+        expect(BackendUtils.getRoutes).toHaveBeenCalledWith([
+            lndDecodeResponse.destination,
+            0
         ]);
     });
 

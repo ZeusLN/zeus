@@ -986,11 +986,16 @@ export default class LightningNodeConnect {
         await this.lnc.lnd.lightning
             .updateChannelPolicy(data)
             .then((res: lnrpc.PolicyUpdateResponse) => snakeize(res));
-    getRoutes = async (urlParams?: Array<string>) =>
+    // urlParams: destination, amount and an optional fee limit, all in sats
+    getRoutes = async (urlParams?: Array<string | number>) =>
         await this.lnc.lnd.lightning
             .queryRoutes({
                 pub_key: urlParams && urlParams[0],
-                amt: urlParams && urlParams[1] && Number(urlParams[1])
+                amt: urlParams && urlParams[1] && Number(urlParams[1]),
+                fee_limit:
+                    urlParams && urlParams[2]
+                        ? { fixed: String(urlParams[2]) }
+                        : undefined
             })
             .then((data: lnrpc.QueryRoutesResponse) => snakeize(data));
     getForwardingHistory = async (

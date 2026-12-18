@@ -1019,10 +1019,15 @@ export default class InvoicesStore {
 
         try {
             // QueryRoutes takes whole sats; round a msat amount up
-            const data = await BackendUtils.getRoutes([
-                pay_req.destination,
-                Math.ceil(pay_req.getRequestAmount)
-            ]);
+            const amount = Math.ceil(pay_req.getRequestAmount);
+            // With no fee limit lnd only returns routes that cost up to 5% of
+            // an amount over 1,000 sats, so a dearer route gave no estimate.
+            // Allow up to the amount itself, lnd's own cap for small amounts
+            const data = await BackendUtils.getRoutes(
+                amount > 0
+                    ? [pay_req.destination, amount, amount]
+                    : [pay_req.destination, amount]
+            );
 
             let feeEstimate: number | null = null;
             (data.routes || []).forEach((route: any) => {
