@@ -2,6 +2,7 @@ import * as React from 'react';
 import { View, StyleSheet, TouchableOpacity } from 'react-native';
 import { observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { RouteProp } from '@react-navigation/native';
 import TextInput from '../../../components/TextInput';
 import Text from '../../../components/Text';
 import Button from '../../../components/Button';
@@ -12,7 +13,11 @@ import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 
 import BackendUtils from '../../../utils/BackendUtils';
 import ValidationUtils from '../../../utils/ValidationUtils';
-import NodeUriUtils from '../../../utils/NodeUriUtils';
+import {
+    parseWatchtowerUri,
+    requireWatchtowerResult,
+    watchtowerErrorMessage
+} from '../../../utils/WatchtowerUtils';
 
 import { localeString } from '../../../utils/LocaleUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
@@ -21,6 +26,10 @@ import Scan from '../../../assets/images/SVG/Scan.svg';
 
 interface AddWatchtowerProps {
     navigation: NativeStackNavigationProp<any, any>;
+    route?: RouteProp<
+        { AddWatchtower: { scannedUri?: string } | undefined },
+        'AddWatchtower'
+    >;
 }
 
 interface AddWatchtowerState {
@@ -46,35 +55,51 @@ export default class AddWatchtower extends React.Component<
         isAddressValid: true
     };
 
-    validateWatchtowerData = (text: string) => {
-        if (NodeUriUtils.isValidNodeUri(text)) {
-            const { pubkey, host } = NodeUriUtils.processNodeUri(text);
+    private unmounted = false;
+
+    componentWillUnmount() {
+        this.unmounted = true;
+    }
+
+    componentDidUpdate(prevProps: AddWatchtowerProps) {
+        const params = this.props.route?.params;
+        // NodeQRScanner returns each scan as a new params object
+        if (params !== prevProps.route?.params && params?.scannedUri) {
+            this.applyScannedUri(params.scannedUri);
+        }
+    }
+
+    // Fill the form from a scanned URI. An invalid scan keeps what was
+    // already entered and shows the expected format.
+    applyScannedUri = (text: string) => {
+        const parsed = parseWatchtowerUri(text);
+        if (!parsed) {
             this.setState({
-                pubkey,
-                address: host,
-                error: '',
-                isPubkeyValid: true,
-                isAddressValid: true
+                error: localeString(
+                    'views.Tools.watchtowers.addWatchtower.invalidFormat'
+                )
             });
-            return true;
+            return;
         }
         this.setState({
-            error: localeString(
-                'views.Tools.watchtowers.addWatchtower.invalidFormat'
-            )
+            pubkey: parsed.pubkey,
+            address: parsed.address,
+            error: '',
+            isPubkeyValid: true,
+            isAddressValid: true
         });
-        return false;
     };
 
     handleScan = () => {
-        this.props.navigation.navigate('HandleAnythingQRScanner', {
-            handleScannedData: this.validateWatchtowerData
+        this.props.navigation.navigate('NodeQRCodeScanner', {
+            mode: 'watchtower'
         });
     };
 
     addWatchtower = async () => {
         const { navigation } = this.props;
-        const { pubkey, address } = this.state;
+        const pubkey = this.state.pubkey.trim();
+        const address = this.state.address.trim();
         this.setState({ error: '' });
 
         if (!pubkey) {
@@ -94,18 +119,38 @@ export default class AddWatchtower extends React.Component<
             });
             return;
         }
+
+        if (
+            !ValidationUtils.validateNodePubkey(pubkey) ||
+            !ValidationUtils.validateNodeHost(address)
+        ) {
+            this.setState({
+                isPubkeyValid: ValidationUtils.validateNodePubkey(pubkey),
+                isAddressValid: ValidationUtils.validateNodeHost(address),
+                error: localeString(
+                    'views.Tools.watchtowers.addWatchtower.invalidFormat'
+                )
+            });
+            return;
+        }
+
         this.setState({ loading: true });
         try {
-            await BackendUtils.addWatchtower({
-                pubkey,
-                address
-            });
+            requireWatchtowerResult(
+                await BackendUtils.addWatchtower({
+                    pubkey,
+                    address
+                })
+            );
+            if (this.unmounted) return;
             this.setState({ loading: false });
-            navigation.goBack();
+            // The user may have moved on while the request ran
+            if (navigation.isFocused()) navigation.goBack();
         } catch (error: any) {
+            if (this.unmounted) return;
             this.setState({
                 loading: false,
-                error: error.message || localeString('general.unknownError')
+                error: watchtowerErrorMessage(error)
             });
         }
     };
@@ -144,11 +189,17 @@ export default class AddWatchtower extends React.Component<
                                     <LoadingIndicator size={24} />
                                 </View>
                             )}
-                            <TouchableOpacity onPress={this.handleScan}>
+                            <TouchableOpacity
+                                onPress={this.handleScan}
+                                disabled={loading}
+                                accessibilityLabel={localeString(
+                                    'general.scan'
+                                )}
+                            >
                                 <Scan
                                     fill={themeColor('text')}
-                                    width={24}
-                                    height={24}
+                                    width={30}
+                                    height={30}
                                 />
                             </TouchableOpacity>
                         </View>
@@ -184,8 +235,24 @@ export default class AddWatchtower extends React.Component<
                             }}
                             value={pubkey}
                             onChangeText={(text: string) => {
+                                // A pasted pubkey@host:port fills both fields
+                                if (text.includes('@')) {
+                                    const parsed = parseWatchtowerUri(text);
+                                    if (parsed) {
+                                        this.setState({
+                                            pubkey: parsed.pubkey,
+                                            address: parsed.address,
+                                            error: '',
+                                            isPubkeyValid: true,
+                                            isAddressValid: true
+                                        });
+                                        return;
+                                    }
+                                }
                                 const isValid =
-                                    ValidationUtils.validateNodePubkey(text);
+                                    ValidationUtils.validateNodePubkey(
+                                        text.trim()
+                                    );
                                 this.setState({
                                     pubkey: text,
                                     error: '',
@@ -225,7 +292,9 @@ export default class AddWatchtower extends React.Component<
                             value={address}
                             onChangeText={(text: string) => {
                                 const isValid =
-                                    ValidationUtils.validateNodeHost(text);
+                                    ValidationUtils.validateNodeHost(
+                                        text.trim()
+                                    );
                                 this.setState({
                                     address: text,
                                     error: '',
