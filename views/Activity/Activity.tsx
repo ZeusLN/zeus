@@ -14,6 +14,7 @@ import { Row } from '../../components/layout/Row';
 import ActivityListItem from './ActivityListItem';
 import ActivityToCsv from './ActivityToCsv';
 
+import { getActivityItemKey } from '../../utils/ActivityUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { themeColor } from '../../utils/ThemeUtils';
@@ -45,6 +46,52 @@ interface ActivityState {
     selectedPaymentForOrder: any;
     isCsvModalVisible: boolean;
 }
+
+const MarkPaymentButton = ({ onPress }: { onPress: () => void }) => (
+    <Icon
+        name="payments"
+        onPress={onPress}
+        color={themeColor('highlight')}
+        underlayColor="transparent"
+    />
+);
+
+const FilterButton = ({
+    filtersAreDefault,
+    onPress
+}: {
+    filtersAreDefault: boolean;
+    onPress: () => void;
+}) => (
+    <TouchableOpacity
+        onPress={onPress}
+        accessibilityLabel={localeString('views.ActivityFilter.title')}
+    >
+        <Filter
+            fill={
+                filtersAreDefault ? themeColor('text') : themeColor('highlight')
+            }
+            size={35}
+        />
+    </TouchableOpacity>
+);
+
+const DownloadButton = ({ onPress }: { onPress: () => void }) => (
+    <View style={{ marginRight: 15 }}>
+        <TouchableOpacity
+            onPress={onPress}
+            accessibilityLabel={localeString('views.ActivityToCsv.title')}
+        >
+            <Icon
+                name="upload"
+                type="feather"
+                color={themeColor('text')}
+                underlayColor="transparent"
+                size={35}
+            />
+        </TouchableOpacity>
+    </View>
+);
 
 @inject(
     'ActivityStore',
@@ -193,145 +240,112 @@ export default class Activity extends React.PureComponent<
         }
     };
 
+    handleMarkPayment = () => {
+        const { navigation, FiatStore, PosStore, SettingsStore, route } =
+            this.props;
+        const { selectedPaymentForOrder } = this.state;
+        const order = route.params?.order;
+        if (!order || !selectedPaymentForOrder) return;
+
+        const payment: any = selectedPaymentForOrder;
+        /*
+        missing fields for recovered payment
+            orderTip,
+        */
+
+        const orderTotal = payment.payment_request
+            ? payment.amt_paid_sat.toString()
+            : payment.amount;
+
+        const orderItem = order.item;
+        const fiatAmount = new BigNumber(orderItem.total_money.amount).div(100);
+
+        const rate = fiatAmount
+            .div(orderTotal)
+            .multipliedBy(SATS_PER_BTC)
+            .toFixed(3);
+
+        const { fiatRates } = FiatStore;
+        const { fiat } = SettingsStore.settings;
+
+        const fiatEntry =
+            fiatRates &&
+            fiatRates.filter((entry: any) => entry.code === fiat)[0];
+
+        const { symbol, space, rtl, separatorSwap } = fiatEntry
+            ? FiatStore.symbolLookup(fiatEntry.code)
+            : {
+                  symbol: 'N/A',
+                  space: true,
+                  rtl: false,
+                  separatorSwap: false
+              };
+
+        const formattedRate = separatorSwap
+            ? numberWithDecimals(rate)
+            : numberWithCommas(rate);
+
+        const exchangeRate = rtl
+            ? `${formattedRate}${space ? ' ' : ''}${symbol} BTC/${fiat}`
+            : `${symbol}${space ? ' ' : ''}${formattedRate} BTC/${fiat}`;
+
+        PosStore.recordPayment({
+            orderId: order.item.id,
+            type: payment.payment_request ? 'ln' : 'onchain',
+            tx: payment.tx_hash || payment.payment_request,
+            orderTotal,
+            orderTip: '0',
+            exchangeRate,
+            rate: Number(rate)
+        }).then(() => {
+            navigation.goBack();
+        });
+    };
+
+    handleOpenFilter = () => {
+        this.props.navigation.navigate('ActivityFilter', {
+            animation: 'slide_from_right'
+        });
+    };
+
+    handleOpenCsvModal = () => {
+        this.setState({ isCsvModalVisible: true });
+    };
+
+    handleCloseCsvModal = () => {
+        this.setState({ isCsvModalVisible: false });
+    };
+
+    handleRefresh = () => {
+        this.props.ActivityStore.getActivityAndFilter(
+            this.props.SettingsStore.settings.locale
+        );
+    };
+
+    renderActivityItem = ({ item }: { item: any }) => (
+        <ActivityListItem
+            item={item}
+            selectedPaymentForOrder={this.state.selectedPaymentForOrder}
+            onItemPress={this.handleItemPress}
+            order={this.props.route.params?.order}
+            swapStore={this.props.SwapStore}
+        />
+    );
+
     render() {
-        const {
-            navigation,
-            ActivityStore,
-            FiatStore,
-            PosStore,
-            SettingsStore,
-            SwapStore,
-            route
-        } = this.props;
+        const { navigation, ActivityStore, route } = this.props;
         const { loading, selectedPaymentForOrder, isCsvModalVisible } =
             this.state;
 
-        const { filteredActivity, getActivityAndFilter } = ActivityStore;
-        const { recordPayment } = PosStore;
-        const { settings } = SettingsStore;
-        const { fiat } = settings;
+        const { filteredActivity } = ActivityStore;
 
         const order = route.params?.order;
-
-        const MarkPaymentButton = () => (
-            <Icon
-                name="payments"
-                onPress={() => {
-                    if (!order || !selectedPaymentForOrder) return;
-                    const payment: any = selectedPaymentForOrder;
-                    /*
-                    missing fields for recovered payment
-                        orderTip,
-                    */
-
-                    const orderTotal = payment.payment_request
-                        ? payment.amt_paid_sat.toString()
-                        : payment.amount;
-
-                    const orderItem = order.item;
-                    const fiatAmount = new BigNumber(
-                        orderItem.total_money.amount
-                    ).div(100);
-
-                    const rate = fiatAmount
-                        .div(orderTotal)
-                        .multipliedBy(SATS_PER_BTC)
-                        .toFixed(3);
-
-                    const { fiatRates } = FiatStore;
-
-                    const fiatEntry =
-                        fiatRates &&
-                        fiatRates.filter(
-                            (entry: any) => entry.code === fiat
-                        )[0];
-
-                    const { symbol, space, rtl, separatorSwap } = fiatEntry
-                        ? FiatStore.symbolLookup(fiatEntry.code)
-                        : {
-                              symbol: 'N/A',
-                              space: true,
-                              rtl: false,
-                              separatorSwap: false
-                          };
-
-                    const formattedRate = separatorSwap
-                        ? numberWithDecimals(rate)
-                        : numberWithCommas(rate);
-
-                    const exchangeRate = rtl
-                        ? `${formattedRate}${
-                              space ? ' ' : ''
-                          }${symbol} BTC/${fiat}`
-                        : `${symbol}${
-                              space ? ' ' : ''
-                          }${formattedRate} BTC/${fiat}`;
-
-                    recordPayment({
-                        orderId: order.item.id,
-                        type: payment.payment_request ? 'ln' : 'onchain',
-                        tx: payment.tx_hash || payment.payment_request,
-                        orderTotal,
-                        orderTip: '0',
-                        exchangeRate,
-                        rate: Number(rate)
-                    }).then(() => {
-                        navigation.goBack();
-                    });
-                }}
-                color={themeColor('highlight')}
-                underlayColor="transparent"
-            />
-        );
 
         // Read here, not inside FilterButton: render() is what the observer
         // tracks, so a change to the filters re-renders the icon
         const filtersAreDefault = isEqual(
             ActivityStore.getEffectiveFilters(),
             DEFAULT_FILTERS
-        );
-
-        const FilterButton = () => (
-            <TouchableOpacity
-                onPress={() =>
-                    navigation.navigate('ActivityFilter', {
-                        animation: 'slide_from_right'
-                    })
-                }
-                accessibilityLabel={localeString('views.ActivityFilter.title')}
-            >
-                <Filter
-                    fill={
-                        filtersAreDefault
-                            ? themeColor('text')
-                            : themeColor('highlight')
-                    }
-                    size={35}
-                />
-            </TouchableOpacity>
-        );
-
-        const DownloadButton = () => (
-            <View style={{ marginRight: 15 }}>
-                <TouchableOpacity
-                    onPress={() =>
-                        this.setState({
-                            isCsvModalVisible: true
-                        })
-                    }
-                    accessibilityLabel={localeString(
-                        'views.ActivityToCsv.title'
-                    )}
-                >
-                    <Icon
-                        name="upload"
-                        type="feather"
-                        color={themeColor('text')}
-                        underlayColor="transparent"
-                        size={35}
-                    />
-                </TouchableOpacity>
-            </View>
         );
 
         return (
@@ -349,14 +363,21 @@ export default class Activity extends React.PureComponent<
                         !loading ? (
                             <Row>
                                 {filteredActivity?.length > 0 && (
-                                    <DownloadButton />
+                                    <DownloadButton
+                                        onPress={this.handleOpenCsvModal}
+                                    />
                                 )}
                                 {order ? (
                                     selectedPaymentForOrder ? (
-                                        <MarkPaymentButton />
+                                        <MarkPaymentButton
+                                            onPress={this.handleMarkPayment}
+                                        />
                                     ) : undefined
                                 ) : (
-                                    <FilterButton />
+                                    <FilterButton
+                                        filtersAreDefault={filtersAreDefault}
+                                        onPress={this.handleOpenFilter}
+                                    />
                                 )}
                             </Row>
                         ) : undefined
@@ -366,9 +387,7 @@ export default class Activity extends React.PureComponent<
 
                 <ActivityToCsv
                     filteredActivity={filteredActivity}
-                    closeModal={() =>
-                        this.setState({ isCsvModalVisible: false })
-                    }
+                    closeModal={this.handleCloseCsvModal}
                     isVisible={isCsvModalVisible}
                 />
 
@@ -379,24 +398,12 @@ export default class Activity extends React.PureComponent<
                 ) : filteredActivity?.length > 0 ? (
                     <FlatList
                         data={filteredActivity}
-                        renderItem={({ item }: { item: any }) => (
-                            <ActivityListItem
-                                item={item}
-                                selectedPaymentForOrder={
-                                    selectedPaymentForOrder
-                                }
-                                onItemPress={this.handleItemPress}
-                                order={route.params?.order}
-                                swapStore={SwapStore}
-                            />
-                        )}
-                        keyExtractor={(item, index) => `${item.model}-${index}`}
+                        extraData={selectedPaymentForOrder}
+                        renderItem={this.renderActivityItem}
+                        keyExtractor={getActivityItemKey}
                         ItemSeparatorComponent={this.renderSeparator}
-                        onEndReachedThreshold={50}
                         refreshing={loading}
-                        onRefresh={() =>
-                            getActivityAndFilter(SettingsStore.settings.locale)
-                        }
+                        onRefresh={this.handleRefresh}
                         initialNumToRender={10}
                         maxToRenderPerBatch={5}
                         windowSize={10}
@@ -409,9 +416,7 @@ export default class Activity extends React.PureComponent<
                             size: 25,
                             color: themeColor('text')
                         }}
-                        onPress={() =>
-                            getActivityAndFilter(SettingsStore.settings.locale)
-                        }
+                        onPress={this.handleRefresh}
                         buttonStyle={{
                             backgroundColor: 'transparent',
                             borderRadius: 30
