@@ -12,6 +12,7 @@ jest.mock('../utils/BackendUtils', () => ({
     default: {
         isLNDBased: () => false,
         supportsOnchainSendMax: () => true,
+        supportsOnchainSendAutoFeeRate: () => false,
         sendCoins: jest.fn()
     }
 }));
