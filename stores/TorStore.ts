@@ -120,6 +120,8 @@ export default class TorStore {
     private initialized = false;
     private serviceRunning = false;
     private lastNotificationText: string | null = null;
+    private syncingService = false;
+    private syncServicePending = false;
 
     constructor(settingsStore: SettingsStore) {
         this.settingsStore = settingsStore;
@@ -251,6 +253,26 @@ export default class TorStore {
         const { TorServiceModule } = NativeModules;
         if (Platform.OS !== 'android' || !TorServiceModule) return;
 
+        // Serialize native service calls so an in-flight start or stop
+        // settles before the next sync runs and a late rejection cannot
+        // overwrite newer state.
+        if (this.syncingService) {
+            this.syncServicePending = true;
+            return;
+        }
+
+        this.syncingService = true;
+        try {
+            do {
+                this.syncServicePending = false;
+                await this.syncAndroidServiceOnce(TorServiceModule);
+            } while (this.syncServicePending);
+        } finally {
+            this.syncingService = false;
+        }
+    };
+
+    private syncAndroidServiceOnce = async (TorServiceModule: any) => {
         const state = this.status?.state;
         const shouldRun =
             this.persistentServiceEnabled &&
@@ -260,9 +282,9 @@ export default class TorStore {
         try {
             if (!shouldRun) {
                 if (this.serviceRunning) {
+                    await TorServiceModule.stopService();
                     this.serviceRunning = false;
                     this.lastNotificationText = null;
-                    await TorServiceModule.stopService();
                 }
                 return;
             }
@@ -289,20 +311,12 @@ export default class TorStore {
                     newIdentityLabel
                 );
             } else {
-                // set before awaiting so a status update that lands
-                // mid-start updates the notification instead of
-                // starting the service a second time
+                await TorServiceModule.startService(
+                    title,
+                    text,
+                    newIdentityLabel
+                );
                 this.serviceRunning = true;
-                try {
-                    await TorServiceModule.startService(
-                        title,
-                        text,
-                        newIdentityLabel
-                    );
-                } catch (e) {
-                    this.serviceRunning = false;
-                    throw e;
-                }
             }
             this.lastNotificationText = text;
         } catch (e) {

@@ -494,6 +494,145 @@ describe('TorStore', () => {
             warn.mockRestore();
         });
 
+        it('tries to stop again after a failed stop', async () => {
+            mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
+            const warn = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            mockTorServiceModule.stopService.mockRejectedValueOnce(
+                new Error('TOR_SERVICE_STOP_FAILED')
+            );
+            const { store, emitStatus } = await setup();
+            emitStatus(running());
+            await flush();
+
+            await store.setPersistentServiceEnabled(false);
+            await flush();
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(1);
+
+            const onAppState = mockAppState.addEventListener.mock.calls[0][1];
+            onAppState('active');
+            await flush();
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(2);
+
+            // Once stop succeeds, later foreground syncs do not stop again
+            onAppState('active');
+            await flush();
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(2);
+            warn.mockRestore();
+        });
+
+        it('keeps the service running when re-enabled while a stop is in flight and rejects', async () => {
+            mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
+            const warn = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            let rejectStop: (err: Error) => void = () => {};
+            mockTorServiceModule.stopService.mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    rejectStop = reject;
+                })
+            );
+            const { store, emitStatus } = await setup();
+            emitStatus(running());
+            await flush();
+
+            await store.setPersistentServiceEnabled(false);
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(1);
+
+            await store.setPersistentServiceEnabled(true);
+            rejectStop(new Error('TOR_SERVICE_STOP_FAILED'));
+            await flush();
+
+            expect(mockTorServiceModule.startService).toHaveBeenCalledTimes(1);
+
+            // Service is still tracked as running, so disabling again stops it
+            await store.setPersistentServiceEnabled(false);
+            await flush();
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(2);
+            warn.mockRestore();
+        });
+
+        it('reconciles to stopped when toggled on then off while a stop is in flight and rejects', async () => {
+            mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
+            const warn = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            let rejectStop: (err: Error) => void = () => {};
+            mockTorServiceModule.stopService.mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    rejectStop = reject;
+                })
+            );
+            const { store, emitStatus } = await setup();
+            emitStatus(running());
+            await flush();
+
+            await store.setPersistentServiceEnabled(false);
+            await store.setPersistentServiceEnabled(true);
+            await store.setPersistentServiceEnabled(false);
+            rejectStop(new Error('TOR_SERVICE_STOP_FAILED'));
+            await flush();
+
+            expect(mockTorServiceModule.startService).toHaveBeenCalledTimes(1);
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(2);
+            warn.mockRestore();
+        });
+
+        it('updates the notification after an in-flight start finishes when status changes mid-start', async () => {
+            mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
+            let resolveStart: (value: boolean) => void = () => {};
+            mockTorServiceModule.startService.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveStart = resolve;
+                })
+            );
+            const { emitStatus } = await setup();
+
+            emitStatus(starting(5));
+            emitStatus(running());
+            expect(mockTorServiceModule.startService).toHaveBeenCalledTimes(1);
+            expect(
+                mockTorServiceModule.updateNotification
+            ).not.toHaveBeenCalled();
+
+            resolveStart(true);
+            await flush();
+
+            expect(mockTorServiceModule.startService).toHaveBeenCalledTimes(1);
+            expect(
+                mockTorServiceModule.updateNotification
+            ).toHaveBeenCalledTimes(1);
+            expect(
+                mockTorServiceModule.updateNotification
+            ).toHaveBeenCalledWith(
+                'views.Settings.Networking.tor',
+                'views.Settings.Networking.Tor.connected',
+                'views.Settings.Networking.Tor.newIdentity'
+            );
+        });
+
+        it('stops the service when disabled while a start is in flight', async () => {
+            mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
+            let resolveStart: (value: boolean) => void = () => {};
+            mockTorServiceModule.startService.mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveStart = resolve;
+                })
+            );
+            const { store, emitStatus } = await setup();
+
+            emitStatus(running());
+            await store.setPersistentServiceEnabled(false);
+            expect(mockTorServiceModule.stopService).not.toHaveBeenCalled();
+
+            resolveStart(true);
+            await flush();
+
+            expect(mockTorServiceModule.startService).toHaveBeenCalledTimes(1);
+            expect(mockTorServiceModule.stopService).toHaveBeenCalledTimes(1);
+        });
+
         it('does nothing on iOS', async () => {
             mockPlatform.OS = 'ios';
             mockStorage[TOR_PERSISTENT_SERVICE_ENABLED] = 'true';
