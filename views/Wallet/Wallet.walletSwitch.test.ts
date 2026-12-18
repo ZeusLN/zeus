@@ -217,6 +217,7 @@ function setup(
         view.props;
     AlertStore.setRgsError = jest.fn();
     AlertStore.checkNeutrinoPeers = jest.fn();
+    AlertStore.monitorNeutrinoPeers = jest.fn();
     NodeInfoStore.getNodeInfo = jest.fn(async () => {});
     NodeInfoStore.getNetworkInfo = jest.fn();
     NodeInfoStore.handleGetNodeInfoError = jest.fn();
@@ -408,6 +409,37 @@ it('a transient embedded LND retry stops once another wallet is selected', async
     } finally {
         jest.useRealTimers();
     }
+});
+
+describe('neutrino peer check', () => {
+    it('starts once LND is up', async () => {
+        const { view, runner, refresh, lnd } = setup(2);
+        const started = deferred<any>();
+        lnd.startLnd.mockReturnValue(started.promise);
+        const run = runner.run(refresh);
+        await flush();
+        const { monitorNeutrinoPeers } = view.props.AlertStore;
+        expect(monitorNeutrinoPeers).not.toHaveBeenCalled();
+
+        started.resolve(undefined);
+        await run;
+
+        expect(monitorNeutrinoPeers).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start when LND fails to', async () => {
+        const { view, runner, refresh, lnd } = setup(2);
+        lnd.startLnd.mockRejectedValue(
+            createLndError(LndErrorCode.LND_START_FAILED)
+        );
+
+        await runner.run(refresh);
+
+        expect(lnd.startLnd).toHaveBeenCalledTimes(1);
+        expect(
+            view.props.AlertStore.monitorNeutrinoPeers
+        ).not.toHaveBeenCalled();
+    });
 });
 
 // An unreachable Flow LSP used to throw out of fetchDataCore and skip

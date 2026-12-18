@@ -243,7 +243,11 @@ export interface Settings {
     bimodalPathfinding: boolean;
     graphSyncPromptNeverAsk: boolean;
     graphSyncPromptIgnoreOnce: boolean;
+    // Shared by both networks before the per-network flags below existed.
+    // Only read as their fallback; see utils/NeutrinoPeerModeUtils.
     dontAllowOtherPeers: boolean;
+    dontAllowOtherPeersMainnet?: boolean;
+    dontAllowOtherPeersTestnet?: boolean;
     neutrinoPeersMainnet: Array<string>;
     neutrinoPeersTestnet: Array<string>;
     zeroConfPeers: Array<string>;
