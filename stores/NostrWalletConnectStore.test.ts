@@ -125,6 +125,7 @@ import CashuInvoice from '../models/CashuInvoice';
 import Payment from '../models/Payment';
 import CashuPayment from '../models/CashuPayment';
 import Base64Utils from '../utils/Base64Utils';
+import * as LocaleUtils from '../utils/LocaleUtils';
 import NostrConnectUtils, { Nip47ErrorCode } from '../utils/NostrConnectUtils';
 import {
     markHttpStatus,
@@ -10965,6 +10966,21 @@ describe('NostrWalletConnectStore sign_message', () => {
     });
 });
 
+const cashuPaymentPlanFor = (invoice: string, overrides: any = {}) => ({
+    paymentRequest: invoice,
+    payReq: new Invoice({
+        payment_request: invoice,
+        num_satoshis: '100'
+    } as any),
+    meltQuote: { quote: 'quote-1', amount: 100, fee_reserve: 2 },
+    meltQuotes: [],
+    plannerSkips: [],
+    feeEstimate: 2,
+    mintBalance: 100_000,
+    amount: 100,
+    ...overrides
+});
+
 describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
     const invoice = 'lnbc1cashupreimagetest';
     const preimage = 'a'.repeat(64);
@@ -10975,20 +10991,8 @@ describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
         getFee: 1
     };
 
-    const planFor = (overrides: any = {}) => ({
-        paymentRequest: invoice,
-        payReq: new Invoice({
-            payment_request: invoice,
-            num_satoshis: '100'
-        } as any),
-        meltQuote: { quote: 'quote-1', amount: 100, fee_reserve: 2 },
-        meltQuotes: [],
-        plannerSkips: [],
-        feeEstimate: 2,
-        mintBalance: 100_000,
-        amount: 100,
-        ...overrides
-    });
+    const planFor = (overrides: any = {}) =>
+        cashuPaymentPlanFor(invoice, overrides);
 
     // Drives handleCashuPayInvoice past its guards to the response shape.
     // The melt has already succeeded by that point, so only the fields the
@@ -14282,5 +14286,122 @@ describe('NostrWalletConnectStore extending an expired connection while the serv
         expect(result.success).toBe(true);
         expect(store.isInitialized).toBe(true);
         expect(isSubscribed(b)).toBe(true);
+    });
+});
+
+describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
+    const invoice = 'lnbc1cashubudgettest';
+
+    // 100 sat invoice against a 103 sat budget by default
+    const payWithFeeReserve = async (
+        feeEstimate: number,
+        maxAmountSats = 103
+    ) => {
+        const plan = cashuPaymentPlanFor(invoice, {
+            meltQuote: {
+                quote: 'quote-1',
+                amount: 100,
+                fee_reserve: feeEstimate
+            },
+            feeEstimate
+        });
+        const payLnInvoiceFromEcash = jest.fn().mockResolvedValue({
+            isFailed: false,
+            getPreimage: 'c'.repeat(64),
+            getPaymentRequest: invoice,
+            getFee: 0
+        });
+        const { store } = createStore({
+            cashuStore: {
+                selectedMintUrl: 'https://mint.example',
+                spendableBalanceSats: 100_000,
+                paymentError: false,
+                paymentErrorMsg: '',
+                getPayReq: jest.fn().mockResolvedValue(plan),
+                payLnInvoiceFromEcash,
+                isProperlyConfigured: () => true,
+                payments: []
+            }
+        });
+        store.cashuEnabled = true;
+        const connection = addConnection(store, {
+            permissions: ['pay_invoice'],
+            maxAmountSats
+        });
+        const response = await (store as any).handleCashuPayInvoice(
+            connection,
+            { invoice },
+            () => true
+        );
+        return { response, connection, payLnInvoiceFromEcash, plan };
+    };
+
+    beforeEach(() => {
+        jest.spyOn(
+            NostrConnectUtils,
+            'getPayInvoiceAmountSats'
+        ).mockResolvedValue(100);
+        jest.spyOn(NostrConnectUtils, 'decodeInvoiceTags').mockResolvedValue({
+            paymentRequest: invoice,
+            paymentHash: hex64('6'),
+            descriptionHash: '',
+            description: '',
+            amount: 100,
+            expiryTime: 0,
+            createdAt: 0,
+            isExpired: false,
+            network: 'bitcoin'
+        });
+        jest.spyOn(
+            NostrConnectUtils,
+            'notifyOutgoingNwcPayment'
+        ).mockImplementation(() => undefined);
+    });
+
+    it('rejects before melting when the amount fits but the fee reserve does not', async () => {
+        const localeSpy = jest.spyOn(LocaleUtils, 'localeString');
+        const { response, connection, payLnInvoiceFromEcash } =
+            await payWithFeeReserve(4);
+
+        expect(payLnInvoiceFromEcash).not.toHaveBeenCalled();
+        expect(response.error).toEqual({
+            code: Nip47ErrorCode.INSUFFICIENT_BALANCE,
+            message:
+                'stores.NostrWalletConnectStore.error.paymentAndFeeReserveExceedBudget'
+        });
+        // the invoice amount and the reserve are reported separately
+        expect(localeSpy).toHaveBeenCalledWith(
+            'stores.NostrWalletConnectStore.error.paymentAndFeeReserveExceedBudget',
+            { amount: '100', feeReserve: '4', remaining: '103' }
+        );
+        localeSpy.mockRestore();
+        expect(connection.totalSpendSats).toBe(0);
+        expect(connection.activity).toHaveLength(0);
+    });
+
+    it('does not let a negative fee reserve shrink the amount checked against the budget', async () => {
+        const { response, connection, payLnInvoiceFromEcash } =
+            await payWithFeeReserve(-2, 99);
+
+        expect(payLnInvoiceFromEcash).not.toHaveBeenCalled();
+        expect(response.error).toEqual({
+            code: Nip47ErrorCode.INSUFFICIENT_BALANCE,
+            message:
+                'views.Settings.NostrWalletConnect.error.paymentExceedsBudget'
+        });
+        expect(connection.totalSpendSats).toBe(0);
+        expect(connection.activity).toHaveLength(0);
+    });
+
+    it('melts when the amount plus the fee reserve fits', async () => {
+        const { response, connection, payLnInvoiceFromEcash, plan } =
+            await payWithFeeReserve(3);
+
+        expect(payLnInvoiceFromEcash).toHaveBeenCalledWith({
+            amount: '100',
+            plan
+        });
+        expect(response.error).toBeUndefined();
+        expect(connection.totalSpendSats).toBe(100);
     });
 });
