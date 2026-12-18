@@ -554,7 +554,8 @@ export default class NWCConnection extends BaseModel {
                 0,
                 Math.floor(Number(availableBalance))
             );
-            const shouldWarn = this.maxAmountSats! >= normalizedAvailable;
+            // a balance equal to the budget still covers all of it
+            const shouldWarn = this.maxAmountSats! > normalizedAvailable;
 
             if (shouldWarn) {
                 if (
