@@ -259,13 +259,19 @@ describe('NWCConnectionsList', () => {
             buildConnection({
                 maxAmountSats: 10000,
                 remainingBudget: 4000,
-                totalSpendSats: 6000,
+                totalSpendSats: 5000,
+                // spent counts the pending payment too
+                effectiveSpendSats: 6000,
                 budgetUsagePercentage: 60,
                 budgetRenewal: 'monthly',
                 hasPaymentPermissions: () => true
             }),
             async () => undefined
         );
-        expect(screen.getByText('(renewal:monthly)')).toBeOnTheScreen();
+        expect(screen.getByText('· renewal:monthly')).toBeOnTheScreen();
+        expect(screen.getByText('amount:6000')).toBeOnTheScreen();
+        expect(
+            screen.getByRole('progressbar').props.accessibilityValue
+        ).toEqual({ min: 0, max: 100, now: 60 });
     });
 });
