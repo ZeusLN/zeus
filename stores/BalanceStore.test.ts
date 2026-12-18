@@ -53,6 +53,39 @@ describe('BalanceStore balance fetch', () => {
         expect(store.error).toBe(false);
     });
 
+    it('marks the on-chain balance as fetched only once it was written', async () => {
+        mockBalances();
+        const store = new BalanceStore();
+        expect(store.hasBlockchainBalanceData).toBe(false);
+
+        // set = false only returns the balance
+        await store.getBlockchainBalance(false, false);
+        expect(store.hasBlockchainBalanceData).toBe(false);
+
+        await store.getBlockchainBalance(true, false);
+        expect(store.hasBlockchainBalanceData).toBe(true);
+
+        store.reset();
+        expect(store.hasBlockchainBalanceData).toBe(false);
+
+        await store.getCombinedBalance();
+        expect(store.hasBlockchainBalanceData).toBe(true);
+    });
+
+    it('does not mark the on-chain balance as fetched when the request fails', async () => {
+        mockBalances();
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockRejectedValue(
+            new Error('Request timeout')
+        );
+        const store = new BalanceStore();
+        store.reset();
+
+        await store.getCombinedBalance();
+
+        expect(store.confirmedBlockchainBalance).toBe(0);
+        expect(store.hasBlockchainBalanceData).toBe(false);
+    });
+
     it('sets error when the Lightning balance request fails', async () => {
         (BackendUtils.getLightningBalance as jest.Mock).mockRejectedValue(
             new Error('Request timeout')

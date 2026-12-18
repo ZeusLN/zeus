@@ -1285,12 +1285,26 @@ export default class WalletConfiguration extends React.Component<
 
     private performDelete = () => {
         const { implementation, active } = this.state;
-        const { AlertStore, ChannelsStore, BalanceStore, navigation } =
-            this.props;
+        const {
+            AlertStore,
+            ChannelsStore,
+            BalanceStore,
+            SettingsStore,
+            navigation
+        } = this.props;
         const isLdkNode = implementation === 'ldk-node';
         // On-device wallets: channel and balance checks below read the
         // stores, which only hold the active wallet's data
         const isOnDevice = implementation === 'embedded-lnd' || isLdkNode;
+        // Empty stores only mean an empty wallet once its data was fetched.
+        // They are also empty when the node failed to start or a fetch
+        // failed, and until a connect resets them they can hold the previous
+        // wallet's data.
+        const isWalletDataLoaded = () =>
+            !SettingsStore.connecting &&
+            ChannelsStore.hasChannelData &&
+            ChannelsStore.hasPendingChannelData &&
+            BalanceStore.hasBlockchainBalanceData;
 
         if (isOnDevice && !active) {
             Alert.alert(
@@ -1346,6 +1360,37 @@ export default class WalletConfiguration extends React.Component<
                         onPress: () =>
                             // Only an active on-device wallet reaches this
                             // branch; SettingsStore already has its seed.
+                            reAuthNavigation(navigation, 'Seed', {
+                                skipWarning: true,
+                                ...(isLdkNode && { implementation: 'ldk-node' })
+                            }),
+                        isPreferred: true
+                    },
+                    {
+                        text: localeString('general.cancel'),
+                        onPress: () => void 0
+                    }
+                ],
+                { cancelable: false }
+            );
+        } else if (isOnDevice && !isWalletDataLoaded()) {
+            Alert.alert(
+                localeString('general.warning'),
+                localeString(
+                    'views.Settings.WalletConfiguration.deleteWallet.notLoadedWarning'
+                ),
+                [
+                    {
+                        text: localeString(
+                            'views.Settings.WalletConfiguration.deleteWallet'
+                        ),
+                        onPress: () => this.deleteNodeConfig()
+                    },
+                    {
+                        text: localeString('views.Settings.Seed.title'),
+                        onPress: () =>
+                            // As above: SettingsStore has the active
+                            // wallet's seed, also when its node didn't start
                             reAuthNavigation(navigation, 'Seed', {
                                 skipWarning: true,
                                 ...(isLdkNode && { implementation: 'ldk-node' })
