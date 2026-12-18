@@ -1832,6 +1832,42 @@ describe('NostrWalletConnectStore updateConnection budget transitions', () => {
         expect(connection.lastBudgetReset).toBeUndefined();
     });
 
+    it('keeps the spend counter when a connection saved without a renewal is renamed', async () => {
+        const { store } = createStore();
+        const connection = addConnection(store, {
+            maxAmountSats: 5000,
+            totalSpendSats: 400
+        });
+        expect(connection.budgetRenewal).toBeUndefined();
+
+        // the edit screen reads a missing renewal as Never and sends it
+        const result = await store.updateConnection(connection.id, {
+            name: 'Renamed App',
+            maxAmountSats: 5000,
+            budgetRenewal: never
+        });
+
+        expect(result.success).toBe(true);
+        expect(connection.name).toBe('Renamed App');
+        expect(connection.totalSpendSats).toBe(400);
+    });
+
+    it('resets the spend counter when a connection saved without a renewal gets one', async () => {
+        const { store } = createStore();
+        const connection = addConnection(store, {
+            maxAmountSats: 5000,
+            totalSpendSats: 400
+        });
+
+        const result = await store.updateConnection(connection.id, {
+            maxAmountSats: 5000,
+            budgetRenewal: BudgetRenewalType.Weekly
+        });
+
+        expect(result.success).toBe(true);
+        expect(connection.totalSpendSats).toBe(0);
+    });
+
     it('keeps the spend counter when an update omits maxAmountSats', async () => {
         const { store } = createStore();
         const connection = addConnection(store, {

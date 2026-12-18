@@ -1287,7 +1287,10 @@ export default class NostrWalletConnectStore {
                 // requests finished, so update the stored object
                 const stored = this.storedConnection(connection);
                 runInAction(() => {
-                    const oldBudgetRenewal = stored.budgetRenewal;
+                    // a connection saved without a renewal never renews, so
+                    // the form sending Never for it is not a change
+                    const oldBudgetRenewal =
+                        stored.budgetRenewal ?? BudgetRenewalType.Never;
                     const newBudgetRenewal = updates.budgetRenewal;
 
                     // Read before the assign, or an added or removed budget
