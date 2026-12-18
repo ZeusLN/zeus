@@ -602,6 +602,59 @@ export default class NostrConnectUtils {
         );
     }
 
+    /**
+     * What a permission lets an app do, in full, for explaining it to the
+     * user. Balance and payments read differently when the connection has
+     * a budget: the app then sees and spends only what the budget has left.
+     */
+    static getPermissionDetail(
+        permission: Nip47Method,
+        { hasBudget }: { hasBudget: boolean }
+    ): string {
+        switch (permission) {
+            case 'get_info':
+                return localeString(
+                    'views.Settings.NostrWalletConnect.permissions.getInfoDetail'
+                );
+            case 'get_balance':
+                return hasBudget
+                    ? localeString(
+                          'views.Settings.NostrWalletConnect.permissions.getBalanceDetailBudget'
+                      )
+                    : localeString(
+                          'views.Settings.NostrWalletConnect.permissions.getBalanceDetail'
+                      );
+            case 'pay_invoice':
+                return hasBudget
+                    ? localeString(
+                          'views.Settings.NostrWalletConnect.permissions.payInvoiceDetailBudget'
+                      )
+                    : localeString(
+                          'views.Settings.NostrWalletConnect.permissions.payInvoiceDetail'
+                      );
+            case 'make_invoice':
+                return localeString(
+                    'views.Settings.NostrWalletConnect.permissions.makeInvoiceDetail'
+                );
+            case 'lookup_invoice':
+                return localeString(
+                    'views.Settings.NostrWalletConnect.permissions.lookupInvoiceDetail'
+                );
+            case 'list_transactions':
+                return localeString(
+                    'views.Settings.NostrWalletConnect.permissions.listTransactionsDetail'
+                );
+            case 'sign_message':
+                return localeString(
+                    'views.Settings.NostrWalletConnect.permissions.signMessageDetail'
+                );
+            default:
+                return NostrConnectUtils.getPermissionShortDescription(
+                    permission
+                );
+        }
+    }
+
     static getPermissionShortDescription(permission: Nip47Method): string {
         const descriptions: { [key: string]: string } = {
             get_info: localeString(

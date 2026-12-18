@@ -79,6 +79,10 @@ jest.mock('../../../utils/NostrConnectUtils', () => ({
     __esModule: true,
     default: {
         getAvailablePermissions: jest.fn(() => []),
+        getPermissionDetail: jest.fn(
+            (key: string, { hasBudget }: { hasBudget: boolean }) =>
+                `detail:${key}:${hasBudget ? 'budget' : 'none'}`
+        ),
         getPermissionShortDescription: jest.fn(() => ''),
         getBudgetRenewalOptions: jest.fn(() => [
             { key: 'never', title: 'never' },
@@ -95,12 +99,14 @@ jest.mock('../../../assets/images/SVG/Edit.svg', () => {
     return () => <RNText>edit-icon</RNText>;
 });
 jest.mock('../../../assets/images/SVG/Checkmark.svg', () => () => null);
+jest.mock('@rneui/themed', () => ({ Icon: () => null }));
 jest.mock('../../../assets/images/SVG/Clock.svg', () => {
     const { Text: RNText } = require('react-native');
     return () => <RNText>activity-icon</RNText>;
 });
 
 import { confirmAction } from '../../../utils/ActionUtils';
+import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 import NWCConnectionDetails from './NWCConnectionDetails';
 
 const TOTAL_RECEIVED = 'views.Settings.NostrWalletConnect.totalReceived';
@@ -138,6 +144,7 @@ const renderDetails = async (
     connection: any,
     storeOverrides: Record<string, unknown> = {}
 ) => {
+    const ModalStore = { toggleInfoModal: jest.fn() };
     const NostrWalletConnectStore = {
         loading: false,
         waitingForInFlightHandlers: false,
@@ -161,12 +168,12 @@ const renderDetails = async (
             }
             route={{ params: { connectionId: connection.id } } as any}
             NostrWalletConnectStore={NostrWalletConnectStore as any}
-            ModalStore={{} as any}
+            ModalStore={ModalStore as any}
         />
     );
     // the connection is read from the store after the focus event
     await screen.findByText('general.status');
-    return { NostrWalletConnectStore };
+    return { NostrWalletConnectStore, ModalStore };
 };
 
 describe('NWCConnectionDetails', () => {
@@ -249,5 +256,38 @@ describe('NWCConnectionDetails', () => {
             })
         );
         expect(screen.getByText('(renewal:monthly)')).toBeTruthy();
+    });
+
+    it('explains a tapped permission, and whether this connection has it', async () => {
+        (
+            NostrConnectUtils.getAvailablePermissions as jest.Mock
+        ).mockReturnValue([
+            { key: 'get_balance', title: 'Get Balance', description: '' },
+            { key: 'pay_invoice', title: 'Pay Invoice', description: '' }
+        ]);
+        const { ModalStore } = await renderDetails(
+            buildConnection(['get_balance'], { hasBudgetLimit: true })
+        );
+
+        await fireEvent.press(screen.getByLabelText('Pay Invoice'));
+        expect(ModalStore.toggleInfoModal).toHaveBeenLastCalledWith({
+            title: 'Pay Invoice',
+            text: [
+                'views.Settings.NostrWalletConnect.permissions.notAllowed',
+                'detail:pay_invoice:budget'
+            ]
+        });
+
+        await fireEvent.press(screen.getByLabelText('Get Balance'));
+        expect(ModalStore.toggleInfoModal).toHaveBeenLastCalledWith({
+            title: 'Get Balance',
+            text: [
+                'views.Settings.NostrWalletConnect.permissions.allowed',
+                'detail:get_balance:budget'
+            ]
+        });
+        (
+            NostrConnectUtils.getAvailablePermissions as jest.Mock
+        ).mockReturnValue([]);
     });
 });
