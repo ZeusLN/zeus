@@ -16,7 +16,7 @@ jest.mock('../utils/BackendUtils', () => ({ __esModule: true, default: {} }));
 import * as bitcoin from 'bitcoinjs-lib';
 
 import TransactionsStore from './TransactionsStore';
-import ecc from '../zeus_modules/noble_ecc';
+import ecc from '@bitcoinerlab/secp256k1';
 
 const network = bitcoin.networks.regtest;
 

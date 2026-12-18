@@ -1,6 +1,6 @@
 import BigNumber from 'bignumber.js';
 import * as bitcoin from 'bitcoinjs-lib';
-import ecc from '../zeus_modules/noble_ecc';
+import ecc from '@bitcoinerlab/secp256k1';
 
 bitcoin.initEccLib(ecc);
 

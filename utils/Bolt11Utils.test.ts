@@ -1,4 +1,3 @@
-import * as secp from '@noble/secp256k1';
 import { bech32 } from 'bech32';
 
 import Bolt11Utils from './Bolt11Utils';
@@ -547,7 +546,7 @@ describe('lazy signature recovery', () => {
     });
 
     it('does not run secp256k1 recovery when only non-destination fields are read', () => {
-        const spy = jest.spyOn(secp, 'recoverPublicKey');
+        const spy = jest.spyOn(Bolt11Utils as any, 'recoverPayeeFromSignature');
         try {
             const decoded = Bolt11Utils.decode(REGTEST_FIXTURE);
             void decoded.timestamp;
@@ -565,7 +564,7 @@ describe('lazy signature recovery', () => {
     });
 
     it('runs secp256k1 recovery exactly once when destination is read multiple times', () => {
-        const spy = jest.spyOn(secp, 'recoverPublicKey');
+        const spy = jest.spyOn(Bolt11Utils as any, 'recoverPayeeFromSignature');
         try {
             const decoded = Bolt11Utils.decode(REGTEST_FIXTURE);
             const first = decoded.destination;
