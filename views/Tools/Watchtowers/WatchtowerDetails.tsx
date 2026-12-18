@@ -1,5 +1,11 @@
 import React from 'react';
-import { Text, View, StyleSheet, ScrollView } from 'react-native';
+import {
+    Text,
+    View,
+    StyleSheet,
+    ScrollView,
+    RefreshControl
+} from 'react-native';
 import { observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { RouteProp } from '@react-navigation/native';
@@ -41,6 +47,7 @@ interface WatchtowerDetailsProps {
 
 interface WatchtowerDetailsState {
     loading: boolean;
+    refreshing: boolean;
     error: string | null;
     watchtowerInfo: Watchtower | null;
 }
@@ -59,6 +66,7 @@ export default class WatchtowerDetails extends React.Component<
 > {
     state: WatchtowerDetailsState = {
         loading: false,
+        refreshing: false,
         error: null,
         watchtowerInfo: null
     };
@@ -78,9 +86,13 @@ export default class WatchtowerDetails extends React.Component<
     getDisplayData = (): Watchtower =>
         this.state.watchtowerInfo || this.props.route.params.watchtower;
 
-    loadWatchtowerInfo = async () => {
+    loadWatchtowerInfo = async (refreshing = false) => {
         const { watchtower } = this.props.route.params;
-        this.setState({ loading: true, error: null });
+        this.setState({
+            loading: !refreshing,
+            refreshing,
+            error: null
+        });
         try {
             const info = requireWatchtowerResult(
                 await BackendUtils.getWatchtowerInfo(watchtower.pubkey)
@@ -88,16 +100,20 @@ export default class WatchtowerDetails extends React.Component<
             if (this.unmounted) return;
             this.setState({
                 watchtowerInfo: info,
-                loading: false
+                loading: false,
+                refreshing: false
             });
         } catch (error: any) {
             if (this.unmounted) return;
             this.setState({
                 loading: false,
+                refreshing: false,
                 error: watchtowerErrorMessage(error)
             });
         }
     };
+
+    onRefresh = () => this.loadWatchtowerInfo(true);
 
     runAction = async (action: () => Promise<any> | any) => {
         this.setState({ loading: true, error: null });
@@ -195,7 +211,7 @@ export default class WatchtowerDetails extends React.Component<
 
     render() {
         const { navigation } = this.props;
-        const { loading, error } = this.state;
+        const { loading, refreshing, error } = this.state;
         const displayData = this.getDisplayData();
         const { addresses, policies, sessionCount, status } =
             normalizeWatchtower(displayData);
@@ -222,6 +238,15 @@ export default class WatchtowerDetails extends React.Component<
                     <ScrollView
                         style={styles.scrollContainer}
                         contentContainerStyle={styles.scrollContent}
+                        showsVerticalScrollIndicator={false}
+                        refreshControl={
+                            <RefreshControl
+                                refreshing={refreshing}
+                                onRefresh={this.onRefresh}
+                                tintColor={themeColor('text')}
+                                colors={[themeColor('highlight')]}
+                            />
+                        }
                     >
                         <View style={styles.infoSection}>
                             <KeyValue

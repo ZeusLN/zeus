@@ -288,4 +288,27 @@ describe('WatchtowerDetails', () => {
         expect(navigation.goBack).not.toHaveBeenCalled();
         expect(backend.getWatchtowerInfo).toHaveBeenCalledTimes(2);
     });
+
+    it('reloads the tower on pull-to-refresh and shows the new details', async () => {
+        await renderDetails({ ...LIST_TOWER, num_sessions: 1 });
+        const control = () =>
+            screen.container.queryAll(
+                (node: any) =>
+                    typeof node.props?.refreshControl?.props?.onRefresh ===
+                    'function'
+            )[0]?.props;
+
+        expect(control().showsVerticalScrollIndicator).toBe(false);
+        expect(control().refreshControl.props.refreshing).toBe(false);
+
+        backend.getWatchtowerInfo.mockResolvedValueOnce({
+            ...LIST_TOWER,
+            addresses: ['fresh.example.com:9911']
+        });
+        await act(async () => control().refreshControl.props.onRefresh());
+
+        expect(backend.getWatchtowerInfo).toHaveBeenCalledTimes(2);
+        expect(control().refreshControl.props.refreshing).toBe(false);
+        expect(screen.getByText(/fresh\.example\.com:9911/)).toBeTruthy();
+    });
 });

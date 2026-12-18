@@ -364,6 +364,7 @@ export default class Watchtowers extends React.Component<
                     navigation={navigation}
                 />
                 <View style={styles.container}>
+                    {this.renderSearchBar()}
                     {/* Stays mounted in every state so pull-to-refresh
                         is always available */}
                     <FlatList
@@ -372,9 +373,9 @@ export default class Watchtowers extends React.Component<
                         keyExtractor={(item) =>
                             Base64Utils.base64ToHex(item.pubkey)
                         }
-                        ListHeaderComponent={this.renderSearchBar()}
                         ListEmptyComponent={this.renderEmptyState()}
                         contentContainerStyle={styles.listContent}
+                        showsVerticalScrollIndicator={false}
                         refreshControl={
                             <RefreshControl
                                 refreshing={refreshing}
