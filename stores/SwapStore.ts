@@ -482,6 +482,8 @@ export default class SwapStore {
                 this.apiError = data?.error || data?.message;
                 this.loading = false;
                 return;
+            } else {
+                this.apiError = localeString('views.Swaps.fetchFeesFailed');
             }
         } catch (e) {
             if (superseded()) return;
@@ -515,6 +517,8 @@ export default class SwapStore {
                 this.apiError = data?.error || data?.message;
                 this.loading = false;
                 return;
+            } else {
+                this.apiError = localeString('views.Swaps.fetchFeesFailed');
             }
         } catch (e) {
             if (superseded()) return;

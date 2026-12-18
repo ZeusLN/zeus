@@ -505,7 +505,11 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         }
 
         // Existing fee fetching logic
-        if (!prevState.reverse && this.state.reverse && !this.feeFromRoute) {
+        const skipFeeLookup =
+            !prevState.reverse && this.state.reverse && this.feeFromRoute;
+        if (skipFeeLookup) {
+            this.feeFromRoute = false;
+        } else if (!prevState.reverse && this.state.reverse) {
             // Capture a token so a stale lookup can't overwrite a newer one.
             // Also capture the fee at request time so a user-typed fee (or a
             // fee set by OnchainFeeInput's own fetch) isn't clobbered.
@@ -577,11 +581,19 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                 } else {
                     // The claim fee rate entered in Send, for a reverse
                     // swap. It is set before the amounts are worked out.
-                    this.feeFromRoute = isPlausibleSatPerVbyte(initialFee);
-                    const fee = this.feeFromRoute
+                    const hasRouteFee =
+                        initialReverse && isPlausibleSatPerVbyte(initialFee);
+                    this.feeFromRoute = hasRouteFee && !this.state.reverse;
+                    const fee = hasRouteFee
                         ? String(initialFee)
                         : this.state.fee;
-                    this.setState({ paramsProcessed: true, fee }, async () => {
+                    const paramsState = {
+                        paramsProcessed: true,
+                        fee,
+                        feeRateLookupDone:
+                            hasRouteFee || this.state.feeRateLookupDone
+                    };
+                    this.setState(paramsState, async () => {
                         // Use callback to ensure paramsProcessed is set before further calcs
                         const { units } = UnitsStore;
                         const { fiatRates } = FiatStore;

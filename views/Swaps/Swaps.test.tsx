@@ -316,7 +316,8 @@ const TYPED = 'bc1qtypedbytheuser';
 const scanOf = (value: string, satAmount?: string) => ({
     initialInvoice: value,
     initialAmountSats: satAmount,
-    initialReverse: true
+    initialReverse: true,
+    initialFee: undefined
 });
 
 // AmountInput tells the form, then the keypad screen blurs it
@@ -467,5 +468,44 @@ describe('Swaps reverse swap prefilled with an amount', () => {
 
         expect(mempoolLookups()).toBe(1);
         expect(sendInput().props.amount).toBe('54473');
+    });
+
+    it('keeps a user-edited claim fee after scanning a QR with an amount', async () => {
+        const initialParams = sendShortcut('50000', '25');
+        const store = await renderView(mempool(1), 300, initialParams);
+
+        await setFeeRate('5');
+
+        // SwapsQRScanner navigates back with merge: true and initialFee: undefined
+        const mergedParams = {
+            ...initialParams,
+            ...scanOf(TYPED, '60000')
+        };
+        await act(async () =>
+            screen.rerender(
+                <Swaps {...viewProps} route={{ params: mergedParams }} />
+            )
+        );
+
+        // (60000 + 400 + 5 x 152) / 0.995, rounded up
+        expect(sendInput().props.amount).toBe('61468');
+        await startSwap();
+        expect(store.createReverseSwap).toHaveBeenCalledWith(
+            TYPED,
+            61468,
+            '5',
+            expect.anything()
+        );
+    });
+
+    it('shows reverseClaimFeeRateRequired when clearing Send claim fee', async () => {
+        await renderView(mempool(1), 300, sendShortcut('50000', '25'));
+
+        await setFeeRate('');
+
+        expect(initiate().props.disabled).toBe(true);
+        expect(
+            byType('ErrorMessage').map((e: any) => e.props.message)
+        ).toContain('views.Swaps.reverseClaimFeeRateRequired');
     });
 });

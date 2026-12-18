@@ -67,7 +67,8 @@ describe('SwapsQRScanner', () => {
                 params: {
                     initialInvoice: REGTEST,
                     initialAmountSats: undefined,
-                    initialReverse: true
+                    initialReverse: true,
+                    initialFee: undefined
                 },
                 merge: true
             });
@@ -81,6 +82,8 @@ describe('SwapsQRScanner', () => {
             const { params } = navigation.navigate.mock.calls[0][0];
             expect(params.initialInvoice).toBe(TESTNET);
             expect(params.initialAmountSats).toBe('50000');
+            expect('initialFee' in params).toBe(true);
+            expect(params.initialFee).toBeUndefined();
         });
 
         it('accepts a signet address on a signet node', async () => {
@@ -130,7 +133,8 @@ describe('SwapsQRScanner', () => {
                 params: {
                     initialInvoice: BOLT11,
                     initialAmountSats: '1000',
-                    initialReverse: false
+                    initialReverse: false,
+                    initialFee: undefined
                 },
                 merge: true
             });

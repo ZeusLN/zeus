@@ -428,6 +428,30 @@ describe('SwapStore.getSwapFees', () => {
         expect(store.apiError).toBe('');
         expect(store.reverseInfo.fees?.minerFees?.claim).toBe(300);
     });
+
+    it.each([
+        ['submarine', 502, 200],
+        ['reverse', 200, 502]
+    ])(
+        'sets apiError and leaves fetchedRatesHost unset when %s returns HTTP 502',
+        async (_, subStatus, revStatus) => {
+            const store = buildStore();
+            const responseFor = (status: number) =>
+                status === 200
+                    ? ratesResponse(300)
+                    : { info: () => ({ status }), json: () => ({}) };
+            (ReactNativeBlobUtil.fetch as jest.Mock)
+                .mockResolvedValueOnce(responseFor(subStatus))
+                .mockResolvedValueOnce(responseFor(revStatus));
+
+            await store.getSwapFees();
+
+            expect(store.apiError).toBe('views.Swaps.fetchFeesFailed');
+            expect(store.fetchedRatesHost).toBeUndefined();
+            expect(store.fetchedRatesAt).toBeUndefined();
+            expect(store.loading).toBe(false);
+        }
+    );
 });
 
 describe('SwapStore swap status from the host', () => {
@@ -919,6 +943,26 @@ describe('SwapStore swap shortcuts', () => {
                 settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
             });
 
+            expect(store.canSubmarineSwap(100000)).toBe(false);
+        });
+
+        it('stays false after switching to a host that returns HTTP 502', async () => {
+            const { store, settingsStore } = await loadedStore();
+            const badGateway = {
+                info: () => ({ status: 502 }),
+                json: () => ({})
+            };
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockResolvedValue(
+                badGateway
+            );
+
+            runInAction(() => {
+                settingsStore.settings.swaps.hostMainnet = OTHER_HOST;
+            });
+            await store.fetchSwapFeesForShortcut();
+
+            expect(store.fetchedRatesHost).toBe(HOST);
+            expect(store.canReverseSwap(50000)).toBe(false);
             expect(store.canSubmarineSwap(100000)).toBe(false);
         });
     });
