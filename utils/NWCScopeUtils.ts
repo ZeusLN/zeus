@@ -50,10 +50,10 @@ const isSpendMethod = (method: string) =>
 
 /**
  * Classifies the methods a NIP-47 connection is allowed to call, as
- * reported by its own get_info response. A missing or empty list is
- * treated as unknown rather than as receive-only. Spend methods take
- * precedence over a missing make_invoice, which takes precedence over
- * unrecognized methods.
+ * reported by its own get_info response. A missing, empty, or partially
+ * malformed list is treated as unknown rather than as receive-only. Spend
+ * methods take precedence over malformed entries, missing make_invoice,
+ * and unrecognized methods.
  */
 export const classifyNWCConnectionMethods = (
     methods?: unknown
@@ -67,6 +67,9 @@ export const classifyNWCConnectionMethods = (
     const spendMethods = names.filter(isSpendMethod);
     if (spendMethods.length > 0) {
         return { status: 'canSpend', methods: spendMethods };
+    }
+    if (names.length !== methods.length) {
+        return { status: 'unknown', methods: [] };
     }
     if (!names.includes('make_invoice')) {
         return { status: 'missingMakeInvoice', methods: [] };

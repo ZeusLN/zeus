@@ -151,10 +151,17 @@ describe('classifyNWCConnectionMethods', () => {
         });
     });
 
-    it('ignores non-string entries', () => {
-        expect(
-            classifyNWCConnectionMethods([null, 7, 'make_invoice']).status
-        ).toBe('receiveOnly');
+    it('treats a list with non-string entries as unknown', () => {
+        expect(classifyNWCConnectionMethods([null, 7, 'make_invoice'])).toEqual(
+            { status: 'unknown', methods: [] }
+        );
+    });
+
+    it('still blocks explicit spend methods in a list with non-string entries', () => {
+        expect(classifyNWCConnectionMethods([null, 7, 'pay_invoice'])).toEqual({
+            status: 'canSpend',
+            methods: ['pay_invoice']
+        });
     });
 });
 
