@@ -1,5 +1,7 @@
 import * as React from 'react';
 import {
+    AppState,
+    NativeEventSubscription,
     Platform,
     ScrollView,
     StyleSheet,
@@ -168,6 +170,7 @@ export default class SeedRecovery extends React.PureComponent<
     SeedRecoveryState
 > {
     textInput: React.RefObject<TextInputRN | null>;
+    private appStateSubscription: NativeEventSubscription | undefined;
     constructor(props: SeedRecoveryProps) {
         super(props);
 
@@ -246,6 +249,13 @@ export default class SeedRecovery extends React.PureComponent<
     }
 
     async componentDidMount() {
+        // Revealed words would otherwise stay on screen in the app switcher
+        // snapshot and behind the background lock
+        this.appStateSubscription = AppState.addEventListener(
+            'change',
+            this.handleAppStateChange
+        );
+
         await this.initFromProps(this.props);
 
         const { SettingsStore, route } = this.props;
@@ -264,6 +274,18 @@ export default class SeedRecovery extends React.PureComponent<
             }
         }
     }
+
+    componentWillUnmount() {
+        this.appStateSubscription?.remove();
+    }
+
+    handleAppStateChange = (nextAppState: string) => {
+        // iOS reports `inactive` when the app switcher opens, before
+        // `background`, so mask on both
+        if (nextAppState === 'inactive' || nextAppState === 'background') {
+            this.setState({ revealWords: false });
+        }
+    };
 
     async componentDidUpdate(prevProps: SeedRecoveryProps) {
         if (this.props.route.params !== prevProps.route.params) {
