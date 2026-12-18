@@ -4,6 +4,7 @@ import UREncoder from '@ngraveio/bc-ur/dist/urEncoder';
 
 interface BCUREncoder {
     nextPart(): string;
+    readonly fragmentsLength: number;
 }
 import { CryptoPSBT } from '@keystonehq/bc-ur-registry';
 
@@ -31,6 +32,7 @@ interface UseQRAnimationResult {
     qrAnimationSpeed: QRAnimationSpeed;
     setQRAnimationSpeed: (speed: QRAnimationSpeed) => void;
     isMultiFrame: boolean;
+    isBcurMultiFrame: boolean;
 }
 
 export const useQRAnimation = ({
@@ -42,6 +44,7 @@ export const useQRAnimation = ({
     const [frameIndex, setFrameIndex] = useState(0);
     const [bbqrParts, setBbqrParts] = useState<string[]>([]);
     const [bcurPart, setBcurPart] = useState('');
+    const [isBcurMultiFrame, setIsBcurMultiFrame] = useState(false);
     const [qrAnimationSpeed, setQRAnimationSpeed] =
         useState<QRAnimationSpeed>(initialSpeed);
 
@@ -88,6 +91,9 @@ export const useQRAnimation = ({
             }
 
             // Set initial bcurPart
+            const bcurIsMultiFrame =
+                (bcurEncoderRef.current?.fragmentsLength ?? 0) > 1;
+            setIsBcurMultiFrame(bcurIsMultiFrame);
             if (bcurEncoderRef.current) {
                 const part = bcurEncoderRef.current.nextPart();
                 setBcurPart(encoderType === 'psbt' ? part.toUpperCase() : part);
@@ -96,21 +102,28 @@ export const useQRAnimation = ({
             // Clear any existing interval
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
+                intervalRef.current = null;
             }
 
-            // Start animation interval
+            // Start animation interval only when at least one format has multiple frames
             const length = splitResult.parts.length;
-            const interval = getQRAnimationInterval(qrAnimationSpeed);
+            if (length > 1 || bcurIsMultiFrame) {
+                const interval = getQRAnimationInterval(qrAnimationSpeed);
 
-            intervalRef.current = setInterval(() => {
-                setFrameIndex((prev) => (prev === length - 1 ? 0 : prev + 1));
-                if (bcurEncoderRef.current) {
-                    const part = bcurEncoderRef.current.nextPart();
-                    setBcurPart(
-                        encoderType === 'psbt' ? part.toUpperCase() : part
-                    );
-                }
-            }, interval);
+                intervalRef.current = setInterval(() => {
+                    if (length > 1) {
+                        setFrameIndex((prev) =>
+                            prev === length - 1 ? 0 : prev + 1
+                        );
+                    }
+                    if (bcurEncoderRef.current && bcurIsMultiFrame) {
+                        const part = bcurEncoderRef.current.nextPart();
+                        setBcurPart(
+                            encoderType === 'psbt' ? part.toUpperCase() : part
+                        );
+                    }
+                }, interval);
+            }
         } catch (e) {
             console.log('useQRAnimation: failed to generate QR frames', e);
         }
@@ -132,6 +145,7 @@ export const useQRAnimation = ({
         bcurPart,
         qrAnimationSpeed,
         setQRAnimationSpeed,
-        isMultiFrame: bbqrParts.length > 1
+        isMultiFrame: bbqrParts.length > 1,
+        isBcurMultiFrame
     };
 };
