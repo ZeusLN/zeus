@@ -10966,6 +10966,21 @@ describe('NostrWalletConnectStore sign_message', () => {
     });
 });
 
+const cashuPaymentPlanFor = (invoice: string, overrides: any = {}) => ({
+    paymentRequest: invoice,
+    payReq: new Invoice({
+        payment_request: invoice,
+        num_satoshis: '100'
+    } as any),
+    meltQuote: { quote: 'quote-1', amount: 100, fee_reserve: 2 },
+    meltQuotes: [],
+    plannerSkips: [],
+    feeEstimate: 2,
+    mintBalance: 100_000,
+    amount: 100,
+    ...overrides
+});
+
 describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
     const invoice = 'lnbc1cashupreimagetest';
     const preimage = 'a'.repeat(64);
@@ -10976,20 +10991,8 @@ describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
         getFee: 1
     };
 
-    const planFor = (overrides: any = {}) => ({
-        paymentRequest: invoice,
-        payReq: new Invoice({
-            payment_request: invoice,
-            num_satoshis: '100'
-        } as any),
-        meltQuote: { quote: 'quote-1', amount: 100, fee_reserve: 2 },
-        meltQuotes: [],
-        plannerSkips: [],
-        feeEstimate: 2,
-        mintBalance: 100_000,
-        amount: 100,
-        ...overrides
-    });
+    const planFor = (overrides: any = {}) =>
+        cashuPaymentPlanFor(invoice, overrides);
 
     // Drives handleCashuPayInvoice past its guards to the response shape.
     // The melt has already succeeded by that point, so only the fields the
@@ -14294,6 +14297,14 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
         feeEstimate: number,
         maxAmountSats = 103
     ) => {
+        const plan = cashuPaymentPlanFor(invoice, {
+            meltQuote: {
+                quote: 'quote-1',
+                amount: 100,
+                fee_reserve: feeEstimate
+            },
+            feeEstimate
+        });
         const payLnInvoiceFromEcash = jest.fn().mockResolvedValue({
             isFailed: false,
             getPreimage: 'c'.repeat(64),
@@ -14303,18 +14314,10 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
         const { store } = createStore({
             cashuStore: {
                 selectedMintUrl: 'https://mint.example',
-                totalBalanceSats: 100_000,
+                spendableBalanceSats: 100_000,
                 paymentError: false,
                 paymentErrorMsg: '',
-                paymentRequest: invoice,
-                payReq: new Invoice({
-                    payment_request: invoice,
-                    num_satoshis: '100'
-                } as any),
-                getPayReqError: null,
-                // set by getPayReq from the melt quote's fee_reserve
-                feeEstimate,
-                getPayReq: jest.fn().mockResolvedValue(undefined),
+                getPayReq: jest.fn().mockResolvedValue(plan),
                 payLnInvoiceFromEcash,
                 isProperlyConfigured: () => true,
                 payments: []
@@ -14330,7 +14333,7 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
             { invoice },
             () => true
         );
-        return { response, connection, payLnInvoiceFromEcash };
+        return { response, connection, payLnInvoiceFromEcash, plan };
     };
 
     beforeEach(() => {
@@ -14391,10 +14394,13 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
     });
 
     it('melts when the amount plus the fee reserve fits', async () => {
-        const { response, connection, payLnInvoiceFromEcash } =
+        const { response, connection, payLnInvoiceFromEcash, plan } =
             await payWithFeeReserve(3);
 
-        expect(payLnInvoiceFromEcash).toHaveBeenCalled();
+        expect(payLnInvoiceFromEcash).toHaveBeenCalledWith({
+            amount: '100',
+            plan
+        });
         expect(response.error).toBeUndefined();
         expect(connection.totalSpendSats).toBe(100);
     });

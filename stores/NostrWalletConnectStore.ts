@@ -4616,7 +4616,7 @@ export default class NostrWalletConnectStore {
         // reserve from the mint must not shrink the amount checked.
         const feeReserveSats = Math.max(
             0,
-            Math.ceil(Number(this.cashuStore.feeEstimate)) || 0
+            Math.ceil(Number(plan.feeEstimate)) || 0
         );
         if (
             feeReserveSats > 0 &&
