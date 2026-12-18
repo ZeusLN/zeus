@@ -21,6 +21,9 @@ export default class Order extends BaseModel {
     id: string;
     updated_at: string;
     created_at: string;
+    // set by Square when the order reaches a terminal state (the sale);
+    // unlike updated_at, a later change such as a refund does not move it
+    closed_at?: string;
     total_tax_money: {
         amount: number;
         currency: string;
@@ -39,7 +42,7 @@ export default class Order extends BaseModel {
 
     @computed public get getDisplayTime(): string {
         return DateTimeUtils.listFormattedDateOrder(
-            new Date(this.updated_at || this.created_at)
+            new Date(this.closed_at || this.updated_at || this.created_at)
         );
     }
 

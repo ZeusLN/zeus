@@ -65,6 +65,24 @@ describe('Order.getDisplayTime', () => {
         expect(order.getDisplayTime).toBe('10:40 am | Sun, Aug 09');
     });
 
+    it('shows the sale time from closed_at when a Square order was updated later', () => {
+        // completed on Aug 09, refunded on Aug 12
+        const order = new Order({
+            created_at: '2026-08-09T10:40:00',
+            closed_at: '2026-08-09T10:44:00',
+            updated_at: '2026-08-12T15:30:00'
+        });
+        expect(order.getDisplayTime).toBe('10:44 am | Sun, Aug 09');
+    });
+
+    it('uses updated_at when there is no closed_at (standalone POS)', () => {
+        const order = new Order({
+            created_at: '2026-08-09T10:40:00',
+            updated_at: '2026-08-09T10:44:00'
+        });
+        expect(order.getDisplayTime).toBe('10:44 am | Sun, Aug 09');
+    });
+
     it('shows N/A for an unparseable timestamp', () => {
         const order = new Order({ updated_at: 'not-a-date' });
         expect(order.getDisplayTime).toBe('general.notAvailable');
