@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, TouchableWithoutFeedback, View } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -9,7 +9,11 @@ import { feeStore, settingsStore } from '../stores/Stores';
 
 import { themeColor } from '../utils/ThemeUtils';
 import { localeString } from '../utils/LocaleUtils';
-import { isPlausibleSatPerVbyte, minSatPerVbyte } from '../utils/FeeUtils';
+import {
+    isPlausibleSatPerVbyte,
+    minSatPerVbyte,
+    sanitizeFeeRateInput
+} from '../utils/FeeUtils';
 
 interface OnchainFeeInputProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -42,11 +46,16 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
     const [loading, setLoading] = useState(false);
     const [errorOccurredLoadingFees, setErrorOccurredLoadingFees] =
         useState(false);
+    const manualFeeSelectedRef = useRef(false);
 
     useEffect(() => setNewFee(fee), [fee]);
 
     useEffect(() => {
+        let cancelled = false;
+        const isStale = () => cancelled || manualFeeSelectedRef.current;
+
         const handleFeeError = () => {
+            if (isStale()) return;
             onChangeFee('0');
             setErrorOccurredLoadingFees(true);
             setLoading(false);
@@ -67,6 +76,7 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
             feeStore
                 .getOnchainFeesviaMempool()
                 .then((recommendedFees) => {
+                    if (isStale()) return;
                     const recommended =
                         recommendedFees?.[preferredMempoolRate] ??
                         recommendedFees?.fastestFee ??
@@ -90,12 +100,19 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
                 })
                 .catch(handleFeeError);
         }
+
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
         const unsubscribe = navigation.addListener('focus', () => {
             if (feeStore.tempFee) {
+                manualFeeSelectedRef.current = true;
                 setErrorOccurredLoadingFees(false);
+                setLoading(false);
+                setNewFee(feeStore.tempFee);
                 onChangeFee(feeStore.tempFee);
                 feeStore.setTempFee('');
             }
@@ -158,8 +175,11 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
                     }
                     value={newFee}
                     onChangeText={(text: string) => {
-                        setNewFee(text);
-                        onChangeFee(text);
+                        const value = subSatFeeRate
+                            ? sanitizeFeeRateInput(text, true)
+                            : text;
+                        setNewFee(value);
+                        onChangeFee(value);
                     }}
                     error={
                         !newFee || newFee === '0'

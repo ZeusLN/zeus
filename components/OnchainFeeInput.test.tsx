@@ -148,6 +148,66 @@ describe('OnchainFeeInput fee fetching', () => {
 
         expect(mockedGetOnchainFeesviaMempool).not.toHaveBeenCalled();
     });
+
+    it('keeps a manually selected fee when the initial recommendation resolves late', async () => {
+        let resolveFees!: (value: any) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFees = resolve;
+            })
+        );
+        const { onChangeFee, onFeeError } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        const focus = (navigation.addListener.mock.calls as any[]).find(
+            (c) => c[0] === 'focus'
+        )[1];
+        (feeStore as any).tempFee = '0.5';
+        await act(async () => focus());
+
+        expect(onChangeFee).toHaveBeenLastCalledWith('0.5');
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+
+        await act(async () => {
+            resolveFees({ fastestFee: 9 });
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).toHaveBeenCalledTimes(1);
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+
+    it('ignores a late fetch failure after a manually selected fee', async () => {
+        let rejectFees!: (err: Error) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectFees = reject;
+            })
+        );
+        const { onChangeFee, onFeeError } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        const focus = (navigation.addListener.mock.calls as any[]).find(
+            (c) => c[0] === 'focus'
+        )[1];
+        (feeStore as any).tempFee = '0.5';
+        await act(async () => focus());
+
+        await act(async () => {
+            rejectFees(new Error('offline'));
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).toHaveBeenCalledTimes(1);
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
 });
 
 const textInput = () =>
@@ -193,6 +253,18 @@ describe('OnchainFeeInput manual entry', () => {
         const { onChangeFee } = await renderInput({ fee: '' });
         await fireEvent.changeText(textInput(), '0.5');
         expect(onChangeFee).toHaveBeenCalledWith('0.5');
+    });
+
+    it('normalizes decimal commas when subSatFeeRate is enabled', async () => {
+        const { onChangeFee } = await renderInput({
+            fee: '',
+            autoFeeRate: true,
+            subSatFeeRate: true
+        });
+        await fireEvent.changeText(textInput(), '0,5');
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(textInput().props.value).toBe('0.5');
+        expect(textInput().props.error).toBe(false);
     });
 });
 
