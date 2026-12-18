@@ -9,7 +9,23 @@ import { localeString } from './../utils/LocaleUtils';
 import { sha256Bytes } from '../utils/HashingUtils';
 import { ecdsaSignDERHex } from '../utils/SigningUtils';
 
-export default class LndHub extends LND {
+export default class LndHub {
+    private transport = new LND();
+
+    clearCachedCalls = () => this.transport.clearCachedCalls();
+
+    getURL = (host: string, port: string, route: string) =>
+        this.transport.getURL(host, port, route);
+
+    restReq = (...args: Parameters<LND['restReq']>) =>
+        this.transport.restReq(...args);
+
+    getRequest = (route: string, params?: any, timeout?: number) =>
+        this.request(route, 'get', null, params, timeout);
+
+    postRequest = (route: string, data: any, timeout?: number) =>
+        this.request(route, 'post', data, null, timeout);
+
     getHeaders = (accessToken: string) => {
         if (accessToken) {
             return {
@@ -225,6 +241,7 @@ export default class LndHub extends LND {
     supportsPeers = () => false;
     supportsMessageSigning = () => false;
     supportsMessageVerification = () => false;
+    requiresVerifyPubkey = () => false;
     supportsLnurlAuth = () => true;
     supportsOnchainBalance = () => false;
     supportsUnconfirmedTransactionOrigin = () => false;
@@ -261,6 +278,7 @@ export default class LndHub extends LND {
     supportsChannelCoinControl = () => false;
     supportsHopPicking = () => false;
     supportsAccounts = () => false;
+    supportsAccountImportRescan = () => false;
     supportsRouting = () => false;
     supportsNodeInfo = () => false;
     supportsWithdrawalRequests = () => false;
