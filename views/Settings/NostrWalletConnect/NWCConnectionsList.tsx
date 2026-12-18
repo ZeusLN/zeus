@@ -26,13 +26,15 @@ import { placeholderColor, themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import DateTimeUtils from '../../../utils/DateTimeUtils';
 import UrlUtils from '../../../utils/UrlUtils';
+import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 
 import NWCConnection, {
     ConnectionWarningType
 } from '../../../models/NWCConnection';
 import { Status, ExpirationStatus } from '../../../models/Status';
 
-import Add from '../../../assets/images/SVG/Add.svg';
+import BudgetProgressBar from './BudgetProgressBar';
+
 import Gear from '../../../assets/images/SVG/Gear.svg';
 import NWCLogo from '../../../assets/images/SVG/nwc-logo.svg';
 
@@ -264,13 +266,9 @@ export default class NWCConnectionsList extends React.Component<
                                         }
                                     />
                                 )}
-                                <Tag
-                                    status={
-                                        connection.isExpired
-                                            ? ExpirationStatus.Expired
-                                            : Status.Active
-                                    }
-                                />
+                                {connection.isExpired && (
+                                    <Tag status={ExpirationStatus.Expired} />
+                                )}
                             </View>
                         </View>
                     </View>
@@ -305,31 +303,11 @@ export default class NWCConnectionsList extends React.Component<
                                 </Text>
                             </View>
 
-                            <View style={styles.budgetBarContainer}>
-                                <View
-                                    style={[
-                                        styles.budgetBarBackground,
-                                        {
-                                            backgroundColor:
-                                                themeColor('secondary')
-                                        }
-                                    ]}
-                                />
-                                <View
-                                    style={[
-                                        styles.budgetBarProgress,
-                                        {
-                                            width: `${Math.min(
-                                                100,
-                                                connection.budgetUsagePercentage
-                                            )}%`,
-                                            backgroundColor:
-                                                connection.budgetUsagePercentage >=
-                                                80
-                                                    ? themeColor('delete')
-                                                    : themeColor('success')
-                                        }
-                                    ]}
+                            <View style={styles.budgetBar}>
+                                <BudgetProgressBar
+                                    percentage={
+                                        connection.budgetUsagePercentage
+                                    }
                                 />
                             </View>
                             <View style={styles.budgetDetails}>
@@ -362,7 +340,7 @@ export default class NWCConnectionsList extends React.Component<
                                     }}
                                 >
                                     <Amount
-                                        sats={connection.totalSpendSats}
+                                        sats={connection.effectiveSpendSats}
                                         toggleable
                                         fontSize={14}
                                         colorOverride={themeColor(
@@ -400,7 +378,14 @@ export default class NWCConnectionsList extends React.Component<
                                                 }
                                             ]}
                                         >
-                                            {`(${connection.budgetRenewal})`}
+                                            {`· ${
+                                                NostrConnectUtils.getBudgetRenewalOptions().find(
+                                                    (option) =>
+                                                        option.key ===
+                                                        connection.budgetRenewal
+                                                )?.title ??
+                                                connection.budgetRenewal
+                                            }`}
                                         </Text>
                                     )}
                                 </View>
@@ -533,46 +518,21 @@ export default class NWCConnectionsList extends React.Component<
                                 <LoadingIndicator size={30} />
                             </View>
                         ) : (
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center'
-                                }}
+                            <TouchableOpacity
+                                onPress={() =>
+                                    navigation.navigate('NWCSettings')
+                                }
+                                accessibilityLabel={localeString(
+                                    'views.Settings.NostrWalletConnect.nwcSettings'
+                                )}
                             >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate('NWCSettings')
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.nwcSettings'
-                                    )}
-                                    style={{ marginRight: 8 }}
-                                >
-                                    <Gear
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate(
-                                            'AddOrEditNWCConnection'
-                                        )
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.addConnection'
-                                    )}
-                                >
-                                    <Add
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                                <Gear
+                                    fill={themeColor('text')}
+                                    width={30}
+                                    height={30}
+                                    style={{ alignSelf: 'center' }}
+                                />
+                            </TouchableOpacity>
                         )
                     }
                     navigation={navigation}
@@ -580,13 +540,13 @@ export default class NWCConnectionsList extends React.Component<
 
                 {error && <ErrorMessage message={error} dismissable />}
 
-                <View style={{ marginTop: 16, paddingHorizontal: 5 }}>
+                <View style={styles.content}>
                     {connectionsLoading ? (
                         <View style={styles.connectionsLoadingContainer}>
                             <LoadingIndicator />
                         </View>
                     ) : (
-                        <View>
+                        <View style={styles.list}>
                             {connections.length > 0 && (
                                 <>
                                     <SearchBar
@@ -742,12 +702,38 @@ export default class NWCConnectionsList extends React.Component<
                         </View>
                     )}
                 </View>
+
+                <View style={styles.footer}>
+                    <Button
+                        title={localeString(
+                            'views.Settings.NostrWalletConnect.addConnection'
+                        )}
+                        icon={{ name: 'add', size: 25 }}
+                        onPress={() =>
+                            navigation.navigate('AddOrEditNWCConnection')
+                        }
+                        disabled={connectionsLoading}
+                        noUppercase
+                    />
+                </View>
             </Screen>
         );
     }
 }
 
 const styles = StyleSheet.create({
+    content: {
+        flex: 1,
+        marginTop: 16,
+        paddingHorizontal: 5
+    },
+    list: {
+        flex: 1
+    },
+    footer: {
+        paddingHorizontal: 20,
+        paddingVertical: 15
+    },
     connectionsLoadingContainer: {
         paddingVertical: 40,
         justifyContent: 'center',
@@ -799,24 +785,8 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular',
         marginBottom: 6
     },
-    budgetBarContainer: {
-        position: 'relative',
-        marginBottom: 8,
-        height: 8
-    },
-    budgetBarBackground: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        height: 8,
-        borderRadius: 4,
-        width: '100%'
-    },
-    budgetBarProgress: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        height: 8
+    budgetBar: {
+        marginBottom: 8
     },
     budgetDetails: {
         flexDirection: 'row',
