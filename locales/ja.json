@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "ハンドルは使用されています",
     "views.Settings.Bolt12Address.error.failedToCreate": "アドレス作成に失敗しました",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostrウォレット接続URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "LSPサービス",
     "view.Settings.LSPServicesList.flow2": "ジャストインタイム・チャンネル",
     "view.Settings.LSPServicesList.lsps1": "チャンネル予約リクエスト",

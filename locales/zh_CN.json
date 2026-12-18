@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "用户名已被占用",
     "views.Settings.Bolt12Address.error.failedToCreate": "创建地址失败",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect 网址",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "闪电网络服务提供方（LSP）服务",
     "view.Settings.LSPServicesList.flow2": "即时通道",
     "view.Settings.LSPServicesList.lsps1": "提前请求通道",

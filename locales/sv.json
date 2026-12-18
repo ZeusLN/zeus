@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "Handle is taken",
     "views.Settings.Bolt12Address.error.failedToCreate": "Failed to create address",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "LSP Services",
     "view.Settings.LSPServicesList.flow2": "Just-in-time channels",
     "view.Settings.LSPServicesList.lsps1": "Request channels in advance",

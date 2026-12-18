@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "La poignée est prise",
     "views.Settings.Bolt12Address.error.failedToCreate": "Échec de la création de l'adresse",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr Wallet Connect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "Services LSP",
     "view.Settings.LSPServicesList.flow2": "Canaux juste à temps",
     "view.Settings.LSPServicesList.lsps1": "Demander des chaînes à l'avance",

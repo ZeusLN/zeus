@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "हैंडल पहले से ही लिया गया है",
     "views.Settings.Bolt12Address.error.failedToCreate": "BOLT12 पता बनाने में विफल",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "NostrWalletConnect URL",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "LSP सेवाएं सूची",
     "view.Settings.LSPServicesList.flow2": "फ्लो 2.0",
     "view.Settings.LSPServicesList.lsps1": "LSPS1",

@@ -2075,6 +2075,7 @@
     "views.Settings.Bolt12Address.error.handleTaken": "此代碼已經被取用了",
     "views.Settings.Bolt12Address.error.failedToCreate": "產生位址失敗",
     "views.Settings.WalletConfiguration.nostrWalletConnectUrl": "Nostr 錢包連線網址",
+    "views.Settings.WalletConfiguration.walletChanged": "This wallet configuration is out of date. No changes were made. Go back and try again.",
     "view.Settings.LSPServicesList.title": "LSP 提供服務",
     "view.Settings.LSPServicesList.flow2": "「有求必應」管道",
     "view.Settings.LSPServicesList.lsps1": "預先請求管道",
