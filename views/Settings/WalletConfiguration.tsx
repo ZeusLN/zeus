@@ -1752,6 +1752,14 @@ export default class WalletConfiguration extends React.Component<
             !isLocalImpl &&
             implementation !== 'nostr-wallet-connect';
 
+        // A scan, a clipboard import or the interface dropdown replaces the
+        // connection in the form. None is offered on a set-up on-device
+        // wallet, where saving would overwrite it, or while a wallet is
+        // being created, which would save the new wallet with that
+        // connection.
+        const canReplaceConnection =
+            !adminMacaroon && !ldkNodeInitialized && !creatingWallet;
+
         // The banner only needs to let the user recognise the string;
         // the credentials it carries stay masked like the fields below
         const importPreview =
@@ -1835,11 +1843,7 @@ export default class WalletConfiguration extends React.Component<
                                     <LoadingIndicator size={30} />
                                 </View>
                             )}
-                            {/* Same guard as the clipboard import below: a
-                                scanned connection string replaces the form,
-                                and saving it would overwrite a set-up
-                                on-device wallet */}
-                            {!adminMacaroon && !ldkNodeInitialized && (
+                            {canReplaceConnection && (
                                 <ScanBadge
                                     onPress={() =>
                                         navigation.navigate(
@@ -1852,9 +1856,7 @@ export default class WalletConfiguration extends React.Component<
                     }
                     navigation={navigation}
                 />
-                {/* Same guard as the interface dropdown: an import would
-                    turn a set-up on-device wallet into a remote one */}
-                {!!suggestImport && !adminMacaroon && !ldkNodeInitialized && (
+                {!!suggestImport && canReplaceConnection && (
                     <View
                         style={{
                             padding: 10,
@@ -2171,9 +2173,7 @@ export default class WalletConfiguration extends React.Component<
                                 </View>
                             </View>
 
-                            {!adminMacaroon && !ldkNodeInitialized && (
-                                <WalletInterface />
-                            )}
+                            {canReplaceConnection && <WalletInterface />}
 
                             {!adminMacaroon &&
                                 implementation === 'embedded-lnd' && (
