@@ -1,5 +1,8 @@
 jest.mock('./Stores', () => ({
-    activityStore: { getSortedActivity: jest.fn() },
+    activityStore: {
+        getSortedActivity: jest.fn(),
+        refreshActivity: jest.fn().mockResolvedValue(undefined)
+    },
     nodeInfoStore: { nodeInfo: {} },
     connectivityStore: {
         start: jest.fn(),
@@ -788,6 +791,70 @@ describe('CashuStore pending item checks before init', () => {
         await expect(store.checkSentTokensSpentStatus()).resolves.toBe(false);
         // No mints are configured yet, so the token's mint is not polled
         expect(checkTokenSpent).not.toHaveBeenCalled();
+    });
+
+    it('checkSentTokensSpentStatus marks a claimed token spent and refreshes activity', async () => {
+        const store = newStore();
+        const token = {
+            spent: false,
+            mint: 'https://mint.example.com',
+            encodedToken: 'cashuB-claimed'
+        } as any;
+        store.sentTokens = [token];
+        store.mintUrls = ['https://mint.example.com'];
+        jest.spyOn(store, 'checkTokenSpent').mockResolvedValue(true);
+        const markTokenSpent = jest
+            .spyOn(store, 'markTokenSpent')
+            .mockResolvedValue(token);
+        (activityStore.refreshActivity as jest.Mock).mockClear();
+
+        await expect(store.checkSentTokensSpentStatus()).resolves.toBe(true);
+
+        expect(markTokenSpent).toHaveBeenCalledWith(token);
+        expect(activityStore.refreshActivity).toHaveBeenCalledTimes(1);
+    });
+
+    it('checkSentTokensSpentStatus leaves activity alone when nothing was claimed', async () => {
+        const store = newStore();
+        store.sentTokens = [
+            { spent: false, mint: 'https://mint.example.com' }
+        ] as any;
+        store.mintUrls = ['https://mint.example.com'];
+        jest.spyOn(store, 'checkTokenSpent').mockResolvedValue(false);
+        (activityStore.refreshActivity as jest.Mock).mockClear();
+
+        await expect(store.checkSentTokensSpentStatus()).resolves.toBe(false);
+
+        expect(activityStore.refreshActivity).not.toHaveBeenCalled();
+    });
+
+    it('checkPendingItems refreshes activity once a sent token is found spent', async () => {
+        let task: (() => unknown) | undefined;
+        jest.spyOn(SchedulingUtils, 'runWhenIdle').mockImplementation((t) => {
+            task = t;
+            return () => {};
+        });
+        const store = newStore();
+        const token = {
+            spent: false,
+            mint: 'https://mint.example.com'
+        } as any;
+        store.sentTokens = [token];
+        store.mintUrls = ['https://mint.example.com'];
+        jest.spyOn(store, 'recoverIncompleteSagas').mockResolvedValue(
+            undefined as any
+        );
+        jest.spyOn(store, 'reconcilePendingMelts').mockResolvedValue(
+            undefined as any
+        );
+        jest.spyOn(store, 'checkTokenSpent').mockResolvedValue(true);
+        jest.spyOn(store, 'markTokenSpent').mockResolvedValue(token);
+        (activityStore.refreshActivity as jest.Mock).mockClear();
+
+        await store.checkPendingItems();
+        await task!();
+
+        expect(activityStore.refreshActivity).toHaveBeenCalledTimes(1);
     });
 });
 

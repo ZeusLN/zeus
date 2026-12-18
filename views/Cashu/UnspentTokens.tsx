@@ -22,7 +22,6 @@ interface UnspentTokensProps {
 }
 
 interface UnspentTokensState {
-    unspentTokens: any;
     loading: boolean;
 }
 
@@ -33,36 +32,33 @@ export default class UnspentTokens extends React.PureComponent<
     UnspentTokensState
 > {
     state = {
-        unspentTokens: [],
         loading: true
     };
 
+    focusListener: any = null;
+
     componentDidMount() {
-        this.props.navigation.addListener('focus', this.loadTokens);
+        this.focusListener = this.props.navigation.addListener(
+            'focus',
+            this.loadTokens
+        );
         this.loadTokens(); // Initial load
     }
 
     componentWillUnmount() {
-        this.props.navigation.removeListener &&
-            this.props.navigation.removeListener('focus', this.loadTokens);
+        if (this.focusListener) {
+            this.focusListener();
+        }
     }
 
     loadTokens = async () => {
         this.setState({ loading: true });
 
-        const { CashuStore } = this.props;
+        // Marks the tokens that were claimed since the last check as spent.
+        // The list below reads the store, so it follows
+        await this.props.CashuStore.checkSentTokensSpentStatus();
 
-        // Check spent status of tokens before filtering
-        await CashuStore.checkSentTokensSpentStatus();
-
-        const unspentTokens = CashuStore.sentTokens
-            ? CashuStore.sentTokens.filter((token: any) => !token.spent)
-            : [];
-
-        this.setState({
-            unspentTokens,
-            loading: false
-        });
+        this.setState({ loading: false });
     };
 
     renderSeparator = () => (
@@ -80,8 +76,13 @@ export default class UnspentTokens extends React.PureComponent<
     };
 
     render() {
-        const { navigation } = this.props;
-        const { unspentTokens, loading } = this.state;
+        const { navigation, CashuStore } = this.props;
+        const { loading } = this.state;
+        // read in render, so a token marked spent while this screen is open,
+        // by this check or another, leaves the list
+        const unspentTokens = CashuStore.sentTokens
+            ? CashuStore.sentTokens.filter((token: any) => !token.spent)
+            : [];
 
         return (
             <Screen>
@@ -100,7 +101,7 @@ export default class UnspentTokens extends React.PureComponent<
                     <View style={{ padding: 50 }}>
                         <LoadingIndicator />
                     </View>
-                ) : !!unspentTokens && unspentTokens.length > 0 ? (
+                ) : unspentTokens.length > 0 ? (
                     <FlatList
                         data={unspentTokens}
                         renderItem={({ item }: { item: any }) => {
@@ -190,8 +191,10 @@ export default class UnspentTokens extends React.PureComponent<
                                 </React.Fragment>
                             );
                         }}
+                        // not the encoded token: it is spendable, and React prints keys
+                        // in its duplicate-key warnings
                         keyExtractor={(item, index) =>
-                            `${item.hash_lock}-${index}`
+                            `${item.getTimestamp}-${index}`
                         }
                         ItemSeparatorComponent={this.renderSeparator}
                         onEndReachedThreshold={50}

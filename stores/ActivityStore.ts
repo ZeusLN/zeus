@@ -570,6 +570,22 @@ export default class ActivityStore {
         Storage.setItem(ACTIVITY_FILTERS_KEY, this.filters);
     };
 
+    /**
+     * Rebuilds the list from what the stores hold now, for a change that
+     * needs no fetch, such as a sent Cashu token found spent. getSortedActivity
+     * only returns the list, so calling it alone changes nothing on screen.
+     */
+    public refreshActivity = async () => {
+        const sortedActivity = await this.getSortedActivity();
+        runInAction(() => {
+            this.activity = sortedActivity;
+        });
+        await this.setFilters(
+            this.filters,
+            this.settingsStore.settings?.locale
+        );
+    };
+
     public getActivityAndFilter = async (
         locale: string | undefined,
         filters: Filter = this.filters
