@@ -304,14 +304,15 @@ class LndMobileTools: RCTEventEmitter {
   // schema_migrations as LND-owned. Repair rebuilds the schema for wallets
   // the old reset already damaged.
   //
-  // The DDL below mirrors the lnd fork's migrations 000008_graph and
-  // 000009_graph_v2 and must stay in sync with the fork pinned in
-  // fetch-libraries-versions.json. If the fork's highest migration version
-  // moves past graphKnownMaxDbVersion, repair fails closed until these
-  // definitions are reviewed against the new migrations.
-  static let graphV2MigrationVersion: Int64 = 11  // 000009_graph_v2
-  static let graphKnownMaxDbVersion: Int64 = 18   // 000015_chain_params
-  static let graphKnownSchemaVersion = 15         // golang-migrate version at db version 18
+  // The DDL below mirrors the lnd fork's migrations 000008_graph,
+  // 000009_graph_v2, and 000016_graph_preferred_lookups and must stay in sync
+  // with the fork pinned in fetch-libraries-versions.json. If the fork's
+  // highest migration version moves past graphKnownMaxDbVersion, repair fails
+  // closed until these definitions are reviewed against the new migrations.
+  static let graphV2MigrationVersion: Int64 = 11                // 000009_graph_v2
+  static let kvPaymentsMigrationVersion: Int64 = 14             // kv_payments_migration (no SQL schema bump)
+  static let graphPreferredLookupsMigrationVersion: Int64 = 19  // 000016_graph_preferred_lookups
+  static let graphKnownMaxDbVersion: Int64 = 21                 // 000018_bolt12_invoices
 
   static let graphTablesChildFirst = [
     "graph_channel_policy_extra_types",
@@ -320,6 +321,24 @@ class LndMobileTools: RCTEventEmitter {
     "graph_channel_extra_types",
     "graph_source_nodes",
     "graph_channels",
+    "graph_node_addresses",
+    "graph_node_features",
+    "graph_node_extra_types",
+    "graph_nodes",
+    "graph_zombie_channels",
+    "graph_prune_log",
+    "graph_closed_scids"
+  ]
+
+  static let graphTablesV22ChildFirst = [
+    "graph_channel_policy_extra_types",
+    "graph_channel_policies",
+    "graph_channel_features",
+    "graph_channel_extra_types",
+    "graph_preferred_channels",
+    "graph_source_nodes",
+    "graph_channels",
+    "graph_preferred_nodes",
     "graph_node_addresses",
     "graph_node_features",
     "graph_node_extra_types",
@@ -476,6 +495,28 @@ class LndMobileTools: RCTEventEmitter {
     "CREATE UNIQUE INDEX IF NOT EXISTS graph_zombie_channels_channel_id_version_idx ON graph_zombie_channels(scid, version)"
   ]
 
+  // Tables and indexes added by 000016_graph_preferred_lookups (db version 19).
+  static let graphPreferredTableDdl = [
+    """
+    CREATE TABLE IF NOT EXISTS graph_preferred_nodes (
+      pub_key BLOB PRIMARY KEY,
+      node_id BIGINT NOT NULL REFERENCES graph_nodes(id) ON DELETE CASCADE
+    )
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS graph_preferred_channels (
+      scid BLOB PRIMARY KEY,
+      channel_id BIGINT NOT NULL REFERENCES graph_channels(id) ON DELETE CASCADE
+    )
+    """
+  ]
+
+  static let graphPreferredIndexDdl = [
+    "CREATE INDEX IF NOT EXISTS graph_preferred_nodes_node_id_idx ON graph_preferred_nodes (node_id)",
+    "CREATE INDEX IF NOT EXISTS graph_preferred_channels_channel_id_idx ON graph_preferred_channels (channel_id)",
+    "CREATE INDEX IF NOT EXISTS graph_channels_scid_version_idx ON graph_channels (scid, version)"
+  ]
+
   private func graphDbScalar(_ db: OpaquePointer?, _ sql: String) -> Int64? {
     var stmt: OpaquePointer?
     guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return nil }
@@ -571,8 +612,13 @@ class LndMobileTools: RCTEventEmitter {
     }
     sqlite3_finalize(stmt)
 
-    let missingTables = LndMobileTools.graphTablesChildFirst.filter { !presentTables.contains($0) }
-    let unknownTables = presentTables.subtracting(LndMobileTools.graphTablesChildFirst)
+    let hasPreferredLookups = dbVersion >= LndMobileTools.graphPreferredLookupsMigrationVersion
+    let expectedTables = hasPreferredLookups
+      ? LndMobileTools.graphTablesV22ChildFirst
+      : LndMobileTools.graphTablesChildFirst
+
+    let missingTables = expectedTables.filter { !presentTables.contains($0) }
+    let unknownTables = presentTables.subtracting(expectedTables)
 
     if missingTables.isEmpty {
       let knownSchema = dbVersion <= LndMobileTools.graphKnownMaxDbVersion && unknownTables.isEmpty
@@ -588,12 +634,15 @@ class LndMobileTools: RCTEventEmitter {
       }
       var statements: [String] = []
       if resetData {
-        statements += LndMobileTools.graphTablesChildFirst.map { "DELETE FROM \($0)" }
+        statements += expectedTables.map { "DELETE FROM \($0)" }
       }
       if knownSchema {
         // Restore any indexes a partially-run legacy reset dropped;
         // no-ops on healthy databases.
         statements += LndMobileTools.graphIndexDdl
+        if hasPreferredLookups {
+          statements += LndMobileTools.graphPreferredIndexDdl
+        }
       }
       if let error = graphDbExecTransaction(db, statements) {
         reject("error", error, nil)
@@ -618,16 +667,26 @@ class LndMobileTools: RCTEventEmitter {
 
     // migration_tracker says the graph schema exists but the tables are
     // gone: this wallet was damaged by the pre-v13.2.1 reset. Rebuild the
-    // schema exactly as migrations 000008_graph + 000009_graph_v2 define
-    // it and restore the bookkeeping the legacy reset removed.
-    var statements = LndMobileTools.graphTablesChildFirst.map { "DROP TABLE IF EXISTS \($0)" }
+    // schema exactly as migrations 000008_graph + 000009_graph_v2 (and
+    // 000016_graph_preferred_lookups when dbVersion >= 19) define it and
+    // restore the bookkeeping the legacy reset removed.
+    let repairedSchemaVersion = dbVersion >= LndMobileTools.kvPaymentsMigrationVersion
+      ? dbVersion - 3
+      : dbVersion - 2
+    var statements = expectedTables.map { "DROP TABLE IF EXISTS \($0)" }
     statements += LndMobileTools.graphTableDdl
+    if hasPreferredLookups {
+      statements += LndMobileTools.graphPreferredTableDdl
+    }
     statements += LndMobileTools.graphIndexDdl
+    if hasPreferredLookups {
+      statements += LndMobileTools.graphPreferredIndexDdl
+    }
     statements += [
       "INSERT OR IGNORE INTO migration_tracker (version, migration_time) VALUES (9, CURRENT_TIMESTAMP)",
       "INSERT OR IGNORE INTO migration_tracker (version, migration_time) VALUES (10, CURRENT_TIMESTAMP)",
       "DELETE FROM schema_migrations",
-      "INSERT INTO schema_migrations (version, dirty) VALUES (\(LndMobileTools.graphKnownSchemaVersion), 0)"
+      "INSERT INTO schema_migrations (version, dirty) VALUES (\(repairedSchemaVersion), 0)"
     ]
     if let error = graphDbExecTransaction(db, statements) {
       reject("error", error, nil)

@@ -367,14 +367,16 @@ class LndMobileTools extends ReactContextBaseJavaModule {
   // schema_migrations as LND-owned. Repair rebuilds the schema for wallets
   // the old reset already damaged.
   //
-  // The DDL below mirrors the lnd fork's migrations 000008_graph and
-  // 000009_graph_v2 and must stay in sync with the fork pinned in
-  // fetch-libraries-versions.json. If the fork's highest migration version
-  // moves past GRAPH_KNOWN_MAX_DB_VERSION, repair fails closed until these
-  // definitions are reviewed against the new migrations.
-  private static final int GRAPH_V2_MIGRATION_VERSION = 11;   // 000009_graph_v2
-  private static final int GRAPH_KNOWN_MAX_DB_VERSION = 18;   // 000015_chain_params
-  private static final int GRAPH_KNOWN_SCHEMA_VERSION = 15;   // golang-migrate version at db version 18
+  // The DDL below mirrors the lnd fork's migrations 000008_graph,
+  // 000009_graph_v2, and 000016_graph_preferred_lookups and must stay in sync
+  // with the fork pinned in fetch-libraries-versions.json. If the fork's
+  // highest migration version moves past GRAPH_KNOWN_MAX_DB_VERSION, repair
+  // fails closed until these definitions are reviewed against the new
+  // migrations.
+  private static final int GRAPH_V2_MIGRATION_VERSION = 11;                // 000009_graph_v2
+  private static final int KV_PAYMENTS_MIGRATION_VERSION = 14;             // kv_payments_migration (no SQL schema bump)
+  private static final int GRAPH_PREFERRED_LOOKUPS_MIGRATION_VERSION = 19; // 000016_graph_preferred_lookups
+  private static final int GRAPH_KNOWN_MAX_DB_VERSION = 21;                // 000018_bolt12_invoices
 
   private static final String[] GRAPH_TABLES_CHILD_FIRST = {
     "graph_channel_policy_extra_types",
@@ -383,6 +385,24 @@ class LndMobileTools extends ReactContextBaseJavaModule {
     "graph_channel_extra_types",
     "graph_source_nodes",
     "graph_channels",
+    "graph_node_addresses",
+    "graph_node_features",
+    "graph_node_extra_types",
+    "graph_nodes",
+    "graph_zombie_channels",
+    "graph_prune_log",
+    "graph_closed_scids"
+  };
+
+  private static final String[] GRAPH_TABLES_V22_CHILD_FIRST = {
+    "graph_channel_policy_extra_types",
+    "graph_channel_policies",
+    "graph_channel_features",
+    "graph_channel_extra_types",
+    "graph_preferred_channels",
+    "graph_source_nodes",
+    "graph_channels",
+    "graph_preferred_nodes",
     "graph_node_addresses",
     "graph_node_features",
     "graph_node_extra_types",
@@ -501,6 +521,22 @@ class LndMobileTools extends ReactContextBaseJavaModule {
     "CREATE UNIQUE INDEX IF NOT EXISTS graph_zombie_channels_channel_id_version_idx ON graph_zombie_channels(scid, version)"
   };
 
+  // Tables and indexes added by 000016_graph_preferred_lookups (db version 19).
+  private static final String[] GRAPH_PREFERRED_TABLE_DDL = {
+    "CREATE TABLE IF NOT EXISTS graph_preferred_nodes (" +
+      "pub_key BLOB PRIMARY KEY, " +
+      "node_id BIGINT NOT NULL REFERENCES graph_nodes(id) ON DELETE CASCADE)",
+    "CREATE TABLE IF NOT EXISTS graph_preferred_channels (" +
+      "scid BLOB PRIMARY KEY, " +
+      "channel_id BIGINT NOT NULL REFERENCES graph_channels(id) ON DELETE CASCADE)"
+  };
+
+  private static final String[] GRAPH_PREFERRED_INDEX_DDL = {
+    "CREATE INDEX IF NOT EXISTS graph_preferred_nodes_node_id_idx ON graph_preferred_nodes (node_id)",
+    "CREATE INDEX IF NOT EXISTS graph_preferred_channels_channel_id_idx ON graph_preferred_channels (channel_id)",
+    "CREATE INDEX IF NOT EXISTS graph_channels_scid_version_idx ON graph_channels (scid, version)"
+  };
+
   @ReactMethod
   public void repairGraphDb(String lndDir, String network, Promise promise) {
     graphDbMaintenance(lndDir, network, false, promise);
@@ -552,14 +588,19 @@ class LndMobileTools extends ReactContextBaseJavaModule {
         cursor.close();
       }
 
+      boolean hasPreferredLookups = dbVersion >= GRAPH_PREFERRED_LOOKUPS_MIGRATION_VERSION;
+      String[] expectedTables = hasPreferredLookups
+        ? GRAPH_TABLES_V22_CHILD_FIRST
+        : GRAPH_TABLES_CHILD_FIRST;
+
       java.util.List<String> missingTables = new ArrayList<>();
-      for (String table : GRAPH_TABLES_CHILD_FIRST) {
+      for (String table : expectedTables) {
         if (!presentTables.contains(table)) {
           missingTables.add(table);
         }
       }
       java.util.Set<String> unknownTables = new java.util.HashSet<>(presentTables);
-      unknownTables.removeAll(Arrays.asList(GRAPH_TABLES_CHILD_FIRST));
+      unknownTables.removeAll(Arrays.asList(expectedTables));
 
       if (missingTables.isEmpty()) {
         boolean knownSchema = dbVersion <= GRAPH_KNOWN_MAX_DB_VERSION && unknownTables.isEmpty();
@@ -575,7 +616,7 @@ class LndMobileTools extends ReactContextBaseJavaModule {
         db.beginTransaction();
         try {
           if (resetData) {
-            for (String table : GRAPH_TABLES_CHILD_FIRST) {
+            for (String table : expectedTables) {
               db.execSQL("DELETE FROM " + table);
             }
           }
@@ -584,6 +625,11 @@ class LndMobileTools extends ReactContextBaseJavaModule {
             // no-ops on healthy databases.
             for (String sql : GRAPH_INDEX_DDL) {
               db.execSQL(sql);
+            }
+            if (hasPreferredLookups) {
+              for (String sql : GRAPH_PREFERRED_INDEX_DDL) {
+                db.execSQL(sql);
+              }
             }
           }
           db.setTransactionSuccessful();
@@ -609,23 +655,37 @@ class LndMobileTools extends ReactContextBaseJavaModule {
 
       // migration_tracker says the graph schema exists but the tables are
       // gone: this wallet was damaged by the pre-v13.2.1 reset. Rebuild the
-      // schema exactly as migrations 000008_graph + 000009_graph_v2 define
-      // it and restore the bookkeeping the legacy reset removed.
+      // schema exactly as migrations 000008_graph + 000009_graph_v2 (and
+      // 000016_graph_preferred_lookups when dbVersion >= 19) define it and
+      // restore the bookkeeping the legacy reset removed.
+      long repairedSchemaVersion = dbVersion >= KV_PAYMENTS_MIGRATION_VERSION
+        ? dbVersion - 3
+        : dbVersion - 2;
       db.beginTransaction();
       try {
-        for (String table : GRAPH_TABLES_CHILD_FIRST) {
+        for (String table : expectedTables) {
           db.execSQL("DROP TABLE IF EXISTS " + table);
         }
         for (String sql : GRAPH_TABLE_DDL) {
           db.execSQL(sql);
         }
+        if (hasPreferredLookups) {
+          for (String sql : GRAPH_PREFERRED_TABLE_DDL) {
+            db.execSQL(sql);
+          }
+        }
         for (String sql : GRAPH_INDEX_DDL) {
           db.execSQL(sql);
+        }
+        if (hasPreferredLookups) {
+          for (String sql : GRAPH_PREFERRED_INDEX_DDL) {
+            db.execSQL(sql);
+          }
         }
         db.execSQL("INSERT OR IGNORE INTO migration_tracker (version, migration_time) VALUES (9, CURRENT_TIMESTAMP)");
         db.execSQL("INSERT OR IGNORE INTO migration_tracker (version, migration_time) VALUES (10, CURRENT_TIMESTAMP)");
         db.execSQL("DELETE FROM schema_migrations");
-        db.execSQL("INSERT INTO schema_migrations (version, dirty) VALUES (" + GRAPH_KNOWN_SCHEMA_VERSION + ", 0)");
+        db.execSQL("INSERT INTO schema_migrations (version, dirty) VALUES (" + repairedSchemaVersion + ", 0)");
         db.setTransactionSuccessful();
       } finally {
         db.endTransaction();
