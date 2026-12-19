@@ -139,9 +139,61 @@ describe('ContactStore', () => {
 
             expect(store.prefillContact).toBeNull();
         });
+
+        it('saves when a stored contact has a non-string name', async () => {
+            // Regression for #5843: sorting the raw stored list with
+            // a.name.localeCompare threw on such a contact, so no contact
+            // could be saved until it was removed from storage
+            const existing = [
+                { contactId: 'id-a', name: ['Alice'] },
+                { contactId: 'id-b', name: 42 },
+                { contactId: 'id-c' },
+                { contactId: 'id-d', name: 'Dave' }
+            ];
+            getItemMock.mockResolvedValue(JSON.stringify(existing));
+
+            await store.saveContact({ name: 'Bob' }, false, false, navigation);
+
+            const contacts = savedContacts();
+            expect(contacts.map((c: any) => c.contactId).slice(0, 3)).toEqual([
+                'id-a',
+                'id-b',
+                'id-c'
+            ]);
+            expect(contacts.slice(3).map((c: any) => c.name)).toEqual([
+                'Bob',
+                'Dave'
+            ]);
+            expect(navigation.popTo).toHaveBeenCalledWith('Contacts');
+        });
     });
 
     describe('saveContact (edit)', () => {
+        it('saves when another stored contact has a non-string name', async () => {
+            // Regression for #5843 (edit path)
+            const existing = [
+                { contactId: 'id-a', name: 'Alice' },
+                { contactId: 'id-b', name: { first: 'Bob' } }
+            ];
+            getItemMock.mockResolvedValue(JSON.stringify(existing));
+            store.setPrefillContact({
+                contactId: 'id-a',
+                name: 'Alice'
+            } as any);
+
+            await store.saveContact(
+                { name: 'Alicia' },
+                true,
+                false,
+                navigation
+            );
+
+            expect(savedContacts()).toEqual([
+                { contactId: 'id-b', name: { first: 'Bob' } },
+                { contactId: 'id-a', name: 'Alicia' }
+            ]);
+        });
+
         it('updates only the contact matching prefillContact.contactId and preserves its ID', async () => {
             const existing = [
                 { contactId: 'id-a', name: 'Alice', description: '' },
