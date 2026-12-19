@@ -161,6 +161,21 @@ const SAGA_RECOVERY_RETRY_MS = 60 * 1000;
 // not hold it forever.
 const RECEIVE_DRAIN_TIMEOUT_MS = 30000;
 
+// Local state of a receive quote checkPendingItems has closed: the mint
+// reported it unpaid well past its expiry, so it can no longer be paid, or
+// the mint kept failing to answer for it. The sweep stops asking about it
+const CLOSED_INVOICE_STATE = 'EXPIRED';
+
+// How long past its expiry a receive quote stays in the pending sweep before
+// it can be closed. Covers a payment made just before expiry that the mint
+// has not reported yet, and a device clock running ahead of the mint's
+const INVOICE_CLOSE_GRACE_S = 24 * 60 * 60;
+
+// Failed mint checks in a row, made online and past the grace period, after
+// which an expired quote is closed. Stops a quote the mint pruned or always
+// errors on from being asked about on every sweep
+const INVOICE_MAX_CHECK_FAILURES = 10;
+
 // ZEUS official npub for trusted mint recommendations
 const ZEUS_NPUB =
     'npub1xnf02f60r9v0e5kty33a404dm79zr7z2eepyrk5gsq3m7pwvsz2sazlpr5';
@@ -4662,6 +4677,10 @@ export default class CashuStore {
     @action
     public checkPendingItems = async () => {
         runWhenIdle(async () => {
+            // A wallet switch while a check is in flight must not write this
+            // wallet's invoices under the next wallet's storage key
+            const session = this.walletSession;
+            const nodeDir = this.getNodeDir();
             // Not awaited: recovery asks the mint about every interrupted
             // operation, and the checks below must not wait for that
             this.recoverIncompleteSagas().catch((e) =>
@@ -4675,27 +4694,83 @@ export default class CashuStore {
                 this.mintUrls.map((url) => this.normalizeMintUrl(url))
             );
 
-            // Check pending invoices
+            // Check pending invoices. An expired one is still checked: a
+            // quote paid before its expiry stays mintable. It is only closed
+            // once it is a day past expiry and the mint reports it unpaid,
+            // or the mint has failed to answer for it too many times
             const pendingInvoices = this.invoices?.filter(
                 (invoice) =>
                     !invoice.isPaid &&
-                    !invoice.isExpired &&
+                    invoice.state !== CLOSED_INVOICE_STATE &&
                     (!invoice.mintUrl ||
                         knownMints.has(this.normalizeMintUrl(invoice.mintUrl)))
             );
             if (pendingInvoices && pendingInvoices.length > 0) {
+                let invoicesChanged = false;
                 for (const invoice of pendingInvoices) {
+                    if (this.walletChangedSince(session, nodeDir)) return;
+                    const closable = invoice.isExpiredFor(
+                        INVOICE_CLOSE_GRACE_S
+                    );
+                    // An offline device or an uninitialized CDK says
+                    // nothing about the quote
+                    const countFailure = () => {
+                        if (
+                            !closable ||
+                            this.isOffline ||
+                            !this.cdkInitialized
+                        ) {
+                            return;
+                        }
+                        const failures = (invoice.checkFailures || 0) + 1;
+                        runInAction(() => {
+                            invoice.checkFailures = failures;
+                            if (failures >= INVOICE_MAX_CHECK_FAILURES) {
+                                invoice.state = CLOSED_INVOICE_STATE;
+                            }
+                        });
+                        invoicesChanged = true;
+                    };
                     try {
-                        await this.checkInvoicePaid(
+                        const result = await this.checkInvoicePaid(
                             invoice.quote,
                             invoice.mintUrl
                         );
+                        if (this.walletChangedSince(session, nodeDir)) return;
+                        if (result?.isPaid) continue;
+                        if (
+                            closable &&
+                            result?.quoteState?.toUpperCase() === 'UNPAID'
+                        ) {
+                            runInAction(() => {
+                                invoice.state = CLOSED_INVOICE_STATE;
+                            });
+                            invoicesChanged = true;
+                        } else if (result?.isLegacy) {
+                            // The quote is not in CDK and the external
+                            // check either failed or could not mint it
+                            countFailure();
+                        } else if (invoice.checkFailures) {
+                            runInAction(() => {
+                                invoice.checkFailures = 0;
+                            });
+                            invoicesChanged = true;
+                        }
                     } catch (e) {
                         console.error(
                             `CashuStore: Error checking invoice ${invoice.quote}:`,
                             e
                         );
+                        if (this.walletChangedSince(session, nodeDir)) return;
+                        countFailure();
                     }
+                }
+                if (invoicesChanged) {
+                    if (this.walletChangedSince(session, nodeDir)) return;
+                    await Storage.setItem(
+                        `${nodeDir}-cashu-invoices`,
+                        this.invoices
+                    );
                 }
             }
 
@@ -5682,7 +5757,7 @@ export default class CashuStore {
         // Return quote state info for better error messages
         return {
             isPaid: false,
-            quoteState: result.quote?.state,
+            quoteState: result.quote?.state || result.externalQuote?.state,
             isLegacy: result.isLegacy
         };
     };

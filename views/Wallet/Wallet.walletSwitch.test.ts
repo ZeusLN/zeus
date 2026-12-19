@@ -797,6 +797,7 @@ describe('Cashu work on focus', () => {
             'CashuStore',
             [
                 'normalizeMintUrl',
+                'walletChangedSince',
                 'syncCDKBalances',
                 'checkPendingItems',
                 'checkSentTokensSpentStatus',
@@ -805,10 +806,15 @@ describe('Cashu work on focus', () => {
             {
                 CashuDevKit,
                 runWhenIdle: (fn: () => unknown) => fn(),
+                runInAction: (fn: () => unknown) => fn(),
                 activityStore: {
                     getSortedActivity: jest.fn(),
                     refreshActivity: jest.fn(async () => {})
-                }
+                },
+                Storage: { setItem: jest.fn(async () => {}) },
+                CLOSED_INVOICE_STATE: 'EXPIRED',
+                INVOICE_CLOSE_GRACE_S: 24 * 60 * 60,
+                INVOICE_MAX_CHECK_FAILURES: 10
             }
         );
         const cashu = new Cashu();
@@ -821,7 +827,8 @@ describe('Cashu work on focus', () => {
                     quote: 'quote-a',
                     mintUrl: MINT_A,
                     isPaid: false,
-                    isExpired: false
+                    isExpired: false,
+                    isExpiredFor: () => false
                 }
             ],
             sentTokens: [],
@@ -832,7 +839,8 @@ describe('Cashu work on focus', () => {
             sagaRecoveryLastAttempt: new Map(),
             walletSession: 0,
             // each of these reaches native CDK
-            checkInvoicePaid: jest.fn(async () => {}),
+            getNodeDir: () => 'wallet-a',
+            checkInvoicePaid: jest.fn(async () => ({ isPaid: false })),
             checkTokenSpent: jest.fn(async () => false),
             reconcilePendingMelts: jest.fn(async () => {}),
             recoverIncompleteSagas: jest.fn(async () => {}),
