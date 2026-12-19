@@ -7,7 +7,7 @@
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import LdkNode from '../ldknode/LdkNodeInjection';
-import type { Network } from '../ldknode/LdkNode.d';
+import type { Network, P2mrWalletConfig } from '../ldknode/LdkNode.d';
 
 import { localeString } from './LocaleUtils';
 import { assertValidNodeDir } from './NodeDirUtils';
@@ -19,7 +19,8 @@ export type SupportedNetwork =
     | 'testnet'
     | 'signet'
     | 'regtest'
-    | 'mutinynet';
+    | 'mutinynet'
+    | 'shrincsnet';
 
 export type EsploraServer = { key: string; value: string };
 
@@ -43,6 +44,22 @@ export const ESPLORA_SERVERS_SIGNET: EsploraServer[] = [
 export const ESPLORA_SERVERS_MUTINYNET: EsploraServer[] = [
     { key: 'Mutinynet', value: 'https://mutinynet.com/api' }
 ];
+
+export const ESPLORA_SERVERS_SHRINCSNET: EsploraServer[] = [
+    { key: 'SHRINCSnet', value: 'https://mempool.shrincsnet.com/api' }
+];
+
+// SHRINCSnet uses Electrum because mempool.shrincsnet.com/api does not serve
+// /fee-estimates (returns 404).
+export const ELECTRUM_SERVERS_SHRINCSNET: EsploraServer[] = [
+    { key: 'Hashcover (SHRINCSnet)', value: 'ssl://hashcover.space:50002' },
+    {
+        key: 'SHRINCSnet Electrs',
+        value: 'ssl://electrs.shrincsnet.com:50002'
+    }
+];
+
+export const DEFAULT_SHRINCS_TREE_DEPTH = 8;
 
 // Default VSS (Versioned Storage Service) server
 export const DEFAULT_VSS_SERVER = 'https://vss.zeusln.com/vss';
@@ -176,6 +193,8 @@ export function getNetworkType(network: SupportedNetwork): Network {
             return 'signet';
         case 'mutinynet':
             return 'signet';
+        case 'shrincsnet':
+            return 'signet';
         case 'regtest':
             return 'regtest';
         default:
@@ -198,6 +217,8 @@ export function getEsploraServersForNetwork(
             return ESPLORA_SERVERS_SIGNET;
         case 'mutinynet':
             return ESPLORA_SERVERS_MUTINYNET;
+        case 'shrincsnet':
+            return ESPLORA_SERVERS_SHRINCSNET;
         case 'regtest':
             return [{ key: 'Localhost', value: 'http://localhost:3000' }];
         default:
@@ -210,6 +231,36 @@ export function getEsploraServersForNetwork(
  */
 export function getDefaultEsploraServer(network: SupportedNetwork): string {
     return getEsploraServersForNetwork(network)[0]?.value || '';
+}
+
+/**
+ * Get all Electrum servers for a network (currently used for SHRINCSnet)
+ */
+export function getElectrumServersForNetwork(
+    network: SupportedNetwork
+): EsploraServer[] {
+    switch (network) {
+        case 'shrincsnet':
+            return ELECTRUM_SERVERS_SHRINCSNET;
+        default:
+            return [];
+    }
+}
+
+/**
+ * Get default Electrum server for network (undefined when Esplora is used)
+ */
+export function getDefaultElectrumServer(
+    network: SupportedNetwork
+): string | undefined {
+    return getElectrumServersForNetwork(network)[0]?.value || undefined;
+}
+
+/**
+ * Whether the network uses a P2MR + SHRINCS post-quantum wallet
+ */
+export function isP2mrNetwork(network: SupportedNetwork): boolean {
+    return network === 'shrincsnet';
 }
 
 /**
@@ -255,19 +306,22 @@ async function initNode({
     passphrase,
     network,
     esploraServerUrl,
+    electrumServerUrl,
     rgsServerUrl,
     scorerUrl,
     listeningAddresses,
     lsps1Config,
     trustedPeers0conf,
     vssServerUrl,
-    failOnVssError
+    failOnVssError,
+    registerFreshShrincsState
 }: {
     storagePath: string;
     mnemonic: string;
     passphrase?: string;
     network: SupportedNetwork;
     esploraServerUrl?: string;
+    electrumServerUrl?: string;
     rgsServerUrl?: string;
     scorerUrl?: string;
     listeningAddresses?: string[];
@@ -279,9 +333,24 @@ async function initNode({
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
     failOnVssError?: boolean;
+    registerFreshShrincsState?: boolean;
 }): Promise<{ vssError?: string }> {
     const networkType = getNetworkType(network);
-    const esploraUrl = esploraServerUrl || getDefaultEsploraServer(network);
+    const resolvedElectrumUrl =
+        electrumServerUrl || getDefaultElectrumServer(network);
+    const esploraUrl = resolvedElectrumUrl
+        ? undefined
+        : esploraServerUrl || getDefaultEsploraServer(network);
+    const p2mrWalletConfig: P2mrWalletConfig | undefined = isP2mrNetwork(
+        network
+    )
+        ? {
+              descriptorPolicy: 'hybrid',
+              defaultSpendPath: 'hybrid',
+              shrincsTreeDepth: DEFAULT_SHRINCS_TREE_DEPTH,
+              registerFreshShrincsState: !!registerFreshShrincsState
+          }
+        : undefined;
     const rgsUrl = rgsServerUrl || getDefaultRgsServer(network);
     const vssUrl = vssServerUrl || DEFAULT_VSS_SERVER;
 
@@ -295,6 +364,8 @@ async function initNode({
         network: networkType,
         storagePath,
         esploraServerUrl: esploraUrl,
+        electrumServerUrl: resolvedElectrumUrl,
+        p2mrWalletConfig,
         mnemonic,
         passphrase: passphrase || null,
         rgsServerUrl: rgsUrl,
@@ -354,7 +425,10 @@ export async function createLdkNodeWallet({
     // Create storage directory
     const storagePath = await createLdkNodeDirectory(nodeDir);
 
-    // Generate mnemonic if not provided (new wallet)
+    // Generate mnemonic if not provided (new wallet). Only a freshly
+    // generated mnemonic may register SHRINCS counter 0; restores must stay
+    // unregistered so they automatically fall back to stateless signatures.
+    const isFreshWallet = !seedMnemonic;
     let mnemonic = seedMnemonic;
     if (!mnemonic) {
         mnemonic = await generateMnemonic(wordCount);
@@ -374,7 +448,8 @@ export async function createLdkNodeWallet({
             lsps1Config,
             trustedPeers0conf,
             vssServerUrl,
-            failOnVssError
+            failOnVssError,
+            registerFreshShrincsState: isFreshWallet
         });
         vssError = result.vssError;
     } catch (e: any) {
@@ -638,6 +713,9 @@ export default {
     getNetworkType,
     getEsploraServersForNetwork,
     getDefaultEsploraServer,
+    getElectrumServersForNetwork,
+    getDefaultElectrumServer,
+    isP2mrNetwork,
     getRgsServersForNetwork,
     getDefaultRgsServer,
     generateMnemonic,
@@ -650,6 +728,9 @@ export default {
     ESPLORA_SERVERS_TESTNET,
     ESPLORA_SERVERS_SIGNET,
     ESPLORA_SERVERS_MUTINYNET,
+    ESPLORA_SERVERS_SHRINCSNET,
+    ELECTRUM_SERVERS_SHRINCSNET,
+    DEFAULT_SHRINCS_TREE_DEPTH,
     RGS_SERVERS_MAINNET,
     RGS_SERVERS_TESTNET,
     DEFAULT_VSS_SERVER

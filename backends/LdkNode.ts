@@ -44,6 +44,7 @@ const BOLT11_NETWORK_PREFIXES: { [network: string]: string } = {
     testnet: 'tb',
     signet: 'tbs',
     mutinynet: 'tbs',
+    shrincsnet: 'tbs',
     regtest: 'bcrt'
 };
 
@@ -262,8 +263,12 @@ export default class LdkNode {
             version: `ldk-node ${libraryVersions['ldk-node'].version}`,
             testnet: network === 'testnet',
             regtest: network === 'regtest',
-            signet: network === 'signet' || network === 'mutinynet',
+            signet:
+                network === 'signet' ||
+                network === 'mutinynet' ||
+                network === 'shrincsnet',
             mutinynet: network === 'mutinynet',
+            shrincsnet: network === 'shrincsnet',
             // Additional LDK Node specific fields
             latestLightningWalletSyncTimestamp:
                 status.latestLightningWalletSyncTimestamp,
@@ -1173,10 +1178,23 @@ export default class LdkNode {
     // ========================================================================
 
     /**
-     * Get new on-chain address
+     * Get new on-chain address.
+     * Supports ZEUS address type codes: '0' (P2WPKH) and '5' (P2MR, BIP 360).
      */
-    getNewAddress = async (): Promise<any> => {
-        const address = await LdkNodeInjection.onchain.newOnchainAddress();
+    getNewAddress = async (req?: { type?: string }): Promise<any> => {
+        const type = req?.type;
+        let address: string;
+        if (type === '5' || type?.toLowerCase() === 'p2mr') {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2mr'
+            );
+        } else if (type === '0' || type?.toLowerCase() === 'p2wpkh') {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2wpkh'
+            );
+        } else {
+            address = await LdkNodeInjection.onchain.newOnchainAddress();
+        }
         return {
             address
         };
@@ -2435,9 +2453,10 @@ export default class LdkNode {
     supportsNodeInfo = () => true;
     supportsWithdrawalRequests = () => true;
     singleFeesEarnedTotal = () => false;
-    supportsAddressTypeSelection = () => false;
+    supportsAddressTypeSelection = () => this.supportsP2mr();
     supportsNestedSegWit = () => false;
-    supportsTaproot = () => false; // LDK Node's BDK wallet uses BIP-84 descriptors, so it can only hand out P2WPKH addresses
+    supportsTaproot = () => false; // LDK Node supports P2WPKH and optional P2MR (BIP 360)
+    supportsP2mr = () => settingsStore.ldkNetwork === 'shrincsnet';
     supportsBumpFee = () => false;
     // TODO: flip to true when the user's fee rate is applied to on-chain sends (#4354)
     supportsOnchainSendFeeRate = () => false;

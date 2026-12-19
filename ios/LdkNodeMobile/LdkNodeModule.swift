@@ -27,6 +27,8 @@ class LdkNodeModule: RCTEventEmitter {
 
     // Stored builder settings (not part of Config)
     private var storedEsploraServerUrl: String?
+    private var storedElectrumServerUrl: String?
+    private var storedP2mrWalletConfig: P2mrWalletConfig?
     private var storedRgsServerUrl: String?
     private var storedScorerUrl: String?
     private var storedLsps1NodeId: PublicKey?
@@ -143,6 +145,8 @@ class LdkNodeModule: RCTEventEmitter {
         storedListeningAddresses = nil
         storedTrustedPeers0conf = []
         storedEsploraServerUrl = nil
+        storedElectrumServerUrl = nil
+        storedP2mrWalletConfig = nil
         storedRgsServerUrl = nil
         storedScorerUrl = nil
         storedLsps1NodeId = nil
@@ -217,8 +221,80 @@ class LdkNodeModule: RCTEventEmitter {
         }
 
         self.storedEsploraServerUrl = serverUrl
+        self.storedElectrumServerUrl = nil
         builder.setChainSourceEsplora(serverUrl: serverUrl, config: createEsploraSyncConfig())
         resolve(["status": "ok"])
+    }
+
+    @objc(setElectrumServer:resolver:rejecter:)
+    func setElectrumServer(_ serverUrl: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let builder = self.builder else {
+            reject("error", "Builder not initialized", nil)
+            return
+        }
+
+        self.storedElectrumServerUrl = serverUrl
+        self.storedEsploraServerUrl = nil
+        builder.setChainSourceElectrum(serverUrl: serverUrl, config: createElectrumSyncConfig())
+        resolve(["status": "ok"])
+    }
+
+    @objc(setP2mrWallet:defaultSpendPath:shrincsTreeDepth:registerFreshShrincsState:resolver:rejecter:)
+    func setP2mrWallet(_ descriptorPolicy: String, defaultSpendPath: String, shrincsTreeDepth: NSNumber, registerFreshShrincsState: Bool, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let builder = self.builder else {
+            reject("error", "Builder not initialized", nil)
+            return
+        }
+
+        let depth = shrincsTreeDepth.intValue
+        guard depth >= 1 && depth <= 16 else {
+            reject("error", "Invalid SHRINCS tree depth: \(depth)", nil)
+            return
+        }
+
+        guard let policyEnum = parseP2mrDescriptorPolicy(descriptorPolicy) else {
+            reject("error", "Unknown P2MR descriptor policy: \(descriptorPolicy)", nil)
+            return
+        }
+
+        guard let spendPathEnum = parseP2mrSpendPath(defaultSpendPath) else {
+            reject("error", "Unknown P2MR spend path: \(defaultSpendPath)", nil)
+            return
+        }
+
+        let p2mrConfig = P2mrWalletConfig(
+            descriptorPolicy: policyEnum,
+            defaultSpendPath: spendPathEnum,
+            shrincsTreeDepth: UInt8(depth),
+            registerFreshShrincsState: registerFreshShrincsState
+        )
+        self.storedP2mrWalletConfig = p2mrConfig
+        builder.setP2mrWallet(config: p2mrConfig)
+        resolve(["status": "ok"])
+    }
+
+    private func parseP2mrDescriptorPolicy(_ policy: String) -> P2mrDescriptorPolicy? {
+        switch policy.lowercased() {
+        case "hybrid":
+            return .hybrid
+        case "dual_leaf", "dualleaf":
+            return .dualLeaf
+        default:
+            return nil
+        }
+    }
+
+    private func parseP2mrSpendPath(_ spendPath: String) -> P2mrSpendPath? {
+        switch spendPath.lowercased() {
+        case "hybrid":
+            return .hybrid
+        case "shrincs":
+            return .shrincs
+        case "ecc":
+            return .ecc
+        default:
+            return nil
+        }
     }
 
     @objc(setGossipSourceRgs:resolver:rejecter:)
@@ -617,9 +693,16 @@ class LdkNodeModule: RCTEventEmitter {
     }
 
     private func applyBuilderSettings(_ builder: Builder) {
-        if let esploraUrl = self.storedEsploraServerUrl {
+        if let electrumUrl = self.storedElectrumServerUrl {
+            NSLog("%@", "LdkNodeModule: applyBuilderSettings: Electrum server = \(electrumUrl)")
+            builder.setChainSourceElectrum(serverUrl: electrumUrl, config: createElectrumSyncConfig())
+        } else if let esploraUrl = self.storedEsploraServerUrl {
             NSLog("%@", "LdkNodeModule: applyBuilderSettings: Esplora server = \(esploraUrl)")
             builder.setChainSourceEsplora(serverUrl: esploraUrl, config: createEsploraSyncConfig())
+        }
+        if let p2mrConfig = self.storedP2mrWalletConfig {
+            NSLog("%@", "LdkNodeModule: applyBuilderSettings: P2MR wallet enabled (depth=\(p2mrConfig.shrincsTreeDepth), registerFresh=\(p2mrConfig.registerFreshShrincsState))")
+            builder.setP2mrWallet(config: p2mrConfig)
         }
         if let rgsUrl = self.storedRgsServerUrl {
             NSLog("%@", "LdkNodeModule: applyBuilderSettings: RGS server = \(rgsUrl)")
@@ -647,6 +730,16 @@ class LdkNodeModule: RCTEventEmitter {
 
     private func createEsploraSyncConfig() -> EsploraSyncConfig {
         return EsploraSyncConfig(
+            backgroundSyncConfig: BackgroundSyncConfig(
+                onchainWalletSyncIntervalSecs: 60,
+                lightningWalletSyncIntervalSecs: 60,
+                feeRateCacheUpdateIntervalSecs: 600
+            )
+        )
+    }
+
+    private func createElectrumSyncConfig() -> ElectrumSyncConfig {
+        return ElectrumSyncConfig(
             backgroundSyncConfig: BackgroundSyncConfig(
                 onchainWalletSyncIntervalSecs: 60,
                 lightningWalletSyncIntervalSecs: 60,
@@ -1133,6 +1226,114 @@ class LdkNodeModule: RCTEventEmitter {
             let onchain = node.onchainPayment()
             let address = try onchain.newAddress()
             resolve(["address": address])
+        } catch {
+            reject("error", self.errorMessage(error), error)
+        }
+    }
+
+    @objc(newOnchainAddressWithType:resolver:rejecter:)
+    func newOnchainAddressWithType(_ addressType: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        let typeEnum: OnchainAddressType
+        switch addressType.lowercased() {
+        case "p2wpkh":
+            typeEnum = .p2wpkh
+        case "p2mr":
+            typeEnum = .p2mr
+        default:
+            reject("error", "Unknown on-chain address type: \(addressType)", nil)
+            return
+        }
+
+        do {
+            let address = try node.onchainPayment().newAddressWithType(addressType: typeEnum)
+            resolve(["address": address])
+        } catch {
+            reject("error", self.errorMessage(error), error)
+        }
+    }
+
+    @objc(p2mrSpendPath:rejecter:)
+    func p2mrSpendPath(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        let spendPath = node.onchainPayment().p2mrSpendPath()
+        switch spendPath {
+        case .hybrid:
+            resolve(["spendPath": "hybrid"])
+        case .shrincs:
+            resolve(["spendPath": "shrincs"])
+        case .ecc:
+            resolve(["spendPath": "ecc"])
+        case nil:
+            resolve(["spendPath": NSNull()])
+        }
+    }
+
+    @objc(setP2mrSpendPath:resolver:rejecter:)
+    func setP2mrSpendPath(_ spendPath: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        guard let spendPathEnum = parseP2mrSpendPath(spendPath) else {
+            reject("error", "Unknown P2MR spend path: \(spendPath)", nil)
+            return
+        }
+
+        do {
+            try node.onchainPayment().setP2mrSpendPath(spendPath: spendPathEnum)
+            resolve(["status": "ok"])
+        } catch {
+            reject("error", self.errorMessage(error), error)
+        }
+    }
+
+    @objc(shrincsPublicKey:rejecter:)
+    func shrincsPublicKey(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let pk = node.onchainPayment().shrincsPublicKey() {
+            resolve(["publicKey": pk])
+        } else {
+            resolve(["publicKey": NSNull()])
+        }
+    }
+
+    @objc(shrincsKeyState:rejecter:)
+    func shrincsKeyState(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        do {
+            let state = try node.onchainPayment().shrincsKeyState()
+            switch state {
+            case .stateful(let nextCounter, let remaining):
+                resolve([
+                    "state": "stateful",
+                    "nextCounter": Double(nextCounter),
+                    "remaining": Double(remaining)
+                ])
+            case .stateless:
+                resolve(["state": "stateless"])
+            case .exhausted:
+                resolve(["state": "exhausted"])
+            case nil:
+                resolve(["state": NSNull()])
+            }
         } catch {
             reject("error", self.errorMessage(error), error)
         }

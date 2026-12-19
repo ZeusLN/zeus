@@ -470,6 +470,11 @@ export const EMBEDDED_NODE_NETWORK_KEYS = [
         key: 'Mutinynet',
         translateKey: 'network.mutinynet',
         value: 'mutinynet'
+    },
+    {
+        key: 'SHRINCSnet (P2MR)',
+        translateKey: 'network.shrincsnet',
+        value: 'shrincsnet'
     }
 ];
 
@@ -1435,7 +1440,9 @@ export function getLspConfigForNetwork(
     // LDK Node sets isSigNet on Mutinynet too, which is handled first below
     const hasNoLsp =
         typeof network === 'string'
-            ? network === 'regtest' || network === 'signet'
+            ? network === 'regtest' ||
+              network === 'signet' ||
+              network === 'shrincsnet'
             : !!network.isRegTest || !!network.isSigNet;
 
     if (isMutinynet) {

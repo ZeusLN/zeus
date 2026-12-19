@@ -316,9 +316,15 @@ export default class Receive extends React.Component<
     private getAddressType = (): string => {
         const { route, SettingsStore } = this.props;
         const { settings } = SettingsStore;
-        return (
-            route.params?.addressType || settings?.invoices?.addressType || '0'
-        );
+        const configured =
+            route.params?.addressType || settings?.invoices?.addressType;
+        if (BackendUtils.supportsP2mr()) {
+            return configured === '0' || configured === '5' ? configured : '5';
+        }
+        if (configured === '5') {
+            return '0';
+        }
+        return configured || '0';
     };
 
     async componentDidMount() {
@@ -1295,6 +1301,14 @@ export default class Receive extends React.Component<
                 key: localeString('views.Receive.p2trKey'),
                 value: '4',
                 description: localeString('views.Receive.p2trDescription')
+            });
+        }
+
+        if (BackendUtils.supportsP2mr()) {
+            ADDRESS_TYPES.push({
+                key: localeString('views.Receive.p2mrKey'),
+                value: '5',
+                description: localeString('views.Receive.p2mrDescription')
             });
         }
 

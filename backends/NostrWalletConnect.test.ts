@@ -1418,6 +1418,7 @@ describe('NostrWalletConnect capability flags', () => {
         supportsAddressTypeSelection: false,
         supportsNestedSegWit: false,
         supportsTaproot: false,
+        supportsP2mr: false,
         supportsBumpFee: false,
         supportsOnchainSendFeeRate: false,
         supportsChannelOpenFeeRate: false,
