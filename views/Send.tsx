@@ -351,7 +351,8 @@ export default class Send extends React.Component<SendProps, SendState> {
 
     // keysend on embedded LND waits for the node the way PaymentRequest does.
     // Started once the destination is a keysend one, so other sends make no
-    // readiness RPCs.
+    // readiness RPCs. Stops when the destination stops being a keysend one;
+    // componentDidUpdate starts it again if it comes back.
     checkIfLndReady = async () => {
         if (
             this.checkingLndReady ||
@@ -364,20 +365,27 @@ export default class Send extends React.Component<SendProps, SendState> {
         const { BalanceStore, NodeInfoStore } = this.props;
         // re-read the balance each pass: the refresh started on mount may
         // land after this loop begins, so it idles (no RPCs) while it is 0
-        while (!this.state.lightningReadyToSend && this.isComponentMounted) {
+        while (
+            !this.state.lightningReadyToSend &&
+            this.isComponentMounted &&
+            this.state.transactionType === 'Keysend'
+        ) {
             if (BalanceStore.lightningBalance !== 0) {
                 try {
                     const isReady =
                         await NodeInfoStore.isLightningReadyToSend();
-                    if (isReady && this.isComponentMounted) {
-                        this.setState({ lightningReadyToSend: true });
+                    if (isReady) {
+                        if (this.isComponentMounted) {
+                            this.setState({ lightningReadyToSend: true });
+                        }
+                        break;
                     }
                 } catch (e) {
                     // RPC can fail while LND is still starting; keep polling
                     console.log('Embedded LND readiness check failed', e);
                 }
             }
-            if (!this.state.lightningReadyToSend) await sleep(3000);
+            await sleep(3000);
         }
         this.checkingLndReady = false;
     };

@@ -1085,6 +1085,78 @@ describe('Send keysend on embedded LND', () => {
         expect(isReady).not.toHaveBeenCalled();
     });
 
+    it('stops polling when the destination stops being a keysend one', async () => {
+        const ref = React.createRef<any>();
+        const isReady = jest.fn().mockResolvedValue(false);
+        await render(
+            <Send
+                {...({
+                    navigation: {
+                        navigate: jest.fn(),
+                        addListener: jest.fn(() => jest.fn())
+                    },
+                    route: {
+                        params: {
+                            destination: PUBKEY,
+                            transactionType: 'Keysend',
+                            isValid: true
+                        }
+                    },
+                    BalanceStore: {
+                        confirmedBlockchainBalance: 0,
+                        totalBlockchainBalanceAccounts: 0,
+                        lightningBalance: 100000,
+                        getLightningBalance: jest.fn()
+                    },
+                    ContactStore: { contacts: [] },
+                    InvoicesStore: {},
+                    ModalStore: {},
+                    NodeInfoStore: {
+                        supportsOffers: true,
+                        isLightningReadyToSend: isReady
+                    },
+                    SettingsStore: {
+                        implementation: 'embedded-lnd',
+                        settings: {},
+                        getSettings: jest.fn(async () => ({}))
+                    },
+                    SwapStore: {
+                        fetchSwapFeesForShortcut: jest.fn(),
+                        canReverseSwap: jest.fn(() => false)
+                    },
+                    TransactionsStore: { paymentInFlight: false },
+                    UTXOsStore: {}
+                } as any)}
+                ref={ref}
+            />
+        );
+        await flush();
+        expect(isReady).toHaveBeenCalled();
+
+        await act(async () =>
+            ref.current.setState({ transactionType: 'On-chain' })
+        );
+        await flush();
+        await flush();
+        const callsAfterSwitch = isReady.mock.calls.length;
+        await flush();
+        await flush();
+        await flush();
+        expect(isReady).toHaveBeenCalledTimes(callsAfterSwitch);
+
+        // coming back to a keysend destination starts polling again
+        await act(async () =>
+            ref.current.setState({ transactionType: 'Keysend' })
+        );
+        await flush();
+        await flush();
+        expect(isReady.mock.calls.length).toBeGreaterThan(callsAfterSwitch);
+
+        await act(async () => ref.current.setState({ transactionType: null }));
+        await flush();
+        await flush();
+    });
+
     it('makes no readiness calls for a send that is not keysend', async () => {
         const isReady = jest.fn();
         await renderView({
