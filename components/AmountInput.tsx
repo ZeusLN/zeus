@@ -100,8 +100,9 @@ export default class AmountInput extends React.Component<
     // The sats to convert from on the next outside unit change. Follows
     // state.satAmount, except when the digits were kept because there was
     // no fiat rate: their 0 sats are reported, but the amount they were
-    // converted from is kept here so a change back does not lose it. Any
-    // edit to the digits replaces it, even when they convert to 0 sats.
+    // converted from is kept here so a change back, or a rate that loads,
+    // does not lose it. Any edit to the digits replaces it, even when they
+    // convert to 0 sats.
     // An outside unit change does not replace it either: fiat digits are
     // rounded to cents, and their sats would drift on every pass.
     private unitChangeSats: string | number;
@@ -110,6 +111,13 @@ export default class AmountInput extends React.Component<
     // coming back, not an edit. Any later amount, even the same digits, is
     // a new one.
     private convertedAmount?: string;
+    // The digits were kept by an outside unit change that had no fiat rate:
+    // unitChangeSats, not the digits, is the amount. When a rate loads it is
+    // converted, as that unit change would have done. Any edit to the
+    // digits ends this.
+    private digitsKept = false;
+    // Whether the fiat currency had a rate on the last update
+    private hadFiatRate: boolean;
 
     constructor(props: any) {
         super(props);
@@ -125,11 +133,13 @@ export default class AmountInput extends React.Component<
         };
         this.amountUnits = this.getDisplayUnits();
         this.unitChangeSats = satAmount;
+        this.hadFiatRate = this.hasFiatRate();
     }
 
     setSatAmount = (satAmount: string | number) => {
         this.unitChangeSats = satAmount;
         this.convertedAmount = undefined;
+        this.digitsKept = false;
         this.setState({ satAmount });
     };
 
@@ -141,11 +151,23 @@ export default class AmountInput extends React.Component<
             : units;
     };
 
+    // render() reads this too, so the input re-renders when a rate loads,
+    // also when it shows no conversion rows
+    hasFiatRate = (): boolean => {
+        const { FiatStore, SettingsStore } = this.props;
+        const fiat = SettingsStore?.settings?.fiat;
+        return !!FiatStore?.fiatRates?.find((entry) => entry.code === fiat)
+            ?.rate;
+    };
+
     componentDidUpdate(prevProps: Readonly<AmountInputProps>): void {
         const { amount, forceUnit, onAmountChange } = this.props;
         const displayUnits = this.getDisplayUnits();
         const unitsChanged = displayUnits !== this.amountUnits;
         this.amountUnits = displayUnits;
+        const hasFiatRate = this.hasFiatRate();
+        const fiatRateLoaded = hasFiatRate && !this.hadFiatRate;
+        this.hadFiatRate = hasFiatRate;
         if (amount !== prevProps.amount || forceUnit !== prevProps.forceUnit) {
             const isReport = amount === this.convertedAmount;
             this.convertedAmount = undefined;
@@ -158,6 +180,7 @@ export default class AmountInput extends React.Component<
                 const satAmount = getSatAmount(amount || '', forceUnit);
                 if (!isReport) {
                     this.unitChangeSats = satAmount;
+                    this.digitsKept = false;
                 }
                 if (satAmount !== this.state.satAmount) {
                     this.setState({ satAmount });
@@ -169,25 +192,38 @@ export default class AmountInput extends React.Component<
             // the sat amount into it, or the field no longer matches what
             // the parent will use. A change made in the keypad has already
             // cleared the amount through onUnitsChange.
-            const converted = getRawAmountFromSats(
-                this.unitChangeSats,
-                forceUnit
-            );
-            if (converted.error) {
-                // with no fiat rate, keep the digits; they convert to 0
-                // sats, but unitChangeSats keeps the amount to convert
-                // from if the unit changes again
+            this.convertUnitChangeSats(amount);
+        } else if (fiatRateLoaded && amount) {
+            if (this.digitsKept) {
+                this.convertUnitChangeSats(amount);
+            } else if (displayUnits.startsWith('fiat-')) {
+                // fiat digits were 0 sats while there was no rate
                 const satAmount = getSatAmount(amount, forceUnit);
                 onAmountChange(amount, satAmount);
-                this.setState({ satAmount });
-                return;
+                this.setSatAmount(satAmount);
             }
-            const satAmount = getSatAmount(converted.amount, forceUnit);
-            this.convertedAmount = converted.amount;
-            onAmountChange(converted.amount, satAmount);
-            this.setState({ satAmount });
         }
     }
+
+    // Shows unitChangeSats in the display unit and reports it. With no fiat
+    // rate the digits are kept: they convert to 0 sats, which is reported,
+    // and unitChangeSats is converted once a rate loads or the unit changes
+    // again.
+    convertUnitChangeSats = (amount: string) => {
+        const { forceUnit, onAmountChange } = this.props;
+        const converted = getRawAmountFromSats(this.unitChangeSats, forceUnit);
+        this.digitsKept = !!converted.error;
+        if (converted.error) {
+            const satAmount = getSatAmount(amount, forceUnit);
+            onAmountChange(amount, satAmount);
+            this.setState({ satAmount });
+            return;
+        }
+        const satAmount = getSatAmount(converted.amount, forceUnit);
+        this.convertedAmount = converted.amount;
+        onAmountChange(converted.amount, satAmount);
+        this.setState({ satAmount });
+    };
 
     onChangeUnits = () => {
         const { amount, onAmountChange, UnitsStore }: any = this.props;
@@ -267,6 +303,8 @@ export default class AmountInput extends React.Component<
         const { settings }: any = SettingsStore;
         const { fiatEnabled } = settings;
         const displayValue = this.getDisplayValue();
+        // a rate that loads has to reach componentDidUpdate
+        this.hasFiatRate();
 
         let formattedAmount: string;
         if (effectiveUnits === 'BTC') {

@@ -541,6 +541,106 @@ describe('AmountInput units changed outside of the input', () => {
         expect(parent).toEqual({ amount: '100000', satAmount: 100000 });
     });
 
+    it('reports the sats of fiat digits typed with no rate once the rate loads', async () => {
+        unitsStore.units = 'fiat';
+        fiatStore.fiatRates = undefined;
+        const { parent, onAmountChange, storeChanged } = await renderWithParent(
+            '50'
+        );
+        expect(parent.satAmount).toBe('0');
+
+        await storeChanged(
+            () => (fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }])
+        );
+        expect(parent).toEqual({ amount: '50', satAmount: 100000 });
+
+        onAmountChange.mockClear();
+        await storeChanged(() => undefined);
+        expect(onAmountChange).not.toHaveBeenCalled();
+
+        // and an outside unit change converts them, not 0 sats
+        await storeChanged(() => (unitsStore.units = 'sats'));
+        expect(parent).toEqual({ amount: '100000', satAmount: 100000 });
+        expect(screen.getByText('100,000 sats')).toBeOnTheScreen();
+    });
+
+    it('converts the kept sats once the missing fiat rate loads', async () => {
+        fiatStore.fiatRates = undefined;
+        const { parent, onAmountChange, storeChanged } = await renderWithParent(
+            '50000'
+        );
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+        expect(parent).toEqual({ amount: '50000', satAmount: 0 });
+
+        onAmountChange.mockClear();
+        await storeChanged(() => undefined);
+        expect(onAmountChange).not.toHaveBeenCalled();
+
+        await storeChanged(
+            () => (fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }])
+        );
+        expect(parent).toEqual({ amount: '25.00', satAmount: 50000 });
+        expect(screen.getByText('$25.00')).toBeOnTheScreen();
+    });
+
+    it('takes digits set before the missing fiat rate loads as the amount', async () => {
+        fiatStore.fiatRates = undefined;
+        const { parent, storeChanged } = await renderWithParent('50000');
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+
+        await storeChanged(() => (parent.amount = '7'));
+        await storeChanged(
+            () => (fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }])
+        );
+
+        expect(parent).toEqual({ amount: '7', satAmount: 14000 });
+    });
+
+    it('takes digits confirmed in the keypad as the amount when the fiat rate loads, even the kept ones', async () => {
+        fiatStore.fiatRates = undefined;
+        const { parent, storeChanged } = await renderWithParent('50000');
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+
+        await openKeypad('$50000');
+        await act(() => keypadParams().onConfirm('50000'));
+        await storeChanged(
+            () => (fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }])
+        );
+
+        expect(parent).toEqual({ amount: '50000', satAmount: 100_000_000 });
+    });
+
+    it.each([
+        ['sats digits', 'sats', '1000'],
+        ['an empty fiat amount', 'fiat', '']
+    ])(
+        'does not report %s again when a fiat rate loads',
+        async (_name, units, amount) => {
+            unitsStore.units = units;
+            fiatStore.fiatRates = undefined;
+            const { onAmountChange, storeChanged } = await renderWithParent(
+                amount
+            );
+            onAmountChange.mockClear();
+
+            await storeChanged(
+                () => (fiatStore.fiatRates = [{ code: 'USD', rate: 50_000 }])
+            );
+
+            expect(onAmountChange).not.toHaveBeenCalled();
+        }
+    );
+
+    it('does nothing on a re-render in fiat with the rate already loaded', async () => {
+        unitsStore.units = 'fiat';
+        const { onAmountChange, storeChanged } = await renderWithParent('25');
+        onAmountChange.mockClear();
+
+        await storeChanged(() => undefined);
+
+        expect(onAmountChange).not.toHaveBeenCalled();
+    });
+
     it('does nothing on a re-render without a unit change', async () => {
         const { onAmountChange, storeChanged } = await renderWithParent('1000');
         onAmountChange.mockClear();
