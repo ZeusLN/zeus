@@ -51,7 +51,8 @@ const CAPABILITIES = [
     'supportsLSPS1native',
     'supportsLSPS1rest',
     'supportsLSPS7native',
-    'supportsCashuWallet'
+    'supportsCashuWallet',
+    'supportsSplicing'
 ];
 
 const BACKENDS: [string, () => any][] = [

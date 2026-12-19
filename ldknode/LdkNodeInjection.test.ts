@@ -2,7 +2,9 @@ jest.mock('react-native', () => ({
     NativeModules: {
         LdkNodeModule: {
             receiveBolt11WithDescriptionHash: jest.fn(),
-            receiveVariableAmountBolt11WithDescriptionHash: jest.fn()
+            receiveVariableAmountBolt11WithDescriptionHash: jest.fn(),
+            spliceIn: jest.fn(),
+            spliceOut: jest.fn()
         }
     },
     Platform: { OS: 'ios' }
@@ -61,5 +63,41 @@ describe('LdkNodeInjection bolt11 with a description hash', () => {
             LdkNodeModule.receiveVariableAmountBolt11WithDescriptionHash
         ).toHaveBeenCalledWith(HASH, 3600);
         expect(invoice).toBe('lnbcrt-variable');
+    });
+});
+
+describe('LdkNodeInjection splices', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('passes the channel, peer and amount of a splice-in in order', async () => {
+        await LdkNodeInjection.channel.spliceIn({
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            spliceAmountSats: 50000
+        });
+
+        expect(LdkNodeModule.spliceIn).toHaveBeenCalledWith(
+            'user-chan',
+            '02peer',
+            50000
+        );
+    });
+
+    it('passes the address of a splice-out before its amount', async () => {
+        await LdkNodeInjection.channel.spliceOut({
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            address: 'tb1qdestination',
+            spliceAmountSats: 30000
+        });
+
+        expect(LdkNodeModule.spliceOut).toHaveBeenCalledWith(
+            'user-chan',
+            '02peer',
+            'tb1qdestination',
+            30000
+        );
     });
 });

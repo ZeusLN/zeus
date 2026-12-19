@@ -14,6 +14,9 @@ const mockListChannels = jest.fn();
 const mockCloseChannel = jest.fn();
 const mockForceCloseChannel = jest.fn();
 const mockLsps1RequestChannel = jest.fn();
+const mockNewOnchainAddress = jest.fn();
+const mockSpliceOut = jest.fn();
+const mockSpliceIn = jest.fn();
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
     __esModule: true,
@@ -22,7 +25,13 @@ jest.mock('../ldknode/LdkNodeInjection', () => ({
             listChannels: (...args: any[]) => mockListChannels(...args),
             closeChannel: (...args: any[]) => mockCloseChannel(...args),
             forceCloseChannel: (...args: any[]) =>
-                mockForceCloseChannel(...args)
+                mockForceCloseChannel(...args),
+            spliceOut: (...args: any[]) => mockSpliceOut(...args),
+            spliceIn: (...args: any[]) => mockSpliceIn(...args)
+        },
+        onchain: {
+            newOnchainAddress: (...args: any[]) =>
+                mockNewOnchainAddress(...args)
         },
         payments: {
             listPayments: (...args: any[]) => mockListPayments(...args)
@@ -1519,5 +1528,379 @@ describe('LdkNode invoice network', () => {
                 expect(mockSendBolt11UsingAmount).not.toHaveBeenCalled();
             }
         );
+    });
+});
+
+describe('LdkNode.watchSpliceEvents', () => {
+    let ldk: LdkNode;
+    let emit: (event: any) => void;
+    let unsubscribe: jest.Mock;
+
+    beforeEach(() => {
+        ldk = new LdkNode();
+        unsubscribe = jest.fn();
+        ldk.subscribeToEvents = (callback: any) => {
+            emit = callback;
+            return unsubscribe;
+        };
+    });
+
+    it('reports a negotiated splice with its new funding output', () => {
+        const onEvent = jest.fn();
+        ldk.watchSpliceEvents(onEvent);
+
+        emit({
+            type: 'splicePending',
+            channelId: 'chan',
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            newFundingTxo_txid: 'splice-txid',
+            newFundingTxo_vout: 1
+        });
+
+        expect(onEvent).toHaveBeenCalledWith({
+            type: 'splicePending',
+            userChannelId: 'user-chan',
+            channelId: 'chan',
+            txid: 'splice-txid',
+            vout: 1
+        });
+    });
+
+    it.each(['spliceFailed', 'channelReady', 'channelClosed'])(
+        'reports %s for its channel',
+        (type) => {
+            const onEvent = jest.fn();
+            ldk.watchSpliceEvents(onEvent);
+
+            emit({ type, channelId: 'chan', userChannelId: 'user-chan' });
+
+            expect(onEvent).toHaveBeenCalledWith({
+                type,
+                userChannelId: 'user-chan',
+                channelId: 'chan'
+            });
+        }
+    );
+
+    it('ignores events unrelated to splices', () => {
+        const onEvent = jest.fn();
+        ldk.watchSpliceEvents(onEvent);
+
+        emit({ type: 'paymentReceived', paymentHash: 'hash', amountMsat: 1 });
+        emit({
+            type: 'channelPending',
+            channelId: 'chan',
+            userChannelId: 'user-chan'
+        });
+
+        expect(onEvent).not.toHaveBeenCalled();
+    });
+
+    it('returns the event unsubscribe function', () => {
+        expect(ldk.watchSpliceEvents(jest.fn())).toBe(unsubscribe);
+    });
+});
+
+describe('LdkNode.getSpliceTransactionStatus', () => {
+    const { settingsStore } = require('../stores/Stores');
+    const realFetch = global.fetch;
+    const answer = (body: any, ok = true, status = 200) => {
+        global.fetch = jest.fn(async () => ({
+            ok,
+            status,
+            json: async () => body
+        })) as any;
+    };
+
+    beforeEach(() => {
+        settingsStore.ldkEsploraServer = 'https://mutinynet.com/api/';
+    });
+
+    afterEach(() => {
+        global.fetch = realFetch;
+        delete settingsStore.ldkEsploraServer;
+    });
+
+    it("asks the node's own Esplora server for the splice transaction", async () => {
+        answer({ status: { confirmed: false }, vout: [] });
+
+        await new LdkNode().getSpliceTransactionStatus('splice-txid', 0);
+
+        expect(global.fetch).toHaveBeenCalledWith(
+            'https://mutinynet.com/api/tx/splice-txid',
+            { signal: expect.any(Object) }
+        );
+    });
+
+    it("gives up on a server that doesn't answer within 10 seconds", async () => {
+        jest.useFakeTimers();
+        try {
+            global.fetch = jest.fn(
+                (_: string, init?: any) =>
+                    new Promise((_resolve, reject) =>
+                        init?.signal?.addEventListener('abort', () =>
+                            reject(new Error('aborted'))
+                        )
+                    )
+            ) as any;
+
+            const status = new LdkNode().getSpliceTransactionStatus(
+                'splice-txid',
+                0
+            );
+            const failure = status.catch((error: Error) => error);
+            jest.advanceTimersByTime(9999);
+            expect(
+                (global.fetch as jest.Mock).mock.calls[0][1]?.signal?.aborted
+            ).toBe(false);
+            jest.advanceTimersByTime(1);
+
+            expect(await failure).toEqual(new Error('aborted'));
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('reads the confirmation block and the new funding output', async () => {
+        answer({
+            status: { confirmed: true, block_height: 3563900 },
+            vout: [{ value: 210615 }, { value: 313436 }]
+        });
+
+        const status = await new LdkNode().getSpliceTransactionStatus(
+            'splice-txid',
+            1
+        );
+
+        expect(status).toEqual({
+            confirmationHeight: 3563900,
+            fundingSats: 313436
+        });
+    });
+
+    it('has no height while the transaction is unconfirmed', async () => {
+        answer({ status: { confirmed: false }, vout: [{ value: 313436 }] });
+
+        const status = await new LdkNode().getSpliceTransactionStatus(
+            'splice-txid',
+            0
+        );
+
+        expect(status).toEqual({
+            confirmationHeight: undefined,
+            fundingSats: 313436
+        });
+    });
+
+    it('has no funding value without the output index', async () => {
+        answer({ status: { confirmed: false }, vout: [{ value: 313436 }] });
+
+        const status = await new LdkNode().getSpliceTransactionStatus(
+            'splice-txid'
+        );
+
+        expect(status.fundingSats).toBeUndefined();
+    });
+
+    it('fails when the server has not seen the transaction', async () => {
+        answer({}, false, 404);
+
+        await expect(
+            new LdkNode().getSpliceTransactionStatus('splice-txid', 0)
+        ).rejects.toThrow('404');
+    });
+});
+
+describe('LdkNode splice capabilities', () => {
+    it('splices, and can pay a splice-out to any address', () => {
+        const ldk = new LdkNode();
+
+        expect(ldk.supportsSplicing()).toBe(true);
+        expect(ldk.supportsSpliceOutToAddress()).toBe(true);
+    });
+});
+
+describe('LdkNode.spliceAndWait', () => {
+    // A node whose events the test emits itself, without the native event loop
+    const eventNode = () => {
+        const ldk = new LdkNode();
+        (ldk as any).eventLoopRunning = true;
+        const emit = (event: any) =>
+            [...(ldk as any).eventCallbacks].forEach((callback: any) =>
+                callback(event)
+            );
+        const subscribers = () => (ldk as any).eventCallbacks.length;
+        return { ldk, emit, subscribers };
+    };
+    const pending = (userChannelId: string) => ({
+        type: 'splicePending',
+        userChannelId,
+        newFundingTxo_txid: 'splice-txid',
+        newFundingTxo_vout: 1
+    });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockListChannels.mockResolvedValue([
+            {
+                fundingTxo_txid: 'funding-txid',
+                userChannelId: 'user-chan',
+                counterpartyNodeId: '02peer'
+            }
+        ]);
+        mockSpliceIn.mockResolvedValue(undefined);
+    });
+
+    const spliceIn = (ldk: LdkNode) =>
+        ldk.spliceIn({ fundingTxid: 'funding-txid', amountSats: 50000 });
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+    it("resolves with the splice transaction on this channel's splicePending, and unsubscribes", async () => {
+        const { ldk, emit, subscribers } = eventNode();
+        const result = spliceIn(ldk);
+        await settle();
+
+        emit(pending('user-chan'));
+
+        await expect(result).resolves.toEqual({
+            success: true,
+            funding_txid_str: 'splice-txid',
+            output_index: 1
+        });
+        expect(mockSpliceIn).toHaveBeenCalledWith({
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            spliceAmountSats: 50000
+        });
+        expect(subscribers()).toBe(0);
+    });
+
+    it("ignores another channel's splice events", async () => {
+        const { ldk, emit } = eventNode();
+        let settled = false;
+        spliceIn(ldk).then(
+            () => (settled = true),
+            () => (settled = true)
+        );
+        await settle();
+
+        emit(pending('other-chan'));
+        emit({ type: 'spliceFailed', userChannelId: 'other-chan' });
+        await settle();
+
+        expect(settled).toBe(false);
+    });
+
+    it("rejects on this channel's spliceFailed", async () => {
+        const { ldk, emit, subscribers } = eventNode();
+        const result = spliceIn(ldk);
+        await settle();
+
+        emit({ type: 'spliceFailed', userChannelId: 'user-chan' });
+
+        await expect(result).rejects.toThrow('error.spliceFailed');
+        expect(subscribers()).toBe(0);
+    });
+
+    it('passes a rejected request to the caller and unsubscribes', async () => {
+        const { ldk, subscribers } = eventNode();
+        mockSpliceIn.mockRejectedValue(new Error('Insufficient funds.'));
+
+        await expect(spliceIn(ldk)).rejects.toThrow('Insufficient funds.');
+        expect(subscribers()).toBe(0);
+    });
+
+    it('resolves without a transaction when no event comes within 60 seconds', async () => {
+        jest.useFakeTimers();
+        try {
+            const { ldk, subscribers } = eventNode();
+            const result = spliceIn(ldk);
+            await Promise.resolve();
+            await Promise.resolve();
+
+            jest.advanceTimersByTime(60000);
+
+            await expect(result).resolves.toEqual({ success: true });
+            expect(subscribers()).toBe(0);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('catches a splicePending the node emits before the request returns', async () => {
+        const { ldk, emit } = eventNode();
+        mockSpliceIn.mockImplementation(async () => {
+            emit(pending('user-chan'));
+        });
+
+        await expect(spliceIn(ldk)).resolves.toEqual(
+            expect.objectContaining({ funding_txid_str: 'splice-txid' })
+        );
+    });
+});
+
+describe('LdkNode.spliceOut', () => {
+    const splicingNode = () => {
+        const ldk = new LdkNode();
+        (ldk as any).spliceAndWait = (
+            _: string,
+            request: () => Promise<void>
+        ) => request().then(() => ({ success: true }));
+        return ldk;
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockListChannels.mockResolvedValue([
+            {
+                fundingTxo_txid: 'funding-txid',
+                userChannelId: 'user-chan',
+                counterpartyNodeId: '02peer'
+            }
+        ]);
+        mockNewOnchainAddress.mockResolvedValue('tb1qwallet');
+        mockSpliceOut.mockResolvedValue(undefined);
+    });
+
+    it('pays a fresh address of our own wallet when none is given', async () => {
+        await splicingNode().spliceOut({
+            fundingTxid: 'funding-txid',
+            amountSats: 30000
+        });
+
+        expect(mockSpliceOut).toHaveBeenCalledWith({
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            address: 'tb1qwallet',
+            spliceAmountSats: 30000
+        });
+    });
+
+    it('pays the given address without taking one from the wallet', async () => {
+        await splicingNode().spliceOut({
+            fundingTxid: 'funding-txid',
+            amountSats: 30000,
+            address: 'tb1qexternal'
+        });
+
+        expect(mockNewOnchainAddress).not.toHaveBeenCalled();
+        expect(mockSpliceOut).toHaveBeenCalledWith(
+            expect.objectContaining({ address: 'tb1qexternal' })
+        );
+    });
+
+    it('does not splice when no wallet address can be taken', async () => {
+        mockNewOnchainAddress.mockRejectedValue(
+            new Error('Node not initialized')
+        );
+
+        await expect(
+            splicingNode().spliceOut({
+                fundingTxid: 'funding-txid',
+                amountSats: 30000
+            })
+        ).rejects.toThrow('Node not initialized');
+        expect(mockSpliceOut).not.toHaveBeenCalled();
     });
 });

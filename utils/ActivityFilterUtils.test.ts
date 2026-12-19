@@ -13,6 +13,7 @@ import CashuPayment from '../models/CashuPayment';
 import Invoice from '../models/Invoice';
 import Transaction from '../models/Transaction';
 import CashuToken from '../models/CashuToken';
+import Splice from '../models/Splice';
 import { Filter } from '../stores/ActivityStore';
 import ActivityFilterUtils from './ActivityFilterUtils';
 
@@ -554,11 +555,114 @@ describe('ActivityFilterUtils', () => {
         ).toEqual([200, 300]);
     });
 
+    describe('splices', () => {
+        const activities = () => [
+            new Splice({
+                txid: 'splice-txid',
+                initiator: 'local',
+                direction: 'in',
+                amountSats: 100000,
+                startedAt: 0,
+                status: 'locked'
+            }),
+            new Transaction({ amount: -5000, time_stamp: '0' })
+        ];
+
+        it('lists splices by default', () => {
+            const filtered = ActivityFilterUtils.filterActivities(
+                activities(),
+                getDefaultFilter()
+            );
+
+            expect(filtered.some((a) => a instanceof Splice)).toBe(true);
+        });
+
+        it('hides splices when their filter is off', () => {
+            const filter = getDefaultFilter();
+            filter.splices = false;
+
+            const filtered = ActivityFilterUtils.filterActivities(
+                activities(),
+                filter
+            );
+
+            expect(filtered.some((a) => a instanceof Splice)).toBe(false);
+            expect(filtered.some((a) => a instanceof Transaction)).toBe(true);
+        });
+
+        it('keeps splices when on-chain, sent or received is off', () => {
+            const filter = getDefaultFilter();
+            filter.onChain = false;
+            filter.sent = false;
+            filter.received = false;
+
+            const filtered = ActivityFilterUtils.filterActivities(
+                activities(),
+                filter
+            );
+
+            expect(filtered).toHaveLength(1);
+            expect(filtered[0]).toBeInstanceOf(Splice);
+        });
+
+        describe('hideTransactionsShownAsSplices', () => {
+            const spliceItems = () => [
+                new Splice({
+                    txid: 'splice-txid',
+                    initiator: 'local',
+                    direction: 'in',
+                    amountSats: 100000,
+                    startedAt: 0,
+                    status: 'locked'
+                }),
+                new Transaction({
+                    tx_hash: 'splice-txid',
+                    amount: -100250,
+                    time_stamp: '0'
+                }),
+                new Transaction({
+                    tx_hash: 'other-txid',
+                    amount: -5000,
+                    time_stamp: '0'
+                })
+            ];
+
+            it("leaves out a listed splice's own transaction", () => {
+                const shown =
+                    ActivityFilterUtils.hideTransactionsShownAsSplices(
+                        spliceItems()
+                    );
+
+                expect(shown).toHaveLength(2);
+                expect(shown[0]).toBeInstanceOf(Splice);
+                expect((shown[1] as Transaction).tx).toBe('other-txid');
+            });
+
+            it('keeps the transaction when splices are filtered out', () => {
+                const filter = getDefaultFilter();
+                filter.splices = false;
+
+                const shown =
+                    ActivityFilterUtils.hideTransactionsShownAsSplices(
+                        ActivityFilterUtils.filterActivities(
+                            spliceItems(),
+                            filter
+                        )
+                    );
+
+                expect(
+                    shown.map((activity) => (activity as Transaction).tx)
+                ).toEqual(['splice-txid', 'other-txid']);
+            });
+        });
+    });
+
     const getDefaultFilter = () =>
         ({
             lightning: true,
             onChain: true,
             cashu: true,
+            splices: true,
             sent: true,
             received: true,
             unpaid: true,
