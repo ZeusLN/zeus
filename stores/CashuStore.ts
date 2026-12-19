@@ -1046,6 +1046,7 @@ export default class CashuStore {
      * Restore v1 legacy proofs from a mint using CDK's restoreFromSeed.
      * This passes the raw v1 seed bytes (lndSeed[32:64]) to CDK's native
      * Rust implementation, which handles all EC crypto natively.
+     * Throws when the mint could not be scanned, so callers can retry it.
      */
     private restoreV1Proofs = async (mintUrl: string): Promise<number> => {
         const lndSeedPhrase = this.settingsStore.seedPhrase;
@@ -1073,7 +1074,7 @@ export default class CashuStore {
                     err
                 );
             }
-            return 0;
+            throw err;
         }
     };
 
@@ -5071,13 +5072,37 @@ export default class CashuStore {
 
                 // One-time v1 legacy restore for mints already in CDK
                 // (handles users who ran a previous CDK build that deleted
-                // local proofs before this fix was applied)
+                // local proofs before this fix was applied). Mints that
+                // fail are kept in a retry list and scanned again on the
+                // next start; the other mints are not scanned again
                 if (this.originalSeedVersion === 'v1' && !this.isOffline) {
-                    const v1RestoreDone = await Storage.getItem(
-                        `${lndDir}-cashu-v1-restore-done`
-                    );
-                    if (!v1RestoreDone) {
-                        for (const mintUrl of this.mintUrls) {
+                    const [v1RestoreDone, storedV1RetryMints] =
+                        await Promise.all([
+                            Storage.getItem(`${lndDir}-cashu-v1-restore-done`),
+                            Storage.getItem(
+                                `${lndDir}-cashu-v1-restore-retry-mints`
+                            )
+                        ]);
+                    let v1RetryMints: string[] = [];
+                    if (storedV1RetryMints) {
+                        try {
+                            const parsed = JSON.parse(storedV1RetryMints);
+                            if (Array.isArray(parsed)) v1RetryMints = parsed;
+                        } catch (e) {
+                            console.warn(
+                                'CDK: Failed to parse v1 restore retry list:',
+                                e
+                            );
+                        }
+                    }
+                    const v1MintsToScan = v1RestoreDone
+                        ? this.mintUrls.filter((mintUrl) =>
+                              v1RetryMints.includes(mintUrl)
+                          )
+                        : this.mintUrls;
+                    if (!v1RestoreDone || v1RetryMints.length > 0) {
+                        const failedV1Mints: string[] = [];
+                        for (const mintUrl of v1MintsToScan) {
                             // Only scan mints that had proofs (counter > 0)
                             const walletId = `${lndDir}==${mintUrl}`;
                             const counter = await Storage.getItem(
@@ -5108,7 +5133,18 @@ export default class CashuStore {
                                     `CDK: v1 restore failed for ${mintUrl}:`,
                                     e
                                 );
+                                failedV1Mints.push(mintUrl);
                             }
+                        }
+                        if (failedV1Mints.length > 0) {
+                            await Storage.setItem(
+                                `${lndDir}-cashu-v1-restore-retry-mints`,
+                                JSON.stringify(failedV1Mints)
+                            );
+                        } else if (storedV1RetryMints) {
+                            await Storage.removeItem(
+                                `${lndDir}-cashu-v1-restore-retry-mints`
+                            );
                         }
                         await Storage.setItem(
                             `${lndDir}-cashu-v1-restore-done`,
