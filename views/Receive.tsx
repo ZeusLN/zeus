@@ -509,9 +509,16 @@ export default class Receive extends React.Component<
             });
         }
 
-        if (autoGenerate) {
+        const satAmountFromRoute = getSatAmount(amount);
+
+        const hasInvalidAmount =
+            !!amount &&
+            new BigNumber(amount).gt(0) &&
+            new BigNumber(satAmountFromRoute).isZero();
+
+        if (autoGenerate && !hasInvalidAmount) {
             this.autoGenerateInvoice(
-                getSatAmount(amount).toString(),
+                satAmountFromRoute.toString(),
                 memo,
                 newExpirySeconds,
                 routeHints,
@@ -3096,10 +3103,16 @@ export default class Receive extends React.Component<
                                                               )
                                                     }
                                                     disabled={
+                                                        (new BigNumber(
+                                                            value || 0
+                                                        ).gt(0) &&
+                                                            new BigNumber(
+                                                                satAmount || 0
+                                                            ).isZero()) ||
                                                         (lspIsActive &&
-                                                            (!satAmount ||
-                                                                satAmount ===
-                                                                    '0')) ||
+                                                            new BigNumber(
+                                                                satAmount || 0
+                                                            ).isZero()) ||
                                                         !expiry
                                                     }
                                                     onPress={() => {
