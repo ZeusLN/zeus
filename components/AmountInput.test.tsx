@@ -344,12 +344,16 @@ describe('AmountInput unit button', () => {
 
 describe('AmountInput units changed outside of the input', () => {
     // A parent that, like PaymentRequest, feeds the reported amount back in
-    // and keeps the reported sats to pay with
-    const renderWithParent = async (amount: string) => {
+    // and keeps the reported sats to pay with. `keep` is the amount it keeps
+    // of a reported one.
+    const renderWithParent = async (
+        amount: string,
+        keep = (reported: string) => reported
+    ) => {
         const parent = { amount, satAmount: '' as string | number };
         const onAmountChange = jest.fn(
             (newAmount: string, satAmount: string | number) => {
-                parent.amount = newAmount;
+                parent.amount = keep(newAmount);
                 parent.satAmount = satAmount;
             }
         );
@@ -520,6 +524,21 @@ describe('AmountInput units changed outside of the input', () => {
         await storeChanged(() => (unitsStore.units = 'sats'));
 
         expect(parent).toEqual({ amount: '0', satAmount: 0 });
+    });
+
+    it('takes the converted digits as a new amount after the parent kept another one', async () => {
+        // a parent that caps the amount at 0.0005 BTC
+        const { parent, storeChanged } = await renderWithParent(
+            '100000',
+            (reported) => (reported === '0.001' ? '0.0005' : reported)
+        );
+        await storeChanged(() => (unitsStore.units = 'BTC'));
+        expect(parent.amount).toBe('0.0005');
+
+        await storeChanged(() => (parent.amount = '0.001'));
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        expect(parent).toEqual({ amount: '100000', satAmount: 100000 });
     });
 
     it('does nothing on a re-render without a unit change', async () => {

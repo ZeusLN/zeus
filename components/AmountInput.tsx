@@ -105,9 +105,10 @@ export default class AmountInput extends React.Component<
     // An outside unit change does not replace it either: fiat digits are
     // rounded to cents, and their sats would drift on every pass.
     private unitChangeSats: string | number;
-    // The digits the last outside unit change reported, until the parent
-    // passes them back as `amount`: that is the report, not an edit. Any
-    // later amount from the parent, even the same digits, is a new one.
+    // The digits the last outside unit change reported, until the next
+    // amount from the parent: if that is the same digits, it is the report
+    // coming back, not an edit. Any later amount, even the same digits, is
+    // a new one.
     private convertedAmount?: string;
 
     constructor(props: any) {
@@ -128,6 +129,7 @@ export default class AmountInput extends React.Component<
 
     setSatAmount = (satAmount: string | number) => {
         this.unitChangeSats = satAmount;
+        this.convertedAmount = undefined;
         this.setState({ satAmount });
     };
 
@@ -145,6 +147,8 @@ export default class AmountInput extends React.Component<
         const unitsChanged = displayUnits !== this.amountUnits;
         this.amountUnits = displayUnits;
         if (amount !== prevProps.amount || forceUnit !== prevProps.forceUnit) {
+            const isReport = amount === this.convertedAmount;
+            this.convertedAmount = undefined;
             if (forceUnit === 'sats' && forceUnit !== prevProps.forceUnit) {
                 const currentSatAmount = getSatAmount(amount || '', forceUnit);
                 this.setSatAmount(currentSatAmount);
@@ -152,9 +156,7 @@ export default class AmountInput extends React.Component<
                 onAmountChange(currentSatAmount.toString(), currentSatAmount);
             } else {
                 const satAmount = getSatAmount(amount || '', forceUnit);
-                if (amount === this.convertedAmount) {
-                    this.convertedAmount = undefined;
-                } else {
+                if (!isReport) {
                     this.unitChangeSats = satAmount;
                 }
                 if (satAmount !== this.state.satAmount) {
