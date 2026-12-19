@@ -18,6 +18,9 @@ export default class CashuInvoice extends BaseModel {
     public state: string;
     // additions
     public mintUrl: string;
+    // failed mint checks in a row while the quote was expired, kept so the
+    // pending sweep can stop on a quote the mint never answers for
+    public checkFailures?: number;
 
     // calculated
     @observable public decoded: any;
@@ -185,6 +188,14 @@ export default class CashuInvoice extends BaseModel {
         }
 
         return getExpiryTimestamp * 1000 <= Date.now();
+    }
+
+    // true once the quote's expiry is more than `seconds` in the past
+    public isExpiredFor(seconds: number): boolean {
+        if (this.fromCDK) return false;
+        const expiryTimestamp = this.getExpiryUnixTimestamp();
+        if (expiryTimestamp == null) return false;
+        return (expiryTimestamp + seconds) * 1000 <= Date.now();
     }
 
     @computed public get isZeusPay(): boolean {
