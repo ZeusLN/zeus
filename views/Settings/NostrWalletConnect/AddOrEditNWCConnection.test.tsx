@@ -87,8 +87,8 @@ const renderScreen = async (
     const ModalStore = { toggleInfoModal: jest.fn() };
     let onFocus: () => void = () => {};
     const NostrWalletConnectStore = {
-        maxBudgetLimit: 0,
-        maxBudgetSource: 'lightning',
+        getMaxBudget: jest.fn(() => 0),
+        isCashuAvailable: false,
         loadMaxBudget: jest.fn(() => Promise.resolve()),
         loadConnections: jest.fn(() => Promise.resolve()),
         getConnection: jest.fn(() => ({
@@ -367,5 +367,77 @@ describe('AddOrEditNWCConnection editing the expiry', () => {
 
         expect(params.expiryPreset).toBe('custom');
         expect(params.customExpiryValue).toBe(3);
+    });
+});
+
+describe('AddOrEditNWCConnection payment source', () => {
+    const renderNew = async (lightning: number, cashu: number) => {
+        const ref = React.createRef<any>();
+        const NostrWalletConnectStore = {
+            getMaxBudget: (source: string) =>
+                source === 'cashu' ? cashu : lightning,
+            isCashuAvailable: true,
+            loadMaxBudget: jest.fn(() => Promise.resolve())
+        };
+        let onFocus: () => void = () => {};
+        await render(
+            <AddOrEditNWCConnection
+                ref={ref}
+                navigation={
+                    {
+                        addListener: jest.fn((_: string, cb: () => void) => {
+                            onFocus = cb;
+                            return jest.fn();
+                        })
+                    } as any
+                }
+                route={{ params: {} } as any}
+                NostrWalletConnectStore={NostrWalletConnectStore as any}
+                ModalStore={{} as any}
+            />
+        );
+        await act(async () => onFocus());
+        return ref;
+    };
+
+    it.each([
+        [0, 500, 'cashu'],
+        [800, 500, 'lightning'],
+        [0, 0, 'lightning']
+    ])(
+        'defaults with %i Lightning and %i Cashu sats to %s',
+        async (lightning, cashu, expected) => {
+            const ref = await renderNew(lightning, cashu);
+
+            expect(ref.current.state.paymentSource).toBe(expected);
+        }
+    );
+
+    it('limits the budget to the picked source and saves it', async () => {
+        const ref = await renderNew(800, 500);
+        await act(async () => ref.current.handleBudgetValueChange(700));
+
+        await act(async () => ref.current.selectPaymentSource('cashu'));
+
+        expect(ref.current.state.maxBudgetLimit).toBe(500);
+        expect(ref.current.state.budgetValue).toBe(500);
+        const params = await ref.current.buildConnectionParams(false);
+        expect(params.paymentSource).toBe('cashu');
+    });
+
+    it('keeps the source of an ecash connection and saves a move back to Lightning', async () => {
+        const { ref } = await renderScreen(
+            NostrConnectUtils.getReadOnlyPermissions(),
+            'wss://relay.example',
+            { paymentSource: 'cashu' }
+        );
+
+        expect(ref.current.state.paymentSource).toBe('cashu');
+        const kept = await ref.current.buildConnectionParams(true, 'id');
+        expect(kept.paymentSource).toBe('cashu');
+
+        await act(async () => ref.current.selectPaymentSource('lightning'));
+        const moved = await ref.current.buildConnectionParams(true, 'id');
+        expect(moved.paymentSource).toBe('lightning');
     });
 });
