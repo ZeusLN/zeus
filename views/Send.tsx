@@ -924,10 +924,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                 >
                     {!!error_msg && !!destination && (
                         <View style={{ marginVertical: 10 }}>
-                            <ErrorMessage
-                                message={error_msg}
-                                mainStyle={{ marginVertical: 10 }}
-                            />
+                            <ErrorMessage message={error_msg} />
                         </View>
                     )}
 

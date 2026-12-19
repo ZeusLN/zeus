@@ -1,11 +1,18 @@
-import React from 'react';
-import { StyleProp, ViewStyle, TouchableOpacity } from 'react-native';
+import React, { useContext, useEffect } from 'react';
+import {
+    LayoutChangeEvent,
+    StyleProp,
+    ViewStyle,
+    TouchableOpacity
+} from 'react-native';
 import { Header, TextProps } from '@rneui/themed';
 import { initialWindowMetrics } from 'react-native-safe-area-context';
 import type { IconObject } from '@rneui/base/dist/Icon/Icon';
+import { NavigationRouteContext } from '@react-navigation/native';
 
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
+import { clearHeaderBottom, setHeaderBottom } from '../utils/HeaderLayoutUtils';
 
 const insets = initialWindowMetrics?.insets ?? {
     top: 0,
@@ -42,6 +49,28 @@ interface HeaderProps {
 }
 
 function ZeusHeader(props: HeaderProps) {
+    // report where this screen's header ends, for the error banner
+    const routeKey = useContext(NavigationRouteContext)?.key;
+    useEffect(
+        () => () => {
+            if (routeKey) clearHeaderBottom(routeKey);
+        },
+        [routeKey]
+    );
+    const onLayout = (event: LayoutChangeEvent) => {
+        if (!routeKey) return;
+        const { y, height } = event.nativeEvent.layout;
+        const target: any = event.currentTarget;
+        if (target?.measureInWindow) {
+            target.measureInWindow(
+                (_x: number, top: number, _w: number, h: number) =>
+                    setHeaderBottom(routeKey, top + h)
+            );
+        } else {
+            setHeaderBottom(routeKey, y + height);
+        }
+    };
+
     const BackButton = (
         onBack?: () => void,
         navigateBackOnBackPress?: boolean
@@ -111,6 +140,7 @@ function ZeusHeader(props: HeaderProps) {
                 height: 50
             }}
             placement={placement}
+            onLayout={onLayout}
             // Disable @rneui safe area handling - we use marginTop for positioning
             // https://github.com/react-native-elements/react-native-elements/issues/3433
             edges={[]}
