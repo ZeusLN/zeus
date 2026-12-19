@@ -1,6 +1,9 @@
 import { action, observable } from 'mobx';
 import { v4 as uuidv4 } from 'uuid';
-import Contact, { normalizeContactData } from '../models/Contact';
+import Contact, {
+    compareContactNames,
+    normalizeContactData
+} from '../models/Contact';
 import Storage from '../storage';
 
 export const LEGACY_CONTACTS_KEY = 'zeus-contacts';
@@ -64,7 +67,7 @@ export default class ContactStore {
                 );
 
                 // Sort the updated contacts alphabetically
-                updatedContacts.sort((a, b) => a.name.localeCompare(b.name));
+                updatedContacts.sort(compareContactNames);
 
                 // Save the updated contacts to encrypted storage
                 await Storage.setItem(CONTACTS_KEY, updatedContacts);
@@ -86,7 +89,7 @@ export default class ContactStore {
                 };
 
                 const updatedContacts = [...existingContacts, newContact].sort(
-                    (a, b) => a.name.localeCompare(b.name)
+                    compareContactNames
                 );
 
                 // Save the updated contacts to encrypted storage

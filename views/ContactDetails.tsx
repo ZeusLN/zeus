@@ -41,7 +41,7 @@ import { localeString } from '../utils/LocaleUtils';
 
 import Storage from '../storage';
 
-import Contact from '../models/Contact';
+import Contact, { compareContactNames } from '../models/Contact';
 
 const AddressRow: React.FC<{
     address: string;
@@ -205,8 +205,8 @@ export default class ContactDetails extends React.Component<
             ? JSON.parse(contactsString)
             : [];
 
-        const updatedContacts = [...existingContacts, newContact].sort((a, b) =>
-            a.name.localeCompare(b.name)
+        const updatedContacts = [...existingContacts, newContact].sort(
+            compareContactNames
         );
 
         await Storage.setItem(CONTACTS_KEY, updatedContacts);

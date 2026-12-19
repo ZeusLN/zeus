@@ -16,6 +16,11 @@ const asStringArray = (value: any): Array<string> =>
         ? value.filter((item: any) => typeof item === 'string')
         : [];
 
+// Stored contacts are not validated on save, so `name` can be missing or not a
+// string (e.g. an older Nostr import); compare such names as empty strings.
+export const compareContactNames = (a: any, b: any): number =>
+    asString(a?.name).localeCompare(asString(b?.name));
+
 // Contacts come from storage, Nostr profiles and zeuscontact: cards, so any
 // field can be missing or of the wrong type. Keep only the known fields,
 // coerced to the types the screens expect.
