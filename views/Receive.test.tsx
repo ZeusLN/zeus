@@ -1634,7 +1634,8 @@ describe('Receive LNURL-withdraw', () => {
             'supportsNestedSegWit',
             'supportsOnchainReceiving',
             'supportsSettingInvoiceExpiration',
-            'supportsTaproot'
+            'supportsTaproot',
+            'supportsP2mr'
         ].forEach(
             (name) => ((BackendUtils as any)[name] = jest.fn(() => false))
         )

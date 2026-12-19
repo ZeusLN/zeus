@@ -3,6 +3,7 @@ import { Platform, ScrollView, Text, View } from 'react-native';
 import { Icon, ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import Clipboard from '@react-native-clipboard/clipboard';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../../components/Header';
@@ -15,6 +16,10 @@ import { localeString } from '../../../utils/LocaleUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
 
 import LdkNode from '../../../ldknode/LdkNodeInjection';
+import type {
+    P2mrSpendPath,
+    ShrincsKeyState
+} from '../../../ldknode/LdkNode.d';
 
 const PERSISTENT_LDK_KEY = 'persistentLdkNodeServicesEnabled';
 
@@ -25,6 +30,10 @@ interface EmbeddedNodeProps {
 
 interface EmbeddedNodeState {
     persistentMode: boolean;
+    p2mrSpendPath: P2mrSpendPath | null;
+    shrincsPublicKey: string | null;
+    shrincsKeyState: ShrincsKeyState | null;
+    shrincsKeyCopied: boolean;
 }
 
 @inject('SettingsStore')
@@ -33,8 +42,12 @@ export default class EmbeddedNode extends React.Component<
     EmbeddedNodeProps,
     EmbeddedNodeState
 > {
-    state = {
-        persistentMode: false
+    state: EmbeddedNodeState = {
+        persistentMode: false,
+        p2mrSpendPath: null,
+        shrincsPublicKey: null,
+        shrincsKeyState: null,
+        shrincsKeyCopied: false
     };
 
     async componentDidMount() {
@@ -42,7 +55,46 @@ export default class EmbeddedNode extends React.Component<
         if (stored === 'true') {
             this.setState({ persistentMode: true });
         }
+        await this.refreshP2mrState();
     }
+
+    refreshP2mrState = async () => {
+        if (this.props.SettingsStore.implementation !== 'ldk-node') return;
+        try {
+            const [p2mrSpendPath, shrincsPublicKey, shrincsKeyState] =
+                await Promise.all([
+                    LdkNode.onchain.p2mrSpendPath(),
+                    LdkNode.onchain.shrincsPublicKey(),
+                    LdkNode.onchain.shrincsKeyState()
+                ]);
+            this.setState({
+                p2mrSpendPath,
+                shrincsPublicKey,
+                shrincsKeyState
+            });
+        } catch (e) {
+            console.warn('LDK Node: failed to load P2MR / SHRINCS state:', e);
+        }
+    };
+
+    formatShrincsKeyState = (state: ShrincsKeyState | null): string => {
+        if (!state) return '';
+        if (state.state === 'stateful') {
+            return localeString(
+                'views.Settings.EmbeddedNode.p2mr.stateStateful',
+                {
+                    remaining: state.remaining,
+                    nextCounter: state.nextCounter
+                }
+            );
+        }
+        if (state.state === 'exhausted') {
+            return localeString(
+                'views.Settings.EmbeddedNode.p2mr.stateExhausted'
+            );
+        }
+        return localeString('views.Settings.EmbeddedNode.p2mr.stateStateless');
+    };
 
     render() {
         const { navigation, SettingsStore } = this.props;
@@ -70,6 +122,183 @@ export default class EmbeddedNode extends React.Component<
                         navigation={navigation}
                     />
                     <ScrollView>
+                        {/* LDK Node: Post-Quantum (P2MR / SHRINCS) */}
+                        {isLdkNode && this.state.p2mrSpendPath !== null && (
+                            <>
+                                <ListItem
+                                    containerStyle={{
+                                        borderBottomWidth: 0,
+                                        backgroundColor: 'transparent'
+                                    }}
+                                >
+                                    <ListItem.Content>
+                                        <ListItem.Title
+                                            style={{
+                                                color: themeColor('text'),
+                                                fontFamily: 'Roboto-Regular'
+                                            }}
+                                        >
+                                            {this.state.p2mrSpendPath ===
+                                            'hybrid'
+                                                ? localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.hybridMode'
+                                                  )
+                                                : localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.useShrincsSpend'
+                                                  )}
+                                        </ListItem.Title>
+                                        <ListItem.Subtitle
+                                            style={{
+                                                color: themeColor(
+                                                    'secondaryText'
+                                                ),
+                                                fontFamily: 'Roboto-Regular'
+                                            }}
+                                        >
+                                            {this.state.p2mrSpendPath ===
+                                            'hybrid'
+                                                ? localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.spendPathHybrid'
+                                                  )
+                                                : this.state.p2mrSpendPath ===
+                                                  'shrincs'
+                                                ? localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.spendPathShrincs'
+                                                  )
+                                                : localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.spendPathEcc'
+                                                  )}
+                                        </ListItem.Subtitle>
+                                    </ListItem.Content>
+                                    {this.state.p2mrSpendPath !== 'hybrid' && (
+                                        <Switch
+                                            value={
+                                                this.state.p2mrSpendPath ===
+                                                'shrincs'
+                                            }
+                                            onValueChange={async (
+                                                useShrincs: boolean
+                                            ) => {
+                                                const previous =
+                                                    this.state.p2mrSpendPath;
+                                                const nextPath: P2mrSpendPath =
+                                                    useShrincs
+                                                        ? 'shrincs'
+                                                        : 'ecc';
+                                                this.setState({
+                                                    p2mrSpendPath: nextPath
+                                                });
+                                                try {
+                                                    await LdkNode.onchain.setP2mrSpendPath(
+                                                        nextPath
+                                                    );
+                                                    await this.refreshP2mrState();
+                                                } catch (e) {
+                                                    console.error(
+                                                        'Failed to switch P2MR spend path:',
+                                                        e
+                                                    );
+                                                    this.setState({
+                                                        p2mrSpendPath: previous
+                                                    });
+                                                }
+                                            }}
+                                        />
+                                    )}
+                                </ListItem>
+                                <ListItem
+                                    containerStyle={{
+                                        backgroundColor: 'transparent'
+                                    }}
+                                    onPress={this.refreshP2mrState}
+                                >
+                                    <ListItem.Content>
+                                        <ListItem.Title
+                                            style={{
+                                                color: themeColor('text'),
+                                                fontFamily: 'Roboto-Regular'
+                                            }}
+                                        >
+                                            {localeString(
+                                                'views.Settings.EmbeddedNode.p2mr.counterState'
+                                            )}
+                                        </ListItem.Title>
+                                        <ListItem.Subtitle
+                                            style={{
+                                                color: themeColor(
+                                                    'secondaryText'
+                                                ),
+                                                fontFamily: 'Roboto-Regular'
+                                            }}
+                                        >
+                                            {this.formatShrincsKeyState(
+                                                this.state.shrincsKeyState
+                                            )}
+                                        </ListItem.Subtitle>
+                                    </ListItem.Content>
+                                </ListItem>
+                                {this.state.shrincsPublicKey && (
+                                    <ListItem
+                                        containerStyle={{
+                                            backgroundColor: 'transparent'
+                                        }}
+                                        onPress={() => {
+                                            if (this.state.shrincsPublicKey) {
+                                                Clipboard.setString(
+                                                    this.state.shrincsPublicKey
+                                                );
+                                                this.setState({
+                                                    shrincsKeyCopied: true
+                                                });
+                                                setTimeout(
+                                                    () =>
+                                                        this.setState({
+                                                            shrincsKeyCopied:
+                                                                false
+                                                        }),
+                                                    2000
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <ListItem.Content>
+                                            <ListItem.Title
+                                                style={{
+                                                    color: themeColor('text'),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                            >
+                                                {this.state.shrincsKeyCopied
+                                                    ? localeString(
+                                                          'components.CopyButton.copied'
+                                                      )
+                                                    : localeString(
+                                                          'views.Settings.EmbeddedNode.p2mr.publicKey'
+                                                      )}
+                                            </ListItem.Title>
+                                            <ListItem.Subtitle
+                                                style={{
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    ),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                                numberOfLines={1}
+                                                ellipsizeMode="middle"
+                                            >
+                                                {this.state.shrincsPublicKey}
+                                            </ListItem.Subtitle>
+                                        </ListItem.Content>
+                                        <Icon
+                                            name="content-copy"
+                                            size={18}
+                                            color={themeColor('secondaryText')}
+                                        />
+                                    </ListItem>
+                                )}
+                            </>
+                        )}
+
                         {/* LDK Node: Esplora Server */}
                         {isLdkNode && (
                             <ListItem

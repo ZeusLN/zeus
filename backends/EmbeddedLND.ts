@@ -707,6 +707,7 @@ export default class EmbeddedLND extends LND {
     supportsAddressTypeSelection = () => true;
     supportsNestedSegWit = () => true;
     supportsTaproot = () => this.supports('v0.15.0');
+    supportsP2mr = () => false;
     supportsBumpFee = () => true;
     supportsFlowLSP = () => true;
     supportsNetworkInfo = () => true;

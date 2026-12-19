@@ -271,6 +271,7 @@ class BackendUtils {
     supportsAddressTypeSelection = () =>
         this.call('supportsAddressTypeSelection');
     supportsTaproot = () => this.call('supportsTaproot');
+    supportsP2mr = () => this.call('supportsP2mr');
     supportsBumpFee = () => this.call('supportsBumpFee');
     supportsOnchainSendFeeRate = () => this.call('supportsOnchainSendFeeRate');
     supportsChannelOpenFeeRate = () => this.call('supportsChannelOpenFeeRate');

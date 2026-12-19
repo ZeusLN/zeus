@@ -1630,12 +1630,7 @@ export default class WalletConfiguration extends React.Component<
             await stopLdkNode();
 
             const ldkNodeDir = uuidv4();
-            const networkType = network as
-                | 'mainnet'
-                | 'testnet'
-                | 'signet'
-                | 'regtest'
-                | 'mutinynet';
+            const networkType = network as SupportedNetwork;
 
             // Get LSPS1 config from settings based on network
             const { SettingsStore } = this.props;
@@ -2242,7 +2237,9 @@ export default class WalletConfiguration extends React.Component<
                                                 }}
                                                 values={EMBEDDED_NODE_NETWORK_KEYS.filter(
                                                     (k) =>
-                                                        k.value !== 'mutinynet'
+                                                        k.value !==
+                                                            'mutinynet' &&
+                                                        k.value !== 'shrincsnet'
                                                 )}
                                             />
                                         )}

@@ -9,6 +9,32 @@
 
 export type Network = 'bitcoin' | 'testnet' | 'signet' | 'regtest';
 
+export type OnchainAddressType = 'p2wpkh' | 'p2mr';
+
+export type P2mrDescriptorPolicy = 'hybrid' | 'dual_leaf';
+
+export type P2mrSpendPath = 'hybrid' | 'shrincs' | 'ecc';
+
+export interface P2mrWalletConfig {
+    descriptorPolicy?: P2mrDescriptorPolicy;
+    defaultSpendPath: P2mrSpendPath;
+    shrincsTreeDepth: number;
+    registerFreshShrincsState: boolean;
+}
+
+export type ShrincsKeyState =
+    | {
+          state: 'stateful';
+          nextCounter: number;
+          remaining: number;
+      }
+    | {
+          state: 'stateless';
+      }
+    | {
+          state: 'exhausted';
+      };
+
 export type PaymentDirection = 'inbound' | 'outbound';
 
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
@@ -444,6 +470,13 @@ export interface ILdkNodeModule {
     setNetwork(network: Network): Promise<void>;
     setStorageDirPath(path: string): Promise<void>;
     setEsploraServer(serverUrl: string): Promise<void>;
+    setElectrumServer(serverUrl: string): Promise<void>;
+    setP2mrWallet(
+        descriptorPolicy: P2mrDescriptorPolicy,
+        defaultSpendPath: P2mrSpendPath,
+        shrincsTreeDepth: number,
+        registerFreshShrincsState: boolean
+    ): Promise<void>;
     setGossipSourceRgs(rgsServerUrl: string): Promise<void>;
     setPathfindingScoresSource(url: string): Promise<void>;
     setGossipSourceP2p(): Promise<void>;
@@ -533,6 +566,18 @@ export interface ILdkNodeModule {
 
     // On-chain Methods
     newOnchainAddress(): Promise<string>;
+    newOnchainAddressWithType(
+        addressType: OnchainAddressType
+    ): Promise<{ address: string }>;
+    p2mrSpendPath(): Promise<{ spendPath: P2mrSpendPath | null }>;
+    setP2mrSpendPath(spendPath: P2mrSpendPath): Promise<void>;
+    shrincsPublicKey(): Promise<{ publicKey: string | null }>;
+    shrincsKeyState(): Promise<
+        | { state: 'stateful'; nextCounter: number; remaining: number }
+        | { state: 'stateless' }
+        | { state: 'exhausted' }
+        | { state: null }
+    >;
     sendToOnchainAddress(address: string, amountSats: number): Promise<string>;
     sendAllToOnchainAddress(
         address: string,

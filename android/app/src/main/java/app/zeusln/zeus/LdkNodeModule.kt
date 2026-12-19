@@ -43,6 +43,8 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     // Stored builder settings (not part of Config)
     private var storedEsploraServerUrl: String? = null
+    private var storedElectrumServerUrl: String? = null
+    private var storedP2mrWalletConfig: P2mrWalletConfig? = null
     private var storedRgsServerUrl: String? = null
     private var storedScorerUrl: String? = null
     private var storedLsps1NodeId: PublicKey? = null
@@ -77,6 +79,8 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         storedListeningAddresses = null
         storedTrustedPeers0conf = emptyList()
         storedEsploraServerUrl = null
+        storedElectrumServerUrl = null
+        storedP2mrWalletConfig = null
         storedRgsServerUrl = null
         storedScorerUrl = null
         storedLsps1NodeId = null
@@ -152,10 +156,70 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         try {
             val builder = this.builder ?: throw Exception("Builder not initialized")
             this.storedEsploraServerUrl = serverUrl
+            this.storedElectrumServerUrl = null
             builder.setChainSourceEsplora(serverUrl, createEsploraSyncConfig())
             promise.resolve(null)
         } catch (e: Exception) {
             promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun setElectrumServer(serverUrl: String, promise: Promise) {
+        try {
+            val builder = this.builder ?: throw Exception("Builder not initialized")
+            this.storedElectrumServerUrl = serverUrl
+            this.storedEsploraServerUrl = null
+            builder.setChainSourceElectrum(serverUrl, createElectrumSyncConfig())
+            promise.resolve(null)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun setP2mrWallet(
+        descriptorPolicy: String,
+        defaultSpendPath: String,
+        shrincsTreeDepth: Int,
+        registerFreshShrincsState: Boolean,
+        promise: Promise
+    ) {
+        try {
+            val builder = this.builder ?: throw Exception("Builder not initialized")
+            if (shrincsTreeDepth < 1 || shrincsTreeDepth > 16) {
+                throw Exception("Invalid SHRINCS tree depth: $shrincsTreeDepth")
+            }
+            val policyEnum = parseP2mrDescriptorPolicy(descriptorPolicy)
+            val spendPathEnum = parseP2mrSpendPath(defaultSpendPath)
+            val p2mrConfig = P2mrWalletConfig(
+                descriptorPolicy = policyEnum,
+                defaultSpendPath = spendPathEnum,
+                shrincsTreeDepth = shrincsTreeDepth.toUByte(),
+                registerFreshShrincsState = registerFreshShrincsState
+            )
+            this.storedP2mrWalletConfig = p2mrConfig
+            builder.setP2mrWallet(p2mrConfig)
+            promise.resolve(null)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    private fun parseP2mrDescriptorPolicy(policy: String): P2mrDescriptorPolicy {
+        return when (policy.lowercase()) {
+            "hybrid" -> P2mrDescriptorPolicy.HYBRID
+            "dual_leaf", "dualleaf" -> P2mrDescriptorPolicy.DUAL_LEAF
+            else -> throw Exception("Unknown P2MR descriptor policy: $policy")
+        }
+    }
+
+    private fun parseP2mrSpendPath(spendPath: String): P2mrSpendPath {
+        return when (spendPath.lowercase()) {
+            "hybrid" -> P2mrSpendPath.HYBRID
+            "shrincs" -> P2mrSpendPath.SHRINCS
+            "ecc" -> P2mrSpendPath.ECC
+            else -> throw Exception("Unknown P2MR spend path: $spendPath")
         }
     }
 
@@ -596,9 +660,19 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
 
     private fun applyBuilderSettings(builder: Builder) {
-        this.storedEsploraServerUrl?.let {
+        this.storedElectrumServerUrl?.let {
+            Log.d("LdkNodeModule", "applyBuilderSettings: Electrum server = $it")
+            builder.setChainSourceElectrum(it, createElectrumSyncConfig())
+        } ?: this.storedEsploraServerUrl?.let {
             Log.d("LdkNodeModule", "applyBuilderSettings: Esplora server = $it")
             builder.setChainSourceEsplora(it, createEsploraSyncConfig())
+        }
+        this.storedP2mrWalletConfig?.let {
+            Log.d(
+                "LdkNodeModule",
+                "applyBuilderSettings: P2MR wallet enabled (depth=${it.shrincsTreeDepth}, registerFresh=${it.registerFreshShrincsState})"
+            )
+            builder.setP2mrWallet(it)
         }
         this.storedRgsServerUrl?.let {
             Log.d("LdkNodeModule", "applyBuilderSettings: RGS server = $it")
@@ -633,6 +707,16 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     private fun createEsploraSyncConfig(): EsploraSyncConfig {
         return EsploraSyncConfig(
+            backgroundSyncConfig = BackgroundSyncConfig(
+                onchainWalletSyncIntervalSecs = 60UL,
+                lightningWalletSyncIntervalSecs = 60UL,
+                feeRateCacheUpdateIntervalSecs = 600UL
+            )
+        )
+    }
+
+    private fun createElectrumSyncConfig(): ElectrumSyncConfig {
+        return ElectrumSyncConfig(
             backgroundSyncConfig = BackgroundSyncConfig(
                 onchainWalletSyncIntervalSecs = 60UL,
                 lightningWalletSyncIntervalSecs = 60UL,
@@ -1175,6 +1259,102 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             val address = onchain.newAddress()
             val result = Arguments.createMap().apply {
                 putString("address", address)
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun newOnchainAddressWithType(addressType: String, promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val typeEnum = when (addressType.lowercase()) {
+                "p2wpkh" -> OnchainAddressType.P2WPKH
+                "p2mr" -> OnchainAddressType.P2MR
+                else -> throw Exception("Unknown on-chain address type: $addressType")
+            }
+            val address = node.onchainPayment().newAddressWithType(typeEnum)
+            val result = Arguments.createMap().apply {
+                putString("address", address)
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun p2mrSpendPath(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val spendPath = node.onchainPayment().p2mrSpendPath()
+            val result = Arguments.createMap().apply {
+                when (spendPath) {
+                    P2mrSpendPath.HYBRID -> putString("spendPath", "hybrid")
+                    P2mrSpendPath.SHRINCS -> putString("spendPath", "shrincs")
+                    P2mrSpendPath.ECC -> putString("spendPath", "ecc")
+                    null -> putNull("spendPath")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun setP2mrSpendPath(spendPath: String, promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            node.onchainPayment().setP2mrSpendPath(parseP2mrSpendPath(spendPath))
+            promise.resolve(null)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun shrincsPublicKey(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val pk = node.onchainPayment().shrincsPublicKey()
+            val result = Arguments.createMap().apply {
+                if (pk != null) {
+                    putString("publicKey", pk)
+                } else {
+                    putNull("publicKey")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun shrincsKeyState(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val state = node.onchainPayment().shrincsKeyState()
+            val result = Arguments.createMap().apply {
+                when (state) {
+                    is ShrincsKeyState.Stateful -> {
+                        putString("state", "stateful")
+                        putDouble("nextCounter", state.nextCounter.toDouble())
+                        putDouble("remaining", state.remaining.toDouble())
+                    }
+                    is ShrincsKeyState.Stateless -> {
+                        putString("state", "stateless")
+                    }
+                    is ShrincsKeyState.Exhausted -> {
+                        putString("state", "exhausted")
+                    }
+                    null -> {
+                        putNull("state")
+                    }
+                }
             }
             promise.resolve(result)
         } catch (e: Exception) {

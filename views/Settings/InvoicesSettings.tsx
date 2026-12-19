@@ -71,8 +71,17 @@ export default class InvoicesSettings extends React.Component<
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
 
+        const configuredAddressType = settings?.invoices?.addressType;
+        const resolvedAddressType = BackendUtils.supportsP2mr()
+            ? configuredAddressType === '0' || configuredAddressType === '5'
+                ? configuredAddressType
+                : '5'
+            : configuredAddressType === '5'
+            ? '0'
+            : configuredAddressType || '0';
+
         this.setState({
-            addressType: settings?.invoices?.addressType || '0',
+            addressType: resolvedAddressType,
             memo: settings?.invoices?.memo || '',
             receiverName: settings?.invoices?.receiverName || '',
             expiry: settings?.invoices?.expiry || '1',
@@ -145,6 +154,14 @@ export default class InvoicesSettings extends React.Component<
                 key: localeString('views.Receive.p2trKey'),
                 value: '4',
                 description: localeString('views.Receive.p2trDescription')
+            });
+        }
+
+        if (BackendUtils.supportsP2mr()) {
+            ADDRESS_TYPES.push({
+                key: localeString('views.Receive.p2mrKey'),
+                value: '5',
+                description: localeString('views.Receive.p2mrDescription')
             });
         }
 

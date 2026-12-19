@@ -1454,6 +1454,7 @@ export default class LightningNodeConnect {
     supportsAddressTypeSelection = () => true;
     supportsNestedSegWit = () => true;
     supportsTaproot = () => this.supports('v0.15.0');
+    supportsP2mr = () => false;
     supportsBumpFee = () => true;
     supportsOnchainSendFeeRate = () => true;
     supportsChannelOpenFeeRate = () => true;

@@ -898,7 +898,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             | 'mainnet'
                             | 'testnet'
                             | 'signet'
-                            | 'regtest',
+                            | 'regtest'
+                            | 'mutinynet'
+                            | 'shrincsnet',
                         esploraServerUrl: ldkEsploraServer,
                         rgsServerUrl: ldkRgsServer,
                         scorerUrl:
