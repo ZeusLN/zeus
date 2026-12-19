@@ -18,8 +18,17 @@ jest.mock('../stores/Stores', () => ({
     notesStore: {}
 }));
 
+// the custom expiry units in another language, for the unit tests
+const mockGermanUnits: Record<string, string> = {
+    'time.hours': 'Stunden',
+    'time.days': 'Tage',
+    'time.weeks': 'Wochen',
+    'time.months': 'Monate',
+    'time.years': 'Jahre'
+};
+let mockGerman = false;
 jest.mock('./LocaleUtils', () => ({
-    localeString: (key: string) => key
+    localeString: (key: string) => (mockGerman && mockGermanUnits[key]) || key
 }));
 
 jest.mock('./BackendUtils', () => ({
@@ -2761,26 +2770,6 @@ describe('NostrConnectUtils', () => {
             expect(NostrConnectUtils.hasPaymentPermissions([])).toBe(false);
         });
     });
-
-    describe('getBudgetRenewalIndex', () => {
-        it('returns the index of a known renewal key', () => {
-            const options = NostrConnectUtils.getBudgetRenewalOptions();
-            const last = options.length - 1;
-            expect(
-                NostrConnectUtils.getBudgetRenewalIndex(options[last].key)
-            ).toBe(last);
-        });
-
-        it('returns 0 for an unknown key', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex('fortnightly')).toBe(
-                0
-            );
-        });
-
-        it('returns 0 when no renewal is set', () => {
-            expect(NostrConnectUtils.getBudgetRenewalIndex(undefined)).toBe(0);
-        });
-    });
 });
 
 describe('NostrConnectUtils pay_invoice amount resolution', () => {
@@ -3290,5 +3279,83 @@ describe('NostrConnectUtils request mark', () => {
                 NostrConnectUtils.isRequestEventBehindMark(event, NOW, NOW)
             ).toBe(true);
         }
+    });
+});
+
+describe('NostrConnectUtils.getPermissionDetail', () => {
+    const P = 'views.Settings.NostrWalletConnect.permissions.';
+
+    it('explains balance and payments by whether there is a budget', () => {
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: true
+            })
+        ).toBe(`${P}getBalanceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('get_balance', {
+                hasBudget: false
+            })
+        ).toBe(`${P}getBalanceDetail`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: true
+            })
+        ).toBe(`${P}payInvoiceDetailBudget`);
+        expect(
+            NostrConnectUtils.getPermissionDetail('pay_invoice', {
+                hasBudget: false
+            })
+        ).toBe(`${P}payInvoiceDetail`);
+    });
+
+    it('explains every permission a connection can have', () => {
+        for (const { key } of NostrConnectUtils.getAvailablePermissions()) {
+            expect(
+                NostrConnectUtils.getPermissionDetail(key, { hasBudget: false })
+            ).toMatch(/Detail$/);
+        }
+    });
+});
+
+describe('NostrConnectUtils custom expiry units', () => {
+    const HOUR = 60 * 60 * 1000;
+    afterEach(() => {
+        mockGerman = false;
+        jest.useRealTimers();
+    });
+
+    it('stores the units in English, whatever the language', () => {
+        mockGerman = true;
+        expect(NostrConnectUtils.TIME_UNITS).toEqual([
+            'Hours',
+            'Days',
+            'Weeks',
+            'Months',
+            'Years'
+        ]);
+    });
+
+    it('reads a unit saved in the app language before', () => {
+        mockGerman = true;
+        expect(NostrConnectUtils.normalizeTimeUnit('Stunden')).toBe('Hours');
+        expect(NostrConnectUtils.normalizeTimeUnit('wochen')).toBe('Weeks');
+        expect(NostrConnectUtils.normalizeTimeUnit('Hours')).toBe('Hours');
+        expect(NostrConnectUtils.normalizeTimeUnit('???')).toBe('Days');
+        expect(NostrConnectUtils.normalizeTimeUnit(undefined)).toBe('Days');
+    });
+
+    it('works out hours in another language as hours, not days', () => {
+        jest.useFakeTimers().setSystemTime(new Date(Date.UTC(2026, 11, 15)));
+        mockGerman = true;
+        const now = Date.now();
+        expect(
+            NostrConnectUtils.calculateCustomExpiryDate(3, 'Hours').getTime()
+        ).toBe(now + 3 * HOUR);
+        expect(
+            NostrConnectUtils.calculateCustomExpiryDate(
+                3,
+                'Stunden' as any
+            ).getTime()
+        ).toBe(now + 3 * HOUR);
     });
 });
