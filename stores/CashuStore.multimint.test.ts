@@ -1425,6 +1425,210 @@ describe('CashuStore multi-mint payment (payLnInvoiceFromEcash)', () => {
         ]);
     });
 
+    // CDK has no timeout on the melt call. A part whose mint stopped
+    // answering kept the payment, and MultimintPayment, on Sending.
+    describe('a part whose melt call does not return in time', () => {
+        // Resolves the melt call of a mint that has not returned yet
+        let finishMelt: Record<string, (result: any) => void> = {};
+
+        // Melts the mints in `stalled` until finishMelt, the others pay
+        const stallMelts = (stalled: string[]) =>
+            cdk.melt.mockImplementation((mintUrl: string) =>
+                stalled.includes(mintUrl)
+                    ? new Promise((resolve) => (finishMelt[mintUrl] = resolve))
+                    : Promise.resolve(paid(546, 1))
+            );
+
+        const settle = async () => {
+            for (let i = 0; i < 100; i++) await Promise.resolve();
+        };
+
+        const held = (store: CashuStore) => ({
+            quotes: [...(store as any).meltsInProgress],
+            hashes: [...(store as any).paymentHashesInFlight]
+        });
+
+        beforeEach(() => {
+            finishMelt = {};
+        });
+
+        afterEach(() => {
+            jest.clearAllTimers();
+            jest.useRealTimers();
+        });
+
+        it('waits 60 s for the part', async () => {
+            const { store, plan } = await regularPlannedStore();
+            stallMelts([A]);
+            jest.useFakeTimers();
+            let done = false;
+            const paying = store
+                .payLnInvoiceFromEcash({ plan })
+                .then(() => (done = true));
+
+            await jest.advanceTimersByTimeAsync(59_999);
+            expect(done).toBe(false);
+            expect(store.paymentError).toBe(false);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await paying;
+            expect(done).toBe(true);
+        });
+
+        // The issue's case: multi-mint on, two mints selected, one funded
+        it('ends a regular-melt payment in flight at 60 s, with the quote and the payment hash held', async () => {
+            const { store, plan } = await regularPlannedStore();
+            stallMelts([A]);
+            jest.useFakeTimers();
+            const onProgress = jest.fn();
+
+            const paying = store.payLnInvoiceFromEcash({ plan, onProgress });
+            await jest.advanceTimersByTimeAsync(60_000);
+            const result = await paying;
+
+            expect(result).toBeUndefined();
+            expect(store.paymentSuccess).toBe(false);
+            expect(store.paymentErrorMsg).toBe(
+                'stores.CashuStore.paymentInFlight'
+            );
+            expect(store.payments!.map((p) => [p.status, p.mintUrl])).toEqual([
+                ['IN_FLIGHT', A]
+            ]);
+            expect(pendingQuotes(store)).toEqual([`regular-${A}`]);
+            expect(held(store)).toEqual({
+                quotes: [`regular-${A}`],
+                hashes: [PAYMENT_HASH]
+            });
+            const final = onProgress.mock.calls.at(-1)[0];
+            expect(final.step).toBe(MultinutPaymentStep.FAILED);
+            expect(final.mints[0]).toMatchObject({
+                status: MintPaymentStatus.IN_FLIGHT,
+                error: 'stores.CashuStore.paymentInFlight'
+            });
+        });
+
+        it('reports the paid part and the stalled MPP part in flight at 60 s', async () => {
+            const { store, plan } = await plannedStore();
+            stallMelts([B]);
+            jest.useFakeTimers();
+            const onProgress = jest.fn();
+
+            const paying = store.payLnInvoiceFromEcash({ plan, onProgress });
+            await jest.advanceTimersByTimeAsync(60_000);
+            await paying;
+
+            expect(store.paymentSuccess).toBe(true);
+            // B's fee is not known until its melt call returns
+            expect(store.paymentFee).toBeUndefined();
+            expect(
+                store.payments!.map((p) => [p.mintUrl, p.isInTransit])
+            ).toEqual([
+                [B, true],
+                [A, false]
+            ]);
+            expect(pendingQuotes(store)).toEqual([`cdk-mpp-${B}`]);
+            const final = onProgress.mock.calls.at(-1)[0];
+            expect(final.step).toBe(MultinutPaymentStep.COMPLETE);
+            expect(final.mints.map((m: any) => [m.mintUrl, m.status])).toEqual([
+                [A, MintPaymentStatus.SUCCESS],
+                [B, MintPaymentStatus.IN_FLIGHT]
+            ]);
+        });
+
+        it('records the part with its fee when its melt call returns paid, then releases the quote and the payment hash', async () => {
+            const { store, plan } = await plannedStore();
+            stallMelts([B]);
+            jest.useFakeTimers();
+
+            const paying = store.payLnInvoiceFromEcash({ plan });
+            await jest.advanceTimersByTimeAsync(60_000);
+            await paying;
+
+            finishMelt[B](paid(454, 2));
+            await settle();
+
+            expect(
+                store.payments!.map((p) => [
+                    p.mintUrl,
+                    p.isInTransit,
+                    p.fee,
+                    !!p.fee_unknown,
+                    p.payment_preimage
+                ])
+            ).toEqual([
+                [B, false, 2, false, PREIMAGE],
+                [A, false, 1, false, PREIMAGE]
+            ]);
+            expect(store.pendingMelts).toEqual([]);
+            expect(held(store)).toEqual({ quotes: [], hashes: [] });
+        });
+
+        it('does not melt the invoice again while the melt call is out', async () => {
+            const { store, plan } = await regularPlannedStore();
+            stallMelts([A]);
+            jest.useFakeTimers();
+
+            const paying = store.payLnInvoiceFromEcash({ plan });
+            await jest.advanceTimersByTimeAsync(60_000);
+            await paying;
+
+            await store.payLnInvoiceFromEcash({ plan });
+
+            expect(cdk.melt).toHaveBeenCalledTimes(1);
+            expect(store.payments).toHaveLength(1);
+        });
+
+        it('keeps the payment hash until the melt call of every stalled part has returned', async () => {
+            const { store, plan } = await plannedStore();
+            stallMelts([A, B]);
+            jest.useFakeTimers();
+
+            const paying = store.payLnInvoiceFromEcash({ plan });
+            await jest.advanceTimersByTimeAsync(60_000);
+            await paying;
+
+            finishMelt[A](paid(546, 1));
+            await settle();
+            expect(held(store)).toEqual({
+                quotes: [`cdk-mpp-${B}`],
+                hashes: [PAYMENT_HASH]
+            });
+
+            finishMelt[B](paid(454, 2));
+            await settle();
+            expect(held(store)).toEqual({ quotes: [], hashes: [] });
+        });
+
+        it('reports the part in flight when the mint does not answer the check after its melt throws', async () => {
+            const { store, plan } = await regularPlannedStore();
+            cdk.melt.mockRejectedValue(new Error('connection lost'));
+            cdk.checkMeltQuote.mockReturnValue(new Promise(() => {}));
+            jest.useFakeTimers();
+            const onProgress = jest.fn();
+            let done = false;
+            const paying = store
+                .payLnInvoiceFromEcash({ plan, onProgress })
+                .then(() => (done = true));
+
+            await jest.advanceTimersByTimeAsync(9_999);
+            expect(done).toBe(false);
+
+            await jest.advanceTimersByTimeAsync(1);
+            await paying;
+
+            expect(store.paymentErrorMsg).toBe(
+                'stores.CashuStore.paymentInFlight'
+            );
+            expect(store.payments!.map((p) => [p.status, p.mintUrl])).toEqual([
+                ['IN_FLIGHT', A]
+            ]);
+            expect(pendingQuotes(store)).toEqual([`regular-${A}`]);
+            const final = onProgress.mock.calls.at(-1)[0];
+            expect(final.step).toBe(MultinutPaymentStep.FAILED);
+            expect(final.mints[0].status).toBe(MintPaymentStatus.IN_FLIGHT);
+        });
+    });
+
     it.each([
         [
             'settled paid',
