@@ -455,6 +455,14 @@ describe('mayHaveBeenSent', () => {
         expect(mayHaveBeenSent(error, 'lnd')).toBe(false);
     });
 
+    // nitro-tor 0.6.x's texts, still matched as a fallback
+    it.each([
+        ['Tor not running', 'Tor service not running'],
+        ['Tor not initialized', 'Tor library not initialized']
+    ])('is false for nitro-tor 0.6.x: %s', (_, message) => {
+        expect(mayHaveBeenSent(new Error(message), 'lnd')).toBe(false);
+    });
+
     it.each([
         [
             'a connection closed mid-request over Tor',
