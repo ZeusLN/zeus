@@ -133,6 +133,10 @@ describe('findSentTransaction', () => {
     });
 });
 
+// as nitro-tor 1.x rejects Tor.http.request
+const torError = (code: string, message: string) =>
+    Object.assign(new Error(message), { name: 'TorError', code });
+
 describe('mayHaveBeenSent', () => {
     const rpcError = (code: string, desc: string) =>
         new Error(`rpc error: code = ${code} desc = ${desc}`);
@@ -423,28 +427,78 @@ describe('mayHaveBeenSent', () => {
         }
     );
 
+    it.each(['lnd', 'cln-rest'])(
+        'is false on %s when Tor is not running',
+        (implementation) => {
+            expect(
+                mayHaveBeenSent(
+                    torError('NOT_RUNNING', 'Tor is not running'),
+                    implementation
+                )
+            ).toBe(false);
+        }
+    );
+
     it.each([
-        ['Tor not running', 'Tor service not running'],
-        ['Tor not initialized', 'Tor library not initialized'],
+        [
+            'a request Tor refuses',
+            torError('INVALID_REQUEST', 'timeoutMs must be a positive integer')
+        ],
         [
             'a failed connect over Tor',
-            'Request failed: error sending request for url (https://abc.onion:8080/v1/transactions): error trying to connect: socks connect error: Host unreachable'
+            torError(
+                'HTTP_TRANSPORT_ERROR',
+                'HTTP request failed: error sending request for url (https://abc.onion:8080/v1/transactions): error trying to connect: socks connect error: Host unreachable'
+            )
         ]
-    ])('is false for %s', (_, message) => {
+    ])('is false for %s', (_, error) => {
+        expect(mayHaveBeenSent(error, 'lnd')).toBe(false);
+    });
+
+    // nitro-tor 0.6.x's texts, still matched as a fallback
+    it.each([
+        ['Tor not running', 'Tor service not running'],
+        ['Tor not initialized', 'Tor library not initialized']
+    ])('is false for nitro-tor 0.6.x: %s', (_, message) => {
         expect(mayHaveBeenSent(new Error(message), 'lnd')).toBe(false);
     });
 
     it.each([
         [
             'a connection closed mid-request over Tor',
-            'Request failed: error sending request for url (https://abc.onion:8080/v1/transactions): connection closed before message completed'
+            torError(
+                'HTTP_TRANSPORT_ERROR',
+                'HTTP request failed: error sending request for url (https://abc.onion:8080/v1/transactions): connection closed before message completed'
+            )
         ],
         [
             'a timeout over Tor',
-            'Request failed: error sending request for url (https://abc.onion:8080/v1/transactions): operation timed out'
+            torError(
+                'HTTP_TIMEOUT',
+                'HTTP request failed: error sending request for url (https://abc.onion:8080/v1/transactions): operation timed out'
+            )
+        ],
+        [
+            'Tor stopping mid-request',
+            torError(
+                'TOR_STOPPED',
+                'Tor stopped before the HTTP request completed'
+            )
         ]
-    ])('is true for %s', (_, message) => {
-        expect(mayHaveBeenSent(new Error(message), 'lnd')).toBe(true);
+    ])('is true for %s', (_, error) => {
+        expect(mayHaveBeenSent(error, 'lnd')).toBe(true);
+    });
+
+    // as TorUtils tags a failed Tor.daemon.start(): the tag wins over the code
+    it('is false for TOR_STOPPED tagged as not sent', () => {
+        expect(
+            mayHaveBeenSent(
+                markRequestNotSent(
+                    torError('TOR_STOPPED', 'Tor stopped during startup')
+                ),
+                'lnd'
+            )
+        ).toBe(false);
     });
 });
 
@@ -546,4 +600,25 @@ describe('isNodeAnswer', () => {
     ])('does not count %s', (_, implementation, error) => {
         expect(isNodeAnswer(error, implementation)).toBe(false);
     });
+
+    // nitro-tor's own failures, including those mayHaveBeenSent reads as
+    // not sent: doTorRequest throws the node's HTTP answers as plain Errors
+    it.each([
+        ['lnd', 'NOT_RUNNING', 'Tor is not running'],
+        ['cln-rest', 'NOT_RUNNING', 'Tor is not running'],
+        ['lndhub', 'NOT_RUNNING', 'Tor is not running'],
+        ['lnd', 'INVALID_REQUEST', 'timeoutMs must be a positive integer'],
+        [
+            'cln-rest',
+            'HTTP_TRANSPORT_ERROR',
+            'HTTP request failed: error sending request for url (https://abc.onion:3010/v1/pay): error trying to connect: socks connect error: Host unreachable'
+        ]
+    ])(
+        'does not count a TorError on %s (%s)',
+        (implementation, code, message) => {
+            expect(isNodeAnswer(torError(code, message), implementation)).toBe(
+                false
+            );
+        }
+    );
 });

@@ -117,6 +117,10 @@ const clnError = (message: string) =>
 const gatewayError = (code: number, status: number, message: string) =>
     markRestErrorResponse(new Error(message), code, status);
 
+// nitro-tor 1.x rejects a failed request over Tor with a TorError
+const torError = (code: string, message: string) =>
+    Object.assign(new Error(message), { name: 'TorError', code });
+
 // runs the send, then every lookup and the 5s waits between them
 const settle = async () => {
     for (let i = 0; i < 4; i++) await jest.advanceTimersByTimeAsync(5000);
@@ -514,6 +518,14 @@ describe('TransactionsStore.sendCoins', () => {
                 "Cloudflare's 520 over REST",
                 'lnd',
                 markHttpStatus(new Error('error code: 520'), 520)
+            ],
+            [
+                'Tor stopping mid-request',
+                'lnd',
+                torError(
+                    'TOR_STOPPED',
+                    'Tor stopped before the HTTP request completed'
+                )
             ]
         ])(
             'reports a send found after %s as sent',
@@ -584,7 +596,11 @@ describe('TransactionsStore.sendCoins', () => {
                     )
                 )
             ],
-            ['Tor not running', 'lnd', new Error('Tor service not running')],
+            [
+                'Tor not running',
+                'lnd',
+                torError('NOT_RUNNING', 'Tor is not running')
+            ],
             [
                 'a CLN refusal over Tor',
                 'cln-rest',

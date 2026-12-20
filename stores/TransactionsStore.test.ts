@@ -1622,6 +1622,26 @@ describe('TransactionsStore failed payment message after tracking', () => {
         expect(store.payment_error).toBeNull();
     });
 
+    it('shows a generic failure, not the Tor error, for a reasonless record after Tor was not running', async () => {
+        // nitro-tor's own refusal, not the node's answer
+        (BackendUtils.payLightningInvoice as jest.Mock).mockRejectedValue(
+            Object.assign(new Error('Tor is not running'), {
+                name: 'TorError',
+                code: 'NOT_RUNNING'
+            })
+        );
+        (BackendUtils.lookupPayment as jest.Mock).mockResolvedValue(
+            failedRecord()
+        );
+
+        const store = newStore('cln-rest');
+        store.sendPayment({ payment_request: 'lnbc1fake' });
+        await flush();
+
+        expect(store.status).toBe('FAILED');
+        expect(store.error_msg).toBe('error.sendingPayment');
+    });
+
     // Alby Hub sends a routing failure as INTERNAL, a code it also uses
     // after its own timeout: the backend tags it as a reply, not as an
     // answer
