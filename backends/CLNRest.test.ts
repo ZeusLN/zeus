@@ -83,6 +83,49 @@ describe('CLNRest.getURL', () => {
             ).toBe('https://node.example.com/v1/route');
         });
     });
+
+    // #5584: the server address may carry a path (accepted since #2594);
+    // the port belongs on the host, before that path
+    describe('server address with a path', () => {
+        it('puts the port between the host and the path', () => {
+            expect(url('https://example.com/lnd', 3010)).toBe(
+                'https://example.com:3010/lnd/v1/route'
+            );
+            expect(url('example.com/lnd', 3010)).toBe(
+                'https://example.com:3010/lnd/v1/route'
+            );
+            expect(url('https://192.168.1.5/lnd', 3010)).toBe(
+                'https://192.168.1.5:3010/lnd/v1/route'
+            );
+            expect(url('https://[2001:db8::1]/lnd', 3010)).toBe(
+                'https://[2001:db8::1]:3010/lnd/v1/route'
+            );
+        });
+
+        it('drops a trailing slash after the path', () => {
+            expect(url('https://example.com/lnd/', 3010)).toBe(
+                'https://example.com:3010/lnd/v1/route'
+            );
+        });
+
+        it('does the same for ws URLs', () => {
+            expect(url('https://example.com/lnd', 3010, true)).toBe(
+                'wss://example.com:3010/lnd/v1/route'
+            );
+        });
+
+        it('keeps a path stored in the port field working', () => {
+            expect(url('https://example.com', '3010/lnd')).toBe(
+                'https://example.com:3010/lnd/v1/route'
+            );
+        });
+
+        it('leaves a path-only address without a port unchanged', () => {
+            expect(url('https://example.com/lnd')).toBe(
+                'https://example.com/lnd/v1/route'
+            );
+        });
+    });
 });
 
 describe('CLNRest.watchInvoicePaid', () => {
