@@ -13,11 +13,16 @@ import Switch from '../../../components/Switch';
 import SettingsStore from '../../../stores/SettingsStore';
 
 import { localeString } from '../../../utils/LocaleUtils';
+import {
+    formatPqOnionMode,
+    formatPqTransportMode
+} from '../../../utils/ChannelCryptoUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
 
 import LdkNode from '../../../ldknode/LdkNodeInjection';
 import type {
     P2mrSpendPath,
+    PqP2pConfig,
     ShrincsKeyState
 } from '../../../ldknode/LdkNode.d';
 
@@ -34,6 +39,11 @@ interface EmbeddedNodeState {
     shrincsPublicKey: string | null;
     shrincsKeyState: ShrincsKeyState | null;
     shrincsKeyCopied: boolean;
+    pqP2pConfig: PqP2pConfig | null;
+    pqMlkemPubkey: string | null;
+    pqMlkemKeyCopied: boolean;
+    pqGossipPubkey: string | null;
+    pqGossipKeyCopied: boolean;
 }
 
 @inject('SettingsStore')
@@ -47,7 +57,28 @@ export default class EmbeddedNode extends React.Component<
         p2mrSpendPath: null,
         shrincsPublicKey: null,
         shrincsKeyState: null,
-        shrincsKeyCopied: false
+        shrincsKeyCopied: false,
+        pqP2pConfig: null,
+        pqMlkemPubkey: null,
+        pqMlkemKeyCopied: false,
+        pqGossipPubkey: null,
+        pqGossipKeyCopied: false
+    };
+
+    private copyTimeouts: Array<ReturnType<typeof setTimeout>> = [];
+
+    componentWillUnmount() {
+        this.copyTimeouts.forEach(clearTimeout);
+        this.copyTimeouts = [];
+    }
+
+    private scheduleCopiedReset = (
+        field: 'shrincsKeyCopied' | 'pqMlkemKeyCopied' | 'pqGossipKeyCopied'
+    ) => {
+        const timer = setTimeout(() => {
+            this.setState({ [field]: false } as any);
+        }, 2000);
+        this.copyTimeouts.push(timer);
     };
 
     async componentDidMount() {
@@ -61,16 +92,28 @@ export default class EmbeddedNode extends React.Component<
     refreshP2mrState = async () => {
         if (this.props.SettingsStore.implementation !== 'ldk-node') return;
         try {
-            const [p2mrSpendPath, shrincsPublicKey, shrincsKeyState] =
-                await Promise.all([
-                    LdkNode.onchain.p2mrSpendPath(),
-                    LdkNode.onchain.shrincsPublicKey(),
-                    LdkNode.onchain.shrincsKeyState()
-                ]);
+            const [
+                p2mrSpendPath,
+                shrincsPublicKey,
+                shrincsKeyState,
+                pqP2pConfig,
+                pqMlkemPubkey,
+                pqGossipPubkey
+            ] = await Promise.all([
+                LdkNode.onchain.p2mrSpendPath(),
+                LdkNode.onchain.shrincsPublicKey(),
+                LdkNode.onchain.shrincsKeyState(),
+                LdkNode.node.pqP2pConfig().catch(() => null),
+                LdkNode.node.pqMlkemPubkey().catch(() => null),
+                LdkNode.node.pqGossipPubkey().catch(() => null)
+            ]);
             this.setState({
                 p2mrSpendPath,
                 shrincsPublicKey,
-                shrincsKeyState
+                shrincsKeyState,
+                pqP2pConfig,
+                pqMlkemPubkey,
+                pqGossipPubkey
             });
         } catch (e) {
             console.warn('LDK Node: failed to load P2MR / SHRINCS state:', e);
@@ -165,12 +208,18 @@ export default class EmbeddedNode extends React.Component<
                                                 ? localeString(
                                                       'views.Settings.EmbeddedNode.p2mr.spendPathShrincs'
                                                   )
+                                                : this.state.p2mrSpendPath ===
+                                                  'p521'
+                                                ? localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.spendPathP521'
+                                                  )
                                                 : localeString(
                                                       'views.Settings.EmbeddedNode.p2mr.spendPathEcc'
                                                   )}
                                         </ListItem.Subtitle>
                                     </ListItem.Content>
-                                    {this.state.p2mrSpendPath !== 'hybrid' && (
+                                    {(this.state.p2mrSpendPath === 'shrincs' ||
+                                        this.state.p2mrSpendPath === 'ecc') && (
                                         <Switch
                                             value={
                                                 this.state.p2mrSpendPath ===
@@ -250,13 +299,8 @@ export default class EmbeddedNode extends React.Component<
                                                 this.setState({
                                                     shrincsKeyCopied: true
                                                 });
-                                                setTimeout(
-                                                    () =>
-                                                        this.setState({
-                                                            shrincsKeyCopied:
-                                                                false
-                                                        }),
-                                                    2000
+                                                this.scheduleCopiedReset(
+                                                    'shrincsKeyCopied'
                                                 );
                                             }
                                         }}
@@ -287,6 +331,196 @@ export default class EmbeddedNode extends React.Component<
                                                 ellipsizeMode="middle"
                                             >
                                                 {this.state.shrincsPublicKey}
+                                            </ListItem.Subtitle>
+                                        </ListItem.Content>
+                                        <Icon
+                                            name="content-copy"
+                                            size={18}
+                                            color={themeColor('secondaryText')}
+                                        />
+                                    </ListItem>
+                                )}
+                                {this.state.pqP2pConfig &&
+                                    (this.state.pqP2pConfig.transportMode !==
+                                        'classical_only' ||
+                                        this.state.pqP2pConfig.onionMode !==
+                                            'classical_only') && (
+                                        <>
+                                            <ListItem
+                                                containerStyle={{
+                                                    backgroundColor:
+                                                        'transparent'
+                                                }}
+                                            >
+                                                <ListItem.Content>
+                                                    <ListItem.Title
+                                                        style={{
+                                                            color: themeColor(
+                                                                'text'
+                                                            ),
+                                                            fontFamily:
+                                                                'Roboto-Regular'
+                                                        }}
+                                                    >
+                                                        {localeString(
+                                                            'views.Settings.EmbeddedNode.pq.transportPolicy'
+                                                        )}
+                                                    </ListItem.Title>
+                                                    <ListItem.Subtitle
+                                                        style={{
+                                                            color: themeColor(
+                                                                'secondaryText'
+                                                            ),
+                                                            fontFamily:
+                                                                'Roboto-Regular'
+                                                        }}
+                                                    >
+                                                        {formatPqTransportMode(
+                                                            this.state
+                                                                .pqP2pConfig
+                                                                .transportMode
+                                                        )}
+                                                    </ListItem.Subtitle>
+                                                </ListItem.Content>
+                                            </ListItem>
+                                            <ListItem
+                                                containerStyle={{
+                                                    backgroundColor:
+                                                        'transparent'
+                                                }}
+                                            >
+                                                <ListItem.Content>
+                                                    <ListItem.Title
+                                                        style={{
+                                                            color: themeColor(
+                                                                'text'
+                                                            ),
+                                                            fontFamily:
+                                                                'Roboto-Regular'
+                                                        }}
+                                                    >
+                                                        {localeString(
+                                                            'views.Settings.EmbeddedNode.pq.onionPolicy'
+                                                        )}
+                                                    </ListItem.Title>
+                                                    <ListItem.Subtitle
+                                                        style={{
+                                                            color: themeColor(
+                                                                'secondaryText'
+                                                            ),
+                                                            fontFamily:
+                                                                'Roboto-Regular'
+                                                        }}
+                                                    >
+                                                        {formatPqOnionMode(
+                                                            this.state
+                                                                .pqP2pConfig
+                                                                .onionMode
+                                                        )}
+                                                    </ListItem.Subtitle>
+                                                </ListItem.Content>
+                                            </ListItem>
+                                        </>
+                                    )}
+                                {this.state.pqMlkemPubkey && (
+                                    <ListItem
+                                        containerStyle={{
+                                            backgroundColor: 'transparent'
+                                        }}
+                                        onPress={() => {
+                                            if (this.state.pqMlkemPubkey) {
+                                                Clipboard.setString(
+                                                    this.state.pqMlkemPubkey
+                                                );
+                                                this.setState({
+                                                    pqMlkemKeyCopied: true
+                                                });
+                                                this.scheduleCopiedReset(
+                                                    'pqMlkemKeyCopied'
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <ListItem.Content>
+                                            <ListItem.Title
+                                                style={{
+                                                    color: themeColor('text'),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                            >
+                                                {this.state.pqMlkemKeyCopied
+                                                    ? localeString(
+                                                          'components.CopyButton.copied'
+                                                      )
+                                                    : localeString(
+                                                          'views.Settings.EmbeddedNode.pq.mlkemPubkey'
+                                                      )}
+                                            </ListItem.Title>
+                                            <ListItem.Subtitle
+                                                style={{
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    ),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                                numberOfLines={1}
+                                                ellipsizeMode="middle"
+                                            >
+                                                {this.state.pqMlkemPubkey}
+                                            </ListItem.Subtitle>
+                                        </ListItem.Content>
+                                        <Icon
+                                            name="content-copy"
+                                            size={18}
+                                            color={themeColor('secondaryText')}
+                                        />
+                                    </ListItem>
+                                )}
+                                {this.state.pqGossipPubkey && (
+                                    <ListItem
+                                        containerStyle={{
+                                            backgroundColor: 'transparent'
+                                        }}
+                                        onPress={() => {
+                                            if (this.state.pqGossipPubkey) {
+                                                Clipboard.setString(
+                                                    this.state.pqGossipPubkey
+                                                );
+                                                this.setState({
+                                                    pqGossipKeyCopied: true
+                                                });
+                                                this.scheduleCopiedReset(
+                                                    'pqGossipKeyCopied'
+                                                );
+                                            }
+                                        }}
+                                    >
+                                        <ListItem.Content>
+                                            <ListItem.Title
+                                                style={{
+                                                    color: themeColor('text'),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                            >
+                                                {this.state.pqGossipKeyCopied
+                                                    ? localeString(
+                                                          'components.CopyButton.copied'
+                                                      )
+                                                    : localeString(
+                                                          'views.Settings.EmbeddedNode.pq.gossipPubkey'
+                                                      )}
+                                            </ListItem.Title>
+                                            <ListItem.Subtitle
+                                                style={{
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    ),
+                                                    fontFamily: 'Roboto-Regular'
+                                                }}
+                                                numberOfLines={1}
+                                                ellipsizeMode="middle"
+                                            >
+                                                {this.state.pqGossipPubkey}
                                             </ListItem.Subtitle>
                                         </ListItem.Content>
                                         <Icon

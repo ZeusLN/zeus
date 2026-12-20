@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 
 import { Body } from '../../components/text/Body';
 import { BalanceBar } from '../../components/Channels/BalanceBar';
@@ -36,7 +36,10 @@ export function ChannelItem({
     selected,
     highlightLabels,
     isBelowReserve,
-    statusSuffix
+    statusSuffix,
+    cryptoTypeBadge,
+    cryptoTypeColor,
+    isTruc
 }: {
     title?: string;
     secondTitle?: string;
@@ -57,6 +60,9 @@ export function ChannelItem({
     highlightLabels?: boolean;
     isBelowReserve?: boolean;
     statusSuffix?: string;
+    cryptoTypeBadge?: string | null;
+    cryptoTypeColor?: string | null;
+    isTruc?: boolean;
 }) {
     const { settings } = settingsStore;
     const { privacy } = settings;
@@ -145,6 +151,33 @@ export function ChannelItem({
                             style={{ marginRight: 5 }}
                         />
                         <Body small={true}>{pendingTimelock}</Body>
+                    </View>
+                ) : null}
+                {cryptoTypeBadge ? (
+                    <View
+                        style={{
+                            borderWidth: 1,
+                            borderColor:
+                                cryptoTypeColor || themeColor('highlight'),
+                            borderRadius: 10,
+                            paddingHorizontal: 7,
+                            paddingVertical: 2,
+                            marginRight: 6,
+                            alignSelf: 'center'
+                        }}
+                    >
+                        <Text
+                            style={{
+                                fontFamily: 'Roboto-Regular',
+                                fontSize: 11,
+                                color:
+                                    cryptoTypeColor || themeColor('highlight')
+                            }}
+                        >
+                            {isTruc
+                                ? `${cryptoTypeBadge} · TRUC`
+                                : cryptoTypeBadge}
+                        </Text>
                     </View>
                 ) : null}
                 {expirationStatus && <Tag status={expirationStatus} />}

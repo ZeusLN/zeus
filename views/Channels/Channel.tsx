@@ -36,6 +36,10 @@ import PrivacyUtils from '../../utils/PrivacyUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import {
+    needsShrincsFundingRotation,
+    usesShrincsFundingKey
+} from '../../utils/ChannelCryptoUtils';
+import {
     formatLeaseDuration,
     getLeaseDisplay,
     getRenewalInfo
@@ -277,7 +281,13 @@ export default class ChannelView extends React.Component<
             zero_conf,
             getCommitmentType,
             pending_htlcs,
-            blocks_til_maturity
+            blocks_til_maturity,
+            channel_crypto_type,
+            is_truc,
+            funding_gen,
+            shrincs_funding_remaining,
+            channelCryptoDetailLabel,
+            isPostQuantum
         } = channel as ClosedChannel;
 
         // The node closed this channel although the close request reported
@@ -724,6 +734,66 @@ export default class ChannelView extends React.Component<
                                     'views.Channel.commitmentType'
                                 )}
                                 value={getCommitmentType}
+                            />
+                        )}
+                        {channelCryptoDetailLabel && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.cryptoType'
+                                )}
+                                value={
+                                    is_truc
+                                        ? `${channelCryptoDetailLabel} (TRUC v3)`
+                                        : channelCryptoDetailLabel
+                                }
+                                color={isPostQuantum ? '#7b61ff' : undefined}
+                            />
+                        )}
+                        {(isPostQuantum || (funding_gen ?? 0) > 0) && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.fundingGen'
+                                )}
+                                value={`Gen ${funding_gen ?? 0}`}
+                            />
+                        )}
+                        {usesShrincsFundingKey(channel_crypto_type) && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.shrincsFundingState'
+                                )}
+                                value={
+                                    shrincs_funding_remaining == null
+                                        ? localeString(
+                                              'views.Channel.shrincsFundingStateless'
+                                          )
+                                        : needsShrincsFundingRotation(
+                                              channel_crypto_type,
+                                              shrincs_funding_remaining
+                                          )
+                                        ? localeString(
+                                              'views.Channel.shrincsFundingRotateWarning',
+                                              {
+                                                  remaining:
+                                                      shrincs_funding_remaining
+                                              }
+                                          )
+                                        : localeString(
+                                              'views.Channel.shrincsFundingRemaining',
+                                              {
+                                                  remaining:
+                                                      shrincs_funding_remaining
+                                              }
+                                          )
+                                }
+                                color={
+                                    needsShrincsFundingRotation(
+                                        channel_crypto_type,
+                                        shrincs_funding_remaining
+                                    )
+                                        ? '#f59e0b'
+                                        : undefined
+                                }
                             />
                         )}
                         {chain_hash && (

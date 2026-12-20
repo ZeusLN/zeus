@@ -201,6 +201,9 @@ export default class ChannelsPane extends React.PureComponent<
                         sendingCapacity={item.sendingCapacity}
                         largestTotal={largestChannelSats}
                         isBelowReserve={item.isBelowReserve}
+                        cryptoTypeBadge={item.channelCryptoBadgeLabel}
+                        cryptoTypeColor={item.channelCryptoBadgeColor}
+                        isTruc={item.is_truc}
                     />
                 </TouchableHighlight>
             );
@@ -261,6 +264,9 @@ export default class ChannelsPane extends React.PureComponent<
                             : undefined
                     }
                     isBelowReserve={item.isBelowReserve}
+                    cryptoTypeBadge={item.channelCryptoBadgeLabel}
+                    cryptoTypeColor={item.channelCryptoBadgeColor}
+                    isTruc={item.is_truc}
                     statusSuffix={(() => {
                         // At the required depth the count no longer moves,
                         // so say what the channel waits for instead

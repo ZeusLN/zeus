@@ -249,3 +249,32 @@ describe('Channel isWaitingForPeer', () => {
         expect(channel.isWaitingForPeer).toBe(false);
     });
 });
+
+describe('Channel PQ / Hashstone crypto type helpers', () => {
+    it('exposes badge and detail labels for PQ channels and stays silent for p2wsh', () => {
+        const classical = new Channel({ channel_crypto_type: 'p2wsh' });
+        expect(classical.isPostQuantum).toBe(false);
+        expect(classical.channelCryptoBadgeLabel).toBeNull();
+        expect(classical.channelCryptoDetailLabel).toBe('P2WSH (SegWit v0)');
+
+        const hybrid = new Channel({
+            channel_crypto_type: 'p2mr_hybrid',
+            is_truc: true,
+            funding_gen: 1,
+            shrincs_funding_remaining: 240
+        });
+        expect(hybrid.isPostQuantum).toBe(true);
+        expect(hybrid.channelCryptoBadgeLabel).toBe('PQ Hybrid');
+        expect(hybrid.channelCryptoBadgeColor).toBe('#7b61ff');
+        expect(hybrid.channelCryptoDetailLabel).toContain('SHRINCS');
+
+        const triple = new Channel({
+            channel_crypto_type: 'p2mr_triple_bagged',
+            is_truc: true,
+            funding_gen: 2,
+            shrincs_funding_remaining: 12
+        });
+        expect(triple.isPostQuantum).toBe(true);
+        expect(triple.channelCryptoBadgeLabel).toBe('PQ Triple');
+    });
+});
