@@ -1472,12 +1472,15 @@ export default class TransactionsStore {
     //
     // `rejectionMessage` is the node's own message when it rejected the
     // send. It stays on screen if the record only says the payment failed,
-    // since it says why and the record does not.
+    // since it says why and the record does not. `recipientRejected` says
+    // that rejection came from the recipient, which such a record can't
+    // say either.
     private trackPaymentToTerminal = async (
         seq: number,
         neverDispatchedAfter: number | null,
         requiredNotFound: number = PAYMENT_TRACK_MAX_NOT_FOUND,
-        rejectionMessage?: string
+        rejectionMessage?: string,
+        recipientRejected = false
     ) => {
         if (this.trackingSeq === seq) return;
         const payment_hash = this.inFlightPaymentHash;
@@ -1563,7 +1566,10 @@ export default class TransactionsStore {
                             this.settingsStore.implementation
                         )
                     ) {
-                        this.showFailureWithoutReason(rejectionMessage);
+                        this.showFailureWithoutReason(
+                            rejectionMessage,
+                            recipientRejected
+                        );
                     }
                     return;
                 }
@@ -1666,13 +1672,19 @@ export default class TransactionsStore {
 
     // A failed record with no reason would leave the send screen with only
     // an error title (or LDK Node's generic text). Show the node's own
-    // rejection instead when there was one, else a generic failure.
+    // rejection instead when there was one, else a generic failure. A
+    // rejection by the recipient is shown as one again: paying the same
+    // invoice again fails the same way.
     @action
-    private showFailureWithoutReason = (rejectionMessage?: string) => {
+    private showFailureWithoutReason = (
+        rejectionMessage?: string,
+        recipientRejected = false
+    ) => {
         this.error = true;
         this.payment_error = null;
         this.error_msg =
             rejectionMessage || localeString('error.sendingPayment');
+        if (recipientRejected) this.paymentRejectedByRecipient = true;
     };
 
     @action
@@ -1993,15 +2005,20 @@ export default class TransactionsStore {
             // records a payment before dispatching it, so one no-record
             // answer shows it was never sent. A transport failure may
             // still deliver the request, so it needs repeated answers.
-            // The node's or wallet's own message is kept for a record
-            // that only says the payment failed; a transport error is not.
+            // A record that only says the payment failed keeps what the
+            // node's or wallet's own answer said: its message, and whether
+            // the recipient rejected the payment. A transport error says
+            // neither.
+            const nodeAnswer = isNodeAnswer(
+                err,
+                this.settingsStore.implementation
+            );
             this.trackPaymentToTerminal(
                 seq,
                 Date.now(),
                 isNodeResponse(err) ? 1 : PAYMENT_TRACK_MAX_NOT_FOUND,
-                isNodeAnswer(err, this.settingsStore.implementation)
-                    ? message
-                    : undefined
+                nodeAnswer ? message : undefined,
+                nodeAnswer && isRecipientRejection(err)
             );
         } else {
             this.clearPaymentInFlight(seq);
