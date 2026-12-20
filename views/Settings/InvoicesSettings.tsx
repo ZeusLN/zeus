@@ -73,10 +73,12 @@ export default class InvoicesSettings extends React.Component<
 
         const configuredAddressType = settings?.invoices?.addressType;
         const resolvedAddressType = BackendUtils.supportsP2mr()
-            ? configuredAddressType === '0' || configuredAddressType === '5'
+            ? configuredAddressType === '0' ||
+              configuredAddressType === '5' ||
+              configuredAddressType === '6'
                 ? configuredAddressType
-                : '5'
-            : configuredAddressType === '5'
+                : '0'
+            : configuredAddressType === '5' || configuredAddressType === '6'
             ? '0'
             : configuredAddressType || '0';
 
@@ -163,6 +165,11 @@ export default class InvoicesSettings extends React.Component<
                 value: '5',
                 description: localeString('views.Receive.p2mrDescription')
             });
+            ADDRESS_TYPES.push({
+                key: localeString('views.Receive.p2mrTripleKey'),
+                value: '6',
+                description: localeString('views.Receive.p2mrTripleDescription')
+            });
         }
 
         const SettingsButton = () => (
@@ -175,7 +182,7 @@ export default class InvoicesSettings extends React.Component<
         );
 
         const baseModalHeight = 300;
-        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 50;
+        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 70;
         const modalHeight = baseModalHeight + ADDRESS_TYPES.length * itemHeight;
 
         return (

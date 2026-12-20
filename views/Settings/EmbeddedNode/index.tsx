@@ -182,7 +182,9 @@ export default class EmbeddedNode extends React.Component<
                                             }}
                                         >
                                             {this.state.p2mrSpendPath ===
-                                            'hybrid'
+                                                'hybrid' ||
+                                            this.state.p2mrSpendPath ===
+                                                'triple_bagged'
                                                 ? localeString(
                                                       'views.Settings.EmbeddedNode.p2mr.hybridMode'
                                                   )
@@ -202,6 +204,11 @@ export default class EmbeddedNode extends React.Component<
                                             'hybrid'
                                                 ? localeString(
                                                       'views.Settings.EmbeddedNode.p2mr.spendPathHybrid'
+                                                  )
+                                                : this.state.p2mrSpendPath ===
+                                                  'triple_bagged'
+                                                ? localeString(
+                                                      'views.Settings.EmbeddedNode.p2mr.spendPathTripleBagged'
                                                   )
                                                 : this.state.p2mrSpendPath ===
                                                   'shrincs'

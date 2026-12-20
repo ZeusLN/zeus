@@ -319,9 +319,13 @@ export default class Receive extends React.Component<
         const configured =
             route.params?.addressType || settings?.invoices?.addressType;
         if (BackendUtils.supportsP2mr()) {
-            return configured === '0' || configured === '5' ? configured : '5';
+            return configured === '0' ||
+                configured === '5' ||
+                configured === '6'
+                ? configured
+                : '0';
         }
-        if (configured === '5') {
+        if (configured === '5' || configured === '6') {
             return '0';
         }
         return configured || '0';
@@ -1310,6 +1314,11 @@ export default class Receive extends React.Component<
                 value: '5',
                 description: localeString('views.Receive.p2mrDescription')
             });
+            ADDRESS_TYPES.push({
+                key: localeString('views.Receive.p2mrTripleKey'),
+                value: '6',
+                description: localeString('views.Receive.p2mrTripleDescription')
+            });
         }
 
         const unifiedButton = () => (
@@ -1569,8 +1578,11 @@ export default class Receive extends React.Component<
                 (BackendUtils.supportsBolt11BlindedRoutes() && !lspIsActive));
 
         const baseModalHeight = 300;
-        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 50;
-        const modalHeight = baseModalHeight + ADDRESS_TYPES.length * itemHeight;
+        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 70;
+        const modalHeight = Math.min(
+            baseModalHeight + ADDRESS_TYPES.length * itemHeight,
+            Math.floor(Dimensions.get('window').height * 0.72)
+        );
 
         const showButtonGroup =
             !belowDustLimit &&

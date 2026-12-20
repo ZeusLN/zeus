@@ -1686,3 +1686,54 @@ describe('Receive LNURL-withdraw', () => {
         expect(text).not.toContain('faucet.example');
     });
 });
+
+describe('Receive P2MR address types', () => {
+    const makeP2mrView = (configuredAddressType?: string) => {
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: {},
+            SettingsStore: {
+                settings: configuredAddressType
+                    ? { invoices: { addressType: configuredAddressType } }
+                    : {}
+            },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = { ...view.state, initialLoad: false };
+        return view;
+    };
+
+    afterEach(() => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => false);
+    });
+
+    it('defaults to SegWit (0) even when P2MR is supported, and exposes double- and triple-bagged options', () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => true);
+        const view = makeP2mrView();
+
+        expect((view as any).getAddressType()).toBe('0');
+
+        const rendered = strings(view.render()).join('\n');
+        expect(rendered).toContain('views.Receive.p2wkhKey');
+        expect(rendered).toContain('views.Receive.p2mrKey');
+        expect(rendered).toContain('views.Receive.p2mrTripleKey');
+    });
+
+    it('honors configured double-bagged (5) and triple-bagged (6) when P2MR is supported', () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => true);
+
+        expect((makeP2mrView('5') as any).getAddressType()).toBe('5');
+        expect((makeP2mrView('6') as any).getAddressType()).toBe('6');
+    });
+
+    it('falls back to SegWit (0) for P2MR address types when P2MR is not supported', () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => false);
+
+        expect((makeP2mrView('5') as any).getAddressType()).toBe('0');
+        expect((makeP2mrView('6') as any).getAddressType()).toBe('0');
+    });
+});

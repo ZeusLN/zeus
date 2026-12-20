@@ -1179,16 +1179,27 @@ export default class LdkNode {
 
     /**
      * Get new on-chain address.
-     * Supports ZEUS address type codes: '0' (P2WPKH) and '5' (P2MR, BIP 360).
+     * Supports ZEUS address type codes: '0' (P2WPKH, default),
+     * '5' (P2MR double-bagged: SHRINCS + secp256k1), and
+     * '6' (P2MR triple-bagged: SHRINCS + P-521 + secp256k1).
      */
     getNewAddress = async (req?: { type?: string }): Promise<any> => {
         const type = req?.type;
+        const normalized = type?.toLowerCase();
         let address: string;
-        if (type === '5' || type?.toLowerCase() === 'p2mr') {
+        if (
+            type === '6' ||
+            normalized === 'p2mr_triple_bagged' ||
+            normalized === 'p2mrtriplebagged'
+        ) {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2mr_triple_bagged'
+            );
+        } else if (type === '5' || normalized === 'p2mr') {
             address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
                 'p2mr'
             );
-        } else if (type === '0' || type?.toLowerCase() === 'p2wpkh') {
+        } else if (type === '0' || normalized === 'p2wpkh') {
             address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
                 'p2wpkh'
             );
