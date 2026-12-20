@@ -488,6 +488,18 @@ describe('mayHaveBeenSent', () => {
     ])('is true for %s', (_, error) => {
         expect(mayHaveBeenSent(error, 'lnd')).toBe(true);
     });
+
+    // as TorUtils tags a failed Tor.daemon.start(): the tag wins over the code
+    it('is false for TOR_STOPPED tagged as not sent', () => {
+        expect(
+            mayHaveBeenSent(
+                markRequestNotSent(
+                    torError('TOR_STOPPED', 'Tor stopped during startup')
+                ),
+                'lnd'
+            )
+        ).toBe(false);
+    });
 });
 
 // For a failed payment record without a reason: is the rejection's text the
