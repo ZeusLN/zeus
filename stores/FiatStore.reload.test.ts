@@ -32,7 +32,11 @@ const ZEUS_RATES = [
 ];
 
 // Every request stays open until the test answers it
-let requests: { url: string; answer: () => void; fail: () => void }[];
+let requests: {
+    url: string;
+    answer: (rate?: number) => void;
+    fail: () => void;
+}[];
 
 const requested = () =>
     requests.map(({ url }) =>
@@ -44,8 +48,8 @@ const flush = async () => {
 };
 
 // Answers request n, then lets getFiatRates finish what follows it
-const answer = async (n: number) => {
-    requests[n].answer();
+const answer = async (n: number, rate?: number) => {
+    requests[n].answer(rate);
     await flush();
 };
 
@@ -80,15 +84,17 @@ beforeEach(() => {
                 requests.push({
                     url,
                     fail: () => reject(new Error('Network request failed')),
-                    answer: () =>
+                    answer: (rate?: number) =>
                         resolve({
                             info: () => ({ status: 200 }),
                             json: () =>
                                 url.includes('yadio')
                                     ? {
-                                          rate: url.includes('/EUR/')
-                                              ? 95000
-                                              : 105000
+                                          rate:
+                                              rate ??
+                                              (url.includes('/EUR/')
+                                                  ? 95000
+                                                  : 105000)
                                       }
                                     : ZEUS_RATES
                         })
@@ -326,10 +332,11 @@ describe('FiatStore.getFiatRates from Yadio when rates are already loaded', () =
 
         store.getFiatRates();
         await flush();
-        await answer(1);
+        await answer(1, 110000);
 
         expect(requested()).toEqual(['yadio USD', 'yadio USD']);
         expect(codes(store)).toEqual(['USD']);
+        expect(store.fiatRates![0].rate).toBe(110000);
     });
 
     it('adds no row when the request for a new currency fails', async () => {
