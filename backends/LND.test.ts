@@ -165,7 +165,10 @@ describe('LND.getURL', () => {
             );
         });
 
-        it('drops a trailing slash after the path', () => {
+        it('drops a trailing slash after the host or the path', () => {
+            expect(url('https://example.com/', 8443)).toBe(
+                'https://example.com:8443/v1/route'
+            );
             expect(url('https://example.com/lnd/', 8443)).toBe(
                 'https://example.com:8443/lnd/v1/route'
             );
@@ -180,6 +183,9 @@ describe('LND.getURL', () => {
         it('keeps a path stored in the port field working', () => {
             expect(url('https://example.com', '8443/lnd')).toBe(
                 'https://example.com:8443/lnd/v1/route'
+            );
+            expect(url('https://example.com', '8443/')).toBe(
+                'https://example.com:8443/v1/route'
             );
         });
 

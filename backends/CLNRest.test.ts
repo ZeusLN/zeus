@@ -102,7 +102,10 @@ describe('CLNRest.getURL', () => {
             );
         });
 
-        it('drops a trailing slash after the path', () => {
+        it('drops a trailing slash after the host or the path', () => {
+            expect(url('https://example.com/', 3010)).toBe(
+                'https://example.com:3010/v1/route'
+            );
             expect(url('https://example.com/lnd/', 3010)).toBe(
                 'https://example.com:3010/lnd/v1/route'
             );
@@ -117,6 +120,9 @@ describe('CLNRest.getURL', () => {
         it('keeps a path stored in the port field working', () => {
             expect(url('https://example.com', '3010/lnd')).toBe(
                 'https://example.com:3010/lnd/v1/route'
+            );
+            expect(url('https://example.com', '3010/')).toBe(
+                'https://example.com:3010/v1/route'
             );
         });
 
