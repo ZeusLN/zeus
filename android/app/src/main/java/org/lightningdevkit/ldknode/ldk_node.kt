@@ -14174,7 +14174,8 @@ public object FfiConverterTypeOfferAmount : FfiConverterRustBuffer<OfferAmount>{
 enum class OnchainAddressType {
     
     P2WPKH,
-    P2MR;
+    P2MR,
+    P2MR_TRIPLE_BAGGED;
     companion object
 }
 
@@ -14204,6 +14205,7 @@ public object FfiConverterTypeOnchainAddressType: FfiConverterRustBuffer<Onchain
 enum class P2mrDescriptorPolicy {
     
     HYBRID,
+    TRIPLE_BAGGED,
     DUAL_LEAF,
     HASHSTONE_THREE_LEAF;
     companion object
@@ -14235,6 +14237,7 @@ public object FfiConverterTypeP2mrDescriptorPolicy: FfiConverterRustBuffer<P2mrD
 enum class P2mrSpendPath {
     
     HYBRID,
+    TRIPLE_BAGGED,
     SHRINCS,
     ECC,
     P521;

@@ -10229,6 +10229,7 @@ public enum OnchainAddressType {
     
     case p2wpkh
     case p2mr
+    case p2mrTripleBagged
 }
 
 
@@ -10246,6 +10247,8 @@ public struct FfiConverterTypeOnchainAddressType: FfiConverterRustBuffer {
         
         case 2: return .p2mr
         
+        case 3: return .p2mrTripleBagged
+        
         default: throw UniffiInternalError.unexpectedEnumCase
         }
     }
@@ -10260,6 +10263,10 @@ public struct FfiConverterTypeOnchainAddressType: FfiConverterRustBuffer {
         
         case .p2mr:
             writeInt(&buf, Int32(2))
+        
+        
+        case .p2mrTripleBagged:
+            writeInt(&buf, Int32(3))
         
         }
     }
@@ -10292,6 +10299,7 @@ extension OnchainAddressType: Equatable, Hashable {}
 public enum P2mrDescriptorPolicy {
     
     case hybrid
+    case tripleBagged
     case dualLeaf
     case hashstoneThreeLeaf
 }
@@ -10309,9 +10317,11 @@ public struct FfiConverterTypeP2mrDescriptorPolicy: FfiConverterRustBuffer {
         
         case 1: return .hybrid
         
-        case 2: return .dualLeaf
+        case 2: return .tripleBagged
         
-        case 3: return .hashstoneThreeLeaf
+        case 3: return .dualLeaf
+        
+        case 4: return .hashstoneThreeLeaf
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -10325,12 +10335,16 @@ public struct FfiConverterTypeP2mrDescriptorPolicy: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .dualLeaf:
+        case .tripleBagged:
             writeInt(&buf, Int32(2))
         
         
-        case .hashstoneThreeLeaf:
+        case .dualLeaf:
             writeInt(&buf, Int32(3))
+        
+        
+        case .hashstoneThreeLeaf:
+            writeInt(&buf, Int32(4))
         
         }
     }
@@ -10363,6 +10377,7 @@ extension P2mrDescriptorPolicy: Equatable, Hashable {}
 public enum P2mrSpendPath {
     
     case hybrid
+    case tripleBagged
     case shrincs
     case ecc
     case p521
@@ -10381,11 +10396,13 @@ public struct FfiConverterTypeP2mrSpendPath: FfiConverterRustBuffer {
         
         case 1: return .hybrid
         
-        case 2: return .shrincs
+        case 2: return .tripleBagged
         
-        case 3: return .ecc
+        case 3: return .shrincs
         
-        case 4: return .p521
+        case 4: return .ecc
+        
+        case 5: return .p521
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -10399,16 +10416,20 @@ public struct FfiConverterTypeP2mrSpendPath: FfiConverterRustBuffer {
             writeInt(&buf, Int32(1))
         
         
-        case .shrincs:
+        case .tripleBagged:
             writeInt(&buf, Int32(2))
         
         
-        case .ecc:
+        case .shrincs:
             writeInt(&buf, Int32(3))
         
         
-        case .p521:
+        case .ecc:
             writeInt(&buf, Int32(4))
+        
+        
+        case .p521:
+            writeInt(&buf, Int32(5))
         
         }
     }

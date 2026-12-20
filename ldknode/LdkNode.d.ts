@@ -9,14 +9,20 @@
 
 export type Network = 'bitcoin' | 'testnet' | 'signet' | 'regtest';
 
-export type OnchainAddressType = 'p2wpkh' | 'p2mr';
+export type OnchainAddressType = 'p2wpkh' | 'p2mr' | 'p2mr_triple_bagged';
 
 export type P2mrDescriptorPolicy =
     | 'hybrid'
+    | 'triple_bagged'
     | 'dual_leaf'
     | 'hashstone_three_leaf';
 
-export type P2mrSpendPath = 'hybrid' | 'shrincs' | 'ecc' | 'p521';
+export type P2mrSpendPath =
+    | 'hybrid'
+    | 'triple_bagged'
+    | 'shrincs'
+    | 'ecc'
+    | 'p521';
 
 export type PqTransportMode =
     | 'classical_only'

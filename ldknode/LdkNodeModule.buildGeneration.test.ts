@@ -236,8 +236,8 @@ struct BackgroundSyncConfig {
 }
 struct EsploraSyncConfig { var backgroundSyncConfig: BackgroundSyncConfig? }
 struct ElectrumSyncConfig { var backgroundSyncConfig: BackgroundSyncConfig? }
-enum P2mrDescriptorPolicy { case hybrid, dualLeaf, hashstoneThreeLeaf }
-enum P2mrSpendPath { case hybrid, shrincs, ecc, p521 }
+enum P2mrDescriptorPolicy { case hybrid, tripleBagged, dualLeaf, hashstoneThreeLeaf }
+enum P2mrSpendPath { case hybrid, tripleBagged, shrincs, ecc, p521 }
 struct P2mrWalletConfig {
     var descriptorPolicy: P2mrDescriptorPolicy
     var defaultSpendPath: P2mrSpendPath

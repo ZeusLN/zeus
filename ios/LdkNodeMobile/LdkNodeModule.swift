@@ -279,6 +279,8 @@ class LdkNodeModule: RCTEventEmitter {
         switch policy.lowercased() {
         case "hybrid":
             return .hybrid
+        case "triple_bagged", "triplebagged":
+            return .tripleBagged
         case "dual_leaf", "dualleaf":
             return .dualLeaf
         case "hashstone_three_leaf", "hashstonethreeleaf":
@@ -292,6 +294,8 @@ class LdkNodeModule: RCTEventEmitter {
         switch spendPath.lowercased() {
         case "hybrid":
             return .hybrid
+        case "triple_bagged", "triplebagged":
+            return .tripleBagged
         case "shrincs":
             return .shrincs
         case "ecc":
@@ -1364,6 +1368,8 @@ class LdkNodeModule: RCTEventEmitter {
             typeEnum = .p2wpkh
         case "p2mr":
             typeEnum = .p2mr
+        case "p2mr_triple_bagged", "p2mrtriplebagged":
+            typeEnum = .p2mrTripleBagged
         default:
             reject("error", "Unknown on-chain address type: \(addressType)", nil)
             return
@@ -1388,6 +1394,8 @@ class LdkNodeModule: RCTEventEmitter {
         switch spendPath {
         case .hybrid:
             resolve(["spendPath": "hybrid"])
+        case .tripleBagged:
+            resolve(["spendPath": "triple_bagged"])
         case .shrincs:
             resolve(["spendPath": "shrincs"])
         case .ecc:

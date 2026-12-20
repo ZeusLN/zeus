@@ -211,6 +211,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     private fun parseP2mrDescriptorPolicy(policy: String): P2mrDescriptorPolicy {
         return when (policy.lowercase()) {
             "hybrid" -> P2mrDescriptorPolicy.HYBRID
+            "triple_bagged", "triplebagged" -> P2mrDescriptorPolicy.TRIPLE_BAGGED
             "dual_leaf", "dualleaf" -> P2mrDescriptorPolicy.DUAL_LEAF
             "hashstone_three_leaf", "hashstonethreeleaf" -> P2mrDescriptorPolicy.HASHSTONE_THREE_LEAF
             else -> throw Exception("Unknown P2MR descriptor policy: $policy")
@@ -220,6 +221,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     private fun parseP2mrSpendPath(spendPath: String): P2mrSpendPath {
         return when (spendPath.lowercase()) {
             "hybrid" -> P2mrSpendPath.HYBRID
+            "triple_bagged", "triplebagged" -> P2mrSpendPath.TRIPLE_BAGGED
             "shrincs" -> P2mrSpendPath.SHRINCS
             "ecc" -> P2mrSpendPath.ECC
             "p521", "p-521" -> P2mrSpendPath.P521
@@ -1361,6 +1363,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             val typeEnum = when (addressType.lowercase()) {
                 "p2wpkh" -> OnchainAddressType.P2WPKH
                 "p2mr" -> OnchainAddressType.P2MR
+                "p2mr_triple_bagged", "p2mrtriplebagged" -> OnchainAddressType.P2MR_TRIPLE_BAGGED
                 else -> throw Exception("Unknown on-chain address type: $addressType")
             }
             val address = node.onchainPayment().newAddressWithType(typeEnum)
@@ -1381,6 +1384,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             val result = Arguments.createMap().apply {
                 when (spendPath) {
                     P2mrSpendPath.HYBRID -> putString("spendPath", "hybrid")
+                    P2mrSpendPath.TRIPLE_BAGGED -> putString("spendPath", "triple_bagged")
                     P2mrSpendPath.SHRINCS -> putString("spendPath", "shrincs")
                     P2mrSpendPath.ECC -> putString("spendPath", "ecc")
                     P2mrSpendPath.P521 -> putString("spendPath", "p521")
