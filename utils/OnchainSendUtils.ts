@@ -161,6 +161,9 @@ export const mayHaveBeenSent = (
 export const isNodeAnswer = (error: any, implementation?: string): boolean => {
     if (isWalletReply(error)) return true;
     if (isRequestNotSent(error)) return false;
+    // nitro-tor's own failure: doTorRequest throws the node's (or a
+    // proxy's) HTTP answer as a plain Error
+    if (error?.name === 'TorError') return false;
     if (implementation === 'cln-rest') {
         // clnrest answers a command's own error with a 500 and a JSON-RPC
         // code; a proxy's 5xx has no code

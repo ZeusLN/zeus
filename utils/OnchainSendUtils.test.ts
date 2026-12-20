@@ -133,6 +133,10 @@ describe('findSentTransaction', () => {
     });
 });
 
+// as nitro-tor 1.x rejects Tor.http.request
+const torError = (code: string, message: string) =>
+    Object.assign(new Error(message), { name: 'TorError', code });
+
 describe('mayHaveBeenSent', () => {
     const rpcError = (code: string, desc: string) =>
         new Error(`rpc error: code = ${code} desc = ${desc}`);
@@ -423,10 +427,6 @@ describe('mayHaveBeenSent', () => {
         }
     );
 
-    // as nitro-tor 1.x rejects Tor.http.request
-    const torError = (code: string, message: string) =>
-        Object.assign(new Error(message), { name: 'TorError', code });
-
     it.each(['lnd', 'cln-rest'])(
         'is false on %s when Tor is not running',
         (implementation) => {
@@ -580,4 +580,25 @@ describe('isNodeAnswer', () => {
     ])('does not count %s', (_, implementation, error) => {
         expect(isNodeAnswer(error, implementation)).toBe(false);
     });
+
+    // nitro-tor's own failures, including those mayHaveBeenSent reads as
+    // not sent: doTorRequest throws the node's HTTP answers as plain Errors
+    it.each([
+        ['lnd', 'NOT_RUNNING', 'Tor is not running'],
+        ['cln-rest', 'NOT_RUNNING', 'Tor is not running'],
+        ['lndhub', 'NOT_RUNNING', 'Tor is not running'],
+        ['lnd', 'INVALID_REQUEST', 'timeoutMs must be a positive integer'],
+        [
+            'cln-rest',
+            'HTTP_TRANSPORT_ERROR',
+            'HTTP request failed: error sending request for url (https://abc.onion:3010/v1/pay): error trying to connect: socks connect error: Host unreachable'
+        ]
+    ])(
+        'does not count a TorError on %s (%s)',
+        (implementation, code, message) => {
+            expect(isNodeAnswer(torError(code, message), implementation)).toBe(
+                false
+            );
+        }
+    );
 });
