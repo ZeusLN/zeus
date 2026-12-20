@@ -74,10 +74,11 @@ const NOT_DELIVERED = [
     // older iOS
     /^An SSL error has occurred/,
     /^The certificate for this server is invalid/,
-    // Tor: nitro-tor refuses before sending, and hyper reports a failed
-    // connect (through the SOCKS proxy, or its TLS) as "error trying to
-    // connect", e.g. "Request failed: error sending request for url (...):
-    // error trying to connect: socks connect error: Host unreachable"
+    // Tor: nitro-tor 0.6.x refused before sending (1.x's TorError codes
+    // are checked first, see TOR_NOT_SENT_CODES), and hyper reports a
+    // failed connect (through the SOCKS proxy, or its TLS) as "error trying
+    // to connect", e.g. "HTTP request failed: error sending request for url
+    // (...): error trying to connect: socks connect error: Host unreachable"
     /^Tor service not running/,
     /^Tor library not initialized/,
     /error trying to connect/
@@ -87,6 +88,15 @@ const notDelivered = (error: any): boolean => {
     const message = String(error?.message ?? error ?? '');
     return NOT_DELIVERED.some((pattern) => pattern.test(message));
 };
+
+// nitro-tor 1.x rejects a request over Tor with a TorError whose code says
+// how far it got. With no daemon running (NOT_RUNNING) or a request it
+// refuses (INVALID_REQUEST), nothing is sent. A timeout (HTTP_TIMEOUT) or
+// the daemon stopping mid-request (TOR_STOPPED) can come after the request
+// went out. HTTP_TRANSPORT_ERROR covers both a failed connect and a
+// dropped connection, so its text decides.
+const TOR_NOT_SENT_CODES = ['NOT_RUNNING', 'INVALID_REQUEST'];
+const TOR_MAYBE_SENT_CODES = ['HTTP_TIMEOUT', 'TOR_STOPPED'];
 
 // Whether a failed send or publish may still have reached the node, so the
 // outcome is unknown and a retry could pay twice. Only an answer from the
@@ -99,6 +109,12 @@ export const mayHaveBeenSent = (
     // tagged before anything went out, even if the text says it timed out
     // (e.g. Tor failing to start)
     if (isRequestNotSent(error)) return false;
+    // before the text, which can mention a timeout ("timeoutMs must be a
+    // positive integer")
+    if (error?.name === 'TorError') {
+        if (TOR_NOT_SENT_CODES.includes(error.code)) return false;
+        if (TOR_MAYBE_SENT_CODES.includes(error.code)) return true;
+    }
     if (isRequestTimeout(error)) return true;
     if (notDelivered(error)) return false;
 
