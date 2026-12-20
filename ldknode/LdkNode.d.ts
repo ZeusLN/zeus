@@ -11,9 +11,37 @@ export type Network = 'bitcoin' | 'testnet' | 'signet' | 'regtest';
 
 export type OnchainAddressType = 'p2wpkh' | 'p2mr';
 
-export type P2mrDescriptorPolicy = 'hybrid' | 'dual_leaf';
+export type P2mrDescriptorPolicy =
+    | 'hybrid'
+    | 'dual_leaf'
+    | 'hashstone_three_leaf';
 
-export type P2mrSpendPath = 'hybrid' | 'shrincs' | 'ecc';
+export type P2mrSpendPath = 'hybrid' | 'shrincs' | 'ecc' | 'p521';
+
+export type PqTransportMode =
+    | 'classical_only'
+    | 'pq_preferred_with_fallback'
+    | 'pq_preferred_no_fallback'
+    | 'pq_strict';
+
+export type PqOnionMode = 'classical_only' | 'pq_preferred' | 'pq_strict';
+
+export interface PqP2pConfig {
+    transportMode: PqTransportMode;
+    onionMode: PqOnionMode;
+}
+
+export type ChannelCryptoType =
+    | 'p2wsh'
+    | 'p2tr'
+    | 'p2mr_hybrid'
+    | 'p2mr_musig2'
+    | 'p2mr_shrincs'
+    | 'p2mr_triple_bagged'
+    | 'p2mr_p521_shrincs'
+    | 'p2mr_ecc_p521'
+    | 'p2mr_p521'
+    | 'p2mr_hashstone_tree';
 
 export interface P2mrWalletConfig {
     descriptorPolicy?: P2mrDescriptorPolicy;
@@ -228,6 +256,10 @@ export interface ChannelDetails {
     inboundHtlcMinimumMsat: number;
     inboundHtlcMaximumMsat?: number;
     shortChannelId?: string;
+    channelCryptoType?: ChannelCryptoType;
+    isTruc?: boolean;
+    fundingGen?: number;
+    shrincsFundingRemaining?: number;
 }
 
 export interface ClosedChannelDetails {
@@ -477,6 +509,10 @@ export interface ILdkNodeModule {
         shrincsTreeDepth: number,
         registerFreshShrincsState: boolean
     ): Promise<void>;
+    setPqP2pConfig(
+        transportMode: PqTransportMode,
+        onionMode: PqOnionMode
+    ): Promise<void>;
     setGossipSourceRgs(rgsServerUrl: string): Promise<void>;
     setPathfindingScoresSource(url: string): Promise<void>;
     setGossipSourceP2p(): Promise<void>;
@@ -521,6 +557,11 @@ export interface ILdkNodeModule {
     networkGraphInfo(): Promise<{ channelCount: number; nodeCount: number }>;
     resetNetworkGraph(): Promise<void>;
     updateRgsSnapshot(): Promise<{ timestamp: number }>;
+    pqP2pConfig(): Promise<PqP2pConfig>;
+    pqMlkemPubkey(): Promise<{ publicKey: string | null }>;
+    pqNodeAnnouncementTlv(): Promise<{ tlv: string | null }>;
+    pqGossipPubkey(): Promise<{ publicKey: string | null }>;
+    pqGossipNodeTlv(): Promise<{ tlv: string | null }>;
 
     // Recovery Methods
     sweepRemoteClosedOutputs(

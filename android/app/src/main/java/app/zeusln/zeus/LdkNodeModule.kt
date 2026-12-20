@@ -45,6 +45,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     private var storedEsploraServerUrl: String? = null
     private var storedElectrumServerUrl: String? = null
     private var storedP2mrWalletConfig: P2mrWalletConfig? = null
+    private var storedPqP2pConfig: PqP2pConfig? = null
     private var storedRgsServerUrl: String? = null
     private var storedScorerUrl: String? = null
     private var storedLsps1NodeId: PublicKey? = null
@@ -81,6 +82,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         storedEsploraServerUrl = null
         storedElectrumServerUrl = null
         storedP2mrWalletConfig = null
+        storedPqP2pConfig = null
         storedRgsServerUrl = null
         storedScorerUrl = null
         storedLsps1NodeId = null
@@ -210,6 +212,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         return when (policy.lowercase()) {
             "hybrid" -> P2mrDescriptorPolicy.HYBRID
             "dual_leaf", "dualleaf" -> P2mrDescriptorPolicy.DUAL_LEAF
+            "hashstone_three_leaf", "hashstonethreeleaf" -> P2mrDescriptorPolicy.HASHSTONE_THREE_LEAF
             else -> throw Exception("Unknown P2MR descriptor policy: $policy")
         }
     }
@@ -219,8 +222,80 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             "hybrid" -> P2mrSpendPath.HYBRID
             "shrincs" -> P2mrSpendPath.SHRINCS
             "ecc" -> P2mrSpendPath.ECC
+            "p521", "p-521" -> P2mrSpendPath.P521
             else -> throw Exception("Unknown P2MR spend path: $spendPath")
         }
+    }
+
+    @ReactMethod
+    fun setPqP2pConfig(transportMode: String, onionMode: String, promise: Promise) {
+        try {
+            val builder = this.builder ?: throw Exception("Builder not initialized")
+            val pqConfig = PqP2pConfig(
+                transportMode = parsePqTransportMode(transportMode),
+                onionMode = parsePqOnionMode(onionMode)
+            )
+            this.storedPqP2pConfig = pqConfig
+            builder.setPqP2pConfig(pqConfig)
+            promise.resolve(null)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    private fun parsePqTransportMode(mode: String): PqTransportMode {
+        return when (mode.lowercase()) {
+            "classical_only", "classicalonly", "classical" -> PqTransportMode.CLASSICAL_ONLY
+            "pq_preferred_with_fallback", "pqpreferredwithfallback", "pq_preferred" -> PqTransportMode.PQ_PREFERRED_WITH_FALLBACK
+            "pq_preferred_no_fallback", "pqpreferrednofallback" -> PqTransportMode.PQ_PREFERRED_NO_FALLBACK
+            "pq_strict", "pqstrict" -> PqTransportMode.PQ_STRICT
+            else -> throw Exception("Unknown PQ transport mode: $mode")
+        }
+    }
+
+    private fun serializePqTransportMode(mode: PqTransportMode): String {
+        return when (mode) {
+            PqTransportMode.CLASSICAL_ONLY -> "classical_only"
+            PqTransportMode.PQ_PREFERRED_WITH_FALLBACK -> "pq_preferred_with_fallback"
+            PqTransportMode.PQ_PREFERRED_NO_FALLBACK -> "pq_preferred_no_fallback"
+            PqTransportMode.PQ_STRICT -> "pq_strict"
+        }
+    }
+
+    private fun parsePqOnionMode(mode: String): PqOnionMode {
+        return when (mode.lowercase()) {
+            "classical_only", "classicalonly", "classical" -> PqOnionMode.CLASSICAL_ONLY
+            "pq_preferred", "pqpreferred" -> PqOnionMode.PQ_PREFERRED
+            "pq_strict", "pqstrict" -> PqOnionMode.PQ_STRICT
+            else -> throw Exception("Unknown PQ onion mode: $mode")
+        }
+    }
+
+    private fun serializePqOnionMode(mode: PqOnionMode): String {
+        return when (mode) {
+            PqOnionMode.CLASSICAL_ONLY -> "classical_only"
+            PqOnionMode.PQ_PREFERRED -> "pq_preferred"
+            PqOnionMode.PQ_STRICT -> "pq_strict"
+        }
+    }
+
+    private fun serializeChannelCryptoType(cryptoType: ChannelCryptoType): String {
+        return when (cryptoType) {
+            ChannelCryptoType.P2WSH -> "p2wsh"
+            ChannelCryptoType.P2TR -> "p2tr"
+            ChannelCryptoType.P2MR_HYBRID -> "p2mr_hybrid"
+            ChannelCryptoType.P2MR_MUSIG2 -> "p2mr_musig2"
+            ChannelCryptoType.P2MR_SHRINCS -> "p2mr_shrincs"
+            ChannelCryptoType.P2MR_TRIPLE_BAGGED -> "p2mr_triple_bagged"
+            ChannelCryptoType.P2MR_P521_SHRINCS -> "p2mr_p521_shrincs"
+            ChannelCryptoType.P2MR_ECC_P521 -> "p2mr_ecc_p521"
+            ChannelCryptoType.P2MR_P521 -> "p2mr_p521"
+            ChannelCryptoType.P2MR_HASHSTONE_TREE -> "p2mr_hashstone_tree"
+        }
+    }
+
+    private fun bytesToHex(bytes: ByteArray): String {
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     @ReactMethod
@@ -673,6 +748,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 "applyBuilderSettings: P2MR wallet enabled (depth=${it.shrincsTreeDepth}, registerFresh=${it.registerFreshShrincsState})"
             )
             builder.setP2mrWallet(it)
+        }
+        this.storedPqP2pConfig?.let {
+            Log.d(
+                "LdkNodeModule",
+                "applyBuilderSettings: PQ P2P config enabled (transport=${serializePqTransportMode(it.transportMode)}, onion=${serializePqOnionMode(it.onionMode)})"
+            )
+            builder.setPqP2pConfig(it)
         }
         this.storedRgsServerUrl?.let {
             Log.d("LdkNodeModule", "applyBuilderSettings: RGS server = $it")
@@ -1139,6 +1221,12 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     channel.shortChannelId?.let {
                         putString("shortChannelId", it.toLong().toString())
                     }
+                    putString("channelCryptoType", serializeChannelCryptoType(channel.channelCryptoType))
+                    putBoolean("isTruc", channel.isTruc)
+                    putDouble("fundingGen", channel.fundingGen.toDouble())
+                    channel.shrincsFundingRemaining?.let {
+                        putDouble("shrincsFundingRemaining", it.toLong().toDouble())
+                    }
                 }
                 result.pushMap(channelMap)
             }
@@ -1295,7 +1383,95 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     P2mrSpendPath.HYBRID -> putString("spendPath", "hybrid")
                     P2mrSpendPath.SHRINCS -> putString("spendPath", "shrincs")
                     P2mrSpendPath.ECC -> putString("spendPath", "ecc")
+                    P2mrSpendPath.P521 -> putString("spendPath", "p521")
                     null -> putNull("spendPath")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun pqP2pConfig(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val cfg = node.pqP2pConfig()
+            val result = Arguments.createMap().apply {
+                putString("transportMode", serializePqTransportMode(cfg.transportMode))
+                putString("onionMode", serializePqOnionMode(cfg.onionMode))
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun pqMlkemPubkey(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val pk = node.pqMlkemPubkey()
+            val result = Arguments.createMap().apply {
+                if (pk != null) {
+                    putString("publicKey", bytesToHex(pk))
+                } else {
+                    putNull("publicKey")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun pqNodeAnnouncementTlv(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val tlv = node.pqNodeAnnouncementTlv()
+            val result = Arguments.createMap().apply {
+                if (tlv != null) {
+                    putString("tlv", bytesToHex(tlv))
+                } else {
+                    putNull("tlv")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun pqGossipPubkey(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val pk = node.pqGossipPubkey()
+            val result = Arguments.createMap().apply {
+                if (pk != null) {
+                    putString("publicKey", bytesToHex(pk))
+                } else {
+                    putNull("publicKey")
+                }
+            }
+            promise.resolve(result)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun pqGossipNodeTlv(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val tlv = node.pqGossipNodeTlv()
+            val result = Arguments.createMap().apply {
+                if (tlv != null) {
+                    putString("tlv", bytesToHex(tlv))
+                } else {
+                    putNull("tlv")
                 }
             }
             promise.resolve(result)
@@ -2377,6 +2553,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     private fun lsps1PaymentStateToString(state: Lsps1PaymentState): String {
         return when (state) {
             Lsps1PaymentState.EXPECT_PAYMENT -> "Expect Payment"
+            Lsps1PaymentState.HOLD -> "Hold"
             Lsps1PaymentState.PAID -> "Paid"
             Lsps1PaymentState.REFUNDED -> "Refunded"
             else -> "Unknown"

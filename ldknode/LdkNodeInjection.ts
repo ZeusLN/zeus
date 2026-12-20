@@ -11,6 +11,7 @@ import type {
     OnchainAddressType,
     P2mrSpendPath,
     P2mrWalletConfig,
+    PqP2pConfig,
     ShrincsKeyState,
     NodeStatus,
     BalanceDetails,
@@ -57,6 +58,13 @@ const setP2mrWallet = async (config: P2mrWalletConfig): Promise<void> => {
         config.defaultSpendPath,
         config.shrincsTreeDepth,
         config.registerFreshShrincsState
+    );
+};
+
+const setPqP2pConfig = async (config: PqP2pConfig): Promise<void> => {
+    return await LdkNodeModule.setPqP2pConfig(
+        config.transportMode,
+        config.onionMode
     );
 };
 
@@ -227,6 +235,30 @@ const resetNetworkGraph = async (): Promise<void> => {
 
 const updateRgsSnapshot = async (): Promise<{ timestamp: number }> => {
     return await LdkNodeModule.updateRgsSnapshot();
+};
+
+const pqP2pConfig = async (): Promise<PqP2pConfig> => {
+    return await LdkNodeModule.pqP2pConfig();
+};
+
+const pqMlkemPubkey = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqMlkemPubkey();
+    return result?.publicKey ?? null;
+};
+
+const pqNodeAnnouncementTlv = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqNodeAnnouncementTlv();
+    return result?.tlv ?? null;
+};
+
+const pqGossipPubkey = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqGossipPubkey();
+    return result?.publicKey ?? null;
+};
+
+const pqGossipNodeTlv = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqGossipNodeTlv();
+    return result?.tlv ?? null;
 };
 
 // ============================================================================
@@ -947,6 +979,7 @@ const initializeNode = async ({
     esploraServerUrl,
     electrumServerUrl,
     p2mrWalletConfig,
+    pqP2pConfig: pqP2pCfg,
     mnemonic,
     passphrase,
     rgsServerUrl,
@@ -963,6 +996,7 @@ const initializeNode = async ({
     esploraServerUrl?: string;
     electrumServerUrl?: string;
     p2mrWalletConfig?: P2mrWalletConfig;
+    pqP2pConfig?: PqP2pConfig;
     mnemonic: string;
     passphrase?: string | null;
     rgsServerUrl?: string;
@@ -1007,6 +1041,14 @@ const initializeNode = async ({
             }, path=${p2mrWalletConfig.defaultSpendPath}, depth=${
                 p2mrWalletConfig.shrincsTreeDepth
             }, registerFresh=${p2mrWalletConfig.registerFreshShrincsState})`
+        );
+    }
+    if (pqP2pCfg) {
+        await setPqP2pConfig(pqP2pCfg);
+        console.log(
+            `LDK Node: [${elapsed()}] PQ P2P configured (transport=${
+                pqP2pCfg.transportMode
+            }, onion=${pqP2pCfg.onionMode})`
         );
     }
 
@@ -1163,6 +1205,7 @@ export interface ILdkNodeInjections {
         setEsploraServer: (serverUrl: string) => Promise<void>;
         setElectrumServer: (serverUrl: string) => Promise<void>;
         setP2mrWallet: (config: P2mrWalletConfig) => Promise<void>;
+        setPqP2pConfig: (config: PqP2pConfig) => Promise<void>;
         setGossipSourceRgs: (rgsServerUrl: string) => Promise<void>;
         setPathfindingScoresSource: (url: string) => Promise<void>;
         setGossipSourceP2p: () => Promise<void>;
@@ -1213,6 +1256,11 @@ export interface ILdkNodeInjections {
         }>;
         resetNetworkGraph: () => Promise<void>;
         updateRgsSnapshot: () => Promise<{ timestamp: number }>;
+        pqP2pConfig: () => Promise<PqP2pConfig>;
+        pqMlkemPubkey: () => Promise<string | null>;
+        pqNodeAnnouncementTlv: () => Promise<string | null>;
+        pqGossipPubkey: () => Promise<string | null>;
+        pqGossipNodeTlv: () => Promise<string | null>;
     };
     channel: {
         listChannels: () => Promise<ChannelDetails[]>;
@@ -1425,6 +1473,7 @@ export interface ILdkNodeInjections {
             esploraServerUrl?: string;
             electrumServerUrl?: string;
             p2mrWalletConfig?: P2mrWalletConfig;
+            pqP2pConfig?: PqP2pConfig;
             mnemonic: string;
             passphrase?: string | null;
             rgsServerUrl?: string;
@@ -1461,6 +1510,7 @@ const LdkNodeInjection: ILdkNodeInjections = {
         setEsploraServer,
         setElectrumServer,
         setP2mrWallet,
+        setPqP2pConfig,
         setGossipSourceRgs,
         setPathfindingScoresSource,
         setGossipSourceP2p,
@@ -1489,7 +1539,12 @@ const LdkNodeInjection: ILdkNodeInjections = {
         listBalances,
         networkGraphInfo,
         resetNetworkGraph,
-        updateRgsSnapshot
+        updateRgsSnapshot,
+        pqP2pConfig,
+        pqMlkemPubkey,
+        pqNodeAnnouncementTlv,
+        pqGossipPubkey,
+        pqGossipNodeTlv
     },
     channel: {
         listChannels,

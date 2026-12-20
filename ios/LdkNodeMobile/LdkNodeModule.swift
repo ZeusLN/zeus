@@ -29,6 +29,7 @@ class LdkNodeModule: RCTEventEmitter {
     private var storedEsploraServerUrl: String?
     private var storedElectrumServerUrl: String?
     private var storedP2mrWalletConfig: P2mrWalletConfig?
+    private var storedPqP2pConfig: PqP2pConfig?
     private var storedRgsServerUrl: String?
     private var storedScorerUrl: String?
     private var storedLsps1NodeId: PublicKey?
@@ -147,6 +148,7 @@ class LdkNodeModule: RCTEventEmitter {
         storedEsploraServerUrl = nil
         storedElectrumServerUrl = nil
         storedP2mrWalletConfig = nil
+        storedPqP2pConfig = nil
         storedRgsServerUrl = nil
         storedScorerUrl = nil
         storedLsps1NodeId = nil
@@ -279,6 +281,8 @@ class LdkNodeModule: RCTEventEmitter {
             return .hybrid
         case "dual_leaf", "dualleaf":
             return .dualLeaf
+        case "hashstone_three_leaf", "hashstonethreeleaf":
+            return .hashstoneThreeLeaf
         default:
             return nil
         }
@@ -292,9 +296,115 @@ class LdkNodeModule: RCTEventEmitter {
             return .shrincs
         case "ecc":
             return .ecc
+        case "p521", "p-521":
+            return .p521
         default:
             return nil
         }
+    }
+
+    @objc(setPqP2pConfig:onionMode:resolver:rejecter:)
+    func setPqP2pConfig(_ transportMode: String, onionMode: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let builder = self.builder else {
+            reject("error", "Builder not initialized", nil)
+            return
+        }
+
+        guard let transportEnum = parsePqTransportMode(transportMode) else {
+            reject("error", "Unknown PQ transport mode: \(transportMode)", nil)
+            return
+        }
+
+        guard let onionEnum = parsePqOnionMode(onionMode) else {
+            reject("error", "Unknown PQ onion mode: \(onionMode)", nil)
+            return
+        }
+
+        let pqConfig = PqP2pConfig(transportMode: transportEnum, onionMode: onionEnum)
+        self.storedPqP2pConfig = pqConfig
+        builder.setPqP2pConfig(config: pqConfig)
+        resolve(["status": "ok"])
+    }
+
+    private func parsePqTransportMode(_ mode: String) -> PqTransportMode? {
+        switch mode.lowercased() {
+        case "classical_only", "classicalonly", "classical":
+            return .classicalOnly
+        case "pq_preferred_with_fallback", "pqpreferredwithfallback", "pq_preferred":
+            return .pqPreferredWithFallback
+        case "pq_preferred_no_fallback", "pqpreferrednofallback":
+            return .pqPreferredNoFallback
+        case "pq_strict", "pqstrict":
+            return .pqStrict
+        default:
+            return nil
+        }
+    }
+
+    private func serializePqTransportMode(_ mode: PqTransportMode) -> String {
+        switch mode {
+        case .classicalOnly:
+            return "classical_only"
+        case .pqPreferredWithFallback:
+            return "pq_preferred_with_fallback"
+        case .pqPreferredNoFallback:
+            return "pq_preferred_no_fallback"
+        case .pqStrict:
+            return "pq_strict"
+        }
+    }
+
+    private func parsePqOnionMode(_ mode: String) -> PqOnionMode? {
+        switch mode.lowercased() {
+        case "classical_only", "classicalonly", "classical":
+            return .classicalOnly
+        case "pq_preferred", "pqpreferred":
+            return .pqPreferred
+        case "pq_strict", "pqstrict":
+            return .pqStrict
+        default:
+            return nil
+        }
+    }
+
+    private func serializePqOnionMode(_ mode: PqOnionMode) -> String {
+        switch mode {
+        case .classicalOnly:
+            return "classical_only"
+        case .pqPreferred:
+            return "pq_preferred"
+        case .pqStrict:
+            return "pq_strict"
+        }
+    }
+
+    private func serializeChannelCryptoType(_ cryptoType: ChannelCryptoType) -> String {
+        switch cryptoType {
+        case .p2wsh:
+            return "p2wsh"
+        case .p2tr:
+            return "p2tr"
+        case .p2mrHybrid:
+            return "p2mr_hybrid"
+        case .p2mrMusig2:
+            return "p2mr_musig2"
+        case .p2mrShrincs:
+            return "p2mr_shrincs"
+        case .p2mrTripleBagged:
+            return "p2mr_triple_bagged"
+        case .p2mrP521Shrincs:
+            return "p2mr_p521_shrincs"
+        case .p2mrEccP521:
+            return "p2mr_ecc_p521"
+        case .p2mrP521:
+            return "p2mr_p521"
+        case .p2mrHashstoneTree:
+            return "p2mr_hashstone_tree"
+        }
+    }
+
+    private func bytesToHex(_ data: Data) -> String {
+        return data.map { String(format: "%02x", $0) }.joined()
     }
 
     @objc(setGossipSourceRgs:resolver:rejecter:)
@@ -704,6 +814,10 @@ class LdkNodeModule: RCTEventEmitter {
             NSLog("%@", "LdkNodeModule: applyBuilderSettings: P2MR wallet enabled (depth=\(p2mrConfig.shrincsTreeDepth), registerFresh=\(p2mrConfig.registerFreshShrincsState))")
             builder.setP2mrWallet(config: p2mrConfig)
         }
+        if let pqP2pConfig = self.storedPqP2pConfig {
+            NSLog("%@", "LdkNodeModule: applyBuilderSettings: PQ P2P config enabled (transport=\(pqP2pConfig.transportMode), onion=\(pqP2pConfig.onionMode))")
+            builder.setPqP2pConfig(config: pqP2pConfig)
+        }
         if let rgsUrl = self.storedRgsServerUrl {
             NSLog("%@", "LdkNodeModule: applyBuilderSettings: RGS server = \(rgsUrl)")
             builder.setGossipSourceRgs(rgsServerUrl: rgsUrl)
@@ -1003,6 +1117,12 @@ class LdkNodeModule: RCTEventEmitter {
             if let shortChannelId = channel.shortChannelId {
                 result["shortChannelId"] = String(shortChannelId)
             }
+            result["channelCryptoType"] = self.serializeChannelCryptoType(channel.channelCryptoType)
+            result["isTruc"] = channel.isTruc
+            result["fundingGen"] = Double(channel.fundingGen)
+            if let shrincsRemaining = channel.shrincsFundingRemaining {
+                result["shrincsFundingRemaining"] = Double(shrincsRemaining)
+            }
             return result
         }
         resolve(["channels": channelList])
@@ -1272,8 +1392,80 @@ class LdkNodeModule: RCTEventEmitter {
             resolve(["spendPath": "shrincs"])
         case .ecc:
             resolve(["spendPath": "ecc"])
+        case .p521:
+            resolve(["spendPath": "p521"])
         case nil:
             resolve(["spendPath": NSNull()])
+        }
+    }
+
+    @objc(pqP2pConfig:rejecter:)
+    func pqP2pConfig(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        let cfg = node.pqP2pConfig()
+        resolve([
+            "transportMode": serializePqTransportMode(cfg.transportMode),
+            "onionMode": serializePqOnionMode(cfg.onionMode)
+        ])
+    }
+
+    @objc(pqMlkemPubkey:rejecter:)
+    func pqMlkemPubkey(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let pk = node.pqMlkemPubkey() {
+            resolve(["publicKey": bytesToHex(pk)])
+        } else {
+            resolve(["publicKey": NSNull()])
+        }
+    }
+
+    @objc(pqNodeAnnouncementTlv:rejecter:)
+    func pqNodeAnnouncementTlv(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let tlv = node.pqNodeAnnouncementTlv() {
+            resolve(["tlv": bytesToHex(tlv)])
+        } else {
+            resolve(["tlv": NSNull()])
+        }
+    }
+
+    @objc(pqGossipPubkey:rejecter:)
+    func pqGossipPubkey(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let pk = node.pqGossipPubkey() {
+            resolve(["publicKey": bytesToHex(pk)])
+        } else {
+            resolve(["publicKey": NSNull()])
+        }
+    }
+
+    @objc(pqGossipNodeTlv:rejecter:)
+    func pqGossipNodeTlv(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let tlv = node.pqGossipNodeTlv() {
+            resolve(["tlv": bytesToHex(tlv)])
+        } else {
+            resolve(["tlv": NSNull()])
         }
     }
 
@@ -2145,8 +2337,12 @@ class LdkNodeModule: RCTEventEmitter {
         }
 
         let messageBytes = Array(message.utf8)
-        let signature = node.signMessage(msg: messageBytes)
-        resolve(["signature": signature])
+        do {
+            let signature = try node.signMessage(msg: messageBytes)
+            resolve(["signature": signature])
+        } catch {
+            reject("error", self.errorMessage(error), error)
+        }
     }
 
     @objc(verifySignature:signature:publicKey:resolver:rejecter:)
@@ -2655,6 +2851,8 @@ class LdkNodeModule: RCTEventEmitter {
         switch state {
         case .expectPayment:
             return "Expect Payment"
+        case .hold:
+            return "Hold"
         case .paid:
             return "Paid"
         case .refunded:

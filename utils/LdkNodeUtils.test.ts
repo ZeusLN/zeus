@@ -48,6 +48,7 @@ import {
     DEFAULT_SHRINCS_TREE_DEPTH,
     ensureLdkNodeBackupExclusion,
     getDefaultElectrumServer,
+    getDefaultPqP2pConfig,
     getLdkNodeBaseDirectory,
     getLdkNodeStoragePath,
     getNetworkType,
@@ -203,6 +204,15 @@ describe('LdkNodeUtils', () => {
             expect(getDefaultElectrumServer('mainnet')).toBeUndefined();
             expect(isP2mrNetwork('shrincsnet')).toBe(true);
             expect(isP2mrNetwork('mainnet')).toBe(false);
+            expect(getDefaultPqP2pConfig('shrincsnet')).toEqual({
+                transportMode: 'pq_preferred_with_fallback',
+                onionMode: 'pq_preferred'
+            });
+            expect(getDefaultPqP2pConfig('mainnet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('mutinynet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('signet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('testnet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('regtest')).toBeUndefined();
         });
 
         it('registers fresh local SHRINCS state only for newly generated wallets', async () => {
@@ -221,7 +231,26 @@ describe('LdkNodeUtils', () => {
                         defaultSpendPath: 'hybrid',
                         shrincsTreeDepth: DEFAULT_SHRINCS_TREE_DEPTH,
                         registerFreshShrincsState: true
+                    },
+                    pqP2pConfig: {
+                        transportMode: 'pq_preferred_with_fallback',
+                        onionMode: 'pq_preferred'
                     }
+                })
+            );
+        });
+
+        it('omits P2MR and PQ P2P config on mainnet', async () => {
+            await createLdkNodeWallet({
+                nodeDir: 'mainnet-fresh',
+                network: 'mainnet'
+            });
+
+            expect(mockInitializeNode).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: 'bitcoin',
+                    p2mrWalletConfig: undefined,
+                    pqP2pConfig: undefined
                 })
             );
         });

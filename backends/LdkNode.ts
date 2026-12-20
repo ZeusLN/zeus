@@ -2283,7 +2283,11 @@ export default class LdkNode {
             is_channel_ready: channel.isChannelReady,
             is_usable: channel.isUsable,
             confirmations: channel.confirmations,
-            confirmations_required: channel.confirmationsRequired
+            confirmations_required: channel.confirmationsRequired,
+            channel_crypto_type: channel.channelCryptoType,
+            is_truc: channel.isTruc,
+            funding_gen: channel.fundingGen,
+            shrincs_funding_remaining: channel.shrincsFundingRemaining
         };
     }
 

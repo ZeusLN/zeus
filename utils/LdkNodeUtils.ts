@@ -7,7 +7,11 @@
 import { Platform } from 'react-native';
 import RNFS from 'react-native-fs';
 import LdkNode from '../ldknode/LdkNodeInjection';
-import type { Network, P2mrWalletConfig } from '../ldknode/LdkNode.d';
+import type {
+    Network,
+    P2mrWalletConfig,
+    PqP2pConfig
+} from '../ldknode/LdkNode.d';
 
 import { localeString } from './LocaleUtils';
 import { assertValidNodeDir } from './NodeDirUtils';
@@ -264,6 +268,22 @@ export function isP2mrNetwork(network: SupportedNetwork): boolean {
 }
 
 /**
+ * Default post-quantum P2P transport and onion routing configuration.
+ * Strictly gated to SHRINCSnet; all other networks remain classical-only.
+ */
+export function getDefaultPqP2pConfig(
+    network: SupportedNetwork
+): PqP2pConfig | undefined {
+    if (network === 'shrincsnet') {
+        return {
+            transportMode: 'pq_preferred_with_fallback',
+            onionMode: 'pq_preferred'
+        };
+    }
+    return undefined;
+}
+
+/**
  * Get all RGS servers for a network
  */
 export function getRgsServersForNetwork(
@@ -351,6 +371,7 @@ async function initNode({
               registerFreshShrincsState: !!registerFreshShrincsState
           }
         : undefined;
+    const pqP2pConfig = getDefaultPqP2pConfig(network);
     const rgsUrl = rgsServerUrl || getDefaultRgsServer(network);
     const vssUrl = vssServerUrl || DEFAULT_VSS_SERVER;
 
@@ -366,6 +387,7 @@ async function initNode({
         esploraServerUrl: esploraUrl,
         electrumServerUrl: resolvedElectrumUrl,
         p2mrWalletConfig,
+        pqP2pConfig,
         mnemonic,
         passphrase: passphrase || null,
         rgsServerUrl: rgsUrl,
