@@ -1,13 +1,21 @@
-// module mocks keep the import graph out of native modules; only
-// handlePayment/handlePaymentError are exercised
+// module mocks keep the import graph out of native modules; handlePayment
+// and handlePaymentError are exercised, and sendPayment with the lookup
+// that follows a rejected send
 jest.mock('./Stores', () => ({}));
-jest.mock('../utils/GraphSyncUtils', () => ({}));
+jest.mock('../utils/GraphSyncUtils', () => ({
+    checkGraphSyncBeforePayment: () => true
+}));
 jest.mock('../utils/UrlUtils', () => ({}));
 jest.mock('react-native-blob-util', () => ({}));
 jest.mock('react-native-randombytes', () => ({ randomBytes: jest.fn() }));
 jest.mock('../utils/BackendUtils', () => ({
     __esModule: true,
-    default: {}
+    default: {
+        payLightningInvoice: jest.fn(),
+        lookupPayment: jest.fn(),
+        supportsPaymentLookup: () => true,
+        isLNDBased: () => false
+    }
 }));
 jest.mock('../utils/LocaleUtils', () => ({
     localeString: (key: string) => key
@@ -15,14 +23,18 @@ jest.mock('../utils/LocaleUtils', () => ({
 
 jest.mock('../utils/Bolt11Utils', () => ({
     __esModule: true,
-    default: { decode: () => ({ cltv_expiry: 40 }) }
+    default: {
+        decode: () => ({ cltv_expiry: 40, payment_hash: 'ab'.repeat(32) })
+    }
 }));
 
 import TransactionsStore from './TransactionsStore';
+import BackendUtils from '../utils/BackendUtils';
+import { markHttpStatus, markJsonRpcCode } from '../utils/PaymentLookupUtils';
 
 const newStore = (implementation = 'lnd') =>
     new TransactionsStore(
-        { implementation } as any,
+        { implementation, enableTor: false, settings: {} } as any,
         {} as any,
         {} as any,
         {} as any,
@@ -238,5 +250,101 @@ describe('TransactionsStore recipient rejection', () => {
         store.reset();
 
         expect(store.paymentRejectedByRecipient).toBe(false);
+    });
+});
+
+// A rejected send is looked up before its result is final (#6081). Core
+// Lightning's listpays has no failure reason, and LDK Node reports every
+// failure as FAILURE_REASON_ERROR, so the failed record can't say that the
+// recipient rejected the payment.
+describe('TransactionsStore recipient rejection after the payment lookup', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        jest.clearAllMocks();
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    const sendRejected = async (
+        implementation: string,
+        rejection: unknown,
+        record: object
+    ) => {
+        (BackendUtils.payLightningInvoice as jest.Mock).mockRejectedValue(
+            rejection
+        );
+        (BackendUtils.lookupPayment as jest.Mock).mockResolvedValue({
+            status: 'FAILED',
+            payment_hash: 'ab'.repeat(32),
+            ...record
+        });
+        const store = newStore(implementation);
+        store.sendPayment({ payment_request: 'lnbc1fake' });
+        await jest.advanceTimersByTimeAsync(0);
+        expect(BackendUtils.lookupPayment).toHaveBeenCalled();
+        expect(store.paymentInFlight).toBe(false);
+        return store;
+    };
+
+    it('keeps an LDK Node recipient rejection', async () => {
+        const store = await sendRejected(
+            'ldk-node',
+            new Error('recipientRejected'),
+            { failure_reason: 'FAILURE_REASON_ERROR' }
+        );
+
+        expect(store.paymentRejectedByRecipient).toBe(true);
+        expect(store.error).toBe(true);
+        expect(store.error_msg).toBe('error.ldk.recipientRejected');
+    });
+
+    it('keeps a Core Lightning recipient rejection', async () => {
+        // xpay's answer on CLN v25.12 for an invoice the recipient deleted
+        const message =
+            "Destination said it doesn't know invoice: incorrect_or_unknown_payment_details";
+        const store = await sendRejected(
+            'cln-rest',
+            markJsonRpcCode(markHttpStatus(new Error(message), 500), {
+                code: 203,
+                message
+            }),
+            {}
+        );
+
+        expect(store.paymentRejectedByRecipient).toBe(true);
+        expect(store.error).toBe(true);
+        expect(store.error_msg).toBe(
+            'error.failureReasonIncorrectPaymentDetails'
+        );
+    });
+
+    // clnrest answers a command's own error with a 500 and a JSON-RPC code;
+    // without them the text may not be the node's, so the record without a
+    // reason keeps neither the text nor the rejection
+    it("does not keep a rejection that is not the node's answer", async () => {
+        const store = await sendRejected(
+            'cln-rest',
+            new Error(
+                "Destination said it doesn't know invoice: incorrect_or_unknown_payment_details"
+            ),
+            {}
+        );
+
+        expect(store.paymentRejectedByRecipient).toBe(false);
+        expect(store.error).toBe(true);
+        expect(store.error_msg).toBe('error.sendingPayment');
+    });
+
+    it('does not flag another rejection', async () => {
+        const store = await sendRejected(
+            'ldk-node',
+            new Error('routeNotFound'),
+            { failure_reason: 'FAILURE_REASON_ERROR' }
+        );
+
+        expect(store.paymentRejectedByRecipient).toBe(false);
+        expect(store.error).toBe(true);
     });
 });
