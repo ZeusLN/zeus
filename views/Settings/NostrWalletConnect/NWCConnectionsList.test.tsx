@@ -242,6 +242,33 @@ describe('NWCConnectionsList', () => {
         expect(screen.getByText('tag:ReadOnly')).toBeOnTheScreen();
     });
 
+    it('does not tag a Read Only connection that can sign messages as Read Only', async () => {
+        await renderList(
+            buildConnection({
+                isInvoiceOnly: () => false,
+                hasPermission: (permission: string) =>
+                    permission === 'sign_message'
+            }),
+            async () => undefined
+        );
+
+        expect(screen.queryByText('tag:ReadOnly')).not.toBeOnTheScreen();
+        expect(screen.queryByText('tag:InvoiceOnly')).not.toBeOnTheScreen();
+    });
+
+    it('does not tag an Invoice Only connection that can sign messages as Invoice Only', async () => {
+        await renderList(
+            buildConnection({
+                hasPermission: (permission: string) =>
+                    permission === 'make_invoice' ||
+                    permission === 'sign_message'
+            }),
+            async () => undefined
+        );
+
+        expect(screen.queryByText('tag:InvoiceOnly')).not.toBeOnTheScreen();
+    });
+
     it('tags only an expired connection, not an active one', async () => {
         await renderList(buildConnection(), async () => undefined);
         expect(screen.queryByText('tag:Active')).not.toBeOnTheScreen();

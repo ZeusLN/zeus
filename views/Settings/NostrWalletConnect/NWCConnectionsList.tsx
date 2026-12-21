@@ -218,13 +218,16 @@ export default class NWCConnectionsList extends React.Component<
         const hasPaymentPermissions = connection.hasPaymentPermissions();
         // Custom connections that can create invoices but aren't the preset
         // are neither "Read Only" nor "Invoice Only", so they get no tag.
-        const restrictedStatus = hasPaymentPermissions
-            ? undefined
-            : connection.isInvoiceOnly()
-            ? Status.InvoiceOnly
-            : connection.hasPermission('make_invoice')
-            ? undefined
-            : Status.ReadOnly;
+        // Nor does a connection that can sign messages: it can do more than
+        // either tag says.
+        const restrictedStatus =
+            hasPaymentPermissions || connection.hasPermission('sign_message')
+                ? undefined
+                : connection.isInvoiceOnly()
+                ? Status.InvoiceOnly
+                : connection.hasPermission('make_invoice')
+                ? undefined
+                : Status.ReadOnly;
         return (
             <View style={{ paddingTop: index === 0 ? 10 : 0 }}>
                 <TouchableOpacity
