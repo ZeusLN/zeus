@@ -186,6 +186,7 @@ const setup = async ({
             return jest.fn();
         }),
         navigate: jest.fn(),
+        replace: jest.fn(),
         goBack: jest.fn(),
         setOptions: jest.fn(),
         isFocused: jest.fn(() => true)
@@ -293,10 +294,15 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
                 expiryPreset: 'week'
             })
         );
-        expect(navigation.navigate).toHaveBeenCalledWith('NWCConnectionQR', {
+        // the QR replaces the form, so a swipe back cannot return to it
+        expect(navigation.replace).toHaveBeenCalledWith('NWCConnectionQR', {
             connectionId: 'new-id',
             nostrUrl: 'nostr+walletconnect://x'
         });
+        expect(navigation.navigate).not.toHaveBeenCalledWith(
+            'NWCConnectionQR',
+            expect.anything()
+        );
     });
 
     it('goes back from Review to Budget, then to Connection', async () => {

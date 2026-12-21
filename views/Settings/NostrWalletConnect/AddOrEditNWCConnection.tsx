@@ -484,9 +484,10 @@ export default class AddOrEditNWCConnection extends React.Component<
             });
             this.releaseGuard();
             // a new connection, or a relay change, has a new pairing URL
-            // for the app to connect with
+            // for the app to connect with. The QR takes the form's place,
+            // so going back, by button or by swipe, never reopens the form
             if (saved.nostrUrl) {
-                navigation.navigate('NWCConnectionQR', saved);
+                navigation.replace('NWCConnectionQR', saved);
             } else {
                 navigation.goBack();
             }
