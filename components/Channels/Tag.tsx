@@ -36,12 +36,15 @@ export function Tag({
             colors.background = '#A7A9AC';
             colors.dot = '#E5E5E5';
             break;
+        // what a connection may do: quiet, leaving colour to the tags
+        // that need attention (low budget, limit, expired)
         case Status.ReadOnly:
         case Status.InvoiceOnly:
-            colors.background = themeColor('highlight');
-            colors.text = themeColor('background');
+            colors.background = themeColor('secondary');
+            colors.text = themeColor('text');
             break;
         case ExpirationStatus.Expiring:
+        case Status.LowBudget:
             colors.background = themeColor('warning');
             break;
         case ExpirationStatus.Expired:

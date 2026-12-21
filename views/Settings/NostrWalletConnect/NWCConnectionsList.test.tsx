@@ -1,4 +1,5 @@
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 // mobx-react's main entry needs react-dom; the stores arrive as props here
@@ -31,7 +32,17 @@ jest.mock('../../../components/Channels/Tag', () => {
 });
 jest.mock('@rneui/themed', () => ({
     Divider: () => null,
-    SearchBar: () => null,
+    Icon: () => null,
+    SearchBar: (props: any) => {
+        const { TextInput } = require('react-native');
+        return (
+            <TextInput
+                testID="search"
+                value={props.value}
+                onChangeText={props.onChangeText}
+            />
+        );
+    },
     ButtonGroup: () => null
 }));
 jest.mock('../../../utils/ThemeUtils', () => ({
@@ -62,7 +73,8 @@ jest.mock('../../../models/Status', () => ({
         Active: 'Active',
         ReadOnly: 'ReadOnly',
         InvoiceOnly: 'InvoiceOnly',
-        LimitExceed: 'LimitExceed'
+        LimitExceed: 'LimitExceed',
+        LowBudget: 'LowBudget'
     },
     ExpirationStatus: { Expired: 'Expired', LSPDiscretion: 'Warning' }
 }));
@@ -72,6 +84,7 @@ jest.mock('../../../assets/images/SVG/nwc-logo.svg', () => () => null);
 
 import NWCConnectionsList from './NWCConnectionsList';
 
+const LOW_BUDGET = 'tag:LowBudget';
 const RECENTLY_RECEIVED = 'views.Settings.NostrWalletConnect.recentlyReceived:';
 
 const buildConnection = (overrides: Record<string, unknown> = {}) => ({
@@ -113,7 +126,7 @@ const renderList = async (
     connecting = false
 ) => {
     const NostrWalletConnectStore = {
-        connections: [connection],
+        connections: Array.isArray(connection) ? connection : [connection],
         loadMaxBudget: jest.fn(() => Promise.resolve()),
         loadConnections: jest.fn(() => Promise.resolve()),
         refreshPendingMakeInvoices: jest.fn(refresh)
@@ -293,6 +306,59 @@ describe('NWCConnectionsList', () => {
         expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
     });
 
+    it('lets a list taller than the screen scroll', async () => {
+        await renderList(
+            [
+                buildConnection({ id: 'a', name: 'Alpha' }),
+                buildConnection({ id: 'b', name: 'Beta' })
+            ],
+            async () => undefined
+        );
+        // the scroll view is the node with the refresh control
+        const find = (node: any): any =>
+            !node || typeof node !== 'object'
+                ? undefined
+                : node.props?.refreshControl
+                ? node
+                : (node.children || []).map(find).find(Boolean);
+        const scrollView = find(screen.toJSON());
+        const content = StyleSheet.flatten(
+            scrollView.props.contentContainerStyle
+        );
+        // a fixed height keeps the content to the screen, so it can't scroll
+        expect(content.height).toBeUndefined();
+        expect(content.flexGrow).toBe(1);
+    });
+
+    it('says when no connection matches the search', async () => {
+        await renderList(
+            [
+                buildConnection({ id: 'a', name: 'Alpha' }),
+                buildConnection({ id: 'b', name: 'Beta' })
+            ],
+            async () => undefined
+        );
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('search'), 'alp');
+        });
+        expect(screen.getByText('Alpha')).toBeOnTheScreen();
+        expect(screen.queryByText('Beta')).not.toBeOnTheScreen();
+
+        await act(async () => {
+            fireEvent.changeText(screen.getByTestId('search'), 'zzz');
+        });
+        expect(screen.queryByText('Alpha')).not.toBeOnTheScreen();
+        expect(
+            screen.getByText(
+                'views.Settings.NostrWalletConnect.noConnectionsFound'
+            )
+        ).toBeOnTheScreen();
+        // not the first-time empty state: there are connections
+        expect(
+            screen.queryByText('views.Settings.NostrWalletConnect.emptyTitle')
+        ).not.toBeOnTheScreen();
+    });
+
     it('tags only an expired connection, not an active one', async () => {
         await renderList(buildConnection(), async () => undefined);
         expect(screen.queryByText('tag:Active')).not.toBeOnTheScreen();
@@ -343,5 +409,91 @@ describe('NWCConnectionsList', () => {
         );
         expect(screen.getByText('amount:0')).toBeOnTheScreen();
         expect(screen.queryByText(/^· /)).toBeNull();
+    });
+
+    it('tags a budget that is almost spent as Low budget, with the share used', async () => {
+        await renderList(
+            buildConnection({
+                maxAmountSats: 10000,
+                hasBudgetLimit: true,
+                remainingBudget: 1500,
+                totalSpendSats: 8500,
+                effectiveSpendSats: 8500,
+                budgetUsagePercentage: 85,
+                budgetLimitReached: false,
+                budgetRenewal: 'weekly',
+                hasPaymentPermissions: () => true,
+                hasPermission: () => true,
+                isInvoiceOnly: () => false
+            }),
+            async () => undefined
+        );
+        expect(screen.getByText(LOW_BUDGET)).toBeOnTheScreen();
+        expect(screen.getByText('85%')).toBeOnTheScreen();
+    });
+
+    it('does not tag a budget below 80% used, or one already used up, as Low budget', async () => {
+        await renderList(
+            buildConnection({
+                ...{
+                    maxAmountSats: 10000,
+                    hasBudgetLimit: true,
+                    remainingBudget: 1500,
+                    totalSpendSats: 8500,
+                    effectiveSpendSats: 8500,
+                    budgetUsagePercentage: 85,
+                    budgetLimitReached: false,
+                    budgetRenewal: 'weekly',
+                    hasPaymentPermissions: () => true,
+                    hasPermission: () => true,
+                    isInvoiceOnly: () => false
+                },
+                budgetUsagePercentage: 79
+            }),
+            async () => undefined
+        );
+        expect(screen.queryByText(LOW_BUDGET)).not.toBeOnTheScreen();
+
+        await renderList(
+            buildConnection({
+                ...{
+                    maxAmountSats: 10000,
+                    hasBudgetLimit: true,
+                    remainingBudget: 1500,
+                    totalSpendSats: 8500,
+                    effectiveSpendSats: 8500,
+                    budgetUsagePercentage: 85,
+                    budgetLimitReached: false,
+                    budgetRenewal: 'weekly',
+                    hasPaymentPermissions: () => true,
+                    hasPermission: () => true,
+                    isInvoiceOnly: () => false
+                },
+                budgetUsagePercentage: 100,
+                budgetLimitReached: true
+            }),
+            async () => undefined
+        );
+        expect(screen.queryByText(LOW_BUDGET)).not.toBeOnTheScreen();
+    });
+
+    it('says when an expired connection expired instead of when it was used', async () => {
+        await renderList(
+            buildConnection({
+                isExpired: true,
+                isActive: false,
+                expiresAt: new Date('2026-12-10T00:00:00Z'),
+                lastUsed: new Date('2026-12-01T00:00:00Z')
+            }),
+            async () => undefined
+        );
+        expect(
+            screen.getByText('views.Settings.NostrWalletConnect.expiredOn')
+        ).toBeOnTheScreen();
+        expect(
+            screen.queryByText(
+                'views.Settings.NostrWalletConnect.lastUsed date'
+            )
+        ).not.toBeOnTheScreen();
     });
 });
