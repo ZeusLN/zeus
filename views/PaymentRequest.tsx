@@ -49,6 +49,7 @@ import SwapStore from '../stores/SwapStore';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 import FeeUtils from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
+import { getLocalizedSatsUnitLabel } from '../utils/AmountUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { sleep } from '../utils/SleepUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -1124,9 +1125,7 @@ export class PaymentRequestView extends React.Component<
                                                 >
                                                     {`${localeString(
                                                         'views.PaymentRequest.maxShardAmt'
-                                                    )} (${localeString(
-                                                        'general.sats'
-                                                    )}) (${localeString(
+                                                    )} (${getLocalizedSatsUnitLabel()}) (${localeString(
                                                         'general.optional'
                                                     )})`}
                                                 </Text>
@@ -1262,8 +1261,11 @@ export class PaymentRequestView extends React.Component<
                                                                     >
                                                                         {`${numberWithCommas(
                                                                             donationAmount
-                                                                        )} ${localeString(
-                                                                            'general.sats'
+                                                                        )} ${getLocalizedSatsUnitLabel(
+                                                                            Number(
+                                                                                donationAmount
+                                                                            ) !==
+                                                                                1
                                                                         )}`}
                                                                     </Text>
                                                                     <Text
@@ -1367,8 +1369,10 @@ export class PaymentRequestView extends React.Component<
                                                 {numberWithCommas(
                                                     donationAmount
                                                 ) +
-                                                    ` ${localeString(
-                                                        'general.sats'
+                                                    ` ${getLocalizedSatsUnitLabel(
+                                                        Number(
+                                                            donationAmount
+                                                        ) !== 1
                                                     )}`}
                                             </Text>
                                         </Row>
@@ -1386,8 +1390,11 @@ export class PaymentRequestView extends React.Component<
                                                 )} = ${numberWithCommas(
                                                     (requestAmount || 0) +
                                                         donationAmount
-                                                )} ${localeString(
-                                                    'general.sats'
+                                                )} ${getLocalizedSatsUnitLabel(
+                                                    Number(
+                                                        (requestAmount || 0) +
+                                                            donationAmount
+                                                    ) !== 1
                                                 )}`}
                                             </Text>
                                         </Row>
