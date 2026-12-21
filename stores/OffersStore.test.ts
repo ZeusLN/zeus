@@ -38,6 +38,41 @@ describe('OffersStore', () => {
         expect(store.loading).toBe(false);
     });
 
+    it('paginates across more than 100 offers via last_index_offset', async () => {
+        const allOffers = Array.from({ length: 101 }, (_, i) => ({
+            offer_id: `offer-${i + 1}`,
+            bolt12: `lno1offer${i + 1}`,
+            active: true,
+            index: i + 1
+        }));
+        listOffersMock.mockImplementation(async (params?: any) => {
+            const offset = params?.index_offset ?? 0;
+            const limit = params?.num_max_offers ?? 100;
+            const page = allOffers
+                .filter((offer) => offer.index > offset)
+                .slice(0, limit);
+            return {
+                offers: page,
+                last_index_offset: page.length ? page[page.length - 1].index : 0
+            };
+        });
+
+        await store.listOffers();
+
+        expect(store.offers).toHaveLength(101);
+        expect(store.offers[100].offer_id).toBe('offer-101');
+        expect(listOffersMock).toHaveBeenCalledTimes(2);
+        expect(listOffersMock).toHaveBeenNthCalledWith(1, {
+            num_max_offers: 100
+        });
+        expect(listOffersMock).toHaveBeenNthCalledWith(2, {
+            index_offset: 100,
+            num_max_offers: 100
+        });
+        expect(store.error).toBe(false);
+        expect(store.loading).toBe(false);
+    });
+
     it('captures error_msg when listOffers fails (e.g. LND without --protocol.bolt12-offers)', async () => {
         listOffersMock.mockRejectedValueOnce(
             new Error(

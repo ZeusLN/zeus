@@ -5,6 +5,8 @@ import {
     buildLndCreateOfferRequest,
     extractOfferDescription,
     getOfferPayBlockers,
+    listAllOffers,
+    LND_LIST_OFFERS_PAGE_SIZE,
     lndOfferHashToHex,
     normalizeLndCreateOfferResponse,
     normalizeLndDecodeOfferResponse,
@@ -419,5 +421,124 @@ describe('LND offer request/response helpers', () => {
             active: true,
             description: ''
         });
+    });
+});
+
+describe('listAllOffers', () => {
+    const makeOffer = (index: number) => ({
+        offer_id: `offer-${index}`,
+        bolt12: `lno1offer${index}`,
+        active: true,
+        description: `Offer ${index}`,
+        index
+    });
+
+    it('paginates across more than 100 offers following last_index_offset', async () => {
+        const all = Array.from({ length: 101 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async (params?: any) => {
+            const offset = params?.index_offset ?? 0;
+            const limit = params?.num_max_offers ?? LND_LIST_OFFERS_PAGE_SIZE;
+            const slice = all.filter((o) => o.index > offset).slice(0, limit);
+            return {
+                offers: slice,
+                last_index_offset: slice.length
+                    ? slice[slice.length - 1].index
+                    : 0
+            };
+        });
+
+        const result = await listAllOffers(fetchPage);
+
+        expect(result).toHaveLength(101);
+        expect(result[0].offer_id).toBe('offer-1');
+        expect(result[100].offer_id).toBe('offer-101');
+        expect(fetchPage).toHaveBeenCalledTimes(2);
+        expect(fetchPage).toHaveBeenNthCalledWith(1, { num_max_offers: 100 });
+        expect(fetchPage).toHaveBeenNthCalledWith(2, {
+            index_offset: 100,
+            num_max_offers: 100
+        });
+    });
+
+    it('stops after an empty page on an exact multiple of pageSize', async () => {
+        const all = Array.from({ length: 200 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async (params?: any) => {
+            const offset = params?.index_offset ?? 0;
+            const limit = params?.num_max_offers ?? LND_LIST_OFFERS_PAGE_SIZE;
+            const slice = all.filter((o) => o.index > offset).slice(0, limit);
+            return {
+                offers: slice,
+                last_index_offset: slice.length
+                    ? slice[slice.length - 1].index
+                    : 0
+            };
+        });
+
+        const result = await listAllOffers(fetchPage);
+
+        expect(result).toHaveLength(200);
+        expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('makes a single request when fewer than pageSize offers are returned', async () => {
+        const fetchPage = jest.fn(async () => ({
+            offers: [makeOffer(1), makeOffer(2)],
+            last_index_offset: 2
+        }));
+
+        const result = await listAllOffers(fetchPage);
+
+        expect(result).toHaveLength(2);
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('preserves single-call behavior for non-paginated backends without last_index_offset', async () => {
+        const all = Array.from({ length: 120 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async () => ({ offers: all }));
+
+        const result = await listAllOffers(fetchPage);
+
+        expect(result).toHaveLength(120);
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops when last_index_offset stops advancing and deduplicates offer_id', async () => {
+        const page = Array.from({ length: 100 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async () => ({
+            offers: page,
+            last_index_offset: 100
+        }));
+
+        const result = await listAllOffers(fetchPage);
+
+        expect(result).toHaveLength(100);
+        expect(fetchPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('stops early once stopWhen matches an offer', async () => {
+        const all = Array.from({ length: 250 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async (params?: any) => {
+            const offset = params?.index_offset ?? 0;
+            const limit = params?.num_max_offers ?? LND_LIST_OFFERS_PAGE_SIZE;
+            const slice = all.filter((o) => o.index > offset).slice(0, limit);
+            return {
+                offers: slice,
+                last_index_offset: slice.length
+                    ? slice[slice.length - 1].index
+                    : 0
+            };
+        });
+
+        const result = await listAllOffers(fetchPage, {
+            stopWhen: (offer) => offer.offer_id === 'offer-101'
+        });
+
+        expect(result).toHaveLength(200);
+        expect(fetchPage).toHaveBeenCalledTimes(2);
+    });
+
+    it('returns an empty array when the backend returns false or nullish', async () => {
+        expect(await listAllOffers(async () => false)).toEqual([]);
+        expect(await listAllOffers(async () => undefined)).toEqual([]);
     });
 });

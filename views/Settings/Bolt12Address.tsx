@@ -16,6 +16,7 @@ import TextInput from '../../components/TextInput';
 
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
+import { listAllOffers } from '../../utils/Bolt12OfferUtils';
 import { getButtonGroupStyles } from '../../utils/buttonGroupStyles';
 
 import SettingsStore from '../../stores/SettingsStore';
@@ -70,15 +71,18 @@ export default class Bolt12AddressSettings extends React.Component<
         const existingLocalPart = settings?.bolt12Address?.localPart || '';
         const existingOffer = settings?.bolt12Address?.offer || '';
 
-        this.setState({
-            newLocalPart: '',
-            existingLocalPart,
-            existingOffer
-        });
-
-        if (existingLocalPart && !existingOffer) {
-            this.lookupOffer(existingLocalPart);
-        }
+        this.setState(
+            {
+                newLocalPart: '',
+                existingLocalPart,
+                existingOffer
+            },
+            () => {
+                if (existingLocalPart && !existingOffer) {
+                    this.lookupOffer(existingLocalPart);
+                }
+            }
+        );
 
         if (Platform.OS === 'android') {
             try {
@@ -97,15 +101,16 @@ export default class Bolt12AddressSettings extends React.Component<
         const { updateSettings } = SettingsStore;
 
         const address = `${localPart}@${HOST}`;
+        const isMatchingOffer = (offer: any) =>
+            (offer.label === address || offer.description === address) &&
+            !!offer.bolt12;
 
         try {
-            const data = await BackendUtils.listOffers();
-            const match = (data?.offers || []).find(
-                (offer: any) =>
-                    (offer.label === address ||
-                        offer.description === address) &&
-                    offer.bolt12
+            const offers = await listAllOffers(
+                (params) => BackendUtils.listOffers(params),
+                { stopWhen: isMatchingOffer }
             );
+            const match = offers.find(isMatchingOffer);
             if (!match) return;
             if (this.state.existingLocalPart !== localPart) return;
 

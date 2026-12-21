@@ -210,6 +210,91 @@ export const normalizeLndListOffersResponse = (resp: any) => ({
         : 0
 });
 
+export const LND_LIST_OFFERS_PAGE_SIZE = 100;
+const MAX_LIST_OFFERS_PAGES = 100;
+
+export interface ListOffersPageParams {
+    index_offset?: number;
+    num_max_offers?: number;
+}
+
+export interface ListOffersPageResponse<T = any> {
+    offers?: T[];
+    last_index_offset?: number | string;
+}
+
+/**
+ * Fetches all pages from a listOffers backend call, following LND's
+ * last_index_offset cursor while preserving single-call behavior for
+ * non-paginated backends (CLNRest, LdkNode) that omit last_index_offset.
+ */
+export const listAllOffers = async <T extends { offer_id?: string } = any>(
+    fetchPage: (
+        params?: ListOffersPageParams
+    ) => Promise<ListOffersPageResponse<T> | false | null | undefined>,
+    options: {
+        pageSize?: number;
+        maxPages?: number;
+        stopWhen?: (offer: T) => boolean;
+    } = {}
+): Promise<T[]> => {
+    const pageSize =
+        options.pageSize && options.pageSize > 0
+            ? options.pageSize
+            : LND_LIST_OFFERS_PAGE_SIZE;
+    const maxPages =
+        options.maxPages && options.maxPages > 0
+            ? options.maxPages
+            : MAX_LIST_OFFERS_PAGES;
+
+    const allOffers: T[] = [];
+    const seenOfferIds = new Set<string>();
+    let indexOffset = 0;
+
+    for (let page = 0; page < maxPages; page++) {
+        const params: ListOffersPageParams =
+            indexOffset > 0
+                ? { index_offset: indexOffset, num_max_offers: pageSize }
+                : { num_max_offers: pageSize };
+        const resp = await fetchPage(params);
+        if (!resp || !Array.isArray(resp.offers) || resp.offers.length === 0) {
+            break;
+        }
+
+        let matchedStop = false;
+        for (const offer of resp.offers) {
+            const offerId = offer?.offer_id;
+            if (offerId) {
+                if (seenOfferIds.has(offerId)) continue;
+                seenOfferIds.add(offerId);
+            }
+            allOffers.push(offer);
+            if (options.stopWhen?.(offer)) {
+                matchedStop = true;
+            }
+        }
+
+        if (matchedStop) {
+            break;
+        }
+
+        const rawOffset = resp.last_index_offset;
+        if (rawOffset == null || rawOffset === '') {
+            break;
+        }
+        const nextOffset = Number(rawOffset);
+        if (!Number.isFinite(nextOffset) || nextOffset <= indexOffset) {
+            break;
+        }
+        if (resp.offers.length < pageSize) {
+            break;
+        }
+        indexOffset = nextOffset;
+    }
+
+    return allOffers;
+};
+
 export const normalizeLndDecodeOfferResponse = (
     resp: any,
     nowSeconds: number = Date.now() / 1000

@@ -1,6 +1,7 @@
 import { action, observable, runInAction } from 'mobx';
 
 import BackendUtils from '../utils/BackendUtils';
+import { listAllOffers } from '../utils/Bolt12OfferUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 
 export default class OffersStore {
@@ -15,10 +16,10 @@ export default class OffersStore {
         this.error = false;
         this.error_msg = '';
 
-        await BackendUtils.listOffers()
-            .then((data: any) => {
+        await listAllOffers((params) => BackendUtils.listOffers(params))
+            .then((offers) => {
                 runInAction(() => {
-                    this.offers = data.offers;
+                    this.offers = offers;
                     this.loading = false;
                 });
             })
