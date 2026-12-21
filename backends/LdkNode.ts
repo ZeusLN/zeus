@@ -354,7 +354,11 @@ export default class LdkNode {
             unconfirmed_balance: total.minus(confirmed).toString(),
             reserved_balance_anchor_chan: (
                 balances.totalAnchorChannelsReserveSats || 0
-            ).toString()
+            ).toString(),
+            // without the anchor reserve, and without the coins held for a
+            // pending open or splice-in, which confirmed_balance still counts
+            // until the next sync
+            spendable_balance: balances.spendableOnchainBalanceSats.toString()
         };
     };
 

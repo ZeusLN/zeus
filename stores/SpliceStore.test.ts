@@ -45,10 +45,11 @@ const mockUtxos = (
     utxos: Array<{ amount_sat: number; confirmations: string }>
 ) => (BackendUtils.getUTXOs as jest.Mock).mockResolvedValue({ utxos });
 
-const mockReserve = (reserve?: string) =>
+const mockReserve = (reserve?: string, spendable?: string) =>
     (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValue({
         confirmed_balance: '0',
-        reserved_balance_anchor_chan: reserve
+        reserved_balance_anchor_chan: reserve,
+        spendable_balance: spendable
     });
 
 describe('SpliceStore.loadSpliceInAvailable', () => {
@@ -67,6 +68,31 @@ describe('SpliceStore.loadSpliceInAvailable', () => {
         expect(store.spliceInAvailableSats).toEqual(75000);
         expect(store.loadingSpliceInAvailable).toBe(false);
         expect(store.spliceInAvailableError).toBeNull();
+    });
+
+    // LDK lists them until its next sync, right after an open or a splice-in
+    it('leaves out coins held for another transaction', async () => {
+        mockUtxos([
+            { amount_sat: 60000, confirmations: '3' },
+            { amount_sat: 40000, confirmations: '1' }
+        ]);
+        mockReserve('25000', '15000');
+
+        const store = newStore();
+        await store.loadSpliceInAvailable();
+
+        expect(store.spliceInAvailableSats).toEqual(15000);
+    });
+
+    // a spendable balance of 0 is not a missing one
+    it('has nothing to splice in while every coin is held', async () => {
+        mockUtxos([{ amount_sat: 60000, confirmations: '3' }]);
+        mockReserve('0', '0');
+
+        const store = newStore();
+        await store.loadSpliceInAvailable();
+
+        expect(store.spliceInAvailableSats).toEqual(0);
     });
 
     it('leaves unconfirmed UTXOs out', async () => {
@@ -265,6 +291,25 @@ describe('SpliceStore.splice', () => {
         expect(store.spliceErrorDetail).toEqual('Failed to splice channel.');
         expect(store.splicing).toBe(false);
         expect(channelsStore.getChannels).not.toHaveBeenCalled();
+    });
+
+    it('explains a splice-out by the channel, not the on-chain wallet', async () => {
+        (BackendUtils.spliceOut as jest.Mock).mockRejectedValue(
+            new Error(
+                'The available funds are insufficient to complete the given operation.'
+            )
+        );
+
+        const store = newStore();
+        await store.splice({
+            direction: 'out',
+            fundingTxid: FUNDING_TXID,
+            amountSats: 50000
+        });
+
+        expect(store.spliceError).toEqual(
+            'views.Splice.error.insufficientChannelBalanceWithFee'
+        );
     });
 
     it('shows an unknown error as-is, without a duplicate detail', async () => {

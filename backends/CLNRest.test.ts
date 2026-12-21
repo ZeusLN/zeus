@@ -647,6 +647,22 @@ describe('CLNRest splicing', () => {
         );
     });
 
+    it('leaves the raw transaction out of a failed broadcast', async () => {
+        answer(
+            Promise.reject(
+                new Error(
+                    'splice_signed: {"code":357,"message":"Error broadcasting splice error code: -25. Unsent tx discarded 02000000000101ab."}'
+                )
+            )
+        );
+
+        await expect(
+            cln.spliceIn({ fundingTxid: 'funding-txid', amountSats: 50000 })
+        ).rejects.toThrow(
+            /^splice_signed: Error broadcasting splice error code: -25\.$/
+        );
+    });
+
     it('reports a splice still in negotiation as requested when the wait runs out', async () => {
         jest.useFakeTimers();
         answer(new Promise(() => {}));

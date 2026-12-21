@@ -661,7 +661,10 @@ export default class SpliceStore {
             runInAction(() => {
                 this.spliceInAvailableSats = getSpliceInAvailableSats(
                     confirmedSats,
-                    Number(balance.reserved_balance_anchor_chan || 0)
+                    Number(balance.reserved_balance_anchor_chan || 0),
+                    balance.spendable_balance != null
+                        ? Number(balance.spendable_balance)
+                        : undefined
                 );
             });
         } catch (error: any) {
@@ -734,7 +737,7 @@ export default class SpliceStore {
         } catch (error: any) {
             if (userChannelId) this.intents.delete(userChannelId);
             const message = error?.message || String(error);
-            const friendly = getSpliceErrorMessage(message);
+            const friendly = getSpliceErrorMessage(message, direction);
             runInAction(() => {
                 this.spliceError = friendly;
                 this.spliceErrorDetail = friendly !== message ? message : null;

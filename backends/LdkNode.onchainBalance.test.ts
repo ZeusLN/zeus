@@ -75,7 +75,8 @@ describe('LdkNode.getBlockchainBalance', () => {
             total_balance: '9899857',
             confirmed_balance: '8999857',
             unconfirmed_balance: '900000',
-            reserved_balance_anchor_chan: '0'
+            reserved_balance_anchor_chan: '0',
+            spendable_balance: '9899857'
         });
     });
 
@@ -92,7 +93,8 @@ describe('LdkNode.getBlockchainBalance', () => {
             total_balance: '100000',
             confirmed_balance: '100000',
             unconfirmed_balance: '0',
-            reserved_balance_anchor_chan: '25000'
+            reserved_balance_anchor_chan: '25000',
+            spendable_balance: '75000'
         });
     });
 
@@ -115,7 +117,8 @@ describe('LdkNode.getBlockchainBalance', () => {
             total_balance: '20000',
             confirmed_balance: '15000',
             unconfirmed_balance: '5000',
-            reserved_balance_anchor_chan: '25000'
+            reserved_balance_anchor_chan: '25000',
+            spendable_balance: '0'
         });
     });
 
@@ -144,7 +147,8 @@ describe('LdkNode.getBlockchainBalance', () => {
             total_balance: '0',
             confirmed_balance: '0',
             unconfirmed_balance: '0',
-            reserved_balance_anchor_chan: '0'
+            reserved_balance_anchor_chan: '0',
+            spendable_balance: '0'
         });
         expect(mockListUtxos).not.toHaveBeenCalled();
     });

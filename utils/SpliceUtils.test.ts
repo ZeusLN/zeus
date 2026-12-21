@@ -52,6 +52,20 @@ describe('SpliceUtils', () => {
         it('never goes below zero when the reserve exceeds the balance', () => {
             expect(getSpliceInAvailableSats(10000, 25000)).toEqual(0);
         });
+
+        // 60,000 of the 100,000 is held for a channel being opened
+        it('leaves out coins the node holds for another transaction', () => {
+            expect(getSpliceInAvailableSats(100000, 25000, 15000)).toEqual(
+                15000
+            );
+        });
+
+        // 50,000 of unconfirmed change on top, which a splice can't use
+        it('leaves out unconfirmed change the node counts as spendable', () => {
+            expect(getSpliceInAvailableSats(100000, 25000, 125000)).toEqual(
+                75000
+            );
+        });
     });
 
     describe('getSpliceOutAvailableSats', () => {
@@ -110,35 +124,58 @@ describe('SpliceUtils', () => {
 
     describe('getSpliceErrorMessage', () => {
         it('explains the generic splicing failure', () => {
-            expect(getSpliceErrorMessage('Failed to splice channel.')).toEqual(
-                en['views.Splice.error.spliceRefused']
-            );
+            expect(
+                getSpliceErrorMessage('Failed to splice channel.', 'in')
+            ).toEqual(en['views.Splice.error.spliceRefused']);
         });
 
         it('explains an unreachable peer', () => {
-            expect(getSpliceErrorMessage('Network connection closed.')).toEqual(
-                en['views.Splice.error.peerOffline']
-            );
+            expect(
+                getSpliceErrorMessage('Network connection closed.', 'in')
+            ).toEqual(en['views.Splice.error.peerOffline']);
         });
 
         it('explains an invalid address', () => {
             expect(
-                getSpliceErrorMessage('The given address is invalid.')
+                getSpliceErrorMessage('The given address is invalid.', 'out')
             ).toEqual(en['views.Splice.error.invalidAddress']);
         });
 
-        it('explains insufficient on-chain funds', () => {
+        // ldk-node words both the same
+        it('names the side that is short of funds once the fee is added', () => {
+            const message =
+                'The available funds are insufficient to complete the given operation.';
+            expect(getSpliceErrorMessage(message, 'in')).toEqual(
+                en['views.Splice.error.insufficientOnchainFundsWithFee']
+            );
+            expect(getSpliceErrorMessage(message, 'out')).toEqual(
+                en['views.Splice.error.insufficientChannelBalanceWithFee']
+            );
+        });
+
+        it('explains a node that is not running', () => {
+            ['Node is not running.', 'Node not initialized'].forEach(
+                (message) =>
+                    expect(getSpliceErrorMessage(message, 'in')).toEqual(
+                        en['views.Splice.error.nodeNotRunning']
+                    )
+            );
+        });
+
+        it('explains missing fee estimates, as after starting offline', () => {
             expect(
                 getSpliceErrorMessage(
-                    'The available funds are insufficient to complete the given operation.'
+                    'Failed to update fee rate estimates.',
+                    'out'
                 )
-            ).toEqual(en['views.Splice.error.insufficientOnchainFunds']);
+            ).toEqual(en['views.Splice.error.noFeeEstimate']);
         });
 
         it('recognises a node error inside a longer message', () => {
             expect(
                 getSpliceErrorMessage(
-                    'ChannelSplicingFailed(message: "Failed to splice channel.")'
+                    'ChannelSplicingFailed(message: "Failed to splice channel.")',
+                    'out'
                 )
             ).toEqual(en['views.Splice.error.spliceRefused']);
         });
@@ -164,7 +201,7 @@ describe('SpliceUtils', () => {
             ],
             [
                 'addpsbtinput: Could not afford 50000sat using all 1 available UTXOs: 1250sat short',
-                'views.Splice.error.insufficientOnchainFunds'
+                'views.Splice.error.insufficientOnchainFundsWithFee'
             ],
             [
                 'addpsbtinput: Cannot afford: still syncing with bitcoin network...',
@@ -177,17 +214,18 @@ describe('SpliceUtils', () => {
             [
                 'splice_update: Feerate too high. Do you really want to spend 90000sat on fees?',
                 'views.Splice.error.feeTooHigh'
+            ],
+            [
+                'splice_signed: Error broadcasting splice error code: -25. error message: bad-txns-inputs-missingorspent.',
+                'views.Splice.error.broadcastFailed'
             ]
         ])('explains Core Lightning\'s "%s"', (message, key) => {
-            expect(getSpliceErrorMessage(message)).toEqual(en[key]);
+            expect(getSpliceErrorMessage(message, 'in')).toEqual(en[key]);
         });
 
         it('passes other messages through unchanged', () => {
-            expect(getSpliceErrorMessage('Splice failed')).toEqual(
+            expect(getSpliceErrorMessage('Splice failed', 'in')).toEqual(
                 'Splice failed'
-            );
-            expect(getSpliceErrorMessage('Node not initialized')).toEqual(
-                'Node not initialized'
             );
         });
     });

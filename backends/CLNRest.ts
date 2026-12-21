@@ -49,6 +49,10 @@ const unwrapSpliceError = (message: string): string => {
     }
 };
 
+// A failed broadcast quotes the whole transaction in hex after the reason
+const dropUnsentTx = (message: string): string =>
+    message.split(' Unsent tx discarded ')[0];
+
 // CLN's feerate takes an integer before the perkb suffix. Float math turns
 // 2.01 sat/vB into 2009.9999999999998perkb, so multiply with BigNumber and
 // round to a whole sat/kB. Number() first keeps the old output for a
@@ -738,7 +742,9 @@ export default class CLNRest {
             }))
             .catch((error: any) => {
                 throw new Error(
-                    unwrapSpliceError(error?.message || String(error))
+                    dropUnsentTx(
+                        unwrapSpliceError(error?.message || String(error))
+                    )
                 );
             });
         let timer: ReturnType<typeof setTimeout> | undefined;

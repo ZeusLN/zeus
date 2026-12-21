@@ -56,11 +56,17 @@ export const SPLICE_OUT_MIN_SATS = 546;
 const NODE_ERROR_SPLICING_FAILED = 'Failed to splice channel.';
 const NODE_ERROR_CONNECTION_FAILED = 'Network connection closed.';
 const NODE_ERROR_INVALID_ADDRESS = 'The given address is invalid.';
+// a splice-in short of on-chain funds or a splice-out short of channel
+// balance, once the fee is added
 const NODE_ERROR_INSUFFICIENT_FUNDS =
     'The available funds are insufficient to complete the given operation.';
+const NODE_ERROR_NOT_RUNNING = 'Node is not running.';
+// our native module's, when there is no node to ask
+const NODE_ERROR_NOT_INITIALIZED = 'Node not initialized';
+const NODE_ERROR_NO_FEE_ESTIMATE = 'Failed to update fee rate estimates.';
 
 // Core Lightning's splice errors, as worded in lightningd, its splice plugin
-// and wallet funding (v26.04)
+// and wallet funding (v26.06.8)
 const CLN_ERROR_PEER_CANT_SPLICE = 'Peer does not support splicing';
 const CLN_ERROR_SPLICE_BUSY =
     'Currently waiting on previous splice command to finish';
@@ -70,17 +76,26 @@ const CLN_ERROR_CANNOT_AFFORD = 'Could not afford';
 const CLN_ERROR_SYNCING = 'still syncing with bitcoin network';
 const CLN_ERROR_EMERGENCY_RESERVE = 'not enough to meet the emergency minimum';
 const CLN_ERROR_FEE_TOO_HIGH = 'Feerate too high';
+const CLN_ERROR_BROADCAST_FAILED = 'Error broadcasting splice';
 
-// ldk-node funds a splice-in from confirmed UTXOs only, and its coin
-// selection does not hold back the anchor channel reserve, so the reserve
-// is kept out of what can be spliced in
+// ldk-node funds a splice-in from confirmed UTXOs and leaves the anchor
+// channel reserve on-chain. Its UTXO list still shows the coins it holds for
+// another open or splice-in until the next sync. Its spendable balance
+// doesn't, but counts our unconfirmed change, so the lower of the two is used.
+// Core Lightning reports no spendable balance: its list leaves held coins out
 export const getSpliceInAvailableSats = (
     confirmedSats: number,
-    anchorReserveSats: number
-): number => Math.max(0, Math.floor(confirmedSats - anchorReserveSats));
+    anchorReserveSats: number,
+    spendableSats?: number
+): number => {
+    const unreservedSats = confirmedSats - anchorReserveSats;
+    const availableSats =
+        spendableSats === undefined
+            ? unreservedSats
+            : Math.min(unreservedSats, spendableSats);
+    return Math.max(0, Math.floor(availableSats));
+};
 
-// sendingCapacity is LDK's outbound capacity converted from msat, so it can
-// carry a fraction of a sat
 // A splice changes a channel's funding and capacity when it locks, so the
 // Channel screen shows the channel as listed now rather than as it was opened.
 // LDK keeps user_channel_id across splices, Core Lightning its channel id;
@@ -100,6 +115,8 @@ export const findListedChannel = <
               channel.chan_id === opened.chan_id
     ) || opened;
 
+// sendingCapacity is LDK's outbound capacity converted from msat, so it can
+// carry a fraction of a sat
 export const getSpliceOutAvailableSats = (
     sendingCapacity: string | number
 ): number => Math.max(0, Math.floor(Number(sendingCapacity) || 0));
@@ -138,7 +155,10 @@ export const getSpliceChannelError = (
     return null;
 };
 
-export const getSpliceErrorMessage = (message: string): string => {
+export const getSpliceErrorMessage = (
+    message: string,
+    direction: SpliceDirection
+): string => {
     if (message.includes(NODE_ERROR_SPLICING_FAILED)) {
         return localeString('views.Splice.error.spliceRefused');
     }
@@ -149,10 +169,29 @@ export const getSpliceErrorMessage = (message: string): string => {
         return localeString('views.Splice.error.invalidAddress');
     }
     if (
+        message.includes(NODE_ERROR_INSUFFICIENT_FUNDS) &&
+        direction === 'out'
+    ) {
+        return localeString(
+            'views.Splice.error.insufficientChannelBalanceWithFee'
+        );
+    }
+    if (
         message.includes(NODE_ERROR_INSUFFICIENT_FUNDS) ||
         message.includes(CLN_ERROR_CANNOT_AFFORD)
     ) {
-        return localeString('views.Splice.error.insufficientOnchainFunds');
+        return localeString(
+            'views.Splice.error.insufficientOnchainFundsWithFee'
+        );
+    }
+    if (
+        message.includes(NODE_ERROR_NOT_RUNNING) ||
+        message.includes(NODE_ERROR_NOT_INITIALIZED)
+    ) {
+        return localeString('views.Splice.error.nodeNotRunning');
+    }
+    if (message.includes(NODE_ERROR_NO_FEE_ESTIMATE)) {
+        return localeString('views.Splice.error.noFeeEstimate');
     }
     if (message.includes(CLN_ERROR_PEER_CANT_SPLICE)) {
         return localeString('views.Splice.error.peerCantSplice');
@@ -174,6 +213,9 @@ export const getSpliceErrorMessage = (message: string): string => {
     }
     if (message.includes(CLN_ERROR_FEE_TOO_HIGH)) {
         return localeString('views.Splice.error.feeTooHigh');
+    }
+    if (message.includes(CLN_ERROR_BROADCAST_FAILED)) {
+        return localeString('views.Splice.error.broadcastFailed');
     }
     return message;
 };
