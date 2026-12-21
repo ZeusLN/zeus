@@ -1120,8 +1120,8 @@ class LdkNodeModule: RCTEventEmitter {
         }
     }
 
-    @objc(spliceIn:counterpartyNodeId:spliceAmountSats:resolver:rejecter:)
-    func spliceIn(_ userChannelId: String, counterpartyNodeId: String, spliceAmountSats: NSNumber, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    @objc(spliceIn:counterpartyNodeId:spliceAmountSats:feeRatePerKw:resolver:rejecter:)
+    func spliceIn(_ userChannelId: String, counterpartyNodeId: String, spliceAmountSats: NSNumber, feeRatePerKw: NSNumber, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let node = self.getNode() else {
             reject("error", "Node not initialized", nil)
             return
@@ -1132,16 +1132,21 @@ class LdkNodeModule: RCTEventEmitter {
             return
         }
 
+        guard let feeRate = optionalPositiveUInt64(feeRatePerKw) else {
+            reject("error", "Invalid fee rate", nil)
+            return
+        }
+
         do {
-            try node.spliceIn(userChannelId: userChannelId, counterpartyNodeId: counterpartyNodeId, spliceAmountSats: amount, minFeeRate: nil)
+            try node.spliceIn(userChannelId: userChannelId, counterpartyNodeId: counterpartyNodeId, spliceAmountSats: amount, minFeeRate: feeRate.map { FeeRate.fromSatPerKwu(satKwu: $0) })
             resolve(["status": "ok"])
         } catch {
             reject("error", self.errorMessage(error), error)
         }
     }
 
-    @objc(spliceOut:counterpartyNodeId:address:spliceAmountSats:resolver:rejecter:)
-    func spliceOut(_ userChannelId: String, counterpartyNodeId: String, address: String, spliceAmountSats: NSNumber, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    @objc(spliceOut:counterpartyNodeId:address:spliceAmountSats:feeRatePerKw:resolver:rejecter:)
+    func spliceOut(_ userChannelId: String, counterpartyNodeId: String, address: String, spliceAmountSats: NSNumber, feeRatePerKw: NSNumber, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let node = self.getNode() else {
             reject("error", "Node not initialized", nil)
             return
@@ -1152,8 +1157,13 @@ class LdkNodeModule: RCTEventEmitter {
             return
         }
 
+        guard let feeRate = optionalPositiveUInt64(feeRatePerKw) else {
+            reject("error", "Invalid fee rate", nil)
+            return
+        }
+
         do {
-            try node.spliceOut(userChannelId: userChannelId, counterpartyNodeId: counterpartyNodeId, address: address, spliceAmountSats: amount, minFeeRate: nil)
+            try node.spliceOut(userChannelId: userChannelId, counterpartyNodeId: counterpartyNodeId, address: address, spliceAmountSats: amount, minFeeRate: feeRate.map { FeeRate.fromSatPerKwu(satKwu: $0) })
             resolve(["status": "ok"])
         } catch {
             reject("error", self.errorMessage(error), error)

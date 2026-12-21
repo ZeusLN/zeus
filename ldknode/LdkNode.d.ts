@@ -533,13 +533,16 @@ export interface ILdkNodeModule {
     spliceIn(
         userChannelId: string,
         counterpartyNodeId: string,
-        spliceAmountSats: number
+        spliceAmountSats: number,
+        // 0 leaves the rate to the node
+        feeRatePerKw: number
     ): Promise<void>;
     spliceOut(
         userChannelId: string,
         counterpartyNodeId: string,
         address: string,
-        spliceAmountSats: number
+        spliceAmountSats: number,
+        feeRatePerKw: number
     ): Promise<void>;
 
     // On-chain Methods

@@ -81,7 +81,8 @@ describe('LdkNodeInjection splices', () => {
         expect(LdkNodeModule.spliceIn).toHaveBeenCalledWith(
             'user-chan',
             '02peer',
-            50000
+            50000,
+            0
         );
     });
 
@@ -97,7 +98,36 @@ describe('LdkNodeInjection splices', () => {
             'user-chan',
             '02peer',
             'tb1qdestination',
-            30000
+            30000,
+            0
+        );
+    });
+
+    it('passes a chosen fee rate last', async () => {
+        const channel = {
+            userChannelId: 'user-chan',
+            counterpartyNodeId: '02peer',
+            spliceAmountSats: 50000,
+            feeRatePerKw: 2500
+        };
+        await LdkNodeInjection.channel.spliceIn(channel);
+        await LdkNodeInjection.channel.spliceOut({
+            ...channel,
+            address: 'tb1qdestination'
+        });
+
+        expect(LdkNodeModule.spliceIn).toHaveBeenCalledWith(
+            'user-chan',
+            '02peer',
+            50000,
+            2500
+        );
+        expect(LdkNodeModule.spliceOut).toHaveBeenCalledWith(
+            'user-chan',
+            '02peer',
+            'tb1qdestination',
+            50000,
+            2500
         );
     });
 });

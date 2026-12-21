@@ -33,6 +33,8 @@ export interface SpliceRequest {
     amountSats: number;
     // Splice-out destination; a fresh address from our own wallet if unset
     address?: string;
+    // The node picks the rate if unset
+    feeRatePerKw?: number;
 }
 
 // What we asked for; the node's events don't say
@@ -107,6 +109,8 @@ export default class SpliceStore {
     private reportedIntents = new Map<string, SpliceIntent>();
 
     @observable public spliceInAvailableSats: number | null = null;
+    // the confirmed coins a splice-in can spend, in sats
+    @observable public spliceInCoins: number[] = [];
     @observable public loadingSpliceInAvailable = false;
     @observable public spliceInAvailableError: string | null = null;
 
@@ -647,18 +651,17 @@ export default class SpliceStore {
 
             // LDK lists utxos with sats; CLN lists outputs with msat, and
             // only a status when its tip height is unknown
-            const confirmedSats = (unspent.utxos || unspent.outputs || [])
+            const coins: number[] = (unspent.utxos || unspent.outputs || [])
                 .map((utxo: any) => new Utxo(utxo))
                 .filter(
                     (utxo: Utxo) =>
                         utxo.getConfs > 0 || utxo.status === 'confirmed'
                 )
-                .reduce(
-                    (sum: number, utxo: Utxo) => sum + Number(utxo.getAmount),
-                    0
-                );
+                .map((utxo: Utxo) => Number(utxo.getAmount));
+            const confirmedSats = coins.reduce((sum, sats) => sum + sats, 0);
 
             runInAction(() => {
+                this.spliceInCoins = coins;
                 this.spliceInAvailableSats = getSpliceInAvailableSats(
                     confirmedSats,
                     Number(balance.reserved_balance_anchor_chan || 0),
@@ -688,7 +691,8 @@ export default class SpliceStore {
         direction,
         fundingTxid,
         amountSats,
-        address
+        address,
+        feeRatePerKw
     }: SpliceRequest) => {
         this.resetSplice();
         this.splicing = true;
@@ -708,14 +712,16 @@ export default class SpliceStore {
             if (direction === 'in') {
                 result = await BackendUtils.spliceIn({
                     fundingTxid,
-                    amountSats
+                    amountSats,
+                    feeRatePerKw
                 });
             } else {
                 // without an address the backend pays our own wallet
                 result = await BackendUtils.spliceOut({
                     fundingTxid,
                     amountSats,
-                    address
+                    address,
+                    feeRatePerKw
                 });
             }
 

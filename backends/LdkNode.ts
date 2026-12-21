@@ -1279,10 +1279,12 @@ export default class LdkNode {
      */
     spliceIn = async ({
         fundingTxid,
-        amountSats
+        amountSats,
+        feeRatePerKw
     }: {
         fundingTxid: string;
         amountSats: number;
+        feeRatePerKw?: number;
     }): Promise<any> => {
         const channel = await this.findChannelByFundingTxid(fundingTxid);
 
@@ -1290,7 +1292,8 @@ export default class LdkNode {
             LdkNodeInjection.channel.spliceIn({
                 userChannelId: channel.userChannelId,
                 counterpartyNodeId: channel.counterpartyNodeId,
-                spliceAmountSats: Number(amountSats)
+                spliceAmountSats: Number(amountSats),
+                feeRatePerKw
             })
         );
     };
@@ -1306,11 +1309,13 @@ export default class LdkNode {
     spliceOut = async ({
         fundingTxid,
         amountSats,
-        address
+        address,
+        feeRatePerKw
     }: {
         fundingTxid: string;
         amountSats: number;
         address?: string;
+        feeRatePerKw?: number;
     }): Promise<any> => {
         const channel = await this.findChannelByFundingTxid(fundingTxid);
         const destination =
@@ -1321,7 +1326,8 @@ export default class LdkNode {
                 userChannelId: channel.userChannelId,
                 counterpartyNodeId: channel.counterpartyNodeId,
                 address: destination,
-                spliceAmountSats: Number(amountSats)
+                spliceAmountSats: Number(amountSats),
+                feeRatePerKw
             })
         );
     };
@@ -2627,6 +2633,7 @@ export default class LdkNode {
     supportsForceClose = () => true;
     supportsSplicing = () => true;
     supportsSpliceOutToAddress = () => true;
+    supportsSpliceFeeRate = () => true;
     supportsPendingChannels = () => true;
     supportsClosedChannels = () => true;
     supportsMPP = () => true;

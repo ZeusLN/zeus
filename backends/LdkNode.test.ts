@@ -1718,6 +1718,7 @@ describe('LdkNode splice capabilities', () => {
 
         expect(ldk.supportsSplicing()).toBe(true);
         expect(ldk.supportsSpliceOutToAddress()).toBe(true);
+        expect(ldk.supportsSpliceFeeRate()).toBe(true);
     });
 });
 
@@ -1861,6 +1862,7 @@ describe('LdkNode.spliceOut', () => {
         ]);
         mockNewOnchainAddress.mockResolvedValue('tb1qwallet');
         mockSpliceOut.mockResolvedValue(undefined);
+        mockSpliceIn.mockResolvedValue(undefined);
     });
 
     it('pays a fresh address of our own wallet when none is given', async () => {
@@ -1887,6 +1889,23 @@ describe('LdkNode.spliceOut', () => {
         expect(mockNewOnchainAddress).not.toHaveBeenCalled();
         expect(mockSpliceOut).toHaveBeenCalledWith(
             expect.objectContaining({ address: 'tb1qexternal' })
+        );
+    });
+
+    it('passes on a chosen fee rate, for both directions', async () => {
+        const request = {
+            fundingTxid: 'funding-txid',
+            amountSats: 30000,
+            feeRatePerKw: 2500
+        };
+        await splicingNode().spliceOut(request);
+        await splicingNode().spliceIn(request);
+
+        expect(mockSpliceOut).toHaveBeenCalledWith(
+            expect.objectContaining({ feeRatePerKw: 2500 })
+        );
+        expect(mockSpliceIn).toHaveBeenCalledWith(
+            expect.objectContaining({ feeRatePerKw: 2500 })
         );
     });
 

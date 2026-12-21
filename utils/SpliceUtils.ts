@@ -124,7 +124,9 @@ export const getSpliceOutAvailableSats = (
 export const getSpliceAmountError = (
     direction: SpliceDirection,
     amountSats: number,
-    availableSats: number
+    availableSats: number,
+    // the least the splice's fee can be, when it is known
+    leastFeeSats: number = 0
 ): string | null => {
     if (!(amountSats > 0)) {
         return localeString('views.Splice.error.amountNotPositive');
@@ -134,6 +136,14 @@ export const getSpliceAmountError = (
         return direction === 'in'
             ? localeString('views.Splice.error.insufficientOnchainFunds')
             : localeString('views.Splice.error.insufficientChannelBalance');
+    }
+
+    if (amountSats + leastFeeSats > availableSats) {
+        return direction === 'in'
+            ? localeString('views.Splice.error.insufficientOnchainFundsWithFee')
+            : localeString(
+                  'views.Splice.error.insufficientChannelBalanceWithFee'
+              );
     }
 
     if (direction === 'out' && amountSats < SPLICE_OUT_MIN_SATS) {

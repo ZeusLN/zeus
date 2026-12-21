@@ -20,6 +20,7 @@ import { ChannelItem } from '../../../components/Channels/ChannelItem';
 import Header from '../../../components/Header';
 import HopPicker from '../../../components/HopPicker';
 import LoadingIndicator from '../../../components/LoadingIndicator';
+import OnchainFeeInput from '../../../components/OnchainFeeInput';
 import Screen from '../../../components/Screen';
 import Text from '../../../components/Text';
 import { Row } from '../../../components/layout/Row';
@@ -27,9 +28,16 @@ import { Row } from '../../../components/layout/Row';
 import Channel from '../../../models/Channel';
 
 import AddressUtils from '../../../utils/AddressUtils';
+import { getRawAmountFromSats } from '../../../utils/AmountUtils';
 import BackendUtils from '../../../utils/BackendUtils';
 import { getButtonGroupStyles } from '../../../utils/buttonGroupStyles';
 import { localeString } from '../../../utils/LocaleUtils';
+import {
+    getMaxSpliceInSats,
+    getMaxSpliceOutSats,
+    getSpliceFeeRatePerKw,
+    getSpliceOutFeeSats
+} from '../../../utils/SpliceFeeUtils';
 import {
     SpliceDirection,
     getSpliceAmountError,
@@ -59,6 +67,10 @@ interface SpliceState {
     channel: Channel | null;
     amount: string;
     satAmount: number;
+    // Set when Max couldn't be shown in fiat; the amount is then in sats
+    fiatError?: string;
+    // sat/vB, as typed or picked
+    feeRate: string;
     // Splice-out destination; empty means our own wallet
     address: string;
 }
@@ -75,6 +87,8 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         channel: null,
         amount: '',
         satAmount: 0,
+        fiatError: undefined,
+        feeRate: '',
         address: ''
     };
 
@@ -132,11 +146,79 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
             : null;
     };
 
+    // null without a valid rate, or where the node picks it
+    private getFeeRatePerKw = (): number | null =>
+        BackendUtils.supportsSpliceFeeRate()
+            ? getSpliceFeeRatePerKw(this.state.feeRate)
+            : null;
+
+    // null while the fee can't be known: no rate, or no valid address
+    private getSpliceOutFee = (): number | null => {
+        const { address } = this.state;
+        const feeRatePerKw = this.getFeeRatePerKw();
+        if (feeRatePerKw === null) return null;
+        if (!address) return getSpliceOutFeeSats(feeRatePerKw);
+        const scriptLength = AddressUtils.getOutputScriptLength(address);
+        return scriptLength === null
+            ? null
+            : getSpliceOutFeeSats(feeRatePerKw, scriptLength);
+    };
+
+    private getMaxSats = (): number | null => {
+        const { direction, channel } = this.state;
+        const feeRatePerKw = this.getFeeRatePerKw();
+        if (feeRatePerKw === null) return null;
+
+        if (direction === 'in') {
+            const { spliceInAvailableSats, spliceInCoins } =
+                this.props.SpliceStore;
+            return spliceInAvailableSats === null
+                ? null
+                : getMaxSpliceInSats({
+                      feeRatePerKw,
+                      availableSats: spliceInAvailableSats,
+                      coins: spliceInCoins
+                  });
+        }
+
+        const feeSats = this.getSpliceOutFee();
+        return channel && feeSats !== null
+            ? getMaxSpliceOutSats({
+                  feeSats,
+                  capacity: Number(channel.capacity),
+                  localBalance: Number(channel.localBalance),
+                  sendingCapacity: Number(channel.sendingCapacity),
+                  commitmentFeeRatePerKw: Number(channel.fee_per_kw),
+                  weOpenedChannel: !!channel.initiator
+              })
+            : null;
+    };
+
     private getAmountError = (): string | null => {
         const { direction, amount, satAmount } = this.state;
         const availableSats = this.getAvailableSats();
         if (!amount || availableSats === null) return null;
-        return getSpliceAmountError(direction, satAmount, availableSats);
+        // a splice-in above Max works only if the node happens to pick fewer
+        // coins, so Max is its limit: what Max holds back counts as fee
+        const maxSats = direction === 'in' ? this.getMaxSats() : null;
+        const leastFeeSats =
+            direction === 'out'
+                ? this.getSpliceOutFee()
+                : maxSats === null
+                ? null
+                : availableSats - maxSats;
+        return getSpliceAmountError(
+            direction,
+            satAmount,
+            availableSats,
+            leastFeeSats ?? 0
+        );
+    };
+
+    private onMax = (maxSats: number) => {
+        const { amount, error } = getRawAmountFromSats(maxSats);
+        // the exact sats, which fiat digits are too coarse to carry
+        this.setState({ amount, satAmount: maxSats, fiatError: error });
     };
 
     private getAddressError = (): string | null => {
@@ -155,8 +237,9 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
 
     private onReview = () => {
         const { navigation } = this.props;
-        const { direction, channel, satAmount, address } = this.state;
+        const { direction, channel, satAmount, address, feeRate } = this.state;
         if (!channel) return;
+        const feeRatePerKw = this.getFeeRatePerKw();
 
         const params: SpliceReviewParams = {
             direction,
@@ -164,7 +247,15 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
             channelName: channel.displayName || '',
             capacitySats: Number(channel.capacity),
             amountSats: satAmount,
-            address: direction === 'out' && address ? address : undefined
+            address: direction === 'out' && address ? address : undefined,
+            ...(feeRatePerKw !== null && {
+                feeRate,
+                feeRatePerKw,
+                feeSats:
+                    direction === 'out'
+                        ? this.getSpliceOutFee() ?? undefined
+                        : undefined
+            })
         };
         navigation.navigate('SpliceReview', params);
     };
@@ -348,6 +439,64 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         );
     };
 
+    private renderFeeSection = () => (
+        <View style={styles.section}>
+            <Text style={styles.sectionTitle}>
+                {localeString('views.Channel.feeRate')}
+            </Text>
+            <Text
+                style={{
+                    ...styles.message,
+                    color: themeColor('secondaryText')
+                }}
+            >
+                {localeString('views.Send.feeSatsVbyte')}
+            </Text>
+            <OnchainFeeInput
+                fee={this.state.feeRate}
+                onChangeFee={(feeRate: string) => this.setState({ feeRate })}
+                navigation={this.props.navigation}
+            />
+        </View>
+    );
+
+    private renderMax = () => {
+        const maxSats = this.getMaxSats();
+        if (!maxSats) return null;
+
+        return (
+            <>
+                <TouchableOpacity
+                    onPress={() => this.onMax(maxSats)}
+                    accessibilityRole="button"
+                >
+                    <Row>
+                        <Text
+                            style={{
+                                ...styles.message,
+                                color: themeColor('highlight'),
+                                marginRight: 5
+                            }}
+                        >
+                            {`${localeString('general.max')}:`}
+                        </Text>
+                        <Amount sats={maxSats} sensitive />
+                    </Row>
+                </TouchableOpacity>
+                {this.state.direction === 'in' && (
+                    <Text
+                        style={{
+                            ...styles.message,
+                            color: themeColor('secondaryText')
+                        }}
+                    >
+                        {localeString('views.Splice.maxInNote')}
+                    </Text>
+                )}
+            </>
+        );
+    };
+
     private renderAvailable = () => {
         const { loadingSpliceInAvailable, spliceInAvailableError } =
             this.props.SpliceStore;
@@ -393,14 +542,16 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
 
     render() {
         const { navigation } = this.props;
-        const { direction, channel, amount } = this.state;
+        const { direction, channel, amount, fiatError } = this.state;
         const isOut = direction === 'out';
+        const picksFeeRate = BackendUtils.supportsSpliceFeeRate();
         const amountError = this.getAmountError();
 
         const canReview =
             !!channel &&
             !!amount &&
             this.getAvailableSats() !== null &&
+            (!picksFeeRate || this.getFeeRatePerKw() !== null) &&
             !amountError &&
             !this.getAddressError();
 
@@ -438,6 +589,8 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
 
                     {this.renderChannelSection()}
 
+                    {picksFeeRate && this.renderFeeSection()}
+
                     <View style={styles.section}>
                         <AmountInput
                             amount={amount}
@@ -452,8 +605,11 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                                 })
                             }
                             error={!!amountError}
+                            forceUnit={fiatError ? 'sats' : undefined}
+                            fiatError={fiatError}
                         />
                         {this.renderAvailable()}
+                        {this.renderMax()}
                         {amountError && (
                             <Text
                                 style={{

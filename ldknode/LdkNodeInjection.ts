@@ -327,16 +327,19 @@ const forceCloseChannel = async ({
 const spliceIn = async ({
     userChannelId,
     counterpartyNodeId,
-    spliceAmountSats
+    spliceAmountSats,
+    feeRatePerKw
 }: {
     userChannelId: string;
     counterpartyNodeId: string;
     spliceAmountSats: number;
+    feeRatePerKw?: number;
 }): Promise<void> => {
     return await LdkNodeModule.spliceIn(
         userChannelId,
         counterpartyNodeId,
-        spliceAmountSats
+        spliceAmountSats,
+        feeRatePerKw ?? 0
     );
 };
 
@@ -344,18 +347,21 @@ const spliceOut = async ({
     userChannelId,
     counterpartyNodeId,
     address,
-    spliceAmountSats
+    spliceAmountSats,
+    feeRatePerKw
 }: {
     userChannelId: string;
     counterpartyNodeId: string;
     address: string;
     spliceAmountSats: number;
+    feeRatePerKw?: number;
 }): Promise<void> => {
     return await LdkNodeModule.spliceOut(
         userChannelId,
         counterpartyNodeId,
         address,
-        spliceAmountSats
+        spliceAmountSats,
+        feeRatePerKw ?? 0
     );
 };
 
@@ -1203,12 +1209,14 @@ export interface ILdkNodeInjections {
             userChannelId: string;
             counterpartyNodeId: string;
             spliceAmountSats: number;
+            feeRatePerKw?: number;
         }) => Promise<void>;
         spliceOut: (params: {
             userChannelId: string;
             counterpartyNodeId: string;
             address: string;
             spliceAmountSats: number;
+            feeRatePerKw?: number;
         }) => Promise<void>;
     };
     onchain: {

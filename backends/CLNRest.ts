@@ -1063,6 +1063,8 @@ export default class CLNRest {
     // its splice plugin refuses to pay a Bitcoin address (still so in
     // v26.04), so splice-outs go to the node's own wallet
     supportsSpliceOutToAddress = () => false;
+    // splicein and spliceout take no fee rate (v26.06.8)
+    supportsSpliceFeeRate = () => false;
     supportsOnchainSendMax = () => true;
     supportsChannelMemo = () => false;
     supportsOnchainBatching = () => false;

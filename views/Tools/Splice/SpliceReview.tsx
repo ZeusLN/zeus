@@ -29,6 +29,12 @@ export interface SpliceReviewParams {
     amountSats: number;
     // Splice-out destination; our own wallet if unset
     address?: string;
+    // Unset where the node picks the rate. In sat/vB, as the user set it,
+    // and in sat/kW, as the node takes it
+    feeRate?: string;
+    feeRatePerKw?: number;
+    // Known up front for a splice-out only
+    feeSats?: number;
 }
 
 interface SpliceReviewProps {
@@ -46,28 +52,47 @@ export default class SpliceReview extends React.Component<
 > {
     onConfirm = () => {
         const { navigation, route, SpliceStore } = this.props;
-        const { direction, fundingTxid, amountSats, address } = route.params;
+        const { direction, fundingTxid, amountSats, address, feeRatePerKw } =
+            route.params;
 
         // A double tap must not request a second splice on the same channel
         if (SpliceStore.splicing) return;
 
-        SpliceStore.splice({ direction, fundingTxid, amountSats, address });
+        SpliceStore.splice({
+            direction,
+            fundingTxid,
+            amountSats,
+            address,
+            feeRatePerKw
+        });
         navigation.navigate('Splicing', { direction });
     };
 
     render() {
         const { navigation, route, SettingsStore } = this.props;
-        const { direction, channelName, capacitySats, amountSats, address } =
-            route.params;
+        const {
+            direction,
+            channelName,
+            capacitySats,
+            amountSats,
+            address,
+            feeRate,
+            feeSats
+        } = route.params;
         const isOut = direction === 'out';
 
         const newCapacitySats = isOut
-            ? capacitySats - amountSats
+            ? capacitySats - amountSats - (feeSats || 0)
             : capacitySats + amountSats;
 
         const slideToPayThreshold =
             SettingsStore.settings?.payments?.slideToPayThreshold ??
             DEFAULT_SLIDE_TO_PAY_THRESHOLD;
+
+        const outFeeNote =
+            feeSats === undefined
+                ? localeString('views.Splice.feeNoteOut')
+                : localeString('views.Splice.feeNoteOutExact');
 
         const confirmTitle = isOut
             ? localeString('views.Splice.confirmOut')
@@ -132,10 +157,27 @@ export default class SpliceReview extends React.Component<
                             showCopyIcon={!!address}
                         />
                     )}
-                    <KeyValue
-                        keyValue={localeString('views.Payment.fee')}
-                        value={localeString('views.Splice.feeDecidedByNode')}
-                    />
+                    {feeRate ? (
+                        <KeyValue
+                            keyValue={localeString('views.Channel.feeRate')}
+                            value={`${feeRate} sat/vB`}
+                        />
+                    ) : (
+                        <KeyValue
+                            keyValue={localeString('views.Payment.fee')}
+                            value={localeString(
+                                'views.Splice.feeDecidedByNode'
+                            )}
+                        />
+                    )}
+                    {feeSats !== undefined && (
+                        <KeyValue
+                            keyValue={localeString('views.Payment.fee')}
+                            value={
+                                <Amount sats={feeSats} sensitive toggleable />
+                            }
+                        />
+                    )}
                     <Text
                         style={{
                             ...styles.note,
@@ -143,9 +185,19 @@ export default class SpliceReview extends React.Component<
                         }}
                     >
                         {isOut
-                            ? localeString('views.Splice.feeNoteOut')
+                            ? outFeeNote
                             : localeString('views.Splice.feeNoteIn')}
                     </Text>
+                    {!!feeRate && (
+                        <Text
+                            style={{
+                                ...styles.note,
+                                color: themeColor('secondaryText')
+                            }}
+                        >
+                            {localeString('views.Splice.feeRateFixed')}
+                        </Text>
+                    )}
                 </ScrollView>
 
                 <View style={{ bottom: 10 }}>

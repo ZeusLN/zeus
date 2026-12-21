@@ -66,6 +66,7 @@ describe('SpliceStore.loadSpliceInAvailable', () => {
         await store.loadSpliceInAvailable();
 
         expect(store.spliceInAvailableSats).toEqual(75000);
+        expect(store.spliceInCoins.slice()).toEqual([60000, 40000]);
         expect(store.loadingSpliceInAvailable).toBe(false);
         expect(store.spliceInAvailableError).toBeNull();
     });
@@ -106,6 +107,7 @@ describe('SpliceStore.loadSpliceInAvailable', () => {
         await store.loadSpliceInAvailable();
 
         expect(store.spliceInAvailableSats).toEqual(60000);
+        expect(store.spliceInCoins.slice()).toEqual([60000]);
     });
 
     it("reads Core Lightning's outputs in msat", async () => {
@@ -292,6 +294,26 @@ describe('SpliceStore.splice', () => {
         expect(store.splicing).toBe(false);
         expect(channelsStore.getChannels).not.toHaveBeenCalled();
     });
+
+    it.each([['in' as const], ['out' as const]])(
+        'passes on the chosen fee rate of a splice-%s',
+        async (direction) => {
+            await newStore().splice({
+                direction,
+                fundingTxid: FUNDING_TXID,
+                amountSats: 50000,
+                feeRatePerKw: 2500
+            });
+
+            expect(
+                direction === 'in'
+                    ? BackendUtils.spliceIn
+                    : BackendUtils.spliceOut
+            ).toHaveBeenCalledWith(
+                expect.objectContaining({ feeRatePerKw: 2500 })
+            );
+        }
+    );
 
     it('explains a splice-out by the channel, not the on-chain wallet', async () => {
         (BackendUtils.spliceOut as jest.Mock).mockRejectedValue(

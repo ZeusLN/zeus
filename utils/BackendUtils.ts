@@ -265,6 +265,7 @@ class BackendUtils {
     supportsForceClose = () => this.call('supportsForceClose');
     supportsSplicing = () => this.call('supportsSplicing');
     supportsSpliceOutToAddress = () => this.call('supportsSpliceOutToAddress');
+    supportsSpliceFeeRate = () => this.call('supportsSpliceFeeRate');
     supportsPendingChannels = () => this.call('supportsPendingChannels');
     supportsClosedChannels = () => this.call('supportsClosedChannels');
     supportsMPP = () => this.call('supportsMPP');

@@ -10,7 +10,10 @@ jest.mock('../../../utils/ThemeUtils', () => ({
 }));
 jest.mock('../../../utils/BackendUtils', () => ({
     __esModule: true,
-    default: { supportsSpliceOutToAddress: jest.fn(() => true) }
+    default: {
+        supportsSpliceOutToAddress: jest.fn(() => true),
+        supportsSpliceFeeRate: jest.fn(() => false)
+    }
 }));
 jest.mock('../../../utils/AddressUtils', () => ({
     __esModule: true,
@@ -18,8 +21,17 @@ jest.mock('../../../utils/AddressUtils', () => ({
         // a testnet node: only tb1 addresses are valid
         isValidBitcoinAddressForNode: (address: string) =>
             address.startsWith('tb1'),
+        // a P2WSH script, 12 bytes longer than our own wallet's
+        getOutputScriptLength: (address: string) =>
+            address.startsWith('tb1') ? 34 : null,
         processBIP21Uri: (value: string) => ({ value })
     }
+}));
+const mockRawAmount = jest.fn((sats: number): any => ({
+    amount: String(sats)
+}));
+jest.mock('../../../utils/AmountUtils', () => ({
+    getRawAmountFromSats: (sats: number) => mockRawAmount(sats)
 }));
 jest.mock('../../../utils/UrlUtils', () => ({
     goToBlockExplorerTXID: jest.fn()
@@ -67,11 +79,18 @@ jest.mock('../../../components/AddressInput', () => {
         <TextInput testID="address" value={value} onChangeText={onChangeText} />
     );
 });
+jest.mock('../../../components/OnchainFeeInput', () => {
+    const { TextInput } = require('react-native');
+    return ({ fee, onChangeFee }: any) => (
+        <TextInput testID="fee-rate" value={fee} onChangeText={onChangeFee} />
+    );
+});
 jest.mock('../../../components/AmountInput', () => {
     const { TextInput } = require('react-native');
-    return ({ amount, onAmountChange }: any) => (
+    return ({ amount, onAmountChange, forceUnit }: any) => (
         <TextInput
             testID="amount"
+            accessibilityHint={forceUnit}
             value={amount}
             onChangeText={(text: string) => onAmountChange(text, text)}
         />
@@ -90,9 +109,19 @@ jest.mock('../../../components/HopPicker', () => {
 jest.mock('../../../components/Channels/ChannelItem', () => ({
     ChannelItem: () => null
 }));
-jest.mock('../../../components/Amount', () => () => null);
+jest.mock('../../../components/Amount', () => {
+    const { Text } = require('react-native');
+    return ({ sats }: any) => <Text>{`${sats} sats`}</Text>;
+});
 jest.mock('../../../components/Header', () => () => null);
-jest.mock('../../../components/KeyValue', () => () => null);
+jest.mock('../../../components/KeyValue', () => {
+    const { Text, View } = require('react-native');
+    return ({ keyValue, value }: any) => (
+        <View testID={keyValue}>
+            {typeof value === 'string' ? <Text>{value}</Text> : value}
+        </View>
+    );
+});
 jest.mock('../../../components/LoadingIndicator', () => () => null);
 jest.mock('../../../components/SwipeButton', () => () => null);
 jest.mock('../../../components/CopyBox', () => () => null);
@@ -115,7 +144,12 @@ jest.mock('../../../assets/images/SVG/Hourglass.svg', () => () => null);
 jest.mock('../../../assets/images/SVG/wordmark-black.svg', () => () => null);
 
 import React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+    fireEvent,
+    render,
+    screen,
+    within
+} from '@testing-library/react-native';
 
 import BackendUtils from '../../../utils/BackendUtils';
 import Splice from './Splice';
@@ -168,6 +202,81 @@ describe('SpliceReview', () => {
     });
 });
 
+describe('SpliceReview fee', () => {
+    const review = async (params: any) => {
+        const spliceStore: any = { splicing: false, splice: jest.fn() };
+        await render(
+            <SpliceReview
+                navigation={navigation()}
+                route={
+                    {
+                        params: {
+                            fundingTxid: 'funding-txid',
+                            channelName: 'peer',
+                            capacitySats: 1_000_000,
+                            amountSats: 50000,
+                            ...params
+                        }
+                    } as any
+                }
+                SettingsStore={{ settings: {} } as any}
+                SpliceStore={spliceStore}
+            />
+        );
+        return spliceStore;
+    };
+    const row = (key: string, text: string) =>
+        within(screen.getByTestId(key)).getByText(text);
+
+    it('shows the rate, fee and exact new capacity of a splice-out', async () => {
+        const spliceStore = await review({
+            direction: 'out',
+            feeRate: '10',
+            feeRatePerKw: 2500,
+            feeSats: 1803
+        });
+
+        expect(row('views.Channel.feeRate', '10 sat/vB')).toBeOnTheScreen();
+        expect(row('views.Payment.fee', '1803 sats')).toBeOnTheScreen();
+        expect(
+            row('views.Splice.newCapacity', '948197 sats')
+        ).toBeOnTheScreen();
+        expect(
+            screen.getByText('views.Splice.feeNoteOutExact')
+        ).toBeOnTheScreen();
+        expect(screen.getByText('views.Splice.feeRateFixed')).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('views.Splice.confirmOut'));
+        expect(spliceStore.splice).toHaveBeenCalledWith({
+            direction: 'out',
+            fundingTxid: 'funding-txid',
+            amountSats: 50000,
+            address: undefined,
+            feeRatePerKw: 2500
+        });
+    });
+
+    it('shows only the rate of a splice-in, whose fee depends on the coins', async () => {
+        await review({ direction: 'in', feeRate: '10', feeRatePerKw: 2500 });
+
+        expect(row('views.Channel.feeRate', '10 sat/vB')).toBeOnTheScreen();
+        expect(screen.queryByTestId('views.Payment.fee')).toBeNull();
+        expect(
+            row('views.Splice.newCapacity', '1050000 sats')
+        ).toBeOnTheScreen();
+    });
+
+    it('says the node decides the fee where it picks the rate', async () => {
+        await review({ direction: 'out' });
+
+        expect(
+            row('views.Payment.fee', 'views.Splice.feeDecidedByNode')
+        ).toBeOnTheScreen();
+        expect(screen.getByText('views.Splice.feeNoteOut')).toBeOnTheScreen();
+        expect(screen.queryByText('views.Splice.feeRateFixed')).toBeNull();
+    });
+});
+
 describe('Splicing back button', () => {
     const backPress = (spliceStore: any) => {
         const nav = navigation();
@@ -213,7 +322,10 @@ describe('Splice form', () => {
         channel_point: 'funding-txid:0',
         capacity: '1000000',
         displayName: 'peer',
+        localBalance: '410000',
         sendingCapacity: '400000',
+        fee_per_kw: '2500',
+        initiator: true,
         isActive: true
     };
 
@@ -231,6 +343,7 @@ describe('Splice form', () => {
                         loadSpliceInAvailable: jest.fn(),
                         getPendingSplice: () => undefined,
                         spliceInAvailableSats: 50000,
+                        spliceInCoins: [75000],
                         loadingSpliceInAvailable: false,
                         spliceInAvailableError: null
                     } as any
@@ -251,6 +364,173 @@ describe('Splice form', () => {
         (BackendUtils.supportsSpliceOutToAddress as jest.Mock).mockReturnValue(
             true
         );
+        (BackendUtils.supportsSpliceFeeRate as jest.Mock).mockReturnValue(
+            false
+        );
+        mockRawAmount.mockClear();
+    });
+
+    describe('with a fee rate to pick', () => {
+        beforeEach(() =>
+            (BackendUtils.supportsSpliceFeeRate as jest.Mock).mockReturnValue(
+                true
+            )
+        );
+        // 10 sat/vB
+        const setRate = (rate = '10') =>
+            fireEvent.changeText(screen.getByTestId('fee-rate'), rate);
+        const max = () => screen.queryByText('general.max:');
+
+        it('needs a valid rate before the review', async () => {
+            await renderForm();
+            await fireEvent.changeText(screen.getByTestId('amount'), '20000');
+            expect(reviewDisabled()).toBe(true);
+            expect(max()).toBeNull();
+
+            await setRate('0.5');
+            expect(reviewDisabled()).toBe(true);
+
+            await setRate();
+            expect(reviewDisabled()).toBe(false);
+        });
+
+        it('fills in the most a splice-in can move, and sends the rate along', async () => {
+            const nav = await renderForm();
+            await setRate();
+            await fireEvent.press(max()!);
+
+            // 50,000 less 2,173 + 310 of fees and 680 for worthless change
+            expect(screen.getByTestId('amount').props.value).toBe('46837');
+            await fireEvent.press(screen.getByText('views.Splice.review'));
+            expect(nav.navigate).toHaveBeenCalledWith(
+                'SpliceReview',
+                expect.objectContaining({
+                    direction: 'in',
+                    amountSats: 46837,
+                    feeRate: '10',
+                    feeRatePerKw: 2500,
+                    feeSats: undefined
+                })
+            );
+        });
+
+        it('fills in the most a splice-out can move', async () => {
+            const nav = await renderForm();
+            await spliceOut();
+            await setRate();
+            await fireEvent.press(max()!);
+            await fireEvent.press(screen.getByText('views.Splice.review'));
+
+            expect(nav.navigate).toHaveBeenCalledWith(
+                'SpliceReview',
+                expect.objectContaining({
+                    amountSats: 400_000 - 1803,
+                    feeSats: 1803
+                })
+            );
+        });
+
+        it("counts the fee of the address's own output", async () => {
+            const nav = await renderForm();
+            await spliceOut();
+            await setRate();
+            await fireEvent.press(max()!);
+            // the same amount no longer fits
+            await fireEvent.changeText(
+                screen.getByTestId('address'),
+                'tb1qexternal'
+            );
+            expect(reviewDisabled()).toBe(true);
+            expect(
+                screen.getByText(
+                    'views.Splice.error.insufficientChannelBalanceWithFee'
+                )
+            ).toBeOnTheScreen();
+
+            await fireEvent.press(max()!);
+            await fireEvent.press(screen.getByText('views.Splice.review'));
+            expect(nav.navigate).toHaveBeenCalledWith(
+                'SpliceReview',
+                expect.objectContaining({
+                    amountSats: 400_000 - 1923,
+                    feeSats: 1923
+                })
+            );
+        });
+
+        it('says Max is an estimate for a splice-in only', async () => {
+            const note = () => screen.queryByText('views.Splice.maxInNote');
+            await renderForm();
+            expect(note()).toBeNull();
+
+            await setRate();
+            expect(note()).toBeOnTheScreen();
+
+            await spliceOut();
+            expect(max()).toBeOnTheScreen();
+            expect(note()).toBeNull();
+        });
+
+        // above Max it works only if the node happens to pick fewer coins
+        it('takes Max as the most a splice-in can be', async () => {
+            await renderForm();
+            await setRate();
+            await fireEvent.changeText(screen.getByTestId('amount'), '46837');
+            expect(reviewDisabled()).toBe(false);
+
+            await fireEvent.changeText(screen.getByTestId('amount'), '46838');
+            expect(reviewDisabled()).toBe(true);
+            expect(
+                screen.getByText(
+                    'views.Splice.error.insufficientOnchainFundsWithFee'
+                )
+            ).toBeOnTheScreen();
+        });
+
+        it('refuses any splice-in when the fee leaves nothing to move', async () => {
+            await renderForm();
+            await setRate('2000');
+            await fireEvent.changeText(screen.getByTestId('amount'), '1000');
+
+            expect(max()).toBeNull();
+            expect(reviewDisabled()).toBe(true);
+        });
+
+        it('keeps the exact sats of Max when it is shown in fiat', async () => {
+            mockRawAmount.mockReturnValueOnce({ amount: '20.68' });
+            const nav = await renderForm();
+            await setRate();
+            await fireEvent.press(max()!);
+            await fireEvent.press(screen.getByText('views.Splice.review'));
+
+            expect(screen.getByTestId('amount').props.value).toBe('20.68');
+            expect(nav.navigate).toHaveBeenCalledWith(
+                'SpliceReview',
+                expect.objectContaining({ amountSats: 46837 })
+            );
+        });
+
+        it('shows Max in sats without a fiat rate', async () => {
+            mockRawAmount.mockReturnValueOnce({
+                amount: '46837',
+                forceUnit: 'sats',
+                error: 'no rate'
+            });
+            await renderForm();
+            await setRate();
+            await fireEvent.press(max()!);
+
+            expect(screen.getByTestId('amount').props.accessibilityHint).toBe(
+                'sats'
+            );
+        });
+    });
+
+    it('has no fee rate or Max where the node picks the rate', async () => {
+        await renderForm();
+
+        expect(screen.queryByTestId('fee-rate')).toBeNull();
+        expect(screen.queryByText('general.max:')).toBeNull();
     });
 
     it('lets a splice-in within Available be reviewed', async () => {
