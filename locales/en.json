@@ -2796,6 +2796,8 @@
     "views.Splice.destinationExternal": "Funds will be sent to this address.",
     "views.Splice.destinationNodeWalletOnly": "Funds go to your node's own on-chain wallet. This node can't splice out to another address.",
     "views.Splice.available": "Available",
+    "views.Splice.reserveNote": "{{reserve}} sats more are kept on-chain in reserve. Your node needs them to pay the fees if it has to force close a channel.",
+    "views.Splice.maxOutNote": "Max leaves room for the fee and for the reserve that has to stay in the channel.",
     "views.Splice.maxInNote": "Your node picks which coins to spend and works out the exact fee only once the splice starts, so Max leaves room for the most they can cost. What isn't needed stays in your on-chain wallet.",
     "views.Splice.error.availableLoad": "Couldn't load your on-chain balance",
     "views.Splice.error.channelInactive": "This channel isn't active. Its peer needs to be online to splice.",

@@ -45,6 +45,7 @@ import {
     getSpliceOutAvailableSats
 } from '../../../utils/SpliceUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
+import { numberWithCommas } from '../../../utils/UnitsUtils';
 
 import ChannelsStore from '../../../stores/ChannelsStore';
 import SpliceStore from '../../../stores/SpliceStore';
@@ -483,23 +484,26 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                         <Amount sats={maxSats} sensitive />
                     </Row>
                 </TouchableOpacity>
-                {this.state.direction === 'in' && (
-                    <Text
-                        style={{
-                            ...styles.message,
-                            color: themeColor('secondaryText')
-                        }}
-                    >
-                        {localeString('views.Splice.maxInNote')}
-                    </Text>
-                )}
+                <Text
+                    style={{
+                        ...styles.message,
+                        color: themeColor('secondaryText')
+                    }}
+                >
+                    {this.state.direction === 'in'
+                        ? localeString('views.Splice.maxInNote')
+                        : localeString('views.Splice.maxOutNote')}
+                </Text>
             </>
         );
     };
 
     private renderAvailable = () => {
-        const { loadingSpliceInAvailable, spliceInAvailableError } =
-            this.props.SpliceStore;
+        const {
+            loadingSpliceInAvailable,
+            spliceInAvailableError,
+            spliceInReserveSats
+        } = this.props.SpliceStore;
         const isIn = this.state.direction === 'in';
         const availableSats = this.getAvailableSats();
 
@@ -525,18 +529,32 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         if (availableSats === null) return null;
 
         return (
-            <Row>
-                <Text
-                    style={{
-                        ...styles.message,
-                        color: themeColor('secondaryText'),
-                        marginRight: 5
-                    }}
-                >
-                    {`${localeString('views.Splice.available')}:`}
-                </Text>
-                <Amount sats={availableSats} sensitive toggleable />
-            </Row>
+            <>
+                <Row>
+                    <Text
+                        style={{
+                            ...styles.message,
+                            color: themeColor('secondaryText'),
+                            marginRight: 5
+                        }}
+                    >
+                        {`${localeString('views.Splice.available')}:`}
+                    </Text>
+                    <Amount sats={availableSats} sensitive toggleable />
+                </Row>
+                {isIn && spliceInReserveSats > 0 && (
+                    <Text
+                        style={{
+                            ...styles.message,
+                            color: themeColor('secondaryText')
+                        }}
+                    >
+                        {localeString('views.Splice.reserveNote', {
+                            reserve: numberWithCommas(spliceInReserveSats)
+                        })}
+                    </Text>
+                )}
+            </>
         );
     };
 

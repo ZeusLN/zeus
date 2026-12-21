@@ -3,7 +3,11 @@ jest.mock('mobx-react', () => ({
     observer: (component: any) => component
 }));
 jest.mock('../../../utils/LocaleUtils', () => ({
-    localeString: (key: string) => key
+    localeString: (key: string, values?: any) =>
+        values ? `${key} ${Object.values(values).join(' ')}` : key
+}));
+jest.mock('../../../utils/UnitsUtils', () => ({
+    numberWithCommas: (sats: number) => sats.toLocaleString('en-US')
 }));
 jest.mock('../../../utils/ThemeUtils', () => ({
     themeColor: (key: string) => key
@@ -329,7 +333,7 @@ describe('Splice form', () => {
         isActive: true
     };
 
-    const renderForm = async () => {
+    const renderForm = async (reserveSats = 0) => {
         const nav = navigation();
         mockPickedChannel = channel;
         await render(
@@ -344,6 +348,7 @@ describe('Splice form', () => {
                         getPendingSplice: () => undefined,
                         spliceInAvailableSats: 50000,
                         spliceInCoins: [75000],
+                        spliceInReserveSats: reserveSats,
                         loadingSpliceInAvailable: false,
                         spliceInAvailableError: null
                     } as any
@@ -458,17 +463,19 @@ describe('Splice form', () => {
             );
         });
 
-        it('says Max is an estimate for a splice-in only', async () => {
-            const note = () => screen.queryByText('views.Splice.maxInNote');
+        it('says why Max is less than Available, by direction', async () => {
+            const inNote = () => screen.queryByText('views.Splice.maxInNote');
+            const outNote = () => screen.queryByText('views.Splice.maxOutNote');
             await renderForm();
-            expect(note()).toBeNull();
+            expect(inNote()).toBeNull();
 
             await setRate();
-            expect(note()).toBeOnTheScreen();
+            expect(inNote()).toBeOnTheScreen();
+            expect(outNote()).toBeNull();
 
             await spliceOut();
-            expect(max()).toBeOnTheScreen();
-            expect(note()).toBeNull();
+            expect(inNote()).toBeNull();
+            expect(outNote()).toBeOnTheScreen();
         });
 
         // above Max it works only if the node happens to pick fewer coins
@@ -524,6 +531,22 @@ describe('Splice form', () => {
                 'sats'
             );
         });
+    });
+
+    it('says how much a splice-in leaves in reserve', async () => {
+        const note = () =>
+            screen.queryByText('views.Splice.reserveNote 25,000');
+        await renderForm(25000);
+        expect(note()).toBeOnTheScreen();
+
+        await spliceOut();
+        expect(note()).toBeNull();
+    });
+
+    it('has no reserve to mention without one', async () => {
+        await renderForm(0);
+
+        expect(screen.queryByText(/views\.Splice\.reserveNote/)).toBeNull();
     });
 
     it('has no fee rate or Max where the node picks the rate', async () => {

@@ -67,6 +67,7 @@ describe('SpliceStore.loadSpliceInAvailable', () => {
 
         expect(store.spliceInAvailableSats).toEqual(75000);
         expect(store.spliceInCoins.slice()).toEqual([60000, 40000]);
+        expect(store.spliceInReserveSats).toEqual(25000);
         expect(store.loadingSpliceInAvailable).toBe(false);
         expect(store.spliceInAvailableError).toBeNull();
     });
@@ -148,6 +149,7 @@ describe('SpliceStore.loadSpliceInAvailable', () => {
         await store.loadSpliceInAvailable();
 
         expect(store.spliceInAvailableSats).toEqual(50000);
+        expect(store.spliceInReserveSats).toEqual(0);
     });
 
     it('never goes below zero when the reserve exceeds the confirmed funds', async () => {

@@ -111,6 +111,8 @@ export default class SpliceStore {
     @observable public spliceInAvailableSats: number | null = null;
     // the confirmed coins a splice-in can spend, in sats
     @observable public spliceInCoins: number[] = [];
+    // kept on-chain for the node's channels, so left out of what's available
+    @observable public spliceInReserveSats = 0;
     @observable public loadingSpliceInAvailable = false;
     @observable public spliceInAvailableError: string | null = null;
 
@@ -660,11 +662,16 @@ export default class SpliceStore {
                 .map((utxo: Utxo) => Number(utxo.getAmount));
             const confirmedSats = coins.reduce((sum, sats) => sum + sats, 0);
 
+            const reserveSats = Number(
+                balance.reserved_balance_anchor_chan || 0
+            );
+
             runInAction(() => {
                 this.spliceInCoins = coins;
+                this.spliceInReserveSats = reserveSats;
                 this.spliceInAvailableSats = getSpliceInAvailableSats(
                     confirmedSats,
-                    Number(balance.reserved_balance_anchor_chan || 0),
+                    reserveSats,
                     balance.spendable_balance != null
                         ? Number(balance.spendable_balance)
                         : undefined
