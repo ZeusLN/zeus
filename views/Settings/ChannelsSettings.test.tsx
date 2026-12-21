@@ -6,7 +6,8 @@ jest.mock('../../stores/SettingsStore', () => ({}));
 jest.mock('../../utils/BackendUtils', () => ({
     isLNDBased: jest.fn(() => true),
     supportsSimpleTaprootChannels: jest.fn(() => true),
-    supportsChannelOpenMinConfs: jest.fn(() => true)
+    supportsChannelOpenMinConfs: jest.fn(() => true),
+    supportsP2mr: jest.fn(() => false)
 }));
 jest.mock('../../utils/LocaleUtils');
 jest.mock('../../utils/ThemeUtils', () => ({

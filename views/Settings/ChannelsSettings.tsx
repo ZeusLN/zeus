@@ -4,6 +4,7 @@ import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../components/Header';
+import ChannelProtectionSelector from '../../components/Channels/ChannelProtectionSelector';
 import Screen from '../../components/Screen';
 import Switch from '../../components/Switch';
 import Text from '../../components/Text';
@@ -12,6 +13,10 @@ import TextInput from '../../components/TextInput';
 import SettingsStore from '../../stores/SettingsStore';
 
 import BackendUtils from '../../utils/BackendUtils';
+import {
+    PqChannelProtectionTier,
+    normalizePqChannelPolicy
+} from '../../utils/ChannelCryptoUtils';
 import OpenChannelUtils from '../../utils/OpenChannelUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
@@ -26,6 +31,7 @@ interface ChannelsSettingsState {
     privateChannel: boolean;
     scidAlias: boolean;
     simpleTaprootChannel: boolean;
+    pqChannelPolicy: PqChannelProtectionTier;
 }
 
 const stateFromSettings = (settings: any): ChannelsSettingsState => {
@@ -34,7 +40,8 @@ const stateFromSettings = (settings: any): ChannelsSettingsState => {
         min_confs: channels?.min_confs ?? 1,
         privateChannel: channels?.privateChannel ?? true,
         scidAlias: channels?.scidAlias ?? true,
-        simpleTaprootChannel: channels?.simpleTaprootChannel ?? false
+        simpleTaprootChannel: channels?.simpleTaprootChannel ?? false,
+        pqChannelPolicy: normalizePqChannelPolicy(channels?.pqChannelPolicy)
     };
 };
 
@@ -70,8 +77,13 @@ export default class ChannelsSettings extends React.Component<
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const { min_confs, privateChannel, scidAlias, simpleTaprootChannel } =
-            this.state;
+        const {
+            min_confs,
+            privateChannel,
+            scidAlias,
+            simpleTaprootChannel,
+            pqChannelPolicy
+        } = this.state;
         const { updateSettingsGroup } = SettingsStore;
 
         return (
@@ -232,6 +244,24 @@ export default class ChannelsSettings extends React.Component<
                                     }}
                                 />
                             </View>
+                        </View>
+                    )}
+                    {BackendUtils.supportsP2mr() && (
+                        <View style={{ marginTop: 24, paddingBottom: 32 }}>
+                            <ChannelProtectionSelector
+                                value={pqChannelPolicy}
+                                isPublic={!privateChannel}
+                                onChange={async (
+                                    nextPolicy: PqChannelProtectionTier
+                                ) => {
+                                    this.setState({
+                                        pqChannelPolicy: nextPolicy
+                                    });
+                                    await updateSettingsGroup('channels', {
+                                        pqChannelPolicy: nextPolicy
+                                    });
+                                }}
+                            />
                         </View>
                     )}
                 </ScrollView>

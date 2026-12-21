@@ -36,6 +36,11 @@ import PrivacyUtils from '../../utils/PrivacyUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import {
+    isMultiLeafChannelCryptoType,
+    needsShrincsFundingRotation,
+    usesShrincsFundingKey
+} from '../../utils/ChannelCryptoUtils';
+import {
     formatLeaseDuration,
     getLeaseDisplay,
     getRenewalInfo
@@ -72,6 +77,7 @@ interface ChannelState {
     confirmCloseChannel: boolean;
     satPerByte: string;
     forceCloseChannel: boolean;
+    closeSpendLeaf: 'normal' | 'shrincs';
     deliveryAddress: string;
     aliasToggle: boolean;
     channel: Channel;
@@ -99,6 +105,7 @@ export default class ChannelView extends React.Component<
             confirmCloseChannel: false,
             satPerByte: '',
             forceCloseChannel: false,
+            closeSpendLeaf: 'normal',
             deliveryAddress: '',
             aliasToggle: false,
             channel
@@ -277,7 +284,13 @@ export default class ChannelView extends React.Component<
             zero_conf,
             getCommitmentType,
             pending_htlcs,
-            blocks_til_maturity
+            blocks_til_maturity,
+            channel_crypto_type,
+            is_truc,
+            funding_gen,
+            shrincs_funding_remaining,
+            channelCryptoDetailLabel,
+            isPostQuantum
         } = channel as ClosedChannel;
 
         // The node closed this channel although the close request reported
@@ -724,6 +737,66 @@ export default class ChannelView extends React.Component<
                                     'views.Channel.commitmentType'
                                 )}
                                 value={getCommitmentType}
+                            />
+                        )}
+                        {channelCryptoDetailLabel && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.cryptoType'
+                                )}
+                                value={
+                                    is_truc
+                                        ? `${channelCryptoDetailLabel} (TRUC v3)`
+                                        : channelCryptoDetailLabel
+                                }
+                                color={isPostQuantum ? '#7b61ff' : undefined}
+                            />
+                        )}
+                        {(isPostQuantum || (funding_gen ?? 0) > 0) && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.fundingGen'
+                                )}
+                                value={`Gen ${funding_gen ?? 0}`}
+                            />
+                        )}
+                        {usesShrincsFundingKey(channel_crypto_type) && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Channel.shrincsFundingState'
+                                )}
+                                value={
+                                    shrincs_funding_remaining == null
+                                        ? localeString(
+                                              'views.Channel.shrincsFundingStateless'
+                                          )
+                                        : needsShrincsFundingRotation(
+                                              channel_crypto_type,
+                                              shrincs_funding_remaining
+                                          )
+                                        ? localeString(
+                                              'views.Channel.shrincsFundingRotateWarning',
+                                              {
+                                                  remaining:
+                                                      shrincs_funding_remaining
+                                              }
+                                          )
+                                        : localeString(
+                                              'views.Channel.shrincsFundingRemaining',
+                                              {
+                                                  remaining:
+                                                      shrincs_funding_remaining
+                                              }
+                                          )
+                                }
+                                color={
+                                    needsShrincsFundingRotation(
+                                        channel_crypto_type,
+                                        shrincs_funding_remaining
+                                    )
+                                        ? '#f59e0b'
+                                        : undefined
+                                }
                             />
                         )}
                         {chain_hash && (
@@ -1226,6 +1299,184 @@ export default class ChannelView extends React.Component<
                                 {!closingChannel && closeChannelErr && (
                                     <ErrorMessage message={closeChannelErr} />
                                 )}
+                                {isMultiLeafChannelCryptoType(
+                                    channel.channel_crypto_type
+                                ) && (
+                                    <View style={{ marginBottom: 14 }}>
+                                        <Text
+                                            style={{
+                                                ...styles.text,
+                                                color: themeColor('text'),
+                                                fontWeight: 'bold',
+                                                marginBottom: 8
+                                            }}
+                                        >
+                                            {localeString(
+                                                'views.Channel.closeSpendLeaf.title'
+                                            )}
+                                        </Text>
+                                        <TouchableOpacity
+                                            testID="close-spend-leaf-normal"
+                                            accessibilityRole="radio"
+                                            accessibilityState={{
+                                                selected:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'normal'
+                                            }}
+                                            onPress={() =>
+                                                this.setState({
+                                                    closeSpendLeaf: 'normal'
+                                                })
+                                            }
+                                            style={{
+                                                backgroundColor:
+                                                    themeColor('secondary'),
+                                                borderColor:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'normal'
+                                                        ? themeColor(
+                                                              'highlight'
+                                                          )
+                                                        : themeColor(
+                                                              'separator'
+                                                          ),
+                                                borderWidth:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'normal'
+                                                        ? 2
+                                                        : 1,
+                                                borderRadius: 8,
+                                                padding: 12,
+                                                marginBottom: 8
+                                            }}
+                                        >
+                                            <Text
+                                                style={{
+                                                    color: themeColor('text'),
+                                                    fontWeight: 'bold',
+                                                    fontSize: 15,
+                                                    marginBottom: 4
+                                                }}
+                                            >
+                                                {`${localeString(
+                                                    'views.Channel.closeSpendLeaf.normalTitle'
+                                                )} (${localeString(
+                                                    'views.Channel.closeSpendLeaf.defaultBadge'
+                                                )})`}
+                                            </Text>
+                                            <Text
+                                                style={{
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    ),
+                                                    fontSize: 13
+                                                }}
+                                            >
+                                                {channel.channel_crypto_type ===
+                                                'p2mr_hashstone_tree'
+                                                    ? localeString(
+                                                          'views.Channel.closeSpendLeaf.normalDescHashstone'
+                                                      )
+                                                    : localeString(
+                                                          'views.Channel.closeSpendLeaf.normalDescHashcover'
+                                                      )}
+                                            </Text>
+                                        </TouchableOpacity>
+                                        <TouchableOpacity
+                                            testID="close-spend-leaf-shrincs"
+                                            accessibilityRole="radio"
+                                            accessibilityState={{
+                                                selected:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'shrincs'
+                                            }}
+                                            onPress={() =>
+                                                this.setState({
+                                                    closeSpendLeaf: 'shrincs'
+                                                })
+                                            }
+                                            style={{
+                                                backgroundColor:
+                                                    themeColor('secondary'),
+                                                borderColor:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'shrincs'
+                                                        ? themeColor(
+                                                              'highlight'
+                                                          )
+                                                        : themeColor(
+                                                              'separator'
+                                                          ),
+                                                borderWidth:
+                                                    this.state
+                                                        .closeSpendLeaf ===
+                                                    'shrincs'
+                                                        ? 2
+                                                        : 1,
+                                                borderRadius: 8,
+                                                padding: 12,
+                                                marginBottom: 8
+                                            }}
+                                        >
+                                            <Text
+                                                style={{
+                                                    color: themeColor('text'),
+                                                    fontWeight: 'bold',
+                                                    fontSize: 15,
+                                                    marginBottom: 4
+                                                }}
+                                            >
+                                                {localeString(
+                                                    'views.Channel.closeSpendLeaf.shrincsTitle'
+                                                )}
+                                            </Text>
+                                            <Text
+                                                style={{
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    ),
+                                                    fontSize: 13
+                                                }}
+                                            >
+                                                {localeString(
+                                                    'views.Channel.closeSpendLeaf.shrincsDesc'
+                                                )}
+                                            </Text>
+                                            {channel.shrincs_funding_remaining !=
+                                                null && (
+                                                <Text
+                                                    style={{
+                                                        color: themeColor(
+                                                            'text'
+                                                        ),
+                                                        fontSize: 12,
+                                                        marginTop: 6
+                                                    }}
+                                                >
+                                                    {localeString(
+                                                        'views.Channel.closeSpendLeaf.remaining',
+                                                        {
+                                                            count: channel.shrincs_funding_remaining
+                                                        }
+                                                    )}
+                                                </Text>
+                                            )}
+                                        </TouchableOpacity>
+                                        {this.state.closeSpendLeaf ===
+                                            'shrincs' && (
+                                            <WarningMessage
+                                                message={localeString(
+                                                    'views.Channel.closeSpendLeaf.pendingRpcNotice'
+                                                )}
+                                            />
+                                        )}
+                                    </View>
+                                )}
                                 {BackendUtils.supportsForceClose() && (
                                     <>
                                         <View style={{ marginBottom: 10 }}>
@@ -1343,7 +1594,14 @@ export default class ChannelView extends React.Component<
                                                 deliveryAddress
                                             )
                                         }
-                                        disabled={closedByFailedClose}
+                                        disabled={
+                                            closedByFailedClose ||
+                                            (isMultiLeafChannelCryptoType(
+                                                channel.channel_crypto_type
+                                            ) &&
+                                                this.state.closeSpendLeaf ===
+                                                    'shrincs')
+                                        }
                                         warning
                                     />
                                 </View>
