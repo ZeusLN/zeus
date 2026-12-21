@@ -181,7 +181,7 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                             ItemSeparatorComponent={this.renderSeparator}
                             scrollEnabled={false}
                         />
-                    ) : (
+                    ) : !error_msg ? (
                         <Text
                             style={{
                                 fontFamily: 'Roboto-Regular',
@@ -191,7 +191,7 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                         >
                             {localeString('views.PayCodes.noPayCodes')}
                         </Text>
-                    )}
+                    ) : null}
                 </ScrollView>
             </Screen>
         );

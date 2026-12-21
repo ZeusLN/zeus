@@ -102,8 +102,7 @@ export default class Bolt12AddressSettings extends React.Component<
 
         const address = `${localPart}@${HOST}`;
         const isMatchingOffer = (offer: any) =>
-            (offer.label === address || offer.description === address) &&
-            !!offer.bolt12;
+            offer.label === address && !!offer.bolt12;
 
         try {
             const offers = await listAllOffers(

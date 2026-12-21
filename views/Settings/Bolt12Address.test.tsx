@@ -56,8 +56,7 @@ describe('Bolt12AddressSettings', () => {
         const allOffers = Array.from({ length: 101 }, (_, i) => ({
             offer_id: `offer-${i + 1}`,
             bolt12: `lno1offer${i + 1}`,
-            description:
-                i === 100 ? 'alice@twelve.cash' : `Other offer ${i + 1}`,
+            label: i === 100 ? 'alice@twelve.cash' : `Other offer ${i + 1}`,
             active: true,
             index: i + 1
         }));
@@ -98,5 +97,39 @@ describe('Bolt12AddressSettings', () => {
             });
         });
         expect(listOffersMock).toHaveBeenCalledTimes(2);
+    });
+
+    it('ignores description-only offers during legacy address lookup', async () => {
+        listOffersMock.mockResolvedValue({
+            offers: [
+                {
+                    offer_id: 'offer-1',
+                    bolt12: 'lno1unregistered',
+                    description: 'alice@twelve.cash',
+                    active: true
+                }
+            ]
+        });
+
+        const SettingsStore = {
+            getSettings: jest.fn(async () => ({
+                bolt12Address: { localPart: 'alice' }
+            })),
+            updateSettings: jest.fn(async () => {})
+        };
+
+        await render(
+            <Bolt12AddressSettings
+                {...({
+                    navigation: { goBack: jest.fn() },
+                    SettingsStore
+                } as any)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(listOffersMock).toHaveBeenCalledTimes(1);
+        });
+        expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
     });
 });
