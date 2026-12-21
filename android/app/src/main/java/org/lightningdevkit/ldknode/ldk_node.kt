@@ -992,6 +992,16 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): Pointer
 
+    fun uniffi_ldk_node_fn_method_bolt11payment_receive_for_hash_with_route_hints(
+        `ptr`: Pointer,
+        `amountMsat`: Long,
+        `description`: RustBuffer.ByValue,
+        `expirySecs`: Int,
+        `paymentHash`: RustBuffer.ByValue,
+        `routeHints`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Pointer
+
     fun uniffi_ldk_node_fn_method_bolt11payment_receive_variable_amount(
         `ptr`: Pointer,
         `description`: RustBuffer.ByValue,
@@ -1004,6 +1014,15 @@ internal interface UniffiLib : Library {
         `description`: RustBuffer.ByValue,
         `expirySecs`: Int,
         `paymentHash`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Pointer
+
+    fun uniffi_ldk_node_fn_method_bolt11payment_receive_variable_amount_for_hash_with_route_hints(
+        `ptr`: Pointer,
+        `description`: RustBuffer.ByValue,
+        `expirySecs`: Int,
+        `paymentHash`: RustBuffer.ByValue,
+        `routeHints`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Pointer
 
@@ -1024,6 +1043,14 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): Pointer
 
+    fun uniffi_ldk_node_fn_method_bolt11payment_receive_variable_amount_with_route_hints(
+        `ptr`: Pointer,
+        `description`: RustBuffer.ByValue,
+        `expirySecs`: Int,
+        `routeHints`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Pointer
+
     fun uniffi_ldk_node_fn_method_bolt11payment_receive_via_jit_channel(
         `ptr`: Pointer,
         `amountMsat`: Long,
@@ -1040,6 +1067,15 @@ internal interface UniffiLib : Library {
         `expirySecs`: Int,
         `maxLspFeeLimitMsat`: RustBuffer.ByValue,
         `paymentHash`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Pointer
+
+    fun uniffi_ldk_node_fn_method_bolt11payment_receive_with_route_hints(
+        `ptr`: Pointer,
+        `amountMsat`: Long,
+        `description`: RustBuffer.ByValue,
+        `expirySecs`: Int,
+        `routeHints`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Pointer
 
@@ -1841,6 +1877,7 @@ internal interface UniffiLib : Library {
         `userChannelId`: RustBuffer.ByValue,
         `counterpartyNodeId`: RustBuffer.ByValue,
         `spliceAmountSats`: Long,
+        `minFeeRate`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
@@ -1850,6 +1887,7 @@ internal interface UniffiLib : Library {
         `counterpartyNodeId`: RustBuffer.ByValue,
         `address`: RustBuffer.ByValue,
         `spliceAmountSats`: Long,
+        `minFeeRate`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
@@ -2548,17 +2586,25 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_for_hash(): Short
 
+    fun uniffi_ldk_node_checksum_method_bolt11payment_receive_for_hash_with_route_hints(): Short
+
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount(): Short
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_for_hash(): Short
+
+    fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_for_hash_with_route_hints(): Short
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_via_jit_channel(): Short
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_via_jit_channel_for_hash(): Short
 
+    fun uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_with_route_hints(): Short
+
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_via_jit_channel(): Short
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_receive_via_jit_channel_for_hash(): Short
+
+    fun uniffi_ldk_node_checksum_method_bolt11payment_receive_with_route_hints(): Short
 
     fun uniffi_ldk_node_checksum_method_bolt11payment_send(): Short
 
@@ -2973,10 +3019,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_for_hash() != 27050.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_for_hash_with_route_hints() != 62426.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount() != 4893.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_for_hash() != 1402.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_for_hash_with_route_hints() != 42267.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_via_jit_channel() != 24506.toShort()) {
@@ -2985,10 +3037,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_via_jit_channel_for_hash() != 38025.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_variable_amount_with_route_hints() != 44813.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_via_jit_channel() != 16532.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_via_jit_channel_for_hash() != 1143.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_bolt11payment_receive_with_route_hints() != 6817.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_bolt11payment_send() != 53480.toShort()) {
@@ -3309,10 +3367,10 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_sign_message() != 49319.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_ldk_node_checksum_method_node_splice_in() != 46431.toShort()) {
+    if (lib.uniffi_ldk_node_checksum_method_node_splice_in() != 40770.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_ldk_node_checksum_method_node_splice_out() != 22115.toShort()) {
+    if (lib.uniffi_ldk_node_checksum_method_node_splice_out() != 759.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_spontaneous_payment() != 37403.toShort()) {
@@ -4056,7 +4114,10 @@ open class Bolt11Invoice :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_amount_milli_satoshis(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_amount_milli_satoshis(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4065,7 +4126,10 @@ open class Bolt11Invoice :
         FfiConverterTypeCurrency.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_currency(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_currency(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4074,7 +4138,10 @@ open class Bolt11Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_expiry_time_seconds(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_expiry_time_seconds(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4083,7 +4150,10 @@ open class Bolt11Invoice :
         FfiConverterSequenceTypeAddress.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_fallback_addresses(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_fallback_addresses(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4092,7 +4162,10 @@ open class Bolt11Invoice :
         FfiConverterTypeBolt11InvoiceDescription.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_invoice_description(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_invoice_description(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4101,7 +4174,10 @@ open class Bolt11Invoice :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_is_expired(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_is_expired(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4110,7 +4186,10 @@ open class Bolt11Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_min_final_cltv_expiry_delta(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_min_final_cltv_expiry_delta(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4119,7 +4198,10 @@ open class Bolt11Invoice :
         FfiConverterTypeNetwork.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_network(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_network(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4128,7 +4210,10 @@ open class Bolt11Invoice :
         FfiConverterTypePaymentHash.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_payment_hash(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_payment_hash(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4137,7 +4222,10 @@ open class Bolt11Invoice :
         FfiConverterTypePaymentSecret.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_payment_secret(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_payment_secret(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4146,7 +4234,10 @@ open class Bolt11Invoice :
         FfiConverterTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_recover_payee_pub_key(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_recover_payee_pub_key(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4155,7 +4246,10 @@ open class Bolt11Invoice :
         FfiConverterSequenceSequenceTypeRouteHintHop.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_route_hints(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_route_hints(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4164,7 +4258,10 @@ open class Bolt11Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_seconds_since_epoch(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_seconds_since_epoch(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4173,7 +4270,10 @@ open class Bolt11Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_seconds_until_expiry(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_seconds_until_expiry(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4182,7 +4282,10 @@ open class Bolt11Invoice :
         FfiConverterSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_signable_hash(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_signable_hash(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4204,7 +4307,10 @@ open class Bolt11Invoice :
         FfiConverterString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_uniffi_trait_display(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11invoice_uniffi_trait_display(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -4384,6 +4490,14 @@ public interface Bolt11PaymentInterface {
         `paymentHash`: PaymentHash,
     ): Bolt11Invoice
 
+    fun `receiveForHashWithRouteHints`(
+        `amountMsat`: kotlin.ULong,
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `paymentHash`: PaymentHash,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice
+
     fun `receiveVariableAmount`(
         `description`: Bolt11InvoiceDescription,
         `expirySecs`: kotlin.UInt,
@@ -4393,6 +4507,13 @@ public interface Bolt11PaymentInterface {
         `description`: Bolt11InvoiceDescription,
         `expirySecs`: kotlin.UInt,
         `paymentHash`: PaymentHash,
+    ): Bolt11Invoice
+
+    fun `receiveVariableAmountForHashWithRouteHints`(
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `paymentHash`: PaymentHash,
+        `routeHints`: RouteHints,
     ): Bolt11Invoice
 
     fun `receiveVariableAmountViaJitChannel`(
@@ -4408,6 +4529,12 @@ public interface Bolt11PaymentInterface {
         `paymentHash`: PaymentHash,
     ): Bolt11Invoice
 
+    fun `receiveVariableAmountWithRouteHints`(
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice
+
     fun `receiveViaJitChannel`(
         `amountMsat`: kotlin.ULong,
         `description`: Bolt11InvoiceDescription,
@@ -4421,6 +4548,13 @@ public interface Bolt11PaymentInterface {
         `expirySecs`: kotlin.UInt,
         `maxLspFeeLimitMsat`: kotlin.ULong?,
         `paymentHash`: PaymentHash,
+    ): Bolt11Invoice
+
+    fun `receiveWithRouteHints`(
+        `amountMsat`: kotlin.ULong,
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `routeHints`: RouteHints,
     ): Bolt11Invoice
 
     fun `send`(
@@ -4606,6 +4740,30 @@ open class Bolt11Payment :
         )
 
     @Throws(NodeException::class)
+    override fun `receiveForHashWithRouteHints`(
+        `amountMsat`: kotlin.ULong,
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `paymentHash`: PaymentHash,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice =
+        FfiConverterTypeBolt11Invoice.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11payment_receive_for_hash_with_route_hints(
+                        it,
+                        FfiConverterULong.lower(`amountMsat`),
+                        FfiConverterTypeBolt11InvoiceDescription.lower(`description`),
+                        FfiConverterUInt.lower(`expirySecs`),
+                        FfiConverterTypePaymentHash.lower(`paymentHash`),
+                        FfiConverterTypeRouteHints.lower(`routeHints`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
     override fun `receiveVariableAmount`(
         `description`: Bolt11InvoiceDescription,
         `expirySecs`: kotlin.UInt,
@@ -4637,6 +4795,28 @@ open class Bolt11Payment :
                         FfiConverterTypeBolt11InvoiceDescription.lower(`description`),
                         FfiConverterUInt.lower(`expirySecs`),
                         FfiConverterTypePaymentHash.lower(`paymentHash`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
+    override fun `receiveVariableAmountForHashWithRouteHints`(
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `paymentHash`: PaymentHash,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice =
+        FfiConverterTypeBolt11Invoice.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11payment_receive_variable_amount_for_hash_with_route_hints(
+                        it,
+                        FfiConverterTypeBolt11InvoiceDescription.lower(`description`),
+                        FfiConverterUInt.lower(`expirySecs`),
+                        FfiConverterTypePaymentHash.lower(`paymentHash`),
+                        FfiConverterTypeRouteHints.lower(`routeHints`),
                         _status,
                     )
                 }
@@ -4686,6 +4866,26 @@ open class Bolt11Payment :
         )
 
     @Throws(NodeException::class)
+    override fun `receiveVariableAmountWithRouteHints`(
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice =
+        FfiConverterTypeBolt11Invoice.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11payment_receive_variable_amount_with_route_hints(
+                        it,
+                        FfiConverterTypeBolt11InvoiceDescription.lower(`description`),
+                        FfiConverterUInt.lower(`expirySecs`),
+                        FfiConverterTypeRouteHints.lower(`routeHints`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
     override fun `receiveViaJitChannel`(
         `amountMsat`: kotlin.ULong,
         `description`: Bolt11InvoiceDescription,
@@ -4725,6 +4925,28 @@ open class Bolt11Payment :
                         FfiConverterUInt.lower(`expirySecs`),
                         FfiConverterOptionalULong.lower(`maxLspFeeLimitMsat`),
                         FfiConverterTypePaymentHash.lower(`paymentHash`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
+    override fun `receiveWithRouteHints`(
+        `amountMsat`: kotlin.ULong,
+        `description`: Bolt11InvoiceDescription,
+        `expirySecs`: kotlin.UInt,
+        `routeHints`: RouteHints,
+    ): Bolt11Invoice =
+        FfiConverterTypeBolt11Invoice.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt11payment_receive_with_route_hints(
+                        it,
+                        FfiConverterULong.lower(`amountMsat`),
+                        FfiConverterTypeBolt11InvoiceDescription.lower(`description`),
+                        FfiConverterUInt.lower(`expirySecs`),
+                        FfiConverterTypeRouteHints.lower(`routeHints`),
                         _status,
                     )
                 }
@@ -5063,7 +5285,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_absolute_expiry_seconds(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_absolute_expiry_seconds(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5072,7 +5297,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalTypeOfferAmount.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_amount(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_amount(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5081,7 +5309,10 @@ open class Bolt12Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_amount_msats(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_amount_msats(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5090,7 +5321,10 @@ open class Bolt12Invoice :
         FfiConverterSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_chain(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_chain(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5099,7 +5333,10 @@ open class Bolt12Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_created_at(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_created_at(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5108,7 +5345,10 @@ open class Bolt12Invoice :
         FfiConverterSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_encode(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_encode(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5117,7 +5357,10 @@ open class Bolt12Invoice :
         FfiConverterSequenceTypeAddress.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_fallback_addresses(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_fallback_addresses(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5126,7 +5369,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_invoice_description(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_invoice_description(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5135,7 +5381,10 @@ open class Bolt12Invoice :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_is_expired(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_is_expired(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5144,7 +5393,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_issuer(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_issuer(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5153,7 +5405,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_issuer_signing_pubkey(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_issuer_signing_pubkey(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5162,7 +5417,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_metadata(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_metadata(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5171,7 +5429,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalSequenceSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_offer_chains(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_offer_chains(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5180,7 +5441,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payer_note(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payer_note(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5189,7 +5453,10 @@ open class Bolt12Invoice :
         FfiConverterTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payer_signing_pubkey(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payer_signing_pubkey(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5198,7 +5465,10 @@ open class Bolt12Invoice :
         FfiConverterTypePaymentHash.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payment_hash(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_payment_hash(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5207,7 +5477,10 @@ open class Bolt12Invoice :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_quantity(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_quantity(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5216,7 +5489,10 @@ open class Bolt12Invoice :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_relative_expiry(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_relative_expiry(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5225,7 +5501,10 @@ open class Bolt12Invoice :
         FfiConverterSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_signable_hash(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_signable_hash(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5234,7 +5513,10 @@ open class Bolt12Invoice :
         FfiConverterTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_signing_pubkey(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12invoice_signing_pubkey(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5577,7 +5859,10 @@ open class Bolt12Payment :
         FfiConverterTypeOffer.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12payment_receive_async(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_bolt12payment_receive_async(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -5939,7 +6224,9 @@ open class Builder :
     constructor() :
         this(
             uniffiRustCall { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_builder_new(_status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_builder_new(
+                    _status,
+                )
             },
         )
 
@@ -6267,7 +6554,10 @@ open class Builder :
     override fun `setGossipSourceP2p`() =
         callWithPointer {
             uniffiRustCall { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_gossip_source_p2p(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_gossip_source_p2p(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -6345,14 +6635,21 @@ open class Builder :
     override fun `setLogFacadeLogger`() =
         callWithPointer {
             uniffiRustCall { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_log_facade_logger(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_log_facade_logger(
+                    it,
+                    _status,
+                )
             }
         }
 
     override fun `setNetwork`(`network`: Network) =
         callWithPointer {
             uniffiRustCall { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_network(it, FfiConverterTypeNetwork.lower(`network`), _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_network(
+                    it,
+                    FfiConverterTypeNetwork.lower(`network`),
+                    _status,
+                )
             }
         }
 
@@ -6360,7 +6657,11 @@ open class Builder :
     override fun `setNodeAlias`(`nodeAlias`: kotlin.String) =
         callWithPointer {
             uniffiRustCallWithError(BuildException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_node_alias(it, FfiConverterString.lower(`nodeAlias`), _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_node_alias(
+                    it,
+                    FfiConverterString.lower(`nodeAlias`),
+                    _status,
+                )
             }
         }
 
@@ -6390,7 +6691,10 @@ open class Builder :
         fun `fromConfig`(`config`: Config): Builder =
             FfiConverterTypeBuilder.lift(
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_builder_from_config(FfiConverterTypeConfig.lower(`config`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_builder_from_config(
+                        FfiConverterTypeConfig.lower(`config`),
+                        _status,
+                    )
                 },
             )
     }
@@ -6617,7 +6921,10 @@ open class FeeRate :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_kwu(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_kwu(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -6626,7 +6933,10 @@ open class FeeRate :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_vb_ceil(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_vb_ceil(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -6635,7 +6945,10 @@ open class FeeRate :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_vb_floor(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_feerate_to_sat_per_vb_floor(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -6644,7 +6957,10 @@ open class FeeRate :
         fun `fromSatPerKwu`(`satKwu`: kotlin.ULong): FeeRate =
             FfiConverterTypeFeeRate.lift(
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_feerate_from_sat_per_kwu(FfiConverterULong.lower(`satKwu`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_feerate_from_sat_per_kwu(
+                        FfiConverterULong.lower(`satKwu`),
+                        _status,
+                    )
                 },
             )
 
@@ -7182,7 +7498,10 @@ open class Lsps7Liquidity :
         FfiConverterSequenceTypeLSPS7ExtendableChannel.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_lsps7liquidity_get_extendable_channels(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_lsps7liquidity_get_extendable_channels(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -7406,7 +7725,11 @@ open class LogWriterImpl :
     override fun `log`(`record`: LogRecord) =
         callWithPointer {
             uniffiRustCall { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_logwriter_log(it, FfiConverterTypeLogRecord.lower(`record`), _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_logwriter_log(
+                    it,
+                    FfiConverterTypeLogRecord.lower(`record`),
+                    _status,
+                )
             }
         }
 
@@ -7458,9 +7781,10 @@ internal object uniffiCallbackInterfaceLogWriter {
             uniffiCallStatus: UniffiRustCallStatus,
         ) {
             val uniffiObj = FfiConverterTypeLogWriter.handleMap.get(uniffiHandle)
-            val makeCall = {  uniffiObj.`log`(
-                FfiConverterTypeLogRecord.lift(`record`),
-            )
+            val makeCall = { ->
+                uniffiObj.`log`(
+                    FfiConverterTypeLogRecord.lift(`record`),
+                )
             }
             val writeReturn = { _: Unit -> Unit }
             uniffiTraitInterfaceCall(uniffiCallStatus, makeCall, writeReturn)
@@ -7724,7 +8048,10 @@ open class NetworkGraph :
         FfiConverterSequenceULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_list_channels(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_list_channels(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -7733,7 +8060,10 @@ open class NetworkGraph :
         FfiConverterSequenceTypeNodeId.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_list_nodes(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_list_nodes(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -7742,7 +8072,11 @@ open class NetworkGraph :
         FfiConverterOptionalTypeNodeInfo.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_node(it, FfiConverterTypeNodeId.lower(`nodeId`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_networkgraph_node(
+                        it,
+                        FfiConverterTypeNodeId.lower(`nodeId`),
+                        _status,
+                    )
                 }
             },
         )
@@ -7995,6 +8329,7 @@ public interface NodeInterface {
         `userChannelId`: UserChannelId,
         `counterpartyNodeId`: PublicKey,
         `spliceAmountSats`: kotlin.ULong,
+        `minFeeRate`: FeeRate?,
     )
 
     fun `spliceOut`(
@@ -8002,6 +8337,7 @@ public interface NodeInterface {
         `counterpartyNodeId`: PublicKey,
         `address`: Address,
         `spliceAmountSats`: kotlin.ULong,
+        `minFeeRate`: FeeRate?,
     )
 
     fun `spontaneousPayment`(): SpontaneousPayment
@@ -8129,7 +8465,10 @@ open class Node :
         FfiConverterOptionalSequenceTypeSocketAddress.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_announcement_addresses(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_announcement_addresses(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8138,7 +8477,10 @@ open class Node :
         FfiConverterTypeBolt11Payment.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_bolt11_payment(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_bolt11_payment(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8147,7 +8489,10 @@ open class Node :
         FfiConverterTypeBolt12Payment.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_bolt12_payment(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_bolt12_payment(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8171,7 +8516,10 @@ open class Node :
         FfiConverterTypeConfig.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_config(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_config(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8197,7 +8545,11 @@ open class Node :
     override fun `disconnect`(`nodeId`: PublicKey) =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_disconnect(it, FfiConverterTypePublicKey.lower(`nodeId`), _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_disconnect(
+                    it,
+                    FfiConverterTypePublicKey.lower(`nodeId`),
+                    _status,
+                )
             }
         }
 
@@ -8205,7 +8557,10 @@ open class Node :
     override fun `eventHandled`() =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_event_handled(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_event_handled(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -8214,7 +8569,10 @@ open class Node :
         FfiConverterByteArray.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_export_pathfinding_scores(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_export_pathfinding_scores(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8240,7 +8598,10 @@ open class Node :
         FfiConverterTypeBalanceDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_balances(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_balances(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8249,7 +8610,10 @@ open class Node :
         FfiConverterSequenceTypeChannelDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_channels(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_channels(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8258,7 +8622,10 @@ open class Node :
         FfiConverterSequenceTypeClosedChannelDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_closed_channels(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_closed_channels(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8267,7 +8634,10 @@ open class Node :
         FfiConverterSequenceTypePaymentDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_payments(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_payments(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8276,7 +8646,10 @@ open class Node :
         FfiConverterSequenceTypePeerDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_peers(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_peers(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8285,7 +8658,10 @@ open class Node :
         FfiConverterOptionalSequenceTypeSocketAddress.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_listening_addresses(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_listening_addresses(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8294,7 +8670,10 @@ open class Node :
         FfiConverterTypeLSPS1Liquidity.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_lsps1_liquidity(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_lsps1_liquidity(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8303,7 +8682,10 @@ open class Node :
         FfiConverterTypeLSPS7Liquidity.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_lsps7_liquidity(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_lsps7_liquidity(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8312,7 +8694,10 @@ open class Node :
         FfiConverterTypeNetworkGraph.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_network_graph(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_network_graph(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8321,7 +8706,10 @@ open class Node :
         FfiConverterOptionalTypeEvent.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_next_event(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_next_event(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8334,11 +8722,7 @@ open class Node :
                     thisPtr,
                 )
             },
-            {
-                future,
-                callback,
-                continuation,
-                ->
+            { future, callback, continuation ->
                 UniffiLib.INSTANCE.ffi_ldk_node_rust_future_poll_rust_buffer(future, callback, continuation)
             },
             { future, continuation -> UniffiLib.INSTANCE.ffi_ldk_node_rust_future_complete_rust_buffer(future, continuation) },
@@ -8353,7 +8737,10 @@ open class Node :
         FfiConverterOptionalTypeNodeAlias.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_node_alias(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_node_alias(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8362,7 +8749,10 @@ open class Node :
         FfiConverterTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_node_id(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_node_id(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8371,7 +8761,10 @@ open class Node :
         FfiConverterTypeOnchainPayment.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_onchain_payment(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_onchain_payment(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8528,7 +8921,11 @@ open class Node :
         FfiConverterOptionalTypePaymentDetails.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_payment(it, FfiConverterTypePaymentId.lower(`paymentId`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_payment(
+                        it,
+                        FfiConverterTypePaymentId.lower(`paymentId`),
+                        _status,
+                    )
                 }
             },
         )
@@ -8537,7 +8934,11 @@ open class Node :
     override fun `removePayment`(`paymentId`: PaymentId) =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_remove_payment(it, FfiConverterTypePaymentId.lower(`paymentId`), _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_remove_payment(
+                    it,
+                    FfiConverterTypePaymentId.lower(`paymentId`),
+                    _status,
+                )
             }
         }
 
@@ -8545,7 +8946,10 @@ open class Node :
     override fun `resetNetworkGraph`() =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_reset_network_graph(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_reset_network_graph(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -8553,7 +8957,11 @@ open class Node :
         FfiConverterString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_sign_message(it, FfiConverterSequenceUByte.lower(`msg`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_sign_message(
+                        it,
+                        FfiConverterSequenceUByte.lower(`msg`),
+                        _status,
+                    )
                 }
             },
         )
@@ -8563,6 +8971,7 @@ open class Node :
         `userChannelId`: UserChannelId,
         `counterpartyNodeId`: PublicKey,
         `spliceAmountSats`: kotlin.ULong,
+        `minFeeRate`: FeeRate?,
     ) = callWithPointer {
         uniffiRustCallWithError(NodeException) { _status ->
             UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_splice_in(
@@ -8570,6 +8979,7 @@ open class Node :
                 FfiConverterTypeUserChannelId.lower(`userChannelId`),
                 FfiConverterTypePublicKey.lower(`counterpartyNodeId`),
                 FfiConverterULong.lower(`spliceAmountSats`),
+                FfiConverterOptionalTypeFeeRate.lower(`minFeeRate`),
                 _status,
             )
         }
@@ -8581,6 +8991,7 @@ open class Node :
         `counterpartyNodeId`: PublicKey,
         `address`: Address,
         `spliceAmountSats`: kotlin.ULong,
+        `minFeeRate`: FeeRate?,
     ) = callWithPointer {
         uniffiRustCallWithError(NodeException) { _status ->
             UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_splice_out(
@@ -8589,6 +9000,7 @@ open class Node :
                 FfiConverterTypePublicKey.lower(`counterpartyNodeId`),
                 FfiConverterTypeAddress.lower(`address`),
                 FfiConverterULong.lower(`spliceAmountSats`),
+                FfiConverterOptionalTypeFeeRate.lower(`minFeeRate`),
                 _status,
             )
         }
@@ -8598,7 +9010,10 @@ open class Node :
         FfiConverterTypeSpontaneousPayment.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_spontaneous_payment(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_spontaneous_payment(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8607,7 +9022,10 @@ open class Node :
     override fun `start`() =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_start(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_start(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -8615,7 +9033,10 @@ open class Node :
         FfiConverterTypeNodeStatus.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_status(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_status(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8624,7 +9045,10 @@ open class Node :
     override fun `stop`() =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_stop(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_stop(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -8652,7 +9076,10 @@ open class Node :
     override fun `syncWallets`() =
         callWithPointer {
             uniffiRustCallWithError(NodeException) { _status ->
-                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_sync_wallets(it, _status)
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_sync_wallets(
+                    it,
+                    _status,
+                )
             }
         }
 
@@ -8660,7 +9087,10 @@ open class Node :
         FfiConverterTypeUnifiedQrPayment.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_unified_qr_payment(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_unified_qr_payment(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8687,7 +9117,10 @@ open class Node :
         FfiConverterUInt.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_update_rgs_snapshot(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_update_rgs_snapshot(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -8715,7 +9148,10 @@ open class Node :
         FfiConverterTypeEvent.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_wait_next_event(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_wait_next_event(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9212,7 +9648,10 @@ open class Offer :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_absolute_expiry_seconds(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_absolute_expiry_seconds(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9221,7 +9660,10 @@ open class Offer :
         FfiConverterOptionalTypeOfferAmount.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_amount(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_amount(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9230,7 +9672,10 @@ open class Offer :
         FfiConverterSequenceTypeNetwork.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_chains(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_chains(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9239,7 +9684,10 @@ open class Offer :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_expects_quantity(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_expects_quantity(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9248,7 +9696,10 @@ open class Offer :
         FfiConverterTypeOfferId.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_id(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_id(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9257,7 +9708,10 @@ open class Offer :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_is_expired(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_is_expired(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9266,7 +9720,11 @@ open class Offer :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_is_valid_quantity(it, FfiConverterULong.lower(`quantity`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_is_valid_quantity(
+                        it,
+                        FfiConverterULong.lower(`quantity`),
+                        _status,
+                    )
                 }
             },
         )
@@ -9275,7 +9733,10 @@ open class Offer :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_issuer(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_issuer(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9284,7 +9745,10 @@ open class Offer :
         FfiConverterOptionalTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_issuer_signing_pubkey(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_issuer_signing_pubkey(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9293,7 +9757,10 @@ open class Offer :
         FfiConverterOptionalSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_metadata(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_metadata(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9302,7 +9769,10 @@ open class Offer :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_offer_description(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_offer_description(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9311,7 +9781,11 @@ open class Offer :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_supports_chain(it, FfiConverterTypeNetwork.lower(`chain`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_supports_chain(
+                        it,
+                        FfiConverterTypeNetwork.lower(`chain`),
+                        _status,
+                    )
                 }
             },
         )
@@ -9320,7 +9794,10 @@ open class Offer :
         FfiConverterString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_uniffi_trait_display(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_uniffi_trait_display(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9331,7 +9808,11 @@ open class Offer :
         return FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_uniffi_trait_eq_eq(it, FfiConverterTypeOffer.lower(`other`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_offer_uniffi_trait_eq_eq(
+                        it,
+                        FfiConverterTypeOffer.lower(`other`),
+                        _status,
+                    )
                 }
             },
         )
@@ -9342,7 +9823,10 @@ open class Offer :
         fun `fromStr`(`offerStr`: kotlin.String): Offer =
             FfiConverterTypeOffer.lift(
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_offer_from_str(FfiConverterString.lower(`offerStr`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_offer_from_str(
+                        FfiConverterString.lower(`offerStr`),
+                        _status,
+                    )
                 },
             )
     }
@@ -9594,7 +10078,10 @@ open class OnchainPayment :
         FfiConverterSequenceTypeWalletUtxo.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_list_utxos(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_list_utxos(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9604,7 +10091,10 @@ open class OnchainPayment :
         FfiConverterTypeAddress.lift(
             callWithPointer {
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_new_address(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_new_address(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9931,7 +10421,10 @@ open class Refund :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_absolute_expiry_seconds(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_absolute_expiry_seconds(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9940,7 +10433,10 @@ open class Refund :
         FfiConverterULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_amount_msats(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_amount_msats(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9949,7 +10445,10 @@ open class Refund :
         FfiConverterOptionalTypeNetwork.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_chain(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_chain(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9958,7 +10457,10 @@ open class Refund :
         FfiConverterBoolean.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_is_expired(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_is_expired(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9967,7 +10469,10 @@ open class Refund :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_issuer(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_issuer(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9976,7 +10481,10 @@ open class Refund :
         FfiConverterSequenceUByte.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_metadata(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_metadata(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9985,7 +10493,10 @@ open class Refund :
         FfiConverterOptionalString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_note(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_note(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -9994,7 +10505,10 @@ open class Refund :
         FfiConverterTypePublicKey.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_signing_pubkey(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_payer_signing_pubkey(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -10003,7 +10517,10 @@ open class Refund :
         FfiConverterOptionalULong.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_quantity(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_quantity(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -10012,7 +10529,10 @@ open class Refund :
         FfiConverterString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_refund_description(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_refund_description(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -10021,7 +10541,10 @@ open class Refund :
         FfiConverterString.lift(
             callWithPointer {
                 uniffiRustCall { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_uniffi_trait_display(it, _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_refund_uniffi_trait_display(
+                        it,
+                        _status,
+                    )
                 }
             },
         )
@@ -10047,7 +10570,10 @@ open class Refund :
         fun `fromStr`(`refundStr`: kotlin.String): Refund =
             FfiConverterTypeRefund.lift(
                 uniffiRustCallWithError(NodeException) { _status ->
-                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_refund_from_str(FfiConverterString.lower(`refundStr`), _status)
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_constructor_refund_from_str(
+                        FfiConverterString.lower(`refundStr`),
+                        _status,
+                    )
                 },
             )
     }
@@ -10904,11 +11430,7 @@ open class VssHeaderProvider :
                     FfiConverterSequenceUByte.lower(`request`),
                 )
             },
-            {
-                future,
-                callback,
-                continuation,
-                ->
+            { future, callback, continuation ->
                 UniffiLib.INSTANCE.ffi_ldk_node_rust_future_poll_rust_buffer(future, callback, continuation)
             },
             { future, continuation -> UniffiLib.INSTANCE.ffi_ldk_node_rust_future_complete_rust_buffer(future, continuation) },
@@ -12800,6 +13322,7 @@ sealed class BuildException(
  */
 public object FfiConverterTypeBuildError : FfiConverterRustBuffer<BuildException> {
     override fun read(buf: ByteBuffer): BuildException =
+
         when (buf.getInt()) {
             1 -> BuildException.InvalidSystemTime(FfiConverterString.read(buf))
             2 -> BuildException.InvalidChannelMonitor(FfiConverterString.read(buf))
@@ -13373,6 +13896,7 @@ sealed class EntropyException(
  */
 public object FfiConverterTypeEntropyError : FfiConverterRustBuffer<EntropyException> {
     override fun read(buf: ByteBuffer): EntropyException =
+
         when (buf.getInt()) {
             1 -> EntropyException.InvalidSeedBytes(FfiConverterString.read(buf))
             2 -> EntropyException.InvalidSeedFile(FfiConverterString.read(buf))
@@ -14562,6 +15086,7 @@ sealed class NodeException(
  */
 public object FfiConverterTypeNodeError : FfiConverterRustBuffer<NodeException> {
     override fun read(buf: ByteBuffer): NodeException =
+
         when (buf.getInt()) {
             1 -> NodeException.AlreadyRunning(FfiConverterString.read(buf))
             2 -> NodeException.NotRunning(FfiConverterString.read(buf))
@@ -15596,6 +16121,94 @@ public object FfiConverterTypeQrPaymentResult : FfiConverterRustBuffer<QrPayment
     }
 }
 
+sealed class RouteHints {
+    object None : RouteHints()
+
+    object Automatic : RouteHints()
+
+    data class Custom(
+        val `userChannelIds`: List<UserChannelId>,
+    ) : RouteHints() {
+        companion object
+    }
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeRouteHints : FfiConverterRustBuffer<RouteHints> {
+    override fun read(buf: ByteBuffer): RouteHints =
+        when (buf.getInt()) {
+            1 -> {
+                RouteHints.None
+            }
+
+            2 -> {
+                RouteHints.Automatic
+            }
+
+            3 -> {
+                RouteHints.Custom(
+                    FfiConverterSequenceTypeUserChannelId.read(buf),
+                )
+            }
+
+            else -> {
+                throw RuntimeException("invalid enum value, something is very wrong!!")
+            }
+        }
+
+    override fun allocationSize(value: RouteHints) =
+        when (value) {
+            is RouteHints.None -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL
+                )
+            }
+
+            is RouteHints.Automatic -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL
+                )
+            }
+
+            is RouteHints.Custom -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL +
+                        FfiConverterSequenceTypeUserChannelId.allocationSize(value.`userChannelIds`)
+                )
+            }
+        }
+
+    override fun write(
+        value: RouteHints,
+        buf: ByteBuffer,
+    ) {
+        when (value) {
+            is RouteHints.None -> {
+                buf.putInt(1)
+                Unit
+            }
+
+            is RouteHints.Automatic -> {
+                buf.putInt(2)
+                Unit
+            }
+
+            is RouteHints.Custom -> {
+                buf.putInt(3)
+                FfiConverterSequenceTypeUserChannelId.write(value.`userChannelIds`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
 sealed class VssHeaderProviderException(
     message: String,
 ) : kotlin.Exception(message) {
@@ -15626,6 +16239,7 @@ sealed class VssHeaderProviderException(
  */
 public object FfiConverterTypeVssHeaderProviderError : FfiConverterRustBuffer<VssHeaderProviderException> {
     override fun read(buf: ByteBuffer): VssHeaderProviderException =
+
         when (buf.getInt()) {
             1 -> VssHeaderProviderException.InvalidData(FfiConverterString.read(buf))
             2 -> VssHeaderProviderException.RequestException(FfiConverterString.read(buf))
@@ -17759,6 +18373,34 @@ public object FfiConverterSequenceTypeSocketAddress : FfiConverterRustBuffer<Lis
 /**
  * @suppress
  */
+public object FfiConverterSequenceTypeUserChannelId : FfiConverterRustBuffer<List<UserChannelId>> {
+    override fun read(buf: ByteBuffer): List<UserChannelId> {
+        val len = buf.getInt()
+        return List<UserChannelId>(len) {
+            FfiConverterTypeUserChannelId.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<UserChannelId>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypeUserChannelId.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(
+        value: List<UserChannelId>,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypeUserChannelId.write(it, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterMapStringString : FfiConverterRustBuffer<Map<kotlin.String, kotlin.String>> {
     override fun read(buf: ByteBuffer): Map<kotlin.String, kotlin.String> {
         val len = buf.getInt()
@@ -17960,7 +18602,9 @@ public typealias FfiConverterTypeUserChannelId = FfiConverterString
 fun `defaultConfig`(): Config =
     FfiConverterTypeConfig.lift(
         uniffiRustCall { _status ->
-            UniffiLib.INSTANCE.uniffi_ldk_node_fn_func_default_config(_status)
+            UniffiLib.INSTANCE.uniffi_ldk_node_fn_func_default_config(
+                _status,
+            )
         },
     )
 
