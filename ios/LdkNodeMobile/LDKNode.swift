@@ -2864,9 +2864,13 @@ public protocol NodeProtocol : AnyObject {
     
     func closeChannel(userChannelId: UserChannelId, counterpartyNodeId: PublicKey) throws 
     
+    func closePqChannel(channelId: ChannelId, destinationAddress: Address, feeSatoshis: UInt64, useEmergencyShrincs: Bool) throws 
+    
     func config()  -> Config
     
     func connect(nodeId: PublicKey, address: SocketAddress, persist: Bool) throws 
+    
+    func connectPq(nodeId: PublicKey, mlkemEk: Data, address: SocketAddress) throws 
     
     func disconnect(nodeId: PublicKey) throws 
     
@@ -2885,6 +2889,8 @@ public protocol NodeProtocol : AnyObject {
     func listPayments()  -> [PaymentDetails]
     
     func listPeers()  -> [PeerDetails]
+    
+    func listPqChannels()  -> [PqChannelSummary]
     
     func listeningAddresses()  -> [SocketAddress]?
     
@@ -2916,7 +2922,11 @@ public protocol NodeProtocol : AnyObject {
     
     func openChannelWithUtxos(nodeId: PublicKey, address: SocketAddress, channelAmountSats: UInt64, pushToCounterpartyMsat: UInt64?, channelConfig: ChannelConfig?, utxos: [OutPoint]) throws  -> UserChannelId
     
+    func openPqChannel(nodeId: PublicKey, fundingSatoshis: UInt64, pushMsat: UInt64, preferredType: ChannelCryptoType?) throws  -> ChannelId
+    
     func payment(paymentId: PaymentId)  -> PaymentDetails?
+    
+    func peerUsesPqTransport(nodeId: PublicKey)  -> Bool?
     
     func pqGossipNodeTlv()  -> Data?
     
@@ -3041,6 +3051,16 @@ open func closeChannel(userChannelId: UserChannelId, counterpartyNodeId: PublicK
 }
 }
     
+open func closePqChannel(channelId: ChannelId, destinationAddress: Address, feeSatoshis: UInt64, useEmergencyShrincs: Bool)throws  {try rustCallWithError(FfiConverterTypeNodeError.lift) {
+    uniffi_ldk_node_fn_method_node_close_pq_channel(self.uniffiClonePointer(),
+        FfiConverterTypeChannelId.lower(channelId),
+        FfiConverterTypeAddress.lower(destinationAddress),
+        FfiConverterUInt64.lower(feeSatoshis),
+        FfiConverterBool.lower(useEmergencyShrincs),$0
+    )
+}
+}
+    
 open func config() -> Config {
     return try!  FfiConverterTypeConfig.lift(try! rustCall() {
     uniffi_ldk_node_fn_method_node_config(self.uniffiClonePointer(),$0
@@ -3053,6 +3073,15 @@ open func connect(nodeId: PublicKey, address: SocketAddress, persist: Bool)throw
         FfiConverterTypePublicKey.lower(nodeId),
         FfiConverterTypeSocketAddress.lower(address),
         FfiConverterBool.lower(persist),$0
+    )
+}
+}
+    
+open func connectPq(nodeId: PublicKey, mlkemEk: Data, address: SocketAddress)throws  {try rustCallWithError(FfiConverterTypeNodeError.lift) {
+    uniffi_ldk_node_fn_method_node_connect_pq(self.uniffiClonePointer(),
+        FfiConverterTypePublicKey.lower(nodeId),
+        FfiConverterData.lower(mlkemEk),
+        FfiConverterTypeSocketAddress.lower(address),$0
     )
 }
 }
@@ -3117,6 +3146,13 @@ open func listPayments() -> [PaymentDetails] {
 open func listPeers() -> [PeerDetails] {
     return try!  FfiConverterSequenceTypePeerDetails.lift(try! rustCall() {
     uniffi_ldk_node_fn_method_node_list_peers(self.uniffiClonePointer(),$0
+    )
+})
+}
+    
+open func listPqChannels() -> [PqChannelSummary] {
+    return try!  FfiConverterSequenceTypePqChannelSummary.lift(try! rustCall() {
+    uniffi_ldk_node_fn_method_node_list_pq_channels(self.uniffiClonePointer(),$0
     )
 })
 }
@@ -3269,10 +3305,29 @@ open func openChannelWithUtxos(nodeId: PublicKey, address: SocketAddress, channe
 })
 }
     
+open func openPqChannel(nodeId: PublicKey, fundingSatoshis: UInt64, pushMsat: UInt64, preferredType: ChannelCryptoType?)throws  -> ChannelId {
+    return try  FfiConverterTypeChannelId.lift(try rustCallWithError(FfiConverterTypeNodeError.lift) {
+    uniffi_ldk_node_fn_method_node_open_pq_channel(self.uniffiClonePointer(),
+        FfiConverterTypePublicKey.lower(nodeId),
+        FfiConverterUInt64.lower(fundingSatoshis),
+        FfiConverterUInt64.lower(pushMsat),
+        FfiConverterOptionTypeChannelCryptoType.lower(preferredType),$0
+    )
+})
+}
+    
 open func payment(paymentId: PaymentId) -> PaymentDetails? {
     return try!  FfiConverterOptionTypePaymentDetails.lift(try! rustCall() {
     uniffi_ldk_node_fn_method_node_payment(self.uniffiClonePointer(),
         FfiConverterTypePaymentId.lower(paymentId),$0
+    )
+})
+}
+    
+open func peerUsesPqTransport(nodeId: PublicKey) -> Bool? {
+    return try!  FfiConverterOptionBool.lift(try! rustCall() {
+    uniffi_ldk_node_fn_method_node_peer_uses_pq_transport(self.uniffiClonePointer(),
+        FfiConverterTypePublicKey.lower(nodeId),$0
     )
 })
 }
@@ -7646,6 +7701,152 @@ public func FfiConverterTypePeerDetails_lower(_ value: PeerDetails) -> RustBuffe
 }
 
 
+public struct PqChannelSummary {
+    public var channelId: ChannelId
+    public var counterpartyNodeId: PublicKey
+    public var channelCryptoType: ChannelCryptoType
+    public var phase: PqChannelLifecyclePhase
+    public var isOpener: Bool
+    public var fundingSatoshis: UInt64
+    public var fundingOutpoint: OutPoint?
+    public var localBalanceMsat: UInt64
+    public var remoteBalanceMsat: UInt64
+    public var activeHtlcs: UInt32
+    public var fundingGen: UInt32
+    public var shrincsFundingRemaining: UInt64?
+
+    // Default memberwise initializers are never public by default, so we
+    // declare one manually.
+    public init(channelId: ChannelId, counterpartyNodeId: PublicKey, channelCryptoType: ChannelCryptoType, phase: PqChannelLifecyclePhase, isOpener: Bool, fundingSatoshis: UInt64, fundingOutpoint: OutPoint?, localBalanceMsat: UInt64, remoteBalanceMsat: UInt64, activeHtlcs: UInt32, fundingGen: UInt32, shrincsFundingRemaining: UInt64?) {
+        self.channelId = channelId
+        self.counterpartyNodeId = counterpartyNodeId
+        self.channelCryptoType = channelCryptoType
+        self.phase = phase
+        self.isOpener = isOpener
+        self.fundingSatoshis = fundingSatoshis
+        self.fundingOutpoint = fundingOutpoint
+        self.localBalanceMsat = localBalanceMsat
+        self.remoteBalanceMsat = remoteBalanceMsat
+        self.activeHtlcs = activeHtlcs
+        self.fundingGen = fundingGen
+        self.shrincsFundingRemaining = shrincsFundingRemaining
+    }
+}
+
+
+
+extension PqChannelSummary: Equatable, Hashable {
+    public static func ==(lhs: PqChannelSummary, rhs: PqChannelSummary) -> Bool {
+        if lhs.channelId != rhs.channelId {
+            return false
+        }
+        if lhs.counterpartyNodeId != rhs.counterpartyNodeId {
+            return false
+        }
+        if lhs.channelCryptoType != rhs.channelCryptoType {
+            return false
+        }
+        if lhs.phase != rhs.phase {
+            return false
+        }
+        if lhs.isOpener != rhs.isOpener {
+            return false
+        }
+        if lhs.fundingSatoshis != rhs.fundingSatoshis {
+            return false
+        }
+        if lhs.fundingOutpoint != rhs.fundingOutpoint {
+            return false
+        }
+        if lhs.localBalanceMsat != rhs.localBalanceMsat {
+            return false
+        }
+        if lhs.remoteBalanceMsat != rhs.remoteBalanceMsat {
+            return false
+        }
+        if lhs.activeHtlcs != rhs.activeHtlcs {
+            return false
+        }
+        if lhs.fundingGen != rhs.fundingGen {
+            return false
+        }
+        if lhs.shrincsFundingRemaining != rhs.shrincsFundingRemaining {
+            return false
+        }
+        return true
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(channelId)
+        hasher.combine(counterpartyNodeId)
+        hasher.combine(channelCryptoType)
+        hasher.combine(phase)
+        hasher.combine(isOpener)
+        hasher.combine(fundingSatoshis)
+        hasher.combine(fundingOutpoint)
+        hasher.combine(localBalanceMsat)
+        hasher.combine(remoteBalanceMsat)
+        hasher.combine(activeHtlcs)
+        hasher.combine(fundingGen)
+        hasher.combine(shrincsFundingRemaining)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePqChannelSummary: FfiConverterRustBuffer {
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PqChannelSummary {
+        return
+            try PqChannelSummary(
+                channelId: FfiConverterTypeChannelId.read(from: &buf), 
+                counterpartyNodeId: FfiConverterTypePublicKey.read(from: &buf), 
+                channelCryptoType: FfiConverterTypeChannelCryptoType.read(from: &buf), 
+                phase: FfiConverterTypePqChannelLifecyclePhase.read(from: &buf), 
+                isOpener: FfiConverterBool.read(from: &buf), 
+                fundingSatoshis: FfiConverterUInt64.read(from: &buf), 
+                fundingOutpoint: FfiConverterOptionTypeOutPoint.read(from: &buf), 
+                localBalanceMsat: FfiConverterUInt64.read(from: &buf), 
+                remoteBalanceMsat: FfiConverterUInt64.read(from: &buf), 
+                activeHtlcs: FfiConverterUInt32.read(from: &buf), 
+                fundingGen: FfiConverterUInt32.read(from: &buf), 
+                shrincsFundingRemaining: FfiConverterOptionUInt64.read(from: &buf)
+        )
+    }
+
+    public static func write(_ value: PqChannelSummary, into buf: inout [UInt8]) {
+        FfiConverterTypeChannelId.write(value.channelId, into: &buf)
+        FfiConverterTypePublicKey.write(value.counterpartyNodeId, into: &buf)
+        FfiConverterTypeChannelCryptoType.write(value.channelCryptoType, into: &buf)
+        FfiConverterTypePqChannelLifecyclePhase.write(value.phase, into: &buf)
+        FfiConverterBool.write(value.isOpener, into: &buf)
+        FfiConverterUInt64.write(value.fundingSatoshis, into: &buf)
+        FfiConverterOptionTypeOutPoint.write(value.fundingOutpoint, into: &buf)
+        FfiConverterUInt64.write(value.localBalanceMsat, into: &buf)
+        FfiConverterUInt64.write(value.remoteBalanceMsat, into: &buf)
+        FfiConverterUInt32.write(value.activeHtlcs, into: &buf)
+        FfiConverterUInt32.write(value.fundingGen, into: &buf)
+        FfiConverterOptionUInt64.write(value.shrincsFundingRemaining, into: &buf)
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePqChannelSummary_lift(_ buf: RustBuffer) throws -> PqChannelSummary {
+    return try FfiConverterTypePqChannelSummary.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePqChannelSummary_lower(_ value: PqChannelSummary) -> RustBuffer {
+    return FfiConverterTypePqChannelSummary.lower(value)
+}
+
+
 public struct PqP2pConfig {
     public var transportMode: PqTransportMode
     public var onionMode: PqOnionMode
@@ -10954,6 +11155,91 @@ extension PendingSweepBalance: Equatable, Hashable {}
 // Note that we don't yet support `indirect` for enums.
 // See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
 
+public enum PqChannelLifecyclePhase {
+    
+    case awaitingAccept
+    case awaitingFunding
+    case awaitingReady
+    case normal
+    case closed
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public struct FfiConverterTypePqChannelLifecyclePhase: FfiConverterRustBuffer {
+    typealias SwiftType = PqChannelLifecyclePhase
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> PqChannelLifecyclePhase {
+        let variant: Int32 = try readInt(&buf)
+        switch variant {
+        
+        case 1: return .awaitingAccept
+        
+        case 2: return .awaitingFunding
+        
+        case 3: return .awaitingReady
+        
+        case 4: return .normal
+        
+        case 5: return .closed
+        
+        default: throw UniffiInternalError.unexpectedEnumCase
+        }
+    }
+
+    public static func write(_ value: PqChannelLifecyclePhase, into buf: inout [UInt8]) {
+        switch value {
+        
+        
+        case .awaitingAccept:
+            writeInt(&buf, Int32(1))
+        
+        
+        case .awaitingFunding:
+            writeInt(&buf, Int32(2))
+        
+        
+        case .awaitingReady:
+            writeInt(&buf, Int32(3))
+        
+        
+        case .normal:
+            writeInt(&buf, Int32(4))
+        
+        
+        case .closed:
+            writeInt(&buf, Int32(5))
+        
+        }
+    }
+}
+
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePqChannelLifecyclePhase_lift(_ buf: RustBuffer) throws -> PqChannelLifecyclePhase {
+    return try FfiConverterTypePqChannelLifecyclePhase.lift(buf)
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+public func FfiConverterTypePqChannelLifecyclePhase_lower(_ value: PqChannelLifecyclePhase) -> RustBuffer {
+    return FfiConverterTypePqChannelLifecyclePhase.lower(value)
+}
+
+
+
+extension PqChannelLifecyclePhase: Equatable, Hashable {}
+
+
+
+// Note that we don't yet support `indirect` for enums.
+// See https://github.com/mozilla/uniffi-rs/issues/396 for further discussion.
+
 public enum PqOnionMode {
     
     case classicalOnly
@@ -12072,6 +12358,30 @@ fileprivate struct FfiConverterOptionTypeAsyncPaymentsRole: FfiConverterRustBuff
 #if swift(>=5.8)
 @_documentation(visibility: private)
 #endif
+fileprivate struct FfiConverterOptionTypeChannelCryptoType: FfiConverterRustBuffer {
+    typealias SwiftType = ChannelCryptoType?
+
+    public static func write(_ value: SwiftType, into buf: inout [UInt8]) {
+        guard let value = value else {
+            writeInt(&buf, Int8(0))
+            return
+        }
+        writeInt(&buf, Int8(1))
+        FfiConverterTypeChannelCryptoType.write(value, into: &buf)
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> SwiftType {
+        switch try readInt(&buf) as Int8 {
+        case 0: return nil
+        case 1: return try FfiConverterTypeChannelCryptoType.read(from: &buf)
+        default: throw UniffiInternalError.unexpectedOptionalTag
+        }
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
 fileprivate struct FfiConverterOptionTypeClosureReason: FfiConverterRustBuffer {
     typealias SwiftType = ClosureReason?
 
@@ -12914,6 +13224,31 @@ fileprivate struct FfiConverterSequenceTypePeerDetails: FfiConverterRustBuffer {
         seq.reserveCapacity(Int(len))
         for _ in 0 ..< len {
             seq.append(try FfiConverterTypePeerDetails.read(from: &buf))
+        }
+        return seq
+    }
+}
+
+#if swift(>=5.8)
+@_documentation(visibility: private)
+#endif
+fileprivate struct FfiConverterSequenceTypePqChannelSummary: FfiConverterRustBuffer {
+    typealias SwiftType = [PqChannelSummary]
+
+    public static func write(_ value: [PqChannelSummary], into buf: inout [UInt8]) {
+        let len = Int32(value.count)
+        writeInt(&buf, len)
+        for item in value {
+            FfiConverterTypePqChannelSummary.write(item, into: &buf)
+        }
+    }
+
+    public static func read(from buf: inout (data: Data, offset: Data.Index)) throws -> [PqChannelSummary] {
+        let len: Int32 = try readInt(&buf)
+        var seq = [PqChannelSummary]()
+        seq.reserveCapacity(Int(len))
+        for _ in 0 ..< len {
+            seq.append(try FfiConverterTypePqChannelSummary.read(from: &buf))
         }
         return seq
     }
@@ -14529,10 +14864,16 @@ private var initializationResult: InitializationResult = {
     if (uniffi_ldk_node_checksum_method_node_close_channel() != 62479) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ldk_node_checksum_method_node_close_pq_channel() != 48077) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ldk_node_checksum_method_node_config() != 7511) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ldk_node_checksum_method_node_connect() != 34120) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ldk_node_checksum_method_node_connect_pq() != 8868) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ldk_node_checksum_method_node_disconnect() != 43538) {
@@ -14560,6 +14901,9 @@ private var initializationResult: InitializationResult = {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ldk_node_checksum_method_node_list_peers() != 14889) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ldk_node_checksum_method_node_list_pq_channels() != 49830) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ldk_node_checksum_method_node_listening_addresses() != 2665) {
@@ -14607,7 +14951,13 @@ private var initializationResult: InitializationResult = {
     if (uniffi_ldk_node_checksum_method_node_open_channel_with_utxos() != 63529) {
         return InitializationResult.apiChecksumMismatch
     }
+    if (uniffi_ldk_node_checksum_method_node_open_pq_channel() != 38552) {
+        return InitializationResult.apiChecksumMismatch
+    }
     if (uniffi_ldk_node_checksum_method_node_payment() != 60296) {
+        return InitializationResult.apiChecksumMismatch
+    }
+    if (uniffi_ldk_node_checksum_method_node_peer_uses_pq_transport() != 28186) {
         return InitializationResult.apiChecksumMismatch
     }
     if (uniffi_ldk_node_checksum_method_node_pq_gossip_node_tlv() != 5595) {

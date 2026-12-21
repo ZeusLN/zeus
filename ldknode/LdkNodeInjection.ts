@@ -12,6 +12,8 @@ import type {
     P2mrSpendPath,
     P2mrWalletConfig,
     PqP2pConfig,
+    ChannelCryptoType,
+    PqChannelSummary,
     ShrincsKeyState,
     NodeStatus,
     BalanceDetails,
@@ -370,6 +372,50 @@ const forceCloseChannel = async ({
         userChannelId,
         counterpartyNodeId,
         reason ?? ''
+    );
+};
+
+const listPqChannels = async (): Promise<PqChannelSummary[]> => {
+    const result: any = await LdkNodeModule.listPqChannels();
+    return result.channels;
+};
+
+const openPqChannel = async ({
+    nodeId,
+    fundingSatoshis,
+    pushMsat = 0,
+    preferredType
+}: {
+    nodeId: string;
+    fundingSatoshis: number;
+    pushMsat?: number;
+    preferredType?: ChannelCryptoType | null;
+}): Promise<string> => {
+    const result: any = await LdkNodeModule.openPqChannel(
+        nodeId,
+        fundingSatoshis,
+        pushMsat,
+        preferredType ?? null
+    );
+    return result.channelId;
+};
+
+const closePqChannel = async ({
+    channelId,
+    destinationAddress,
+    feeSatoshis,
+    useEmergencyShrincs = false
+}: {
+    channelId: string;
+    destinationAddress: string;
+    feeSatoshis: number;
+    useEmergencyShrincs?: boolean;
+}): Promise<void> => {
+    return await LdkNodeModule.closePqChannel(
+        channelId,
+        destinationAddress,
+        feeSatoshis,
+        useEmergencyShrincs
     );
 };
 
@@ -833,6 +879,18 @@ const connect = async ({
     return await LdkNodeModule.connect(nodeId, address, persist);
 };
 
+const connectPq = async ({
+    nodeId,
+    mlkemPubkeyHex,
+    address
+}: {
+    nodeId: string;
+    mlkemPubkeyHex: string;
+    address: string;
+}): Promise<void> => {
+    return await LdkNodeModule.connectPq(nodeId, mlkemPubkeyHex, address);
+};
+
 const disconnect = async (nodeId: string): Promise<void> => {
     return await LdkNodeModule.disconnect(nodeId);
 };
@@ -840,6 +898,11 @@ const disconnect = async (nodeId: string): Promise<void> => {
 const listPeers = async (): Promise<PeerDetails[]> => {
     const result: any = await LdkNodeModule.listPeers();
     return result.peers;
+};
+
+const peerUsesPqTransport = async (nodeId: string): Promise<boolean | null> => {
+    const result: any = await LdkNodeModule.peerUsesPqTransport(nodeId);
+    return result?.usesPq ?? null;
 };
 
 // ============================================================================
@@ -1296,6 +1359,19 @@ export interface ILdkNodeInjections {
             counterpartyNodeId: string;
             reason?: string;
         }) => Promise<void>;
+        listPqChannels: () => Promise<PqChannelSummary[]>;
+        openPqChannel: (params: {
+            nodeId: string;
+            fundingSatoshis: number;
+            pushMsat?: number;
+            preferredType?: ChannelCryptoType | null;
+        }) => Promise<string>;
+        closePqChannel: (params: {
+            channelId: string;
+            destinationAddress: string;
+            feeSatoshis: number;
+            useEmergencyShrincs?: boolean;
+        }) => Promise<void>;
     };
     onchain: {
         newOnchainAddress: () => Promise<string>;
@@ -1425,8 +1501,14 @@ export interface ILdkNodeInjections {
             address: string;
             persist?: boolean;
         }) => Promise<void>;
+        connectPq: (params: {
+            nodeId: string;
+            mlkemPubkeyHex: string;
+            address: string;
+        }) => Promise<void>;
         disconnect: (nodeId: string) => Promise<void>;
         listPeers: () => Promise<PeerDetails[]>;
+        peerUsesPqTransport: (nodeId: string) => Promise<boolean | null>;
     };
     events: {
         nextEvent: () => Promise<LdkNodeEvent | null>;
@@ -1553,7 +1635,10 @@ const LdkNodeInjection: ILdkNodeInjections = {
         openChannelFundMax,
         openChannelWithUtxos,
         closeChannel,
-        forceCloseChannel
+        forceCloseChannel,
+        listPqChannels,
+        openPqChannel,
+        closePqChannel
     },
     onchain: {
         newOnchainAddress,
@@ -1595,8 +1680,10 @@ const LdkNodeInjection: ILdkNodeInjections = {
     },
     peers: {
         connect,
+        connectPq,
         disconnect,
-        listPeers
+        listPeers,
+        peerUsesPqTransport
     },
     events: {
         nextEvent,

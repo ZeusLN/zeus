@@ -14,11 +14,16 @@ jest.mock('../../stores/SettingsStore', () => ({
     DEFAULT_LSP_MAINNET: 'https://flow.zeuslsp.com',
     DEFAULT_LSP_TESTNET: 'https://flow.testnet.zeuslsp.com',
     DEFAULT_LSP_MUTINYNET: 'https://flow.mutinynet.zeuslsp.com',
+    DEFAULT_LSP_SHRINCSNET: '',
     getLspConfigForNetwork: (settings: any, nodeInfo: any) => ({
-        flowHost: nodeInfo?.isTestNet
+        flowHost: nodeInfo?.isShrincsnet
+            ? settings.lspShrincsnet || ''
+            : nodeInfo?.isTestNet
             ? settings.lspTestnet
             : settings.lspMainnet,
-        defaultFlowHost: 'https://flow.zeuslsp.com'
+        defaultFlowHost: nodeInfo?.isShrincsnet
+            ? ''
+            : 'https://flow.zeuslsp.com'
     })
 }));
 jest.mock('../../utils/BackendUtils', () => ({
@@ -215,6 +220,7 @@ describe('LSP settings simple taproot request', () => {
             lspMainnet: 'https://flow.zeuslsp.com',
             lspTestnet: 'https://flow.testnet.zeuslsp.com',
             lspMutinynet: 'https://flow.mutinynet.zeuslsp.com',
+            lspShrincsnet: '',
             lspAccessKey: '',
             requestSimpleTaproot: false
         });
@@ -273,9 +279,12 @@ describe('LSP settings reset', () => {
         ).mockImplementation((settings: any, nodeInfo: any) => {
             const noLsp =
                 !nodeInfo?.isMutinynet &&
+                !nodeInfo?.isShrincsnet &&
                 (!!nodeInfo?.isRegTest || !!nodeInfo?.isSigNet);
             return {
-                flowHost: nodeInfo?.isMutinynet
+                flowHost: nodeInfo?.isShrincsnet
+                    ? settings.lspShrincsnet || ''
+                    : nodeInfo?.isMutinynet
                     ? settings.lspMutinynet
                     : nodeInfo?.isTestNet
                     ? settings.lspTestnet
@@ -283,7 +292,9 @@ describe('LSP settings reset', () => {
                       settings.lspMainnet === 'https://flow.zeuslsp.com'
                     ? ''
                     : settings.lspMainnet,
-                defaultFlowHost: nodeInfo?.isMutinynet
+                defaultFlowHost: nodeInfo?.isShrincsnet
+                    ? ''
+                    : nodeInfo?.isMutinynet
                     ? 'https://flow.mutinynet.zeuslsp.com'
                     : nodeInfo?.isTestNet
                     ? 'https://flow.testnet.zeuslsp.com'
@@ -308,6 +319,12 @@ describe('LSP settings reset', () => {
             'signet',
             { isSigNet: true },
             { lspMainnet: 'http://localhost:8080' },
+            ''
+        ],
+        [
+            'SHRINCSnet',
+            { isSigNet: true, isShrincsnet: true },
+            { lspShrincsnet: 'https://flow.shrincsnet.example' },
             ''
         ],
         [
@@ -340,4 +357,17 @@ describe('LSP settings reset', () => {
             expect(resetButtons()).toHaveLength(0);
         }
     );
+
+    it('writes to lspShrincsnet when editing the Flow host on SHRINCSnet', async () => {
+        const { SettingsStore } = await mount(
+            { lspShrincsnet: '', lspAccessKey: '' },
+            { isSigNet: true, isShrincsnet: true }
+        );
+
+        await typeHost('https://flow.shrincsnet.zeuslsp.com');
+
+        expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
+            lspShrincsnet: 'https://flow.shrincsnet.zeuslsp.com'
+        });
+    });
 });

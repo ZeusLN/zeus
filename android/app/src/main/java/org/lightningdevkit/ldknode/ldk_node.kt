@@ -1695,6 +1695,15 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
+    fun uniffi_ldk_node_fn_method_node_close_pq_channel(
+        `ptr`: Pointer,
+        `channelId`: RustBuffer.ByValue,
+        `destinationAddress`: RustBuffer.ByValue,
+        `feeSatoshis`: Long,
+        `useEmergencyShrincs`: Byte,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
     fun uniffi_ldk_node_fn_method_node_config(
         `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
@@ -1705,6 +1714,14 @@ internal interface UniffiLib : Library {
         `nodeId`: RustBuffer.ByValue,
         `address`: RustBuffer.ByValue,
         `persist`: Byte,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
+    fun uniffi_ldk_node_fn_method_node_connect_pq(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
+        `mlkemEk`: RustBuffer.ByValue,
+        `address`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
@@ -1753,6 +1770,11 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
 
     fun uniffi_ldk_node_fn_method_node_list_peers(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_list_pq_channels(
         `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -1861,9 +1883,24 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
+    fun uniffi_ldk_node_fn_method_node_open_pq_channel(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
+        `fundingSatoshis`: Long,
+        `pushMsat`: Long,
+        `preferredType`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
     fun uniffi_ldk_node_fn_method_node_payment(
         `ptr`: Pointer,
         `paymentId`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_peer_uses_pq_transport(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
@@ -2826,9 +2863,13 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_node_close_channel(): Short
 
+    fun uniffi_ldk_node_checksum_method_node_close_pq_channel(): Short
+
     fun uniffi_ldk_node_checksum_method_node_config(): Short
 
     fun uniffi_ldk_node_checksum_method_node_connect(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_connect_pq(): Short
 
     fun uniffi_ldk_node_checksum_method_node_disconnect(): Short
 
@@ -2847,6 +2888,8 @@ internal interface UniffiLib : Library {
     fun uniffi_ldk_node_checksum_method_node_list_payments(): Short
 
     fun uniffi_ldk_node_checksum_method_node_list_peers(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_list_pq_channels(): Short
 
     fun uniffi_ldk_node_checksum_method_node_listening_addresses(): Short
 
@@ -2878,7 +2921,11 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_node_open_channel_with_utxos(): Short
 
+    fun uniffi_ldk_node_checksum_method_node_open_pq_channel(): Short
+
     fun uniffi_ldk_node_checksum_method_node_payment(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_peer_uses_pq_transport(): Short
 
     fun uniffi_ldk_node_checksum_method_node_pq_gossip_node_tlv(): Short
 
@@ -3371,10 +3418,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_close_channel() != 62479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_node_close_pq_channel() != 48077.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_node_config() != 7511.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_connect() != 34120.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_connect_pq() != 8868.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_disconnect() != 43538.toShort()) {
@@ -3402,6 +3455,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_list_peers() != 14889.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_list_pq_channels() != 49830.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_listening_addresses() != 2665.toShort()) {
@@ -3449,7 +3505,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_open_channel_with_utxos() != 63529.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_node_open_pq_channel() != 38552.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_node_payment() != 60296.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_peer_uses_pq_transport() != 28186.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_pq_gossip_node_tlv() != 5595.toShort()) {
@@ -8369,12 +8431,25 @@ public interface NodeInterface {
         `counterpartyNodeId`: PublicKey,
     )
 
+    fun `closePqChannel`(
+        `channelId`: ChannelId,
+        `destinationAddress`: Address,
+        `feeSatoshis`: kotlin.ULong,
+        `useEmergencyShrincs`: kotlin.Boolean,
+    )
+
     fun `config`(): Config
 
     fun `connect`(
         `nodeId`: PublicKey,
         `address`: SocketAddress,
         `persist`: kotlin.Boolean,
+    )
+
+    fun `connectPq`(
+        `nodeId`: PublicKey,
+        `mlkemEk`: kotlin.ByteArray,
+        `address`: SocketAddress,
     )
 
     fun `disconnect`(`nodeId`: PublicKey)
@@ -8398,6 +8473,8 @@ public interface NodeInterface {
     fun `listPayments`(): List<PaymentDetails>
 
     fun `listPeers`(): List<PeerDetails>
+
+    fun `listPqChannels`(): List<PqChannelSummary>
 
     fun `listeningAddresses`(): List<SocketAddress>?
 
@@ -8467,7 +8544,16 @@ public interface NodeInterface {
         `utxos`: List<OutPoint>,
     ): UserChannelId
 
+    fun `openPqChannel`(
+        `nodeId`: PublicKey,
+        `fundingSatoshis`: kotlin.ULong,
+        `pushMsat`: kotlin.ULong,
+        `preferredType`: ChannelCryptoType?,
+    ): ChannelId
+
     fun `payment`(`paymentId`: PaymentId): PaymentDetails?
+
+    fun `peerUsesPqTransport`(`nodeId`: PublicKey): kotlin.Boolean?
 
     fun `pqGossipNodeTlv`(): kotlin.ByteArray?
 
@@ -8672,6 +8758,25 @@ open class Node :
         }
     }
 
+    @Throws(NodeException::class)
+    override fun `closePqChannel`(
+        `channelId`: ChannelId,
+        `destinationAddress`: Address,
+        `feeSatoshis`: kotlin.ULong,
+        `useEmergencyShrincs`: kotlin.Boolean,
+    ) = callWithPointer {
+        uniffiRustCallWithError(NodeException) { _status ->
+            UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_close_pq_channel(
+                it,
+                FfiConverterTypeChannelId.lower(`channelId`),
+                FfiConverterTypeAddress.lower(`destinationAddress`),
+                FfiConverterULong.lower(`feeSatoshis`),
+                FfiConverterBoolean.lower(`useEmergencyShrincs`),
+                _status,
+            )
+        }
+    }
+
     override fun `config`(): Config =
         FfiConverterTypeConfig.lift(
             callWithPointer {
@@ -8696,6 +8801,23 @@ open class Node :
                 FfiConverterTypePublicKey.lower(`nodeId`),
                 FfiConverterTypeSocketAddress.lower(`address`),
                 FfiConverterBoolean.lower(`persist`),
+                _status,
+            )
+        }
+    }
+
+    @Throws(NodeException::class)
+    override fun `connectPq`(
+        `nodeId`: PublicKey,
+        `mlkemEk`: kotlin.ByteArray,
+        `address`: SocketAddress,
+    ) = callWithPointer {
+        uniffiRustCallWithError(NodeException) { _status ->
+            UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_connect_pq(
+                it,
+                FfiConverterTypePublicKey.lower(`nodeId`),
+                FfiConverterByteArray.lower(`mlkemEk`),
+                FfiConverterTypeSocketAddress.lower(`address`),
                 _status,
             )
         }
@@ -8807,6 +8929,18 @@ open class Node :
             callWithPointer {
                 uniffiRustCall { _status ->
                     UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_peers(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `listPqChannels`(): List<PqChannelSummary> =
+        FfiConverterSequenceTypePqChannelSummary.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_pq_channels(
                         it,
                         _status,
                     )
@@ -9077,6 +9211,28 @@ open class Node :
             },
         )
 
+    @Throws(NodeException::class)
+    override fun `openPqChannel`(
+        `nodeId`: PublicKey,
+        `fundingSatoshis`: kotlin.ULong,
+        `pushMsat`: kotlin.ULong,
+        `preferredType`: ChannelCryptoType?,
+    ): ChannelId =
+        FfiConverterTypeChannelId.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_open_pq_channel(
+                        it,
+                        FfiConverterTypePublicKey.lower(`nodeId`),
+                        FfiConverterULong.lower(`fundingSatoshis`),
+                        FfiConverterULong.lower(`pushMsat`),
+                        FfiConverterOptionalTypeChannelCryptoType.lower(`preferredType`),
+                        _status,
+                    )
+                }
+            },
+        )
+
     override fun `payment`(`paymentId`: PaymentId): PaymentDetails? =
         FfiConverterOptionalTypePaymentDetails.lift(
             callWithPointer {
@@ -9084,6 +9240,19 @@ open class Node :
                     UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_payment(
                         it,
                         FfiConverterTypePaymentId.lower(`paymentId`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `peerUsesPqTransport`(`nodeId`: PublicKey): kotlin.Boolean? =
+        FfiConverterOptionalBoolean.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_peer_uses_pq_transport(
+                        it,
+                        FfiConverterTypePublicKey.lower(`nodeId`),
                         _status,
                     )
                 }
@@ -13301,6 +13470,78 @@ public object FfiConverterTypePeerDetails : FfiConverterRustBuffer<PeerDetails> 
     }
 }
 
+data class PqChannelSummary(
+    var `channelId`: ChannelId,
+    var `counterpartyNodeId`: PublicKey,
+    var `channelCryptoType`: ChannelCryptoType,
+    var `phase`: PqChannelLifecyclePhase,
+    var `isOpener`: kotlin.Boolean,
+    var `fundingSatoshis`: kotlin.ULong,
+    var `fundingOutpoint`: OutPoint?,
+    var `localBalanceMsat`: kotlin.ULong,
+    var `remoteBalanceMsat`: kotlin.ULong,
+    var `activeHtlcs`: kotlin.UInt,
+    var `fundingGen`: kotlin.UInt,
+    var `shrincsFundingRemaining`: kotlin.ULong?,
+) {
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqChannelSummary : FfiConverterRustBuffer<PqChannelSummary> {
+    override fun read(buf: ByteBuffer): PqChannelSummary =
+        PqChannelSummary(
+            FfiConverterTypeChannelId.read(buf),
+            FfiConverterTypePublicKey.read(buf),
+            FfiConverterTypeChannelCryptoType.read(buf),
+            FfiConverterTypePqChannelLifecyclePhase.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalTypeOutPoint.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+
+    override fun allocationSize(value: PqChannelSummary) =
+        (
+            FfiConverterTypeChannelId.allocationSize(value.`channelId`) +
+                FfiConverterTypePublicKey.allocationSize(value.`counterpartyNodeId`) +
+                FfiConverterTypeChannelCryptoType.allocationSize(value.`channelCryptoType`) +
+                FfiConverterTypePqChannelLifecyclePhase.allocationSize(value.`phase`) +
+                FfiConverterBoolean.allocationSize(value.`isOpener`) +
+                FfiConverterULong.allocationSize(value.`fundingSatoshis`) +
+                FfiConverterOptionalTypeOutPoint.allocationSize(value.`fundingOutpoint`) +
+                FfiConverterULong.allocationSize(value.`localBalanceMsat`) +
+                FfiConverterULong.allocationSize(value.`remoteBalanceMsat`) +
+                FfiConverterUInt.allocationSize(value.`activeHtlcs`) +
+                FfiConverterUInt.allocationSize(value.`fundingGen`) +
+                FfiConverterOptionalULong.allocationSize(value.`shrincsFundingRemaining`)
+        )
+
+    override fun write(
+        value: PqChannelSummary,
+        buf: ByteBuffer,
+    ) {
+        FfiConverterTypeChannelId.write(value.`channelId`, buf)
+        FfiConverterTypePublicKey.write(value.`counterpartyNodeId`, buf)
+        FfiConverterTypeChannelCryptoType.write(value.`channelCryptoType`, buf)
+        FfiConverterTypePqChannelLifecyclePhase.write(value.`phase`, buf)
+        FfiConverterBoolean.write(value.`isOpener`, buf)
+        FfiConverterULong.write(value.`fundingSatoshis`, buf)
+        FfiConverterOptionalTypeOutPoint.write(value.`fundingOutpoint`, buf)
+        FfiConverterULong.write(value.`localBalanceMsat`, buf)
+        FfiConverterULong.write(value.`remoteBalanceMsat`, buf)
+        FfiConverterUInt.write(value.`activeHtlcs`, buf)
+        FfiConverterUInt.write(value.`fundingGen`, buf)
+        FfiConverterOptionalULong.write(value.`shrincsFundingRemaining`, buf)
+    }
+}
+
 data class PqP2pConfig(
     var `transportMode`: PqTransportMode,
     var `onionMode`: PqOnionMode,
@@ -16553,6 +16794,38 @@ public object FfiConverterTypePendingSweepBalance : FfiConverterRustBuffer<Pendi
     }
 }
 
+enum class PqChannelLifecyclePhase {
+    AWAITING_ACCEPT,
+    AWAITING_FUNDING,
+    AWAITING_READY,
+    NORMAL,
+    CLOSED,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqChannelLifecyclePhase : FfiConverterRustBuffer<PqChannelLifecyclePhase> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            PqChannelLifecyclePhase.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: PqChannelLifecyclePhase) = 4UL
+
+    override fun write(
+        value: PqChannelLifecyclePhase,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
 enum class PqOnionMode {
     CLASSICAL_ONLY,
     PQ_PREFERRED,
@@ -17770,6 +18043,38 @@ public object FfiConverterOptionalTypeAsyncPaymentsRole : FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeChannelCryptoType : FfiConverterRustBuffer<ChannelCryptoType?> {
+    override fun read(buf: ByteBuffer): ChannelCryptoType? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeChannelCryptoType.read(buf)
+    }
+
+    override fun allocationSize(value: ChannelCryptoType?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeChannelCryptoType.allocationSize(value)
+        }
+    }
+
+    override fun write(
+        value: ChannelCryptoType?,
+        buf: ByteBuffer,
+    ) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeChannelCryptoType.write(value, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeClosureReason : FfiConverterRustBuffer<ClosureReason?> {
     override fun read(buf: ByteBuffer): ClosureReason? {
         if (buf.get().toInt() == 0) {
@@ -18843,6 +19148,34 @@ public object FfiConverterSequenceTypePeerDetails : FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePeerDetails.write(it, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePqChannelSummary : FfiConverterRustBuffer<List<PqChannelSummary>> {
+    override fun read(buf: ByteBuffer): List<PqChannelSummary> {
+        val len = buf.getInt()
+        return List<PqChannelSummary>(len) {
+            FfiConverterTypePqChannelSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PqChannelSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePqChannelSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(
+        value: List<PqChannelSummary>,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePqChannelSummary.write(it, buf)
         }
     }
 }

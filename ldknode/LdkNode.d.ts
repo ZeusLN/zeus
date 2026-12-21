@@ -56,6 +56,29 @@ export type ChannelCryptoType =
     | 'p2mr_hashstone_tree'
     | 'p2mr_hashcover_tree';
 
+export type PqChannelLifecyclePhase =
+    | 'awaiting_accept'
+    | 'awaiting_funding'
+    | 'awaiting_ready'
+    | 'normal'
+    | 'closed';
+
+export interface PqChannelSummary {
+    channelId: string;
+    counterpartyNodeId: string;
+    channelCryptoType: ChannelCryptoType;
+    phase: PqChannelLifecyclePhase;
+    isOpener: boolean;
+    fundingSatoshis: number;
+    fundingTxo_txid?: string;
+    fundingTxo_vout?: number;
+    localBalanceMsat: number;
+    remoteBalanceMsat: number;
+    activeHtlcs: number;
+    fundingGen: number;
+    shrincsFundingRemaining?: number;
+}
+
 export interface P2mrWalletConfig {
     descriptorPolicy?: P2mrDescriptorPolicy;
     defaultSpendPath: P2mrSpendPath;
@@ -617,6 +640,19 @@ export interface ILdkNodeModule {
         counterpartyNodeId: string,
         reason: string
     ): Promise<void>;
+    listPqChannels(): Promise<{ channels: PqChannelSummary[] }>;
+    openPqChannel(
+        nodeId: string,
+        fundingSatoshis: number,
+        pushMsat: number,
+        preferredType: ChannelCryptoType | null
+    ): Promise<{ channelId: string }>;
+    closePqChannel(
+        channelId: string,
+        destinationAddress: string,
+        feeSatoshis: number,
+        useEmergencyShrincs: boolean
+    ): Promise<void>;
 
     // On-chain Methods
     newOnchainAddress(): Promise<string>;
@@ -759,8 +795,14 @@ export interface ILdkNodeModule {
 
     // Peer Methods
     connect(nodeId: string, address: string, persist: boolean): Promise<void>;
+    connectPq(
+        nodeId: string,
+        mlkemPubkeyHex: string,
+        address: string
+    ): Promise<void>;
     disconnect(nodeId: string): Promise<void>;
     listPeers(): Promise<PeerDetails[]>;
+    peerUsesPqTransport(nodeId: string): Promise<{ usesPq: boolean | null }>;
 
     // Event Methods
     nextEvent(): Promise<LdkNodeEvent | null>;

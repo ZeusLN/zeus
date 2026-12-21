@@ -1962,6 +1962,8 @@
     "views.LSPS1.spec": "Spec",
     "views.LSPS1.nativeLsps1Enabled": "Native LSPS1 Enabled",
     "views.LSPS1.nativeLsps1Description": "Configure your LSPS1 liquidity provider. Changes require an app restart to take effect.",
+    "views.LSPS1.mlkemPubkey": "ML-KEM-768 Public Key (optional)",
+    "views.LSPS1.mlkemPubkeyPlaceholder": "Optional hex ML-KEM-768 key for PQNoise",
     "views.LSPS1.restartRequired": "Restart Required",
     "views.LSPS1.restartRequiredDescription": "The LSP configuration has changed. Please restart the app for the changes to take effect.",
     "views.LSPS1.restartToApply": "Restart to apply changes",

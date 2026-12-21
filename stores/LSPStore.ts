@@ -441,6 +441,9 @@ export default class LSPStore {
 
     public getLSPS1Rest = () => this.getLspConfig().lsps1Rest;
 
+    public getLSPSMlkemPubkey = () =>
+        this.getLspConfig().lsps1MlkemPubkey || '';
+
     private encodeMessage = (n: any) =>
         Buffer.from(JSON.stringify(n)).toString('hex');
 

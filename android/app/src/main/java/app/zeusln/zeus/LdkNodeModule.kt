@@ -301,6 +301,48 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
+    private fun hexToBytes(hex: String): ByteArray {
+        val trimmed = hex.trim()
+        if (trimmed.isEmpty() || trimmed.length % 2 != 0) {
+            throw Exception("Invalid hex string")
+        }
+        val out = ByteArray(trimmed.length / 2)
+        for (i in out.indices) {
+            val idx = i * 2
+            val byteVal = trimmed.substring(idx, idx + 2).toIntOrNull(16)
+                ?: throw Exception("Invalid hex string")
+            out[i] = byteVal.toByte()
+        }
+        return out
+    }
+
+    private fun parseChannelCryptoType(cryptoType: String): ChannelCryptoType {
+        return when (cryptoType.lowercase()) {
+            "p2wsh" -> ChannelCryptoType.P2WSH
+            "p2tr" -> ChannelCryptoType.P2TR
+            "p2mr_hybrid", "p2mrhybrid" -> ChannelCryptoType.P2MR_HYBRID
+            "p2mr_musig2", "p2mrmusig2" -> ChannelCryptoType.P2MR_MUSIG2
+            "p2mr_shrincs", "p2mrshrincs" -> ChannelCryptoType.P2MR_SHRINCS
+            "p2mr_triple_bagged", "p2mrtriplebagged" -> ChannelCryptoType.P2MR_TRIPLE_BAGGED
+            "p2mr_p521_shrincs", "p2mrp521shrincs" -> ChannelCryptoType.P2MR_P521_SHRINCS
+            "p2mr_ecc_p521", "p2mreccp521" -> ChannelCryptoType.P2MR_ECC_P521
+            "p2mr_p521", "p2mrp521" -> ChannelCryptoType.P2MR_P521
+            "p2mr_hashstone_tree", "p2mrhashstonetree", "p2mr_hashcover_tree", "p2mrhashcovertree" ->
+                ChannelCryptoType.P2MR_HASHSTONE_TREE
+            else -> throw Exception("Unknown channel crypto type: $cryptoType")
+        }
+    }
+
+    private fun serializePqChannelLifecyclePhase(phase: PqChannelLifecyclePhase): String {
+        return when (phase) {
+            PqChannelLifecyclePhase.AWAITING_ACCEPT -> "awaiting_accept"
+            PqChannelLifecyclePhase.AWAITING_FUNDING -> "awaiting_funding"
+            PqChannelLifecyclePhase.AWAITING_READY -> "awaiting_ready"
+            PqChannelLifecyclePhase.NORMAL -> "normal"
+            PqChannelLifecyclePhase.CLOSED -> "closed"
+        }
+    }
+
     @ReactMethod
     fun setGossipSourceRgs(rgsServerUrl: String, promise: Promise) {
         try {
@@ -1340,6 +1382,100 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         }
     }
 
+    @ReactMethod
+    fun listPqChannels(promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val channels = node.listPqChannels()
+            val result = Arguments.createArray()
+            for (channel in channels) {
+                val channelMap = Arguments.createMap().apply {
+                    putString("channelId", channel.channelId)
+                    putString("counterpartyNodeId", channel.counterpartyNodeId)
+                    putString("channelCryptoType", serializeChannelCryptoType(channel.channelCryptoType))
+                    putString("phase", serializePqChannelLifecyclePhase(channel.phase))
+                    putBoolean("isOpener", channel.isOpener)
+                    putDouble("fundingSatoshis", channel.fundingSatoshis.toLong().toDouble())
+                    channel.fundingOutpoint?.let {
+                        putString("fundingTxo_txid", it.txid)
+                        putDouble("fundingTxo_vout", it.vout.toDouble())
+                    }
+                    putDouble("localBalanceMsat", channel.localBalanceMsat.toLong().toDouble())
+                    putDouble("remoteBalanceMsat", channel.remoteBalanceMsat.toLong().toDouble())
+                    putDouble("activeHtlcs", channel.activeHtlcs.toDouble())
+                    putDouble("fundingGen", channel.fundingGen.toDouble())
+                    channel.shrincsFundingRemaining?.let {
+                        putDouble("shrincsFundingRemaining", it.toLong().toDouble())
+                    }
+                }
+                result.pushMap(channelMap)
+            }
+            val response = Arguments.createMap().apply {
+                putArray("channels", result)
+            }
+            promise.resolve(response)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun openPqChannel(
+        nodeId: String,
+        fundingSatoshis: Double,
+        pushMsat: Double,
+        preferredType: String?,
+        promise: Promise
+    ) {
+        moduleScope.launch {
+            try {
+                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
+                val fundingSats = toULongExact(fundingSatoshis, "funding amount")
+                val pushAmount = toULongExact(pushMsat, "push amount")
+                val parsedType = if (!preferredType.isNullOrEmpty()) {
+                    parseChannelCryptoType(preferredType)
+                } else {
+                    null
+                }
+                val channelId = node.openPqChannel(nodeId, fundingSats, pushAmount, parsedType)
+                val result = Arguments.createMap().apply {
+                    putString("channelId", channelId)
+                }
+                withContext(Dispatchers.Main) {
+                    promise.resolve(result)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
+    @ReactMethod
+    fun closePqChannel(
+        channelId: String,
+        destinationAddress: String,
+        feeSatoshis: Double,
+        useEmergencyShrincs: Boolean,
+        promise: Promise
+    ) {
+        moduleScope.launch {
+            try {
+                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
+                val feeSats = toULongExact(feeSatoshis, "fee amount")
+                node.closePqChannel(channelId, destinationAddress, feeSats, useEmergencyShrincs)
+                withContext(Dispatchers.Main) {
+                    promise.resolve(null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
     // On-chain Methods
 
     @ReactMethod
@@ -2171,6 +2307,24 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     }
 
     @ReactMethod
+    fun connectPq(nodeId: String, mlkemPubkeyHex: String, address: String, promise: Promise) {
+        moduleScope.launch {
+            try {
+                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
+                val mlkemEk = hexToBytes(mlkemPubkeyHex)
+                node.connectPq(nodeId, mlkemEk, address)
+                withContext(Dispatchers.Main) {
+                    promise.resolve(null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
+    @ReactMethod
     fun disconnect(nodeId: String, promise: Promise) {
         moduleScope.launch {
             try {
@@ -2205,6 +2359,24 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 putArray("peers", result)
             }
             promise.resolve(response)
+        } catch (e: Exception) {
+            promise.reject("error", errorMessage(e))
+        }
+    }
+
+    @ReactMethod
+    fun peerUsesPqTransport(nodeId: String, promise: Promise) {
+        try {
+            val node = this.node ?: throw Exception("Node not initialized")
+            val usesPq = node.peerUsesPqTransport(nodeId)
+            val result = Arguments.createMap().apply {
+                if (usesPq != null) {
+                    putBoolean("usesPq", usesPq)
+                } else {
+                    putNull("usesPq")
+                }
+            }
+            promise.resolve(result)
         } catch (e: Exception) {
             promise.reject("error", errorMessage(e))
         }

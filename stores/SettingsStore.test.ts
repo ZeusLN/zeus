@@ -2147,6 +2147,84 @@ describe('getLspConfigForNetwork', () => {
             expect(isOlympusPeer(defaults, 'mainnet')).toBe(true);
         });
     });
+
+    describe('SHRINCSnet dedicated LSP config', () => {
+        const shrincsNetworks: [string, any][] = [
+            ['the shrincsnet string', 'shrincsnet'],
+            [
+                'a shrincsnet node that also reports signet',
+                {
+                    isMutinynet: false,
+                    isTestNet: false,
+                    isSigNet: true,
+                    isShrincsnet: true
+                }
+            ]
+        ];
+
+        it.each(shrincsNetworks)(
+            'uses empty defaults and ignores mainnet settings for %s',
+            (_name, network) => {
+                const config = getLspConfigForNetwork(
+                    {
+                        lspMainnet: 'https://custom-mainnet-flow.example',
+                        lsps1RestMainnet:
+                            'https://custom-mainnet-lsps1.example',
+                        lsps1PubkeyMainnet: '02' + '11'.repeat(32),
+                        lsps1HostMainnet: '1.2.3.4:9735'
+                    } as any,
+                    network
+                );
+
+                expect(config).toEqual({
+                    flowHost: '',
+                    lsps1Rest: '',
+                    lsps1Pubkey: '',
+                    lsps1Host: '',
+                    lsps1MlkemPubkey: '',
+                    defaultPubkey: '',
+                    defaultFlowHost: '',
+                    defaultLsps1Rest: '',
+                    defaultLsps1Host: ''
+                });
+                expect(isOlympusPeer({} as any, network)).toBe(false);
+                expect(getTrustedZeroConfPeers(config)).toEqual([]);
+            }
+        );
+
+        it.each(shrincsNetworks)(
+            'reads dedicated SHRINCSnet settings including ML-KEM pubkey for %s',
+            (_name, network) => {
+                const shrincsPubkey = '03' + 'aa'.repeat(32);
+                const mlkemHex = 'bb'.repeat(1184);
+                const config = getLspConfigForNetwork(
+                    {
+                        lspMainnet: DEFAULT_LSP_MAINNET,
+                        lspShrincsnet: 'https://flow.shrincsnet.zeuslsp.com',
+                        lsps1RestShrincsnet:
+                            'https://lsps1.shrincsnet.zeuslsp.com',
+                        lsps1PubkeyShrincsnet: shrincsPubkey,
+                        lsps1HostShrincsnet: '10.0.0.1:9735',
+                        lsps1MlkemPubkeyShrincsnet: mlkemHex
+                    } as any,
+                    network
+                );
+
+                expect(config.flowHost).toEqual(
+                    'https://flow.shrincsnet.zeuslsp.com'
+                );
+                expect(config.lsps1Rest).toEqual(
+                    'https://lsps1.shrincsnet.zeuslsp.com'
+                );
+                expect(config.lsps1Pubkey).toEqual(shrincsPubkey);
+                expect(config.lsps1Host).toEqual('10.0.0.1:9735');
+                expect(config.lsps1MlkemPubkey).toEqual(mlkemHex);
+                expect(getTrustedZeroConfPeers(config)).toEqual([
+                    shrincsPubkey
+                ]);
+            }
+        );
+    });
 });
 
 describe('getTrustedZeroConfPeers', () => {

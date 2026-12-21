@@ -413,6 +413,64 @@ class LdkNodeModule: RCTEventEmitter {
         return data.map { String(format: "%02x", $0) }.joined()
     }
 
+    private func hexToBytes(_ hex: String) -> Data? {
+        let trimmed = hex.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed.count % 2 == 0 else { return nil }
+        var data = Data(capacity: trimmed.count / 2)
+        var index = trimmed.startIndex
+        while index < trimmed.endIndex {
+            let nextIndex = trimmed.index(index, offsetBy: 2)
+            guard let byte = UInt8(trimmed[index..<nextIndex], radix: 16) else {
+                return nil
+            }
+            data.append(byte)
+            index = nextIndex
+        }
+        return data
+    }
+
+    private func parseChannelCryptoType(_ cryptoType: String) -> ChannelCryptoType? {
+        switch cryptoType.lowercased() {
+        case "p2wsh":
+            return .p2wsh
+        case "p2tr":
+            return .p2tr
+        case "p2mr_hybrid", "p2mrhybrid":
+            return .p2mrHybrid
+        case "p2mr_musig2", "p2mrmusig2":
+            return .p2mrMusig2
+        case "p2mr_shrincs", "p2mrshrincs":
+            return .p2mrShrincs
+        case "p2mr_triple_bagged", "p2mrtriplebagged":
+            return .p2mrTripleBagged
+        case "p2mr_p521_shrincs", "p2mrp521shrincs":
+            return .p2mrP521Shrincs
+        case "p2mr_ecc_p521", "p2mreccp521":
+            return .p2mrEccP521
+        case "p2mr_p521", "p2mrp521":
+            return .p2mrP521
+        case "p2mr_hashstone_tree", "p2mrhashstonetree", "p2mr_hashcover_tree", "p2mrhashcovertree":
+            return .p2mrHashstoneTree
+        default:
+            return nil
+        }
+    }
+
+    private func serializePqChannelLifecyclePhase(_ phase: PqChannelLifecyclePhase) -> String {
+        switch phase {
+        case .awaitingAccept:
+            return "awaiting_accept"
+        case .awaitingFunding:
+            return "awaiting_funding"
+        case .awaitingReady:
+            return "awaiting_ready"
+        case .normal:
+            return "normal"
+        case .closed:
+            return "closed"
+        }
+    }
+
     @objc(setGossipSourceRgs:resolver:rejecter:)
     func setGossipSourceRgs(_ rgsServerUrl: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let builder = self.builder else {
@@ -1339,6 +1397,107 @@ class LdkNodeModule: RCTEventEmitter {
         }
     }
 
+    @objc(listPqChannels:rejecter:)
+    func listPqChannels(_ resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        let channels = node.listPqChannels()
+        let channelList = channels.map { channel -> [String: Any] in
+            var result: [String: Any] = [
+                "channelId": channel.channelId,
+                "counterpartyNodeId": channel.counterpartyNodeId,
+                "channelCryptoType": self.serializeChannelCryptoType(channel.channelCryptoType),
+                "phase": self.serializePqChannelLifecyclePhase(channel.phase),
+                "isOpener": channel.isOpener,
+                "fundingSatoshis": Double(channel.fundingSatoshis),
+                "localBalanceMsat": Double(channel.localBalanceMsat),
+                "remoteBalanceMsat": Double(channel.remoteBalanceMsat),
+                "activeHtlcs": Double(channel.activeHtlcs),
+                "fundingGen": Double(channel.fundingGen)
+            ]
+            if let fundingOutpoint = channel.fundingOutpoint {
+                result["fundingTxo_txid"] = fundingOutpoint.txid
+                result["fundingTxo_vout"] = fundingOutpoint.vout
+            }
+            if let shrincsRemaining = channel.shrincsFundingRemaining {
+                result["shrincsFundingRemaining"] = Double(shrincsRemaining)
+            }
+            return result
+        }
+        resolve(["channels": channelList])
+    }
+
+    @objc(openPqChannel:fundingSatoshis:pushMsat:preferredType:resolver:rejecter:)
+    func openPqChannel(_ nodeId: String, fundingSatoshis: NSNumber, pushMsat: NSNumber, preferredType: String?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        guard let fundingSats = toUInt64(fundingSatoshis.doubleValue) else {
+            reject("error", "Invalid funding amount", nil)
+            return
+        }
+
+        guard let pushAmount = toUInt64(pushMsat.doubleValue) else {
+            reject("error", "Invalid push amount", nil)
+            return
+        }
+
+        var parsedPreferredType: ChannelCryptoType? = nil
+        if let preferred = preferredType, !preferred.isEmpty {
+            guard let parsed = parseChannelCryptoType(preferred) else {
+                reject("error", "Unknown channel crypto type: \(preferred)", nil)
+                return
+            }
+            parsedPreferredType = parsed
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                let channelId = try node.openPqChannel(
+                    nodeId: nodeId,
+                    fundingSatoshis: fundingSats,
+                    pushMsat: pushAmount,
+                    preferredType: parsedPreferredType
+                )
+                resolve(["channelId": channelId])
+            } catch {
+                reject("error", self.errorMessage(error), error)
+            }
+        }
+    }
+
+    @objc(closePqChannel:destinationAddress:feeSatoshis:useEmergencyShrincs:resolver:rejecter:)
+    func closePqChannel(_ channelId: String, destinationAddress: String, feeSatoshis: NSNumber, useEmergencyShrincs: Bool, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        guard let feeSats = toUInt64(feeSatoshis.doubleValue) else {
+            reject("error", "Invalid fee amount", nil)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try node.closePqChannel(
+                    channelId: channelId,
+                    destinationAddress: destinationAddress,
+                    feeSatoshis: feeSats,
+                    useEmergencyShrincs: useEmergencyShrincs
+                )
+                resolve(["status": "ok"])
+            } catch {
+                reject("error", self.errorMessage(error), error)
+            }
+        }
+    }
+
     // MARK: - On-chain Methods
 
     @objc(newOnchainAddress:rejecter:)
@@ -2159,6 +2318,28 @@ class LdkNodeModule: RCTEventEmitter {
         }
     }
 
+    @objc(connectPq:mlkemPubkeyHex:address:resolver:rejecter:)
+    func connectPq(_ nodeId: String, mlkemPubkeyHex: String, address: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        guard let mlkemEk = hexToBytes(mlkemPubkeyHex) else {
+            reject("error", "Invalid ML-KEM public key hex", nil)
+            return
+        }
+
+        DispatchQueue.global(qos: .userInitiated).async {
+            do {
+                try node.connectPq(nodeId: nodeId, mlkemEk: mlkemEk, address: address)
+                resolve(["status": "ok"])
+            } catch {
+                reject("error", self.errorMessage(error), error)
+            }
+        }
+    }
+
     @objc(disconnect:resolver:rejecter:)
     func disconnect(_ nodeId: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let node = self.getNode() else {
@@ -2190,6 +2371,20 @@ class LdkNodeModule: RCTEventEmitter {
             ]
         }
         resolve(["peers": peerList])
+    }
+
+    @objc(peerUsesPqTransport:resolver:rejecter:)
+    func peerUsesPqTransport(_ nodeId: String, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+        guard let node = self.getNode() else {
+            reject("error", "Node not initialized", nil)
+            return
+        }
+
+        if let usesPq = node.peerUsesPqTransport(nodeId: nodeId) {
+            resolve(["usesPq": usesPq])
+        } else {
+            resolve(["usesPq": NSNull()])
+        }
     }
 
     // MARK: - Event Methods
@@ -2538,7 +2733,8 @@ class LdkNodeModule: RCTEventEmitter {
                  let .WalletSetupFailed(message),
                  let .LoggerSetupFailed(message),
                  let .NetworkMismatch(message),
-                 let .AsyncPaymentsConfigMismatch(message):
+                 let .AsyncPaymentsConfigMismatch(message),
+                 let .InvalidPqP2pConfig(message):
                 return message
             }
         }

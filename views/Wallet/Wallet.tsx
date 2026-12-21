@@ -911,7 +911,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         ? {
                               nodeId: lspConfig.lsps1Pubkey,
                               address: lspConfig.lsps1Host,
-                              token: lsps1Token || null
+                              token: lsps1Token || null,
+                              ...(lspConfig.lsps1MlkemPubkey
+                                  ? { mlkemPubkey: lspConfig.lsps1MlkemPubkey }
+                                  : {})
                           }
                         : undefined;
 

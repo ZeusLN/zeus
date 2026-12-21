@@ -15,6 +15,7 @@ import SettingsStore, {
     DEFAULT_LSP_MAINNET,
     DEFAULT_LSP_TESTNET,
     DEFAULT_LSP_MUTINYNET,
+    DEFAULT_LSP_SHRINCSNET,
     getLspConfigForNetwork
 } from '../../stores/SettingsStore';
 
@@ -71,6 +72,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
 
         const lspConfig = getLspConfigForNetwork(settings, nodeInfo);
         const isMutinynet = nodeInfo?.isMutinynet;
+        const isShrincsnet = nodeInfo?.isShrincsnet;
         const isTestNet = nodeInfo?.isTestNet;
 
         // The checklist is about the node. A missing host is set below
@@ -263,7 +265,9 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                             accessKey: nextAccessKey
                                         });
                                         await updateSettings({
-                                            ...(isMutinynet
+                                            ...(isShrincsnet
+                                                ? { lspShrincsnet: text }
+                                                : isMutinynet
                                                 ? { lspMutinynet: text }
                                                 : isTestNet
                                                 ? { lspTestnet: text }
@@ -375,6 +379,8 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                                 lspTestnet: DEFAULT_LSP_TESTNET,
                                                 lspMutinynet:
                                                     DEFAULT_LSP_MUTINYNET,
+                                                lspShrincsnet:
+                                                    DEFAULT_LSP_SHRINCSNET,
                                                 lspAccessKey: '',
                                                 requestSimpleTaproot: false
                                             });

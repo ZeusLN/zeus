@@ -369,6 +369,7 @@ async function initNode({
         nodeId: string;
         address: string;
         token?: string | null;
+        mlkemPubkey?: string | null;
     };
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
@@ -462,6 +463,7 @@ export async function createLdkNodeWallet({
         nodeId: string;
         address: string;
         token?: string | null;
+        mlkemPubkey?: string | null;
     };
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
@@ -564,6 +566,7 @@ export async function startLdkNodeWallet({
         nodeId: string;
         address: string;
         token?: string | null;
+        mlkemPubkey?: string | null;
     };
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
@@ -670,6 +673,29 @@ export async function startLdkNodeWallet({
 
     // Only sync if the node actually started
     if (nodeStarted) {
+        if (
+            network === 'shrincsnet' &&
+            lsps1Config?.nodeId &&
+            lsps1Config?.address &&
+            lsps1Config?.mlkemPubkey
+        ) {
+            try {
+                await LdkNode.peers.connectPq({
+                    nodeId: lsps1Config.nodeId,
+                    mlkemPubkeyHex: lsps1Config.mlkemPubkey,
+                    address: lsps1Config.address
+                });
+                console.log(
+                    'LDK Node: Connected to SHRINCSnet LSP over PQNoise'
+                );
+            } catch (e: any) {
+                console.warn(
+                    'LDK Node: SHRINCSnet PQNoise LSP connect failed (falling back):',
+                    e?.message || e
+                );
+            }
+        }
+
         onSyncStart?.();
         try {
             await LdkNode.node.syncWallets();
