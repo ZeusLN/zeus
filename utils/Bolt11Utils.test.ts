@@ -497,7 +497,8 @@ describe('amount parsing', () => {
     it.each([
         ['a pico amount not ending in 0', '1p'],
         ['an amount above 21M BTC', '21000001'],
-        ['a milli amount above 21M BTC', '21000000001m']
+        ['a milli amount above 21M BTC', '21000000001m'],
+        ['an amount one msat above 21M BTC', '21000000000000000010p']
     ])('rejects %s (%s) as out of range', (_label, hrp) => {
         expect(() => hrpToMillisat(hrp)).toThrow(
             'Amount is outside of valid range'
