@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleProp, StyleSheet, ViewStyle } from 'react-native';
 import { ButtonGroup, ButtonGroupProps } from '@rneui/themed';
+import { observer } from 'mobx-react';
 
 import { LiquidGlassView } from '@callstack/liquid-glass';
 
@@ -25,7 +26,7 @@ export const getGlassSelectedButtonStyle = (
 // group on a Liquid Glass track with a capsule selection on iOS 26+,
 // matching the app's tab bars, unless the user turned Liquid Glass off.
 // Elsewhere it passes through unchanged.
-const GlassButtonGroup: React.FC<ButtonGroupProps> = (props) => {
+const GlassButtonGroup = observer((props: ButtonGroupProps) => {
     if (!isGlassEffectEnabled()) {
         return <ButtonGroup {...props} />;
     }
@@ -78,6 +79,6 @@ const GlassButtonGroup: React.FC<ButtonGroupProps> = (props) => {
             />
         </LiquidGlassView>
     );
-};
+});
 
 export default GlassButtonGroup;
