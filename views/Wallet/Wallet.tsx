@@ -898,7 +898,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             | 'mainnet'
                             | 'testnet'
                             | 'signet'
-                            | 'regtest',
+                            | 'regtest'
+                            | 'mutinynet'
+                            | 'shrincsnet',
                         esploraServerUrl: ldkEsploraServer,
                         rgsServerUrl: ldkRgsServer,
                         scorerUrl:
@@ -908,6 +910,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         lsps1Config,
                         trustedPeers0conf: trustedPeers,
                         vssServerUrl: ldkVssServer || DEFAULT_VSS_SERVER,
+                        p2mrDescriptorPolicy:
+                            SettingsStore.ldkP2mrDescriptorPolicy,
+                        p2mrSpendMode:
+                            SettingsStore.settings?.payments?.p2mrSpendMode,
                         skipInit: justCreated,
                         onSyncStart: () => {
                             SettingsStore.ldkNodeSyncing = true;

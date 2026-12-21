@@ -1,18 +1,17 @@
 import * as React from 'react';
 import { StyleSheet, TouchableOpacity, ScrollView, View } from 'react-native';
 import { inject, observer } from 'mobx-react';
-import _map from 'lodash/map';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import DropdownSetting from '../../components/DropdownSetting';
 import Header from '../../components/Header';
-import ModalBox from '../../components/ModalBox';
 import { Row } from '../../components/layout/Row';
 import Screen from '../../components/Screen';
 import Switch from '../../components/Switch';
 import Text from '../../components/Text';
 import TextInput from '../../components/TextInput';
 import { Spacer } from '../../components/layout/Spacer';
+import { resolveConfiguredAddressType } from './AddressTypeSettings';
 
 import SettingsStore, {
     TIME_PERIOD_KEYS,
@@ -66,13 +65,19 @@ export default class InvoicesSettings extends React.Component<
         defaultInvoiceType: DefaultInvoiceType.Lightning
     };
 
+    private focusListener: any = null;
+
     async componentDidMount() {
-        const { SettingsStore } = this.props;
+        const { navigation, SettingsStore } = this.props;
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
 
+        const resolvedAddressType = resolveConfiguredAddressType(
+            settings?.invoices?.addressType
+        );
+
         this.setState({
-            addressType: settings?.invoices?.addressType || '0',
+            addressType: resolvedAddressType,
             memo: settings?.invoices?.memo || '',
             receiverName: settings?.invoices?.receiverName || '',
             expiry: settings?.invoices?.expiry || '1',
@@ -87,9 +92,21 @@ export default class InvoicesSettings extends React.Component<
                 settings?.invoices?.defaultInvoiceType ||
                 DefaultInvoiceType.Lightning
         });
+
+        this.focusListener = navigation.addListener?.('focus', () => {
+            const latest = resolveConfiguredAddressType(
+                this.props.SettingsStore.settings?.invoices?.addressType
+            );
+            if (latest !== this.state.addressType) {
+                this.setState({ addressType: latest });
+            }
+        });
     }
 
     componentWillUnmount() {
+        if (this.focusListener) {
+            this.focusListener();
+        }
         // Persist a memo, name or expiry typed just before leaving
         this.props.SettingsStore.flushPendingSettings();
     }
@@ -102,8 +119,6 @@ export default class InvoicesSettings extends React.Component<
             }}
         />
     );
-
-    private modalBoxRef = React.createRef<ModalBox>();
 
     render() {
         const { navigation, SettingsStore } = this.props;
@@ -122,44 +137,21 @@ export default class InvoicesSettings extends React.Component<
         const { updateSettingsGroup, updateSettingsGroupDebounced } =
             SettingsStore;
 
-        const ADDRESS_TYPES = [];
-
-        if (BackendUtils.supportsNestedSegWit()) {
-            ADDRESS_TYPES.push({
-                key: localeString('views.Receive.np2wkhKey'),
-                value: '1',
-                description: BackendUtils.supportsTaproot()
-                    ? localeString('views.Receive.np2wkhDescription')
-                    : localeString('views.Receive.np2wkhDescriptionAlt')
-            });
-        }
-
-        ADDRESS_TYPES.push({
-            key: localeString('views.Receive.p2wkhKey'),
-            value: '0',
-            description: localeString('views.Receive.p2wkhDescription')
-        });
-
-        if (BackendUtils.supportsTaproot()) {
-            ADDRESS_TYPES.push({
-                key: localeString('views.Receive.p2trKey'),
-                value: '4',
-                description: localeString('views.Receive.p2trDescription')
-            });
-        }
-
         const SettingsButton = () => (
-            <TouchableOpacity onPress={() => this.modalBoxRef.current?.open()}>
+            <TouchableOpacity
+                onPress={() =>
+                    navigation.navigate('AddressTypeSettings', {
+                        selectedAddressType: addressType,
+                        persistToSettings: true
+                    })
+                }
+            >
                 <Gear
                     style={{ alignSelf: 'center' }}
                     fill={themeColor('text')}
                 />
             </TouchableOpacity>
         );
-
-        const baseModalHeight = 300;
-        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 50;
-        const modalHeight = baseModalHeight + ADDRESS_TYPES.length * itemHeight;
 
         return (
             <Screen>
@@ -524,83 +516,6 @@ export default class InvoicesSettings extends React.Component<
                         </View>
                     )}
                 </ScrollView>
-                <ModalBox
-                    style={{
-                        backgroundColor: themeColor('modalBackground'),
-                        borderTopLeftRadius: 20,
-                        borderTopRightRadius: 20,
-                        height: modalHeight,
-                        paddingLeft: 24,
-                        paddingRight: 24
-                    }}
-                    swipeToClose={true}
-                    backButtonClose={true}
-                    position="bottom"
-                    ref={this.modalBoxRef}
-                >
-                    <ScrollView>
-                        <Text
-                            style={{
-                                color: themeColor('text'),
-                                fontSize: 24,
-                                fontWeight: 'bold',
-                                paddingTop: 24,
-                                paddingBottom: 24
-                            }}
-                        >
-                            {localeString('views.Receive.addressType')}
-                        </Text>
-                        {_map(ADDRESS_TYPES, (d, index) => (
-                            <TouchableOpacity
-                                key={index}
-                                onPress={async () => {
-                                    // If same address type is selected, close modal
-                                    if (d.value === addressType) {
-                                        this.modalBoxRef.current?.close();
-                                        return;
-                                    }
-                                    this.setState({ addressType: d.value });
-                                    await updateSettingsGroup('invoices', {
-                                        addressType: d.value
-                                    });
-                                    this.modalBoxRef.current?.close();
-                                }}
-                                style={{
-                                    backgroundColor: themeColor('secondary'),
-                                    borderColor:
-                                        d.value === addressType
-                                            ? themeColor('highlight')
-                                            : themeColor('secondaryText'),
-                                    borderRadius: 4,
-                                    borderWidth:
-                                        d.value === addressType ? 2 : 1,
-                                    padding: 16,
-                                    marginBottom: 24
-                                }}
-                            >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontSize: 16,
-                                        fontWeight: 'bold',
-                                        marginBottom: 4
-                                    }}
-                                >
-                                    {d.key}
-                                </Text>
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontSize: 16,
-                                        fontWeight: 'normal'
-                                    }}
-                                >
-                                    {d.description}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </ScrollView>
-                </ModalBox>
             </Screen>
         );
     }

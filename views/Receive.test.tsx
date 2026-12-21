@@ -1634,7 +1634,8 @@ describe('Receive LNURL-withdraw', () => {
             'supportsNestedSegWit',
             'supportsOnchainReceiving',
             'supportsSettingInvoiceExpiration',
-            'supportsTaproot'
+            'supportsTaproot',
+            'supportsP2mr'
         ].forEach(
             (name) => ((BackendUtils as any)[name] = jest.fn(() => false))
         )
@@ -1683,5 +1684,87 @@ describe('Receive LNURL-withdraw', () => {
             'views.Receive.successCreateAndSentTo other.example'
         );
         expect(text).not.toContain('faucet.example');
+    });
+});
+
+describe('Receive P2MR address types', () => {
+    const makeP2mrView = (configuredAddressType?: string) => {
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore: {},
+            SettingsStore: {
+                settings: configuredAddressType
+                    ? { invoices: { addressType: configuredAddressType } }
+                    : {}
+            },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = { ...view.state, initialLoad: false };
+        return view;
+    };
+
+    afterEach(() => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => false);
+    });
+
+    it('defaults to SegWit (0) even when P2MR is supported and applies selectedAddressType returned from AddressTypeSettings', async () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => true);
+        const setParams = jest.fn();
+        const clearAddress = jest.fn();
+        const view = new Receive({
+            navigation: { navigate: jest.fn(), setParams },
+            route: { params: { selectedAddressType: '5' } },
+            InvoicesStore: { clearAddress },
+            SettingsStore: { settings: {} },
+            UnitsStore: {},
+            LightningAddressStore: {},
+            LSPStore: {},
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            initialLoad: false,
+            selectedIndex: 2,
+            account: 'default',
+            addressType: '0'
+        };
+        const setState = jest.fn();
+        view.setState = setState as any;
+        const autoGen = jest.fn();
+        (view as any).autoGenerateOnChainAddress = autoGen;
+
+        expect((view as any).getAddressType()).toBe('0');
+
+        await view.componentDidUpdate({
+            ...view.props,
+            route: { params: {} }
+        } as any);
+
+        expect(clearAddress).toHaveBeenCalledTimes(1);
+        expect(setState).toHaveBeenCalledWith({ addressType: '5' });
+        expect(autoGen).toHaveBeenCalledWith('default', '5');
+        expect(setParams).toHaveBeenCalledWith({
+            selectedAddressType: undefined
+        });
+    });
+
+    it('honors configured P2MR options (5, 7, 6) when P2MR is supported', () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => true);
+
+        expect((makeP2mrView('5') as any).getAddressType()).toBe('5');
+        expect((makeP2mrView('7') as any).getAddressType()).toBe('7');
+        expect((makeP2mrView('6') as any).getAddressType()).toBe('6');
+    });
+
+    it('falls back to SegWit (0) for P2MR address types when P2MR is not supported', () => {
+        (BackendUtils as any).supportsP2mr = jest.fn(() => false);
+
+        expect((makeP2mrView('5') as any).getAddressType()).toBe('0');
+        expect((makeP2mrView('7') as any).getAddressType()).toBe('0');
+        expect((makeP2mrView('6') as any).getAddressType()).toBe('0');
     });
 });
