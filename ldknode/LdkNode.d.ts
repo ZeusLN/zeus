@@ -9,6 +9,73 @@
 
 export type Network = 'bitcoin' | 'testnet' | 'signet' | 'regtest';
 
+export type OnchainAddressType =
+    | 'p2wpkh'
+    | 'p2mr'
+    | 'p2mr_triple_bagged'
+    | 'p2mr_double_protection'
+    | 'p2mr_lowest_fee';
+
+export type P2mrDescriptorPolicy =
+    | 'hybrid'
+    | 'triple_bagged'
+    | 'dual_leaf'
+    | 'hashstone_three_leaf'
+    | 'double_protection';
+
+export type P2mrSpendPath =
+    | 'hybrid'
+    | 'triple_bagged'
+    | 'shrincs'
+    | 'ecc'
+    | 'p521';
+
+export type PqTransportMode =
+    | 'classical_only'
+    | 'pq_preferred_with_fallback'
+    | 'pq_preferred_no_fallback'
+    | 'pq_strict';
+
+export type PqOnionMode = 'classical_only' | 'pq_preferred' | 'pq_strict';
+
+export interface PqP2pConfig {
+    transportMode: PqTransportMode;
+    onionMode: PqOnionMode;
+}
+
+export type ChannelCryptoType =
+    | 'p2wsh'
+    | 'p2tr'
+    | 'p2mr_hybrid'
+    | 'p2mr_musig2'
+    | 'p2mr_shrincs'
+    | 'p2mr_triple_bagged'
+    | 'p2mr_p521_shrincs'
+    | 'p2mr_ecc_p521'
+    | 'p2mr_p521'
+    | 'p2mr_hashstone_tree'
+    | 'p2mr_hashcover_tree';
+
+export interface P2mrWalletConfig {
+    descriptorPolicy?: P2mrDescriptorPolicy;
+    defaultSpendPath: P2mrSpendPath;
+    shrincsTreeDepth: number;
+    registerFreshShrincsState: boolean;
+}
+
+export type ShrincsKeyState =
+    | {
+          state: 'stateful';
+          nextCounter: number;
+          remaining: number;
+      }
+    | {
+          state: 'stateless';
+      }
+    | {
+          state: 'exhausted';
+      };
+
 export type PaymentDirection = 'inbound' | 'outbound';
 
 export type PaymentStatus = 'pending' | 'succeeded' | 'failed';
@@ -202,6 +269,10 @@ export interface ChannelDetails {
     inboundHtlcMinimumMsat: number;
     inboundHtlcMaximumMsat?: number;
     shortChannelId?: string;
+    channelCryptoType?: ChannelCryptoType;
+    isTruc?: boolean;
+    fundingGen?: number;
+    shrincsFundingRemaining?: number;
 }
 
 export interface ClosedChannelDetails {
@@ -444,6 +515,17 @@ export interface ILdkNodeModule {
     setNetwork(network: Network): Promise<void>;
     setStorageDirPath(path: string): Promise<void>;
     setEsploraServer(serverUrl: string): Promise<void>;
+    setElectrumServer(serverUrl: string): Promise<void>;
+    setP2mrWallet(
+        descriptorPolicy: P2mrDescriptorPolicy,
+        defaultSpendPath: P2mrSpendPath,
+        shrincsTreeDepth: number,
+        registerFreshShrincsState: boolean
+    ): Promise<void>;
+    setPqP2pConfig(
+        transportMode: PqTransportMode,
+        onionMode: PqOnionMode
+    ): Promise<void>;
     setGossipSourceRgs(rgsServerUrl: string): Promise<void>;
     setPathfindingScoresSource(url: string): Promise<void>;
     setGossipSourceP2p(): Promise<void>;
@@ -488,6 +570,11 @@ export interface ILdkNodeModule {
     networkGraphInfo(): Promise<{ channelCount: number; nodeCount: number }>;
     resetNetworkGraph(): Promise<void>;
     updateRgsSnapshot(): Promise<{ timestamp: number }>;
+    pqP2pConfig(): Promise<PqP2pConfig>;
+    pqMlkemPubkey(): Promise<{ publicKey: string | null }>;
+    pqNodeAnnouncementTlv(): Promise<{ tlv: string | null }>;
+    pqGossipPubkey(): Promise<{ publicKey: string | null }>;
+    pqGossipNodeTlv(): Promise<{ tlv: string | null }>;
 
     // Recovery Methods
     sweepRemoteClosedOutputs(
@@ -533,6 +620,18 @@ export interface ILdkNodeModule {
 
     // On-chain Methods
     newOnchainAddress(): Promise<string>;
+    newOnchainAddressWithType(
+        addressType: OnchainAddressType
+    ): Promise<{ address: string }>;
+    p2mrSpendPath(): Promise<{ spendPath: P2mrSpendPath | null }>;
+    setP2mrSpendPath(spendPath: P2mrSpendPath): Promise<void>;
+    shrincsPublicKey(): Promise<{ publicKey: string | null }>;
+    shrincsKeyState(): Promise<
+        | { state: 'stateful'; nextCounter: number; remaining: number }
+        | { state: 'stateless' }
+        | { state: 'exhausted' }
+        | { state: null }
+    >;
     sendToOnchainAddress(address: string, amountSats: number): Promise<string>;
     sendAllToOnchainAddress(
         address: string,

@@ -5,9 +5,9 @@
         "iosSha256": "fa700ee12bb8f86dcca3619063515b6fdc972d98c62dfa6cf10996a14ece4379"
     },
     "ldk-node": {
-        "version": "v0.7.1-zeus-splicing",
-        "androidSha256": "8f20a564ce6dfcff1302f5032c6357b7da5a1b8d9fcbf166f69ef8db915b6704",
-        "iosSha256": "951bd0ded5f547614d0825aae8125de1d204d161d760d075b542c5ae5958e1cf"
+        "version": "v0.8.0-zeus-hashstone-pq.3",
+        "androidSha256": "740fc44dde21ebebb7b579f1c8399597253602974b5d1bf1fcfbed9b88623b9c",
+        "iosSha256": "6eb13f51d621a52181a7be5a1af388a69e55180d789a7bb540e82673876523b1"
     },
     "cdk": {
         "version": "0.18.8",

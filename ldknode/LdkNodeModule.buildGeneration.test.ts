@@ -235,6 +235,21 @@ struct BackgroundSyncConfig {
     var feeRateCacheUpdateIntervalSecs: UInt64
 }
 struct EsploraSyncConfig { var backgroundSyncConfig: BackgroundSyncConfig? }
+struct ElectrumSyncConfig { var backgroundSyncConfig: BackgroundSyncConfig? }
+enum P2mrDescriptorPolicy { case hybrid, tripleBagged, dualLeaf, hashstoneThreeLeaf }
+enum P2mrSpendPath { case hybrid, tripleBagged, shrincs, ecc, p521 }
+struct P2mrWalletConfig {
+    var descriptorPolicy: P2mrDescriptorPolicy
+    var defaultSpendPath: P2mrSpendPath
+    var shrincsTreeDepth: UInt8
+    var registerFreshShrincsState: Bool
+}
+enum PqTransportMode { case classicalOnly, pqPreferredWithFallback, pqPreferredNoFallback, pqStrict }
+enum PqOnionMode { case classicalOnly, pqPreferred, pqStrict }
+struct PqP2pConfig {
+    var transportMode: PqTransportMode
+    var onionMode: PqOnionMode
+}
 struct NodeEntropy {
     static func fromBip39Mnemonic(mnemonic: String, passphrase: String?) -> NodeEntropy { NodeEntropy() }
 }
@@ -282,6 +297,9 @@ final class Node: NSObject {
 final class Builder {
     static func fromConfig(config: Config) -> Builder { Builder() }
     func setChainSourceEsplora(serverUrl: String, config: EsploraSyncConfig?) {}
+    func setChainSourceElectrum(serverUrl: String, config: ElectrumSyncConfig?) {}
+    func setP2mrWallet(config: P2mrWalletConfig) {}
+    func setPqP2pConfig(config: PqP2pConfig) {}
     func setGossipSourceRgs(rgsServerUrl: String) {}
     func setPathfindingScoresSource(url: String) {}
     func setLiquiditySourceLsps1(nodeId: PublicKey, address: SocketAddress, token: String?) {}

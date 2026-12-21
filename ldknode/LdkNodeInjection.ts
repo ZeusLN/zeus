@@ -8,6 +8,11 @@ import RNFS from 'react-native-fs';
 import { generateVssAuthHeaders } from '../utils/VssAuthUtils';
 import type {
     Network,
+    OnchainAddressType,
+    P2mrSpendPath,
+    P2mrWalletConfig,
+    PqP2pConfig,
+    ShrincsKeyState,
     NodeStatus,
     BalanceDetails,
     ChannelDetails,
@@ -41,6 +46,26 @@ const setStorageDirPath = async (path: string): Promise<void> => {
 
 const setEsploraServer = async (serverUrl: string): Promise<void> => {
     return await LdkNodeModule.setEsploraServer(serverUrl);
+};
+
+const setElectrumServer = async (serverUrl: string): Promise<void> => {
+    return await LdkNodeModule.setElectrumServer(serverUrl);
+};
+
+const setP2mrWallet = async (config: P2mrWalletConfig): Promise<void> => {
+    return await LdkNodeModule.setP2mrWallet(
+        config.descriptorPolicy || 'hybrid',
+        config.defaultSpendPath,
+        config.shrincsTreeDepth,
+        config.registerFreshShrincsState
+    );
+};
+
+const setPqP2pConfig = async (config: PqP2pConfig): Promise<void> => {
+    return await LdkNodeModule.setPqP2pConfig(
+        config.transportMode,
+        config.onionMode
+    );
 };
 
 const setGossipSourceRgs = async (rgsServerUrl: string): Promise<void> => {
@@ -212,6 +237,30 @@ const updateRgsSnapshot = async (): Promise<{ timestamp: number }> => {
     return await LdkNodeModule.updateRgsSnapshot();
 };
 
+const pqP2pConfig = async (): Promise<PqP2pConfig> => {
+    return await LdkNodeModule.pqP2pConfig();
+};
+
+const pqMlkemPubkey = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqMlkemPubkey();
+    return result?.publicKey ?? null;
+};
+
+const pqNodeAnnouncementTlv = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqNodeAnnouncementTlv();
+    return result?.tlv ?? null;
+};
+
+const pqGossipPubkey = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqGossipPubkey();
+    return result?.publicKey ?? null;
+};
+
+const pqGossipNodeTlv = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.pqGossipNodeTlv();
+    return result?.tlv ?? null;
+};
+
 // ============================================================================
 // Channel Functions
 // ============================================================================
@@ -331,6 +380,50 @@ const forceCloseChannel = async ({
 const newOnchainAddress = async (): Promise<string> => {
     const result: any = await LdkNodeModule.newOnchainAddress();
     return result.address;
+};
+
+const newOnchainAddressWithType = async (
+    addressType: OnchainAddressType
+): Promise<string> => {
+    const result: any = await LdkNodeModule.newOnchainAddressWithType(
+        addressType
+    );
+    return result.address;
+};
+
+const p2mrSpendPath = async (): Promise<P2mrSpendPath | null> => {
+    const result: any = await LdkNodeModule.p2mrSpendPath();
+    return result?.spendPath ?? null;
+};
+
+const setP2mrSpendPath = async (spendPath: P2mrSpendPath): Promise<void> => {
+    await LdkNodeModule.setP2mrSpendPath(spendPath);
+};
+
+const shrincsPublicKey = async (): Promise<string | null> => {
+    const result: any = await LdkNodeModule.shrincsPublicKey();
+    return result?.publicKey ?? null;
+};
+
+const shrincsKeyState = async (): Promise<ShrincsKeyState | null> => {
+    const result: any = await LdkNodeModule.shrincsKeyState();
+    if (!result?.state) {
+        return null;
+    }
+    if (result.state === 'stateful') {
+        return {
+            state: 'stateful',
+            nextCounter: result.nextCounter,
+            remaining: result.remaining
+        };
+    }
+    if (result.state === 'stateless') {
+        return { state: 'stateless' };
+    }
+    if (result.state === 'exhausted') {
+        return { state: 'exhausted' };
+    }
+    return null;
 };
 
 const sendToOnchainAddress = async ({
@@ -884,6 +977,9 @@ const initializeNode = async ({
     network,
     storagePath,
     esploraServerUrl,
+    electrumServerUrl,
+    p2mrWalletConfig,
+    pqP2pConfig: pqP2pCfg,
     mnemonic,
     passphrase,
     rgsServerUrl,
@@ -897,7 +993,10 @@ const initializeNode = async ({
 }: {
     network: Network;
     storagePath: string;
-    esploraServerUrl: string;
+    esploraServerUrl?: string;
+    electrumServerUrl?: string;
+    p2mrWalletConfig?: P2mrWalletConfig;
+    pqP2pConfig?: PqP2pConfig;
     mnemonic: string;
     passphrase?: string | null;
     rgsServerUrl?: string;
@@ -923,10 +1022,35 @@ const initializeNode = async ({
     await setNetwork(network);
     console.log(`LDK Node: [${elapsed()}] Network set to ${network}`);
     await setStorageDirPath(storagePath);
-    await setEsploraServer(esploraServerUrl);
-    console.log(
-        `LDK Node: [${elapsed()}] Esplora server set to ${esploraServerUrl}`
-    );
+    if (electrumServerUrl) {
+        await setElectrumServer(electrumServerUrl);
+        console.log(
+            `LDK Node: [${elapsed()}] Electrum server set to ${electrumServerUrl}`
+        );
+    } else if (esploraServerUrl) {
+        await setEsploraServer(esploraServerUrl);
+        console.log(
+            `LDK Node: [${elapsed()}] Esplora server set to ${esploraServerUrl}`
+        );
+    }
+    if (p2mrWalletConfig) {
+        await setP2mrWallet(p2mrWalletConfig);
+        console.log(
+            `LDK Node: [${elapsed()}] P2MR wallet configured (policy=${
+                p2mrWalletConfig.descriptorPolicy || 'hybrid'
+            }, path=${p2mrWalletConfig.defaultSpendPath}, depth=${
+                p2mrWalletConfig.shrincsTreeDepth
+            }, registerFresh=${p2mrWalletConfig.registerFreshShrincsState})`
+        );
+    }
+    if (pqP2pCfg) {
+        await setPqP2pConfig(pqP2pCfg);
+        console.log(
+            `LDK Node: [${elapsed()}] PQ P2P configured (transport=${
+                pqP2pCfg.transportMode
+            }, onion=${pqP2pCfg.onionMode})`
+        );
+    }
 
     if (rgsServerUrl) {
         await setGossipSourceRgs(rgsServerUrl);
@@ -1079,6 +1203,9 @@ export interface ILdkNodeInjections {
         setNetwork: (network: Network) => Promise<void>;
         setStorageDirPath: (path: string) => Promise<void>;
         setEsploraServer: (serverUrl: string) => Promise<void>;
+        setElectrumServer: (serverUrl: string) => Promise<void>;
+        setP2mrWallet: (config: P2mrWalletConfig) => Promise<void>;
+        setPqP2pConfig: (config: PqP2pConfig) => Promise<void>;
         setGossipSourceRgs: (rgsServerUrl: string) => Promise<void>;
         setPathfindingScoresSource: (url: string) => Promise<void>;
         setGossipSourceP2p: () => Promise<void>;
@@ -1129,6 +1256,11 @@ export interface ILdkNodeInjections {
         }>;
         resetNetworkGraph: () => Promise<void>;
         updateRgsSnapshot: () => Promise<{ timestamp: number }>;
+        pqP2pConfig: () => Promise<PqP2pConfig>;
+        pqMlkemPubkey: () => Promise<string | null>;
+        pqNodeAnnouncementTlv: () => Promise<string | null>;
+        pqGossipPubkey: () => Promise<string | null>;
+        pqGossipNodeTlv: () => Promise<string | null>;
     };
     channel: {
         listChannels: () => Promise<ChannelDetails[]>;
@@ -1167,6 +1299,13 @@ export interface ILdkNodeInjections {
     };
     onchain: {
         newOnchainAddress: () => Promise<string>;
+        newOnchainAddressWithType: (
+            addressType: OnchainAddressType
+        ) => Promise<string>;
+        p2mrSpendPath: () => Promise<P2mrSpendPath | null>;
+        setP2mrSpendPath: (spendPath: P2mrSpendPath) => Promise<void>;
+        shrincsPublicKey: () => Promise<string | null>;
+        shrincsKeyState: () => Promise<ShrincsKeyState | null>;
         sendToOnchainAddress: (params: {
             address: string;
             amountSats: number;
@@ -1331,7 +1470,10 @@ export interface ILdkNodeInjections {
         initializeNode: (params: {
             network: Network;
             storagePath: string;
-            esploraServerUrl: string;
+            esploraServerUrl?: string;
+            electrumServerUrl?: string;
+            p2mrWalletConfig?: P2mrWalletConfig;
+            pqP2pConfig?: PqP2pConfig;
             mnemonic: string;
             passphrase?: string | null;
             rgsServerUrl?: string;
@@ -1366,6 +1508,9 @@ const LdkNodeInjection: ILdkNodeInjections = {
         setNetwork,
         setStorageDirPath,
         setEsploraServer,
+        setElectrumServer,
+        setP2mrWallet,
+        setPqP2pConfig,
         setGossipSourceRgs,
         setPathfindingScoresSource,
         setGossipSourceP2p,
@@ -1394,7 +1539,12 @@ const LdkNodeInjection: ILdkNodeInjections = {
         listBalances,
         networkGraphInfo,
         resetNetworkGraph,
-        updateRgsSnapshot
+        updateRgsSnapshot,
+        pqP2pConfig,
+        pqMlkemPubkey,
+        pqNodeAnnouncementTlv,
+        pqGossipPubkey,
+        pqGossipNodeTlv
     },
     channel: {
         listChannels,
@@ -1407,6 +1557,11 @@ const LdkNodeInjection: ILdkNodeInjections = {
     },
     onchain: {
         newOnchainAddress,
+        newOnchainAddressWithType,
+        p2mrSpendPath,
+        setP2mrSpendPath,
+        shrincsPublicKey,
+        shrincsKeyState,
         sendToOnchainAddress,
         sendAllToOnchainAddress,
         listUtxos,
