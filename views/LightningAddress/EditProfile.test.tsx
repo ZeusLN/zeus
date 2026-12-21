@@ -22,9 +22,11 @@ jest.mock('../../assets/images/SVG/Add.svg', () => 'Svg');
 let mockInsideDialog = false;
 const mockPickerCalls: boolean[] = [];
 let mockPickerResponse: any;
+let mockPickerImpl: (() => Promise<any>) | undefined;
 jest.mock('react-native-image-picker', () => ({
     launchImageLibrary: jest.fn(async () => {
         mockPickerCalls.push(mockInsideDialog);
+        if (mockPickerImpl) return mockPickerImpl();
         return mockPickerResponse;
     })
 }));
@@ -53,6 +55,7 @@ const createView = () => {
 describe('EditProfile selectPhoto', () => {
     beforeEach(() => {
         mockPickerCalls.length = 0;
+        mockPickerImpl = undefined;
     });
 
     it('opens the photo picker with the background lock suppressed and keeps the photo', async () => {
@@ -75,5 +78,28 @@ describe('EditProfile selectPhoto', () => {
 
         expect(mockPickerCalls).toEqual([true]);
         expect(view.setState).not.toHaveBeenCalled();
+    });
+
+    it('ignores repeated launches while a photo selection is in progress and allows another afterward', async () => {
+        let resolveFirst!: (value: any) => void;
+        mockPickerImpl = () =>
+            new Promise((resolve) => {
+                resolveFirst = resolve;
+            });
+        const view = createView();
+
+        const first = view.selectPhoto();
+        const second = view.selectPhoto();
+
+        expect(mockPickerCalls).toEqual([true]);
+
+        resolveFirst({ didCancel: true });
+        await Promise.all([first, second]);
+
+        mockPickerImpl = undefined;
+        mockPickerResponse = { didCancel: true };
+        await view.selectPhoto();
+
+        expect(mockPickerCalls).toEqual([true, true]);
     });
 });

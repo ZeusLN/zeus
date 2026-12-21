@@ -471,3 +471,122 @@ describe('time away from a system dialog', () => {
         await flow;
     });
 });
+
+describe('overlapping dialog operations', () => {
+    const deferred = <T = void>() => {
+        let resolve!: (value: T) => void;
+        let reject!: (reason?: any) => void;
+        const promise = new Promise<T>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return { promise, resolve, reject };
+    };
+
+    beforeEach(() => {
+        mockAppSettingsStore.setLoginStatus.mockClear();
+        (AppState as any).currentState = 'active';
+        Platform.OS = 'android';
+    });
+
+    afterEach(() => {
+        (AppState as any).currentState = 'active';
+        jest.restoreAllMocks();
+        jest.useRealTimers();
+    });
+
+    it('keeps suppression active when an earlier operation settles before a newer one', async () => {
+        const first = deferred<string>();
+        const second = deferred<string>();
+
+        const flow1 = duringSystemDialog(() => first.promise);
+        const flow2 = duringSystemDialog(() => second.promise);
+
+        first.resolve('first');
+        await expect(flow1).resolves.toBe('first');
+
+        // Second dialog is still pending, so a background lock must still skip
+        expect(shouldSkipBackgroundLock()).toBe(true);
+
+        second.resolve('second');
+        await expect(flow2).resolves.toBe('second');
+
+        expect(shouldSkipBackgroundLock()).toBe(false);
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('keeps suppression active when a newer operation rejects while an earlier one is still pending', async () => {
+        const first = deferred<string>();
+        const second = deferred<string>();
+
+        const flow1 = duringSystemDialog(() => first.promise);
+        const flow2 = duringSystemDialog(() => second.promise).catch(
+            (error) => error
+        );
+
+        // Mirrors @react-native-documents/picker rejecting a duplicate call
+        // immediately while the first picker is still opening
+        second.reject(new Error('OPERATION_IN_PROGRESS'));
+        expect((await flow2).message).toBe('OPERATION_IN_PROGRESS');
+
+        expect(shouldSkipBackgroundLock()).toBe(true);
+
+        first.resolve('first');
+        await expect(flow1).resolves.toBe('first');
+
+        expect(shouldSkipBackgroundLock()).toBe(false);
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+    });
+
+    it('carries a skipped lock to the remaining active operation until it settles', async () => {
+        jest.useFakeTimers();
+        (AppState as any).currentState = 'background';
+        const first = deferred<void>();
+        const second = deferred<void>();
+
+        const flow1 = duringShareSheet(() => first.promise);
+        expect(shouldSkipBackgroundLock()).toBe(true);
+
+        const flow2 = duringSystemDialog(() => second.promise);
+
+        first.resolve();
+        await flow1;
+        // Second dialog is still up, so the first must not re-arm yet
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+
+        // Time away exceeds the first share sheet's limit, which was carried
+        // over with the skipped lock
+        jest.setSystemTime(
+            Date.now() + SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS + 1000
+        );
+        second.resolve();
+        await flow2;
+
+        expect(mockAppSettingsStore.setLoginStatus).toHaveBeenCalledWith(false);
+    });
+
+    it('does not let a stale return wait clobber a newer dialog operation', async () => {
+        jest.useFakeTimers();
+        (AppState as any).currentState = 'background';
+
+        const flow1 = duringSystemDialog(async () => {
+            shouldSkipBackgroundLock();
+        });
+        await flushMicrotasks();
+
+        // App returns and a new dialog opens before the first grace timer fires
+        (AppState as any).currentState = 'active';
+        const second = deferred<void>();
+        const flow2 = duringSystemDialog(() => second.promise);
+
+        jest.advanceTimersByTime(BACKGROUND_LOCK_REARM_GRACE_MS + 1);
+        await flow1;
+
+        expect(mockAppSettingsStore.setLoginStatus).not.toHaveBeenCalled();
+        expect(shouldSkipBackgroundLock()).toBe(true);
+
+        second.resolve();
+        await flow2;
+        expect(shouldSkipBackgroundLock()).toBe(false);
+    });
+});

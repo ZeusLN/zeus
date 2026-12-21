@@ -46,33 +46,57 @@ export const BACKGROUND_LOCK_SUPPRESSION_MAX_MS = 60 * 1000;
 export const SHARE_SHEET_LOCK_SUPPRESSION_MAX_MS = 10 * 1000;
 export const BACKGROUND_LOCK_REARM_GRACE_MS = 2 * 1000;
 
-let suppressionActive = false;
-let lockWasSkipped = false;
-// the flow settled in the background after its lock was skipped; the
-// record is kept until the app is back in front
-let awaitingReturn = false;
-let suppressionMaxMs = BACKGROUND_LOCK_SUPPRESSION_MAX_MS;
-let startedAt = 0;
-let startedAtMonotonic = 0;
+interface SuppressionOp {
+    startedAt: number;
+    startedAtMonotonic: number;
+    maxMs: number;
+    lockWasSkipped: boolean;
+}
+
+const activeSuppressions = new Set<SuppressionOp>();
+// The last flow settled in the background after its lock was skipped; the
+// record is kept until the app is back in front.
+let awaitingReturnOp: SuppressionOp | null = null;
 
 // performance.now() cannot be set but stops while the phone sleeps, so check
 // both clocks, and treat a wall clock that shows less time than the
 // monotonic one as set back.
-const suppressionOverdue = (): boolean => {
-    const elapsed = Date.now() - startedAt;
-    const elapsedMonotonic = global.performance.now() - startedAtMonotonic;
+const suppressionOverdue = (op: SuppressionOp): boolean => {
+    const elapsed = Date.now() - op.startedAt;
+    const elapsedMonotonic = global.performance.now() - op.startedAtMonotonic;
     return (
-        elapsed > suppressionMaxMs ||
-        elapsedMonotonic > suppressionMaxMs ||
+        elapsed > op.maxMs ||
+        elapsedMonotonic > op.maxMs ||
         elapsed < elapsedMonotonic - 1000
     );
+};
+
+// When an op that skipped a background lock hands off to another active op,
+// preserve the skipped lock and the earliest start/strictest limit so the
+// user's time away is not reset.
+const carrySkippedLock = (from: SuppressionOp, to: SuppressionOp): void => {
+    if (!from.lockWasSkipped) return;
+    to.lockWasSkipped = true;
+    if (from.startedAt < to.startedAt) {
+        to.startedAt = from.startedAt;
+    }
+    if (from.startedAtMonotonic < to.startedAtMonotonic) {
+        to.startedAtMonotonic = from.startedAtMonotonic;
+    }
+    if (from.maxMs < to.maxMs) {
+        to.maxMs = from.maxMs;
+    }
 };
 
 // Called by the Wallet AppState handler on 'background'. Returns true if the
 // lock should be skipped because a system dialog is being presented.
 export const shouldSkipBackgroundLock = (): boolean => {
-    if (!suppressionActive || Platform.OS !== 'android') return false;
-    lockWasSkipped = true;
+    if (activeSuppressions.size === 0 || Platform.OS !== 'android') {
+        return false;
+    }
+    activeSuppressions.forEach((op) => {
+        op.lockWasSkipped = true;
+    });
     return true;
 };
 
@@ -80,10 +104,18 @@ export const shouldSkipBackgroundLock = (): boolean => {
 // to show the Lockscreen. Returns true if the lock was skipped for a dialog
 // that is still up, or that settled while the app was in the background,
 // and the user has been away longer than that dialog's limit.
-export const skippedBackgroundLockIsOverdue = (): boolean =>
-    (suppressionActive || awaitingReturn) &&
-    lockWasSkipped &&
-    suppressionOverdue();
+export const skippedBackgroundLockIsOverdue = (): boolean => {
+    for (const op of activeSuppressions) {
+        if (op.lockWasSkipped && suppressionOverdue(op)) {
+            return true;
+        }
+    }
+    return (
+        awaitingReturnOp !== null &&
+        awaitingReturnOp.lockWasSkipped &&
+        suppressionOverdue(awaitingReturnOp)
+    );
+};
 
 // Resolves true if the app foregrounds within the re-arm grace window,
 // false if it is still backgrounded when the window closes.
@@ -111,32 +143,50 @@ const runWithLockSuppressed = async <T>(
     task: () => Promise<T>,
     maxMs: number
 ): Promise<T> => {
-    startedAt = Date.now();
-    startedAtMonotonic = global.performance.now();
-    suppressionMaxMs = maxMs;
-    suppressionActive = true;
-    lockWasSkipped = false;
-    awaitingReturn = false;
+    const op: SuppressionOp = {
+        startedAt: Date.now(),
+        startedAtMonotonic: global.performance.now(),
+        maxMs,
+        lockWasSkipped: false
+    };
+    if (awaitingReturnOp) {
+        if (AppState.currentState !== 'active') {
+            carrySkippedLock(awaitingReturnOp, op);
+        }
+        awaitingReturnOp = null;
+    }
+    activeSuppressions.add(op);
     try {
         return await task();
     } finally {
-        const skipped = lockWasSkipped;
-        suppressionActive = false;
+        activeSuppressions.delete(op);
 
-        const settingsStore = skipped ? getSettingsStore() : undefined;
-        // Once the app is back in front the 'active' handlers have decided
-        if (
-            settingsStore?.settings?.loginBackground &&
-            settingsStore.loginMethodConfigured() &&
-            AppState.currentState !== 'active'
-        ) {
-            if (suppressionOverdue()) {
-                settingsStore.setLoginStatus(false);
-            } else {
-                awaitingReturn = true;
-                const returned = await returnsToForeground();
-                awaitingReturn = false;
-                if (!returned) settingsStore.setLoginStatus(false);
+        if (activeSuppressions.size > 0) {
+            // Another dialog is still active; keep suppression up and carry
+            // any skipped lock to the remaining active operations.
+            activeSuppressions.forEach((other) => carrySkippedLock(op, other));
+        } else {
+            const settingsStore = op.lockWasSkipped
+                ? getSettingsStore()
+                : undefined;
+            // Once the app is back in front the 'active' handlers have decided
+            if (
+                settingsStore?.settings?.loginBackground &&
+                settingsStore.loginMethodConfigured() &&
+                AppState.currentState !== 'active'
+            ) {
+                if (suppressionOverdue(op)) {
+                    settingsStore.setLoginStatus(false);
+                } else {
+                    awaitingReturnOp = op;
+                    const returned = await returnsToForeground();
+                    if (awaitingReturnOp === op) {
+                        awaitingReturnOp = null;
+                        if (!returned && activeSuppressions.size === 0) {
+                            settingsStore.setLoginStatus(false);
+                        }
+                    }
+                }
             }
         }
     }

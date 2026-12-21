@@ -90,25 +90,35 @@ export default function QRCodeScanner({
         handleQRScanned(data);
     };
 
+    const selectingPhotoRef = useRef(false);
+
     const handleOpenGallery = async () => {
-        const response = await duringSystemDialog(() =>
-            launchImageLibrary({ mediaType: 'photo', includeBase64: true })
-        );
-        if (!response.didCancel) {
-            const asset = response.assets?.[0];
-            if (asset?.base64) {
-                const result = await QRKit.decodeBase64(asset.base64);
-                if (result?.success && result.data) {
-                    handleRead(result.data);
-                } else {
-                    Alert.alert(
-                        localeString('general.error'),
-                        localeString('components.QRCodeScanner.notRecognized'),
-                        undefined,
-                        { cancelable: true }
-                    );
+        if (selectingPhotoRef.current) return;
+        selectingPhotoRef.current = true;
+        try {
+            const response = await duringSystemDialog(() =>
+                launchImageLibrary({ mediaType: 'photo', includeBase64: true })
+            );
+            if (!response?.didCancel) {
+                const asset = response?.assets?.[0];
+                if (asset?.base64) {
+                    const result = await QRKit.decodeBase64(asset.base64);
+                    if (result?.success && result.data) {
+                        handleRead(result.data);
+                    } else {
+                        Alert.alert(
+                            localeString('general.error'),
+                            localeString(
+                                'components.QRCodeScanner.notRecognized'
+                            ),
+                            undefined,
+                            { cancelable: true }
+                        );
+                    }
                 }
             }
+        } finally {
+            selectingPhotoRef.current = false;
         }
     };
 

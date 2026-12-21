@@ -3,6 +3,7 @@ let mockInsideDialog = false;
 const mockDialogCalls: Array<[string, boolean]> = [];
 let mockPermissionStatus = 'granted';
 let mockPickerResponse: any;
+let mockPickerImpl: (() => Promise<any>) | undefined;
 
 jest.mock('../utils/BackgroundLockUtils', () => ({
     duringSystemDialog: async (task: () => Promise<any>) => {
@@ -30,6 +31,7 @@ jest.mock('react-native-vision-camera', () => {
 jest.mock('react-native-image-picker', () => ({
     launchImageLibrary: async () => {
         mockDialogCalls.push(['launchImageLibrary', mockInsideDialog]);
+        if (mockPickerImpl) return mockPickerImpl();
         return mockPickerResponse;
     }
 }));
@@ -89,6 +91,7 @@ describe('QRCodeScanner system dialogs', () => {
     beforeEach(() => {
         mockDialogCalls.length = 0;
         mockPermissionStatus = 'granted';
+        mockPickerImpl = undefined;
         (QRKit.decodeBase64 as jest.Mock).mockClear();
     });
 
@@ -127,5 +130,36 @@ describe('QRCodeScanner system dialogs', () => {
         expect(mockDialogCalls).toEqual([['launchImageLibrary', true]]);
         expect(QRKit.decodeBase64).not.toHaveBeenCalled();
         expect(handleQRScanned).not.toHaveBeenCalled();
+    });
+
+    it('ignores repeated gallery presses while a photo selection is in progress and allows another afterward', async () => {
+        let resolveFirst!: (value: any) => void;
+        mockPickerImpl = () =>
+            new Promise((resolve) => {
+                resolveFirst = resolve;
+            });
+        await renderScanner();
+
+        const galleryButton = screen.getByLabelText(GALLERY);
+        const first = fireEvent.press(galleryButton);
+        // Wait for fireEvent's internal act() to finish while the picker
+        // promise is still pending so the second press does not overlap act()
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        const second = fireEvent.press(galleryButton);
+        await second;
+
+        expect(mockDialogCalls).toEqual([['launchImageLibrary', true]]);
+
+        resolveFirst({ didCancel: true });
+        await first;
+
+        mockPickerImpl = undefined;
+        mockPickerResponse = { didCancel: true };
+        await fireEvent.press(galleryButton);
+
+        expect(mockDialogCalls).toEqual([
+            ['launchImageLibrary', true],
+            ['launchImageLibrary', true]
+        ]);
     });
 });
