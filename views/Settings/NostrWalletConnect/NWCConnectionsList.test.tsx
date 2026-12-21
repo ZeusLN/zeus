@@ -496,4 +496,35 @@ describe('NWCConnectionsList', () => {
             )
         ).not.toBeOnTheScreen();
     });
+
+    it('shows a first-time empty state with Learn more as a link', async () => {
+        const { goToUrl } = require('../../../utils/UrlUtils');
+        await renderList([], async () => undefined);
+
+        expect(
+            screen.getByRole('header', {
+                name: 'views.Settings.NostrWalletConnect.emptyTitle'
+            })
+        ).toBeOnTheScreen();
+        expect(
+            screen.getByText('views.Settings.NostrWalletConnect.emptySubtitle')
+        ).toBeOnTheScreen();
+        // the one main action stays the button at the bottom
+        expect(
+            screen.getByLabelText(
+                'views.Settings.NostrWalletConnect.addConnection'
+            )
+        ).toBeOnTheScreen();
+
+        await act(async () => {
+            fireEvent.press(
+                screen.getByRole('link', {
+                    name: 'views.Settings.NostrWalletConnect.learnMore'
+                })
+            );
+        });
+        expect(goToUrl).toHaveBeenCalledWith(
+            'https://docs.zeusln.com/nostr-wallet-connect'
+        );
+    });
 });

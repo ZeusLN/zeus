@@ -7,7 +7,7 @@ import {
     Text,
     RefreshControl
 } from 'react-native';
-import { ButtonGroup, Divider, SearchBar } from '@rneui/themed';
+import { ButtonGroup, Divider, Icon, SearchBar } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -134,17 +134,6 @@ export default class NWCConnectionsList extends React.Component<
     openNWCDocs = () => {
         UrlUtils.goToUrl('https://docs.zeusln.com/nostr-wallet-connect');
     };
-
-    renderLearnMoreButton = () => (
-        <View style={{ marginTop: 20, width: '100%' }}>
-            <Button
-                title={localeString(
-                    'views.Settings.NostrWalletConnect.learnMore'
-                )}
-                onPress={this.openNWCDocs}
-            />
-        </View>
-    );
 
     getFilterOptions = () => {
         const { connections } = this.props.NostrWalletConnectStore;
@@ -420,33 +409,55 @@ export default class NWCConnectionsList extends React.Component<
         );
     };
 
+    // the first visit: what connections are for, with one action, Add
+    // Connection, at the bottom
     renderEmptyState = () => (
         <View style={styles.emptyState}>
             <NWCLogo
                 fill={themeColor('text')}
-                width={60}
-                height={60}
-                style={{ alignSelf: 'center', marginBottom: 16 }}
+                width={64}
+                height={64}
+                style={styles.emptyStateLogo}
             />
+            <Text
+                style={[styles.emptyStateTitle, { color: themeColor('text') }]}
+                accessibilityRole="header"
+            >
+                {localeString('views.Settings.NostrWalletConnect.emptyTitle')}
+            </Text>
             <Text
                 style={[
                     styles.emptyStateSubtitle,
                     { color: themeColor('secondaryText') }
                 ]}
             >
-                {localeString('views.Settings.NostrWalletConnect.description')}
-            </Text>
-            {this.renderLearnMoreButton()}
-            <Text
-                style={[
-                    styles.emptyStateHint,
-                    { color: themeColor('secondaryText') }
-                ]}
-            >
                 {localeString(
-                    'views.Settings.NostrWalletConnect.createFirstConnection'
+                    'views.Settings.NostrWalletConnect.emptySubtitle'
                 )}
             </Text>
+            <TouchableOpacity
+                style={styles.learnMore}
+                onPress={this.openNWCDocs}
+                accessibilityRole="link"
+                accessibilityLabel={localeString(
+                    'views.Settings.NostrWalletConnect.learnMore'
+                )}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+                <Text
+                    style={[
+                        styles.learnMoreText,
+                        { color: themeColor('highlight') }
+                    ]}
+                >
+                    {localeString('general.learnMore')}
+                </Text>
+                <Icon
+                    name="open-in-new"
+                    color={themeColor('highlight')}
+                    size={16}
+                />
+            </TouchableOpacity>
         </View>
     );
 
@@ -793,24 +804,44 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 4
     },
+    // centred in the space above the button, a little high so it reads
+    // as the middle of the screen
     emptyState: {
+        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 30,
-        paddingVertical: 48
+        paddingHorizontal: 32,
+        paddingBottom: 64
+    },
+    emptyStateLogo: {
+        marginBottom: 24
+    },
+    emptyStateTitle: {
+        textAlign: 'center',
+        fontSize: 22,
+        lineHeight: 28,
+        fontFamily: 'Roboto-Regular',
+        fontWeight: '600',
+        marginBottom: 12
     },
     emptyStateSubtitle: {
         textAlign: 'center',
-        fontSize: 14,
+        fontSize: 15,
+        lineHeight: 22,
         fontFamily: 'Roboto-Regular',
-        lineHeight: 20
+        maxWidth: 320
     },
-    emptyStateHint: {
-        textAlign: 'center',
-        fontSize: 14,
-        fontFamily: 'Roboto-Regular',
+    learnMore: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 24,
+        paddingVertical: 4
+    },
+    learnMoreText: {
+        fontSize: 15,
         lineHeight: 20,
-        marginTop: 24
+        fontFamily: 'Roboto-Regular'
     },
     emptySearch: {
         justifyContent: 'center',
