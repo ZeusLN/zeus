@@ -2245,6 +2245,7 @@
     "views.Settings.NostrWalletConnect.budgetSummary.yearly": "This app can spend up to {{amount}} per year, including routing fees.",
     "views.Settings.NostrWalletConnect.budgetNextRenewal": "Next renewal: {{date}}",
     "views.Settings.NostrWalletConnect.budgetUsed": "{{spent}} of {{budget}} used this period",
+    "views.Settings.NostrWalletConnect.reviewPaymentsNote": "This app can make payments without asking you each time, within your configured spending limit.",
     "views.Settings.NostrWalletConnect.warning.budgetBelowSpent": "This is no more than the app has already spent this period, so it cannot pay until the budget renews.",
     "views.Settings.NostrWalletConnect.warning.budgetBelowSpentNoRenewal": "This is no more than the app has already spent, and the budget does not renew, so the app cannot pay again unless you raise it.",
     "views.Settings.NostrWalletConnect.error.connectionExpired": "This connection has expired.",

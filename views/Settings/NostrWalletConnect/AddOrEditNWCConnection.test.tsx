@@ -158,6 +158,7 @@ import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 import * as SaveUtils from '../../../utils/NWCConnectionSaveUtils';
 
 const NWC = 'views.Settings.NostrWalletConnect';
+const PAYMENTS_NOTE = `${NWC}.reviewPaymentsNote`;
 const INFO_LABEL = `${NWC}.budgetInfo.accessibilityLabel`;
 const NAME_INPUT = `${NWC}.enterConnectionName`;
 const NEXT = 'button:general.next';
@@ -280,6 +281,8 @@ describe('AddOrEditNWCConnection creating a paying connection', () => {
         await press('pick:10,000 general.sats');
         await press(NEXT);
         expect(screen.getByText(STEP(3, 3, 'review'))).toBeTruthy();
+        // a connection that can pay says it pays without asking
+        expect(screen.getByText(PAYMENTS_NOTE)).toBeTruthy();
         expect(screen.getByText(`${NWC}.connectionExpiration`)).toBeTruthy();
 
         await press(CREATE);
@@ -577,6 +580,7 @@ describe('AddOrEditNWCConnection creating a connection that cannot pay', () => {
         await press(NEXT);
         expect(screen.getByText(STEP(2, 2, 'review'))).toBeTruthy();
         expect(screen.queryByLabelText(INFO_LABEL)).toBeNull();
+        expect(screen.queryByText(PAYMENTS_NOTE)).toBeNull();
 
         await press('header-back');
         expect(screen.getByText(STEP(1, 2, 'connection'))).toBeTruthy();

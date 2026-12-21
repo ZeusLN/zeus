@@ -1,6 +1,6 @@
 import React from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { ButtonGroup } from '@rneui/themed';
+import { StyleSheet, StyleProp, Text, View, ViewStyle } from 'react-native';
+import { ButtonGroup, Icon } from '@rneui/themed';
 
 import { Body } from '../../../../components/text/Body';
 
@@ -93,6 +93,32 @@ export function SegmentedControl({
     );
 }
 
+/** Something worth knowing, not a warning: an info icon by the text. */
+export function InfoNote({
+    children,
+    style
+}: {
+    children: React.ReactNode;
+    style?: StyleProp<ViewStyle>;
+}) {
+    return (
+        <View
+            style={[
+                styles.infoNote,
+                { backgroundColor: themeColor('secondary') },
+                style
+            ]}
+        >
+            <Icon
+                name="info-outline"
+                size={18}
+                color={themeColor('secondaryText')}
+            />
+            <View style={styles.infoNoteText}>{children}</View>
+        </View>
+    );
+}
+
 export function Notice({ text }: { text: string }) {
     return (
         <View
@@ -110,6 +136,18 @@ export function Notice({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
+    infoNote: {
+        flexDirection: 'row',
+        gap: 8,
+        marginTop: 12,
+        marginHorizontal: 10,
+        padding: 12,
+        borderRadius: 8
+    },
+    infoNoteText: {
+        flex: 1,
+        gap: 4
+    },
     section: {
         marginTop: 10,
         marginBottom: 10

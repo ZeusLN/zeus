@@ -17,7 +17,7 @@ import {
 
 import { PermissionType } from '../../../../models/NWCConnection';
 
-import { FormSection } from './FormParts';
+import { FormSection, InfoNote } from './FormParts';
 
 const permissionsSummary = (form: NWCConnectionForm): string => {
     const preset = NostrConnectUtils.getPermissionTypes().find(
@@ -130,12 +130,26 @@ export default function ReviewSummary({
                     />
                 )}
             </View>
+            {canPay(form) && (
+                <InfoNote style={styles.paymentsNote}>
+                    <Body small color="secondaryText">
+                        {localeString(
+                            'views.Settings.NostrWalletConnect.reviewPaymentsNote'
+                        )}
+                    </Body>
+                </InfoNote>
+            )}
         </FormSection>
     );
 }
 
 const styles = StyleSheet.create({
     rows: {
+        marginHorizontal: 15
+    },
+    // lined up with the rows above
+    paymentsNote: {
+        marginTop: 16,
         marginHorizontal: 15
     },
     row: {

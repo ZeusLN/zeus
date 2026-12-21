@@ -23,7 +23,7 @@ import {
 
 import { BudgetRenewalType } from '../../../../models/NWCConnection';
 
-import { FormSection, Notice, SegmentedControl } from './FormParts';
+import { FormSection, InfoNote, Notice, SegmentedControl } from './FormParts';
 
 /**
  * What the amount input shows: the digits in the display unit, or in sats
@@ -315,40 +315,25 @@ export default function BudgetSection(props: BudgetSectionProps) {
                     }
                 />
                 {showsAmount && form.budgetSats > 0 && (
-                    <View
-                        style={[
-                            styles.summary,
-                            { backgroundColor: themeColor('secondary') }
-                        ]}
-                    >
-                        <Icon
-                            name="info-outline"
-                            size={18}
-                            color={themeColor('secondaryText')}
-                        />
-                        <View style={styles.summaryText}>
+                    <InfoNote>
+                        <Body small color="secondaryText">
+                            {localeString(SUMMARY_KEYS[form.budgetRenewal], {
+                                amount: sats(form.budgetSats)
+                            })}
+                        </Body>
+                        {nextRenewal && (
                             <Body small color="secondaryText">
                                 {localeString(
-                                    SUMMARY_KEYS[form.budgetRenewal],
+                                    'views.Settings.NostrWalletConnect.budgetNextRenewal',
                                     {
-                                        amount: sats(form.budgetSats)
+                                        date: DateTimeUtils.formatDate(
+                                            nextRenewal
+                                        )
                                     }
                                 )}
                             </Body>
-                            {nextRenewal && (
-                                <Body small color="secondaryText">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.budgetNextRenewal',
-                                        {
-                                            date: DateTimeUtils.formatDate(
-                                                nextRenewal
-                                            )
-                                        }
-                                    )}
-                                </Body>
-                            )}
-                        </View>
-                    </View>
+                        )}
+                    </InfoNote>
                 )}
             </FormSection>
         </View>
@@ -380,18 +365,6 @@ const styles = StyleSheet.create({
     balanceRow: {
         flexDirection: 'row',
         justifyContent: 'space-between'
-    },
-    summary: {
-        flexDirection: 'row',
-        gap: 8,
-        marginTop: 12,
-        marginHorizontal: 10,
-        padding: 12,
-        borderRadius: 8
-    },
-    summaryText: {
-        flex: 1,
-        gap: 4
     },
     noBalance: {
         marginHorizontal: 10,
