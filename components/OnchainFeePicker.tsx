@@ -43,6 +43,10 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     // The last rate this picker reported, to tell a fee set from outside
     // (new route params on Send) apart from our own
     const reported = useRef(fee);
+    // Latest fee prop, so the mount fetch does not overwrite a rate set
+    // from outside while the request is in flight
+    const latestFee = useRef(fee);
+    latestFee.current = fee;
     const mounted = useRef(true);
 
     const report = (value: string) => {
@@ -61,32 +65,38 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
         mounted.current = true;
         if (!enableMempoolRates) return;
 
-        const given = fee && Number(fee) > 0 ? fee : '';
+        const currentGiven = () => {
+            const current = latestFee.current;
+            return current && Number(current) > 0 ? current : '';
+        };
+
+        const fallback = () => {
+            if (!mounted.current) return;
+            const current = latestFee.current;
+            const given = currentGiven();
+            // nothing to pick from, so open the card and ask for a rate
+            setExpanded(true);
+            setSelected('custom');
+            setCustomFee(given);
+            if (given !== current) report(given);
+        };
+
         feeStore
             .getOnchainFeesviaMempool()
             .then((fees: any) => {
                 if (!mounted.current) return;
                 if (!fees) {
-                    // nothing to pick from, so open the card and ask for
-                    // a rate
-                    setExpanded(true);
-                    setSelected('custom');
-                    setCustomFee(given);
-                    report(given);
+                    fallback();
                     return;
                 }
+                const current = latestFee.current;
                 const rate =
-                    given || String(fees[preferred] ?? fees.fastestFee);
+                    currentGiven() ||
+                    String(fees[preferred] ?? fees.fastestFee);
                 show(rate, fees);
-                if (rate !== fee) report(rate);
+                if (rate !== current) report(rate);
             })
-            .catch(() => {
-                if (!mounted.current) return;
-                setExpanded(true);
-                setSelected('custom');
-                setCustomFee(given);
-                report(given);
-            });
+            .catch(fallback);
 
         return () => {
             mounted.current = false;

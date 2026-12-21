@@ -347,14 +347,21 @@ describe('OnchainFeePicker fetch failure', () => {
         expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
         expect(screen.queryByRole('button', { name: CUSTOM })).toBeNull();
         expect(rateInput().props.value).toBe('');
-        expect(onChangeFee).toHaveBeenCalledWith('');
+        expect(onChangeFee).not.toHaveBeenCalled();
     });
 
     it('keeps a given rate in the input', async () => {
         const { onChangeFee } = await renderPicker('6');
 
         expect(rateInput().props.value).toBe('6');
-        expect(onChangeFee).toHaveBeenCalledWith('6');
+        expect(onChangeFee).not.toHaveBeenCalled();
+    });
+
+    it('clears a non-positive rate', async () => {
+        const { onChangeFee } = await renderPicker('0');
+
+        expect(rateInput().props.value).toBe('');
+        expect(onChangeFee).toHaveBeenCalledWith('');
     });
 
     it('treats a rejected fetch the same way', async () => {
@@ -370,6 +377,32 @@ describe('OnchainFeePicker fetch failure', () => {
 });
 
 describe('OnchainFeePicker rate set from outside', () => {
+    const deferredFetch = () => {
+        let resolve!: (fees: any) => void;
+        let reject!: (err: Error) => void;
+        const promise = new Promise((res, rej) => {
+            resolve = (fees: any) => {
+                Object.assign(feeStore, {
+                    loading: false,
+                    error: !fees,
+                    recommendedFees: fees || {}
+                });
+                res(fees);
+            };
+            reject = (err: Error) => {
+                Object.assign(feeStore, {
+                    loading: false,
+                    error: true,
+                    recommendedFees: {}
+                });
+                rej(err);
+            };
+        });
+        feeStore.loading = true;
+        feeStore.getOnchainFeesviaMempool = jest.fn(() => promise);
+        return { resolve, reject };
+    };
+
     it('selects the matching preset', async () => {
         const { rerender } = await renderPicker();
 
@@ -385,6 +418,76 @@ describe('OnchainFeePicker rate set from outside', () => {
 
         expect(isSelected(CUSTOM)).toBe(true);
         expect(rateInput().props.value).toBe('9');
+    });
+
+    it('keeps a newer custom rate when the initial fetch succeeds', async () => {
+        const { resolve } = deferredFetch();
+        const { onChangeFee, rerender } = await renderPicker('', {
+            closed: true
+        });
+
+        await rerender('17');
+        await act(async () => {
+            resolve(FEES);
+        });
+        await fireEvent.press(toggle()!);
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(isSelected(CUSTOM)).toBe(true);
+        expect(rateInput().props.value).toBe('17');
+    });
+
+    it('matches a preset for a newer rate when the initial fetch succeeds', async () => {
+        const { resolve } = deferredFetch();
+        const { onChangeFee, rerender } = await renderPicker('', {
+            closed: true
+        });
+
+        await rerender('4');
+        await act(async () => {
+            resolve(FEES);
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(screen.getByText('views.EditFee.halfHourFee')).toBeOnTheScreen();
+        expect(screen.getByText('4')).toBeOnTheScreen();
+
+        await fireEvent.press(toggle()!);
+        expect(isSelected(HALF_HOUR)).toBe(true);
+    });
+
+    it('keeps a newer rate when the initial fetch returns no fees', async () => {
+        const { resolve } = deferredFetch();
+        const { onChangeFee, rerender } = await renderPicker('', {
+            closed: true
+        });
+
+        await rerender('17');
+        await act(async () => {
+            resolve(undefined);
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(isOpen()).toBe(true);
+        expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
+        expect(rateInput().props.value).toBe('17');
+    });
+
+    it('keeps a newer rate when the initial fetch rejects', async () => {
+        const { reject } = deferredFetch();
+        const { onChangeFee, rerender } = await renderPicker('', {
+            closed: true
+        });
+
+        await rerender('17');
+        await act(async () => {
+            reject(new Error('offline'));
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(isOpen()).toBe(true);
+        expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
+        expect(rateInput().props.value).toBe('17');
     });
 });
 
