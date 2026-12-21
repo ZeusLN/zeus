@@ -307,6 +307,104 @@ describe('TransactionsStore.sendPayment amount', () => {
     });
 });
 
+describe('TransactionsStore.sendPayment fee limit', () => {
+    beforeEach(() => {
+        jest.useFakeTimers();
+        [payOffer, payLightningInvoice, sendKeysend].forEach((send) => {
+            send.mockReset();
+            send.mockReturnValue(deferred().promise);
+        });
+        supportsOffersDirectPay.mockReturnValue(true);
+        isLNDBased.mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        isLNDBased.mockReturnValue(false);
+    });
+
+    describe.each([
+        ['ldk-node', false],
+        ['cln-rest', false],
+        ['lnd', true],
+        ['embedded-lnd', true]
+    ])('on %s', (implementation, lndBased) => {
+        // sent on as NaN, LDK Node and CLN would replace it with their own
+        // default cap, and LND would only use zero-fee routes
+        it.each(['1,000', '0,5', '-1', '.', 'abc'])(
+            'refuses a fee limit of %p before anything is dispatched',
+            (fee_limit_sat) => {
+                isLNDBased.mockReturnValue(lndBased);
+
+                [
+                    { payment_request: 'lnbcrt1...' },
+                    { pubkey: '02ab', amount: '1000' },
+                    { offer, amount: '1000' }
+                ].forEach((payment) => {
+                    const store = newStore(implementation);
+                    store.sendPayment({ ...payment, fee_limit_sat });
+
+                    expect(payLightningInvoice).not.toHaveBeenCalled();
+                    expect(sendKeysend).not.toHaveBeenCalled();
+                    expect(payOffer).not.toHaveBeenCalled();
+                    expect(store.loading).toBe(false);
+                    expect(store.error).toBe(true);
+                    expect(store.error_msg).toBe(
+                        'views.PaymentRequest.invalidFeeLimit'
+                    );
+                });
+            }
+        );
+    });
+
+    it('releases the guard, so a corrected fee limit goes through', () => {
+        const store = newStore();
+
+        store.sendPayment({
+            payment_request: 'lnbcrt1...',
+            fee_limit_sat: '1,000'
+        });
+        expect(store.paymentInFlight).toBe(false);
+
+        store.sendPayment({
+            payment_request: 'lnbcrt1...',
+            fee_limit_sat: '1000'
+        });
+        expect(payLightningInvoice).toHaveBeenCalledTimes(1);
+        expect(payLightningInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ fee_limit_sat: 1000 })
+        );
+        expect(store.error).toBe(false);
+    });
+
+    // '0' is a cap of zero, not a missing limit
+    it('sends a fee limit of 0', () => {
+        newStore().sendPayment({
+            payment_request: 'lnbcrt1...',
+            fee_limit_sat: '0'
+        });
+
+        expect(payLightningInvoice).toHaveBeenCalledWith(
+            expect.objectContaining({ fee_limit_sat: 0 })
+        );
+    });
+
+    it.each([undefined, ''])(
+        'sends no fee limit when it is %p',
+        (fee_limit_sat) => {
+            newStore().sendPayment({
+                payment_request: 'lnbcrt1...',
+                fee_limit_sat
+            });
+
+            expect(payLightningInvoice).toHaveBeenCalledTimes(1);
+            expect(payLightningInvoice.mock.calls[0][0]).not.toHaveProperty(
+                'fee_limit_sat'
+            );
+        }
+    );
+});
+
 describe('TransactionsStore.sendCoins with selected UTXOs on LND', () => {
     const utxo = `${'cd'.repeat(32)}:0`;
     const request = {
