@@ -6,16 +6,14 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
     SafeAreaProvider,
     SafeAreaView,
-    initialWindowMetrics,
-    useSafeAreaInsets
+    initialWindowMetrics
 } from 'react-native-safe-area-context';
 import {
     AppState,
     BackHandler,
     NativeEventSubscription,
     Platform,
-    StatusBar,
-    View
+    StatusBar
 } from 'react-native';
 
 import {
@@ -311,7 +309,7 @@ import ShareIntentProcessing from './views/ShareIntentProcessing';
 import WIFSweeper from './views/Tools/WIFSweeper';
 
 import { isLightTheme, themeColor } from './utils/ThemeUtils';
-import { isLiquidGlassEnabled } from './utils/LiquidGlassUtils';
+import ScreenBottomInset from './components/ScreenBottomInset';
 import LinkingUtils from './utils/LinkingUtils';
 import { lockRouteGuard } from './utils/NavigationUtils';
 import { shouldSkipBackgroundLock } from './utils/BackgroundLockUtils';
@@ -321,39 +319,13 @@ import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
 
 const Stack = createNativeStackNavigator();
 
-// On iOS the root SafeAreaView skips the bottom edge so the native tab bar
-// on Wallet can reach the screen bottom; every other screen, and Wallet with
-// the JS tab bar (Liquid Glass off), gets the bottom inset here. The insets
-// come from the provider so they follow changes after launch (iPad
-// multitasking, Stage Manager).
-const ScreenBottomInset = ({
-    applyInset,
-    children
-}: {
-    applyInset: boolean;
-    children: React.ReactNode;
-}) => {
-    const { bottom } = useSafeAreaInsets();
-    return (
-        <View style={{ flex: 1, paddingBottom: applyInset ? bottom : 0 }}>
-            {children}
-        </View>
-    );
-};
-
 const renderIosScreenLayout = ({
     route,
     children
 }: {
     route: { name: string };
     children: React.ReactElement;
-}) => (
-    <ScreenBottomInset
-        applyInset={route.name !== 'Wallet' || !isLiquidGlassEnabled()}
-    >
-        {children}
-    </ScreenBottomInset>
-);
+}) => <ScreenBottomInset routeName={route.name}>{children}</ScreenBottomInset>;
 
 export default class App extends React.PureComponent {
     private backPressListenerSubscription: NativeEventSubscription;
@@ -537,7 +509,7 @@ export default class App extends React.PureComponent {
                                     <SafeAreaView
                                         style={{ flex: 1 }}
                                         // on iOS the bottom inset is applied
-                                        // per screen via contentStyle below,
+                                        // per screen via screenLayout below,
                                         // so the native tab bar on Wallet can
                                         // reach the true screen bottom
                                         edges={
