@@ -875,7 +875,7 @@ describe('handleAnything', () => {
             alertSpy.mockRestore();
         });
 
-        it('rejects an LNURL error from an onion host named by the request host', async () => {
+        it('shows an LNURL error from an onion host named by the request host', async () => {
             mockProcessBIP21Uri.mockReturnValue({
                 value: 'lnurlw://other.example/lnurl'
             });
@@ -891,10 +891,15 @@ describe('handleAnything', () => {
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
 
-            await expect(
-                handleAnything('lnurlw://other.example/lnurl')
-            ).rejects.toThrow('Could not parse lnurl params');
-            expect(alertSpy).not.toHaveBeenCalled();
+            const result = await handleAnything('lnurlw://other.example/lnurl');
+
+            expect(result).toBeUndefined();
+            expect(alertSpy).toHaveBeenCalledWith(
+                'Error',
+                'abc.onion says: Claim your refund',
+                expect.any(Array),
+                { cancelable: false }
+            );
             alertSpy.mockRestore();
         });
 
