@@ -2239,4 +2239,59 @@ describe('AddressUtils', () => {
             expect(Date.now() - start).toBeLessThan(1000);
         });
     });
+
+    describe('P2MR (BIP 360) post-quantum addresses', () => {
+        const liveShrincsnetAddr =
+            'tb1z3lflagl05cy8um95uhs7v4kwl3d22f8q9zzrfv6l54yd32whngzqzcyc9a';
+
+        it('validates witness v2 P2MR addresses for matching networks', () => {
+            expect(
+                AddressUtils.isValidBitcoinAddress(liveShrincsnetAddr, true)
+            ).toBe(true);
+            expect(
+                AddressUtils.isValidBitcoinAddress(liveShrincsnetAddr, false)
+            ).toBe(false);
+            expect(
+                AddressUtils.isAddressForNodeNetwork(liveShrincsnetAddr, {
+                    isSigNet: true,
+                    isShrincsnet: true
+                })
+            ).toBe(true);
+            expect(
+                AddressUtils.isAddressForNodeNetwork(liveShrincsnetAddr, {
+                    isMainNet: true
+                })
+            ).toBe(false);
+            expect(
+                AddressUtils.isAddressForNodeNetwork(liveShrincsnetAddr, {
+                    isRegTest: true
+                })
+            ).toBe(false);
+        });
+
+        it('identifies P2MR address types and decodes witness v2 scriptPubKeys', () => {
+            expect(AddressUtils.getAddressType(liveShrincsnetAddr)).toBe(
+                'P2MR (Testnet Post-Quantum)'
+            );
+            expect(
+                AddressUtils.isValidBIP21Uri(
+                    `bitcoin:${liveShrincsnetAddr}?amount=0.001`
+                )
+            ).toBe(true);
+            const p2mrScriptHex =
+                '52208fd3fea3efa6087e6cb4e5e1e656cefc5aa524e0288434b35fa548d8a9d79a04';
+            const prevNodeInfo = nodeInfoStore.nodeInfo;
+            nodeInfoStore.nodeInfo = {
+                isSigNet: true,
+                isShrincsnet: true
+            } as any;
+            try {
+                expect(AddressUtils.scriptPubKeyToAddress(p2mrScriptHex)).toBe(
+                    liveShrincsnetAddr
+                );
+            } finally {
+                nodeInfoStore.nodeInfo = prevNodeInfo;
+            }
+        });
+    });
 });

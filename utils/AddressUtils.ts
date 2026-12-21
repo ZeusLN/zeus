@@ -29,7 +29,7 @@ const lnPubKey = /^[a-f0-9]{66}$/;
 
 /* BIP-21 */
 const bip21Uri =
-    /^(bitcoin|BITCOIN):([13a-zA-Z0-9]{25,42})?(\?((amount|AMOUNT)=([0-9]+(\.[0-9]+)?)|(label|LABEL|message|MESSAGE|lightning|LIGHTNING|lno|LNO|noffer|NOFFER)=([^&]*))((&((amount|AMOUNT)=([0-9]+(\.[0-9]+)?)|(label|LABEL|message|MESSAGE|lightning|LIGHTNING|lno|LNO|noffer|NOFFER)=([^&]*)))*))?/;
+    /^(bitcoin|BITCOIN):([13a-zA-Z0-9]{25,90})?(\?((amount|AMOUNT)=([0-9]+(\.[0-9]+)?)|(label|LABEL|message|MESSAGE|lightning|LIGHTNING|lno|LNO|noffer|NOFFER)=([^&]*))((&((amount|AMOUNT)=([0-9]+(\.[0-9]+)?)|(label|LABEL|message|MESSAGE|lightning|LIGHTNING|lno|LNO|noffer|NOFFER)=([^&]*)))*))?/;
 
 /* BOLT 12 */
 const lnOffer = /^(lno|LNO)[0-9][a-zA-Z0-9]+$/;
@@ -284,7 +284,8 @@ class AddressUtils {
             nodeInfo?.isTestNet ||
             nodeInfo?.isRegTest ||
             nodeInfo?.isSigNet ||
-            nodeInfo?.isMutinynet
+            nodeInfo?.isMutinynet ||
+            nodeInfo?.isShrincsnet
         );
 
     // The bitcoinjs params for the connected node's network. Signet
@@ -310,11 +311,23 @@ class AddressUtils {
         input: string,
         nodeInfo: any = nodeInfoStore?.nodeInfo
     ) => {
+        const expectedNetwork = this.bitcoinNetworkForNode(nodeInfo);
+        // Check BIP 360 witness v2 (P2MR: bc1z / tb1z / bcrt1z) directly via
+        // fromBech32 to validate HRP, 32-byte program, and bech32m checksum
+        // without triggering bitcoinjs-lib's future-segwit console warning.
         try {
-            bitcoin.address.toOutputScript(
-                input,
-                this.bitcoinNetworkForNode(nodeInfo)
-            );
+            const decoded = bitcoin.address.fromBech32(input);
+            if (decoded.version === 2) {
+                return (
+                    decoded.prefix === expectedNetwork.bech32 &&
+                    decoded.data.length === 32
+                );
+            }
+        } catch {
+            // Not bech32/bech32m; fall through to standard decoding.
+        }
+        try {
+            bitcoin.address.toOutputScript(input, expectedNetwork);
             return true;
         } catch {
             return false;
@@ -609,23 +622,46 @@ class AddressUtils {
             }
         }
 
+        // Handle P2MR (Pay-to-Merkle-Root, BIP 360) - witness v2 address
+        if (decodedScript && decodedScript[0] === 0x52) {
+            try {
+                const merkleRoot = decodedScript[1];
+                if (Buffer.isBuffer(merkleRoot) && merkleRoot.length === 32) {
+                    return bitcoin.address.toBech32(
+                        merkleRoot,
+                        2,
+                        network.bech32
+                    );
+                }
+            } catch (e) {
+                console.log(
+                    `error decoding P2MR pkscript: ${scriptPubKeyHex}`,
+                    e
+                );
+                throw new Error('Invalid scriptPubKey format');
+            }
+        }
+
         console.log('unknown address type for script pubkey', scriptPubKeyHex);
         throw new Error('Unknown scriptPubKey format');
     };
 
     getAddressType = (address: string): string => {
-        // Address type detection based on LND's supported types
+        // Address type detection based on LND's and LDK Node's supported types
         if (address.startsWith('bc1q')) return 'P2WPKH (Segwit)';
         if (address.startsWith('bc1p')) return 'P2TR (Taproot)';
+        if (address.startsWith('bc1z')) return 'P2MR (Post-Quantum)';
         if (address.startsWith('3')) return 'NP2WKH (Nested Segwit)';
         if (address.startsWith('1')) return 'P2PKH (Legacy)';
         if (address.startsWith('tb1q')) return 'P2WPKH (Testnet Segwit)';
         if (address.startsWith('tb1p')) return 'P2TR (Testnet Taproot)';
+        if (address.startsWith('tb1z')) return 'P2MR (Testnet Post-Quantum)';
         if (address.startsWith('2')) return 'NP2WKH (Testnet Nested Segwit)';
         if (address.startsWith('m') || address.startsWith('n'))
             return 'P2PKH (Testnet Legacy)';
         if (address.startsWith('bcrt1q')) return 'P2WPKH (Regtest Segwit)';
         if (address.startsWith('bcrt1p')) return 'P2TR (Regtest Taproot)';
+        if (address.startsWith('bcrt1z')) return 'P2MR (Regtest Post-Quantum)';
         return 'Unknown';
     };
 }

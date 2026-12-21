@@ -44,6 +44,7 @@ const BOLT11_NETWORK_PREFIXES: { [network: string]: string } = {
     testnet: 'tb',
     signet: 'tbs',
     mutinynet: 'tbs',
+    shrincsnet: 'tbs',
     regtest: 'bcrt'
 };
 
@@ -262,8 +263,12 @@ export default class LdkNode {
             version: `ldk-node ${libraryVersions['ldk-node'].version}`,
             testnet: network === 'testnet',
             regtest: network === 'regtest',
-            signet: network === 'signet' || network === 'mutinynet',
+            signet:
+                network === 'signet' ||
+                network === 'mutinynet' ||
+                network === 'shrincsnet',
             mutinynet: network === 'mutinynet',
+            shrincsnet: network === 'shrincsnet',
             // Additional LDK Node specific fields
             latestLightningWalletSyncTimestamp:
                 status.latestLightningWalletSyncTimestamp,
@@ -1173,10 +1178,49 @@ export default class LdkNode {
     // ========================================================================
 
     /**
-     * Get new on-chain address
+     * Get new on-chain address.
+     * Supports ZEUS address type codes:
+     * - '0': SegWit (P2WPKH, default)
+     * - '5': Double protection (P2MR: (secp256k1 + P-521) OR SHRINCS)
+     * - '7': Lowest fee (P2MR: secp256k1 OR SHRINCS)
+     * - '6': Always SHRINCS (P2MR: secp256k1 + P-521 + SHRINCS)
      */
-    getNewAddress = async (): Promise<any> => {
-        const address = await LdkNodeInjection.onchain.newOnchainAddress();
+    getNewAddress = async (req?: { type?: string }): Promise<any> => {
+        const type = req?.type;
+        const normalized = type?.toLowerCase();
+        let address: string;
+        if (
+            type === '6' ||
+            normalized === 'p2mr_triple_bagged' ||
+            normalized === 'p2mrtriplebagged'
+        ) {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2mr_triple_bagged'
+            );
+        } else if (
+            type === '7' ||
+            normalized === 'p2mr_lowest_fee' ||
+            normalized === 'p2mrlowestfee'
+        ) {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2mr_lowest_fee'
+            );
+        } else if (
+            type === '5' ||
+            normalized === 'p2mr' ||
+            normalized === 'p2mr_double_protection' ||
+            normalized === 'p2mrdoubleprotection'
+        ) {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2mr_double_protection'
+            );
+        } else if (type === '0' || normalized === 'p2wpkh') {
+            address = await LdkNodeInjection.onchain.newOnchainAddressWithType(
+                'p2wpkh'
+            );
+        } else {
+            address = await LdkNodeInjection.onchain.newOnchainAddress();
+        }
         return {
             address
         };
@@ -2265,7 +2309,11 @@ export default class LdkNode {
             is_channel_ready: channel.isChannelReady,
             is_usable: channel.isUsable,
             confirmations: channel.confirmations,
-            confirmations_required: channel.confirmationsRequired
+            confirmations_required: channel.confirmationsRequired,
+            channel_crypto_type: channel.channelCryptoType,
+            is_truc: channel.isTruc,
+            funding_gen: channel.fundingGen,
+            shrincs_funding_remaining: channel.shrincsFundingRemaining
         };
     }
 
@@ -2435,9 +2483,10 @@ export default class LdkNode {
     supportsNodeInfo = () => true;
     supportsWithdrawalRequests = () => true;
     singleFeesEarnedTotal = () => false;
-    supportsAddressTypeSelection = () => false;
+    supportsAddressTypeSelection = () => this.supportsP2mr();
     supportsNestedSegWit = () => false;
-    supportsTaproot = () => false; // LDK Node's BDK wallet uses BIP-84 descriptors, so it can only hand out P2WPKH addresses
+    supportsTaproot = () => false; // LDK Node supports P2WPKH and optional P2MR (BIP 360)
+    supportsP2mr = () => settingsStore.ldkNetwork === 'shrincsnet';
     supportsBumpFee = () => false;
     // TODO: flip to true when the user's fee rate is applied to on-chain sends (#4354)
     supportsOnchainSendFeeRate = () => false;

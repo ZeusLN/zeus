@@ -16,6 +16,7 @@ export default class NodeInfo extends BaseModel {
     @observable regtest?: boolean;
     @observable signet?: boolean;
     @observable mutinynet?: boolean;
+    @observable shrincsnet?: boolean;
     declare block_hash?: string;
     @observable block_height?: number;
     declare best_header_timestamp?: string;
@@ -77,12 +78,17 @@ export default class NodeInfo extends BaseModel {
         return this.mutinynet || false;
     }
 
+    @computed public get isShrincsnet(): boolean {
+        return this.shrincsnet || false;
+    }
+
     @computed public get isMainNet(): boolean {
         return (
             !this.isTestNet &&
             !this.isRegTest &&
             !this.isSigNet &&
-            !this.isMutinynet
+            !this.isMutinynet &&
+            !this.isShrincsnet
         );
     }
 

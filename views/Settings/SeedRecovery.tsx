@@ -832,7 +832,8 @@ export default class SeedRecovery extends React.PureComponent<
                         | 'testnet'
                         | 'signet'
                         | 'regtest'
-                        | 'mutinynet';
+                        | 'mutinynet'
+                        | 'shrincsnet';
 
                     await createLdkNodeWallet({
                         nodeDir,

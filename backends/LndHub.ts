@@ -268,6 +268,7 @@ export default class LndHub extends LND {
     supportsAddressTypeSelection = () => false;
     supportsNestedSegWit = () => false;
     supportsTaproot = () => false;
+    supportsP2mr = () => false;
     supportsBumpFee = () => false;
     supportsOnchainSendFeeRate = () => false;
     supportsChannelOpenFeeRate = () => false;

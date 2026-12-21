@@ -1,6 +1,10 @@
 const mockMkdir = jest.fn();
 const mockExists = jest.fn();
 const mockStart = jest.fn();
+const mockGenerateMnemonic = jest.fn();
+const mockMnemonicToSeed = jest.fn();
+const mockInitializeNode = jest.fn();
+const mockDeriveVssKey = jest.fn();
 
 jest.mock('react-native', () => ({
     Platform: { OS: 'ios' }
@@ -15,7 +19,18 @@ jest.mock('react-native-fs', () => ({
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
     __esModule: true,
-    default: { node: { start: (...args: any[]) => mockStart(...args) } }
+    default: {
+        node: { start: (...args: any[]) => mockStart(...args) },
+        mnemonic: {
+            generateMnemonic: (...args: any[]) => mockGenerateMnemonic(...args)
+        },
+        crypto: {
+            mnemonicToSeed: (...args: any[]) => mockMnemonicToSeed(...args)
+        },
+        utils: {
+            initializeNode: (...args: any[]) => mockInitializeNode(...args)
+        }
+    }
 }));
 
 jest.mock('./LocaleUtils', () => ({
@@ -23,15 +38,21 @@ jest.mock('./LocaleUtils', () => ({
 }));
 
 jest.mock('./VssAuthUtils', () => ({
-    deriveVssSigningKeyFromSeed: jest.fn()
+    deriveVssSigningKeyFromSeed: (...args: any[]) => mockDeriveVssKey(...args)
 }));
 
 import { Platform } from 'react-native';
 import {
     createLdkNodeDirectory,
+    createLdkNodeWallet,
+    DEFAULT_SHRINCS_TREE_DEPTH,
     ensureLdkNodeBackupExclusion,
+    getDefaultElectrumServer,
+    getDefaultPqP2pConfig,
     getLdkNodeBaseDirectory,
     getLdkNodeStoragePath,
+    getNetworkType,
+    isP2mrNetwork,
     startLdkNodeWallet
 } from './LdkNodeUtils';
 
@@ -157,6 +178,127 @@ describe('LdkNodeUtils', () => {
                 mockStart.mock.invocationCallOrder[0]
             );
             warnSpy.mockRestore();
+        });
+    });
+
+    describe('SHRINCSnet P2MR wallet preset', () => {
+        beforeEach(() => {
+            mockMkdir.mockResolvedValue(undefined);
+            mockExists.mockResolvedValue(false);
+            mockGenerateMnemonic.mockResolvedValue(
+                'abandon '.repeat(11) + 'about'
+            );
+            mockMnemonicToSeed.mockResolvedValue('00'.repeat(64));
+            mockDeriveVssKey.mockReturnValue({
+                privateKey: new Uint8Array(32),
+                publicKey: new Uint8Array(33)
+            });
+            mockInitializeNode.mockResolvedValue({});
+        });
+
+        it('maps shrincsnet to signet with Electrum and P2MR enabled', () => {
+            expect(getNetworkType('shrincsnet')).toEqual('signet');
+            expect(getDefaultElectrumServer('shrincsnet')).toEqual(
+                'ssl://hashcover.space:50002'
+            );
+            expect(getDefaultElectrumServer('mainnet')).toBeUndefined();
+            expect(isP2mrNetwork('shrincsnet')).toBe(true);
+            expect(isP2mrNetwork('mainnet')).toBe(false);
+            expect(getDefaultPqP2pConfig('shrincsnet')).toEqual({
+                transportMode: 'pq_preferred_with_fallback',
+                onionMode: 'pq_preferred'
+            });
+            expect(getDefaultPqP2pConfig('mainnet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('mutinynet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('signet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('testnet')).toBeUndefined();
+            expect(getDefaultPqP2pConfig('regtest')).toBeUndefined();
+        });
+
+        it('registers fresh local SHRINCS state only for newly generated wallets', async () => {
+            await createLdkNodeWallet({
+                nodeDir: 'shrincs-fresh',
+                network: 'shrincsnet'
+            });
+
+            expect(mockInitializeNode).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: 'signet',
+                    electrumServerUrl: 'ssl://hashcover.space:50002',
+                    esploraServerUrl: undefined,
+                    p2mrWalletConfig: {
+                        descriptorPolicy: 'double_protection',
+                        defaultSpendPath: 'ecc',
+                        shrincsTreeDepth: DEFAULT_SHRINCS_TREE_DEPTH,
+                        registerFreshShrincsState: true
+                    },
+                    pqP2pConfig: {
+                        transportMode: 'pq_preferred_with_fallback',
+                        onionMode: 'pq_preferred'
+                    }
+                })
+            );
+        });
+
+        it('omits P2MR and PQ P2P config on mainnet', async () => {
+            await createLdkNodeWallet({
+                nodeDir: 'mainnet-fresh',
+                network: 'mainnet'
+            });
+
+            expect(mockInitializeNode).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: 'bitcoin',
+                    p2mrWalletConfig: undefined,
+                    pqP2pConfig: undefined
+                })
+            );
+        });
+
+        it('leaves SHRINCS state unregistered (stateless fallback) when restoring a seed', async () => {
+            await createLdkNodeWallet({
+                nodeDir: 'shrincs-restore',
+                seedMnemonic: 'abandon '.repeat(11) + 'about',
+                network: 'shrincsnet'
+            });
+
+            expect(mockInitializeNode).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: 'signet',
+                    electrumServerUrl: 'ssl://hashcover.space:50002',
+                    p2mrWalletConfig: {
+                        descriptorPolicy: 'double_protection',
+                        defaultSpendPath: 'ecc',
+                        shrincsTreeDepth: DEFAULT_SHRINCS_TREE_DEPTH,
+                        registerFreshShrincsState: false
+                    }
+                })
+            );
+        });
+
+        it('restores persisted p2mrSpendMode (shrincs) when starting a SHRINCSnet wallet', async () => {
+            mockExists.mockImplementation(
+                async (path: string) => !path.endsWith('.restoring')
+            );
+            mockStart.mockResolvedValue(undefined);
+            await startLdkNodeWallet({
+                nodeDir: 'shrincs-persisted',
+                seedMnemonic: 'abandon '.repeat(11) + 'about',
+                network: 'shrincsnet',
+                p2mrSpendMode: 'shrincs'
+            });
+
+            expect(mockInitializeNode).toHaveBeenCalledWith(
+                expect.objectContaining({
+                    network: 'signet',
+                    p2mrWalletConfig: {
+                        descriptorPolicy: 'double_protection',
+                        defaultSpendPath: 'shrincs',
+                        shrincsTreeDepth: DEFAULT_SHRINCS_TREE_DEPTH,
+                        registerFreshShrincsState: false
+                    }
+                })
+            );
         });
     });
 });

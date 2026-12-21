@@ -7,6 +7,10 @@ import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 
 import BackendUtils from '../utils/BackendUtils';
+import {
+    DEFAULT_PQ_CHANNEL_POLICY,
+    PqChannelProtectionTier
+} from '../utils/ChannelCryptoUtils';
 import { getSupportedBiometryType } from '../utils/BiometricUtils';
 import { keychainSurvivedReinstall } from '../utils/KeychainReinstallUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -21,6 +25,7 @@ import {
     getDefaultRgsServer,
     SupportedNetwork
 } from '../utils/LdkNodeUtils';
+import type { P2mrDescriptorPolicy } from '../ldknode/LdkNode.d';
 
 import Storage, { getRawItem, KEY_PREFIX } from '../storage';
 
@@ -75,6 +80,7 @@ export interface Node {
     ldkRgsServer?: string;
     ldkScorerUrl?: string;
     ldkVssServer?: string;
+    ldkP2mrDescriptorPolicy?: P2mrDescriptorPolicy;
 }
 
 interface PrivacySettings {
@@ -144,6 +150,7 @@ interface PaymentsSettings {
     tapToPayLimit?: number;
     enableDonations?: boolean;
     defaultDonationPercentage?: number;
+    p2mrSpendMode?: 'ecc' | 'shrincs';
 }
 
 interface InvoicesSettings {
@@ -166,6 +173,7 @@ interface ChannelsSettings {
     privateChannel: boolean;
     scidAlias: boolean;
     simpleTaprootChannel: boolean;
+    pqChannelPolicy?: PqChannelProtectionTier;
 }
 
 interface LightningAddressSettings {
@@ -472,6 +480,11 @@ export const EMBEDDED_NODE_NETWORK_KEYS = [
         key: 'Mutinynet',
         translateKey: 'network.mutinynet',
         value: 'mutinynet'
+    },
+    {
+        key: 'SHRINCSnet (P2MR)',
+        translateKey: 'network.shrincsnet',
+        value: 'shrincsnet'
     }
 ];
 
@@ -1437,7 +1450,9 @@ export function getLspConfigForNetwork(
     // LDK Node sets isSigNet on Mutinynet too, which is handled first below
     const hasNoLsp =
         typeof network === 'string'
-            ? network === 'regtest' || network === 'signet'
+            ? network === 'regtest' ||
+              network === 'signet' ||
+              network === 'shrincsnet'
             : !!network.isRegTest || !!network.isSigNet;
 
     if (isMutinynet) {
@@ -1702,7 +1717,8 @@ export const DEFAULT_SETTINGS: Settings = {
         slideToPayThreshold: DEFAULT_SLIDE_TO_PAY_THRESHOLD,
         tapToPayLimit: DEFAULT_TAP_TO_PAY_LIMIT,
         enableDonations: false,
-        defaultDonationPercentage: 5
+        defaultDonationPercentage: 5,
+        p2mrSpendMode: 'ecc'
     },
     invoices: {
         addressType: '0',
@@ -1722,7 +1738,8 @@ export const DEFAULT_SETTINGS: Settings = {
         min_confs: 1,
         privateChannel: true,
         scidAlias: true,
-        simpleTaprootChannel: false
+        simpleTaprootChannel: false,
+        pqChannelPolicy: DEFAULT_PQ_CHANNEL_POLICY
     },
     supportedBiometryType: undefined,
     isBiometryEnabled: false,
@@ -1927,6 +1944,7 @@ export default class SettingsStore {
     @observable public ldkRgsServer?: string;
     @observable public ldkScorerUrl?: string;
     @observable public ldkVssServer?: string;
+    @observable public ldkP2mrDescriptorPolicy?: P2mrDescriptorPolicy;
     @observable public ldkNodeStarted: boolean = false;
     @observable public ldkNodeSyncing: boolean = false;
     @observable public isChannelMigrating: boolean = false;
@@ -2197,6 +2215,7 @@ export default class SettingsStore {
                 );
             this.ldkScorerUrl = node.ldkScorerUrl ?? DEFAULT_SCORER_URL;
             this.ldkVssServer = node.ldkVssServer || DEFAULT_VSS_SERVER;
+            this.ldkP2mrDescriptorPolicy = node.ldkP2mrDescriptorPolicy;
             // NWC
             this.nostrWalletConnectUrl = node.nostrWalletConnectUrl;
         } else {
@@ -2212,6 +2231,7 @@ export default class SettingsStore {
             this.ldkRgsServer = undefined;
             this.ldkScorerUrl = undefined;
             this.ldkVssServer = undefined;
+            this.ldkP2mrDescriptorPolicy = undefined;
         }
     };
 

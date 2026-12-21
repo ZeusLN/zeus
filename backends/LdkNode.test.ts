@@ -14,6 +14,8 @@ const mockListChannels = jest.fn();
 const mockCloseChannel = jest.fn();
 const mockForceCloseChannel = jest.fn();
 const mockLsps1RequestChannel = jest.fn();
+const mockNewOnchainAddress = jest.fn();
+const mockNewOnchainAddressWithType = jest.fn();
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
     __esModule: true,
@@ -45,6 +47,12 @@ jest.mock('../ldknode/LdkNodeInjection', () => ({
         },
         lsps1: {
             requestChannel: (...args: any[]) => mockLsps1RequestChannel(...args)
+        },
+        onchain: {
+            newOnchainAddress: (...args: any[]) =>
+                mockNewOnchainAddress(...args),
+            newOnchainAddressWithType: (...args: any[]) =>
+                mockNewOnchainAddressWithType(...args)
         },
         bolt12: {
             bolt12SendUsingAmount: (...args: any[]) =>
@@ -1519,5 +1527,59 @@ describe('LdkNode invoice network', () => {
                 expect(mockSendBolt11UsingAmount).not.toHaveBeenCalled();
             }
         );
+    });
+});
+
+describe('LdkNode.getNewAddress', () => {
+    let ldk: LdkNode;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        ldk = new LdkNode();
+        mockNewOnchainAddress.mockResolvedValue('tb1qdefault');
+        mockNewOnchainAddressWithType.mockImplementation(
+            async (addressType: string) => `addr-${addressType}`
+        );
+    });
+
+    it('requests SegWit (p2wpkh) for type 0', async () => {
+        await expect(ldk.getNewAddress({ type: '0' })).resolves.toEqual({
+            address: 'addr-p2wpkh'
+        });
+        expect(mockNewOnchainAddressWithType).toHaveBeenCalledWith('p2wpkh');
+    });
+
+    it('requests Double protection P2MR (p2mr_double_protection) for type 5', async () => {
+        await expect(ldk.getNewAddress({ type: '5' })).resolves.toEqual({
+            address: 'addr-p2mr_double_protection'
+        });
+        expect(mockNewOnchainAddressWithType).toHaveBeenCalledWith(
+            'p2mr_double_protection'
+        );
+    });
+
+    it('requests Lowest fee P2MR (p2mr_lowest_fee) for type 7', async () => {
+        await expect(ldk.getNewAddress({ type: '7' })).resolves.toEqual({
+            address: 'addr-p2mr_lowest_fee'
+        });
+        expect(mockNewOnchainAddressWithType).toHaveBeenCalledWith(
+            'p2mr_lowest_fee'
+        );
+    });
+
+    it('requests Always SHRINCS P2MR (p2mr_triple_bagged) for type 6', async () => {
+        await expect(ldk.getNewAddress({ type: '6' })).resolves.toEqual({
+            address: 'addr-p2mr_triple_bagged'
+        });
+        expect(mockNewOnchainAddressWithType).toHaveBeenCalledWith(
+            'p2mr_triple_bagged'
+        );
+    });
+
+    it('falls back to default newOnchainAddress when type is omitted', async () => {
+        await expect(ldk.getNewAddress()).resolves.toEqual({
+            address: 'tb1qdefault'
+        });
+        expect(mockNewOnchainAddress).toHaveBeenCalledTimes(1);
     });
 });
