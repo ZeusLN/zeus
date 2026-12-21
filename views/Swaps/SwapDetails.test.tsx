@@ -1792,7 +1792,7 @@ describe('SwapDetails submarine refund after the timeout', () => {
     ])('is not offered while the host reports %s', async (status) => {
         // transaction.claim.pending also has the view sign the host's claim
         const preimage = '11'.repeat(32);
-        (ReactNativeBlobUtil.fetch as jest.Mock).mockResolvedValue({
+        mockNetworkFetch.mockResolvedValue({
             json: () => ({ preimage })
         });
         jest.spyOn(Bolt11Utils, 'decode').mockReturnValue({

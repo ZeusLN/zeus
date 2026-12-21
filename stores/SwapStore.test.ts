@@ -718,11 +718,13 @@ describe('SwapStore swap shortcuts', () => {
             expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
                 'GET',
                 `${HOST}/swap/submarine`,
+                undefined,
                 undefined
             );
             expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
                 'GET',
                 `${HOST}/swap/reverse`,
+                undefined,
                 undefined
             );
             expect(store.fetchedRatesHost).toBe(HOST);
@@ -774,6 +776,7 @@ describe('SwapStore swap shortcuts', () => {
             expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
                 'GET',
                 `${HOST}/swap/submarine`,
+                undefined,
                 undefined
             );
         });
@@ -845,6 +848,7 @@ describe('SwapStore swap shortcuts', () => {
             expect(ReactNativeBlobUtil.fetch).toHaveBeenCalledWith(
                 'GET',
                 `${OTHER_HOST}/swap/submarine`,
+                undefined,
                 undefined
             );
         });

@@ -2409,16 +2409,17 @@ export default class SwapStore {
 
         let hostSwaps: any;
         try {
-            const response = await ReactNativeBlobUtil.fetch(
-                'POST',
-                `${this.getHost}/swap/restore`,
-                {
+            const response = await networkFetch({
+                method: 'POST',
+                url: `${this.getHost}/swap/restore`,
+                headers: {
                     'Content-Type': 'application/json'
                 },
-                JSON.stringify({
+                body: JSON.stringify({
                     xpub: this.getXpub(mnemonic)
-                })
-            );
+                }),
+                enableTor: this.settingsStore.enableTor
+            });
             // only a 200 with a list answers the question; an error
             // status or empty body must not read as "no swaps", which
             // would start the counter at 0
