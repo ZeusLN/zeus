@@ -12,7 +12,8 @@ jest.mock('../utils/BackendUtils', () => ({
     default: {
         isLNDBased: () => false,
         supportsOnchainSendMax: () => true,
-        supportsOnchainFeeEstimation: () => false,
+        supportsOnchainFeeEstimation: jest.fn(() => false),
+        estimateOnchainFee: jest.fn(),
         sendCoins: jest.fn()
     }
 }));
@@ -25,8 +26,23 @@ jest.mock('../utils/GraphSyncUtils', () => ({
 jest.mock('../assets/images/SVG/QR.svg', () => 'QR');
 jest.mock('../components/Screen', () => 'Screen');
 jest.mock('../components/Header', () => 'Header');
-jest.mock('../components/KeyValue', () => 'KeyValue');
-jest.mock('../components/Amount', () => 'Amount');
+jest.mock('../components/KeyValue', () => {
+    const { View, Text } = require('react-native');
+    return ({ keyValue, value }: any) => (
+        <View testID={`kv-${keyValue}`}>
+            <Text>{keyValue}</Text>
+            {typeof value === 'object' ? value : <Text>{String(value)}</Text>}
+        </View>
+    );
+});
+jest.mock('../components/Amount', () => {
+    const { Text } = require('react-native');
+    return ({ sats }: any) => <Text>{`${sats} sats`}</Text>;
+});
+jest.mock('../components/LoadingIndicator', () => {
+    const { Text } = require('react-native');
+    return () => <Text>LoadingIndicator</Text>;
+});
 jest.mock('../components/Text', () => 'Text');
 // keeps the props so a test can fire onSwipeSuccess on a disabled swipe,
 // as a swipe finishing in the same frame the guard was taken would
@@ -52,13 +68,22 @@ jest.mock('../components/Button', () => {
 });
 
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    within
+} from '@testing-library/react-native';
 
 import VerifyOnChain from './VerifyOnChain';
 import TransactionsStore from '../stores/TransactionsStore';
 import BackendUtils from '../utils/BackendUtils';
 
 const sendCoins = BackendUtils.sendCoins as jest.Mock;
+const supportsOnchainFeeEstimation =
+    BackendUtils.supportsOnchainFeeEstimation as jest.Mock;
+const estimateOnchainFee = BackendUtils.estimateOnchainFee as jest.Mock;
 
 const newStore = () =>
     new TransactionsStore(
@@ -79,7 +104,11 @@ const navigation = {
 };
 const focus = () => focusListeners.forEach((listener) => listener());
 
-const renderConfirm = (store: TransactionsStore, amount = 5000) =>
+const renderConfirm = (
+    store: TransactionsStore,
+    amount = 5000,
+    paramsOverrides: Record<string, any> = {}
+) =>
     render(
         <VerifyOnChain
             {...({
@@ -93,7 +122,8 @@ const renderConfirm = (store: TransactionsStore, amount = 5000) =>
                         utxos: [],
                         account: 'default',
                         additionalOutputs: [],
-                        fundMax: false
+                        fundMax: false,
+                        ...paramsOverrides
                     }
                 },
                 TransactionsStore: store,
@@ -111,6 +141,9 @@ const renderConfirm = (store: TransactionsStore, amount = 5000) =>
 describe('VerifyOnChain', () => {
     beforeEach(() => {
         sendCoins.mockReset();
+        supportsOnchainFeeEstimation.mockReset();
+        supportsOnchainFeeEstimation.mockReturnValue(false);
+        estimateOnchainFee.mockReset();
         navigation.navigate.mockReset();
         focusListeners.length = 0;
         mockSwipeProps.current = null;
@@ -237,6 +270,159 @@ describe('VerifyOnChain', () => {
             expect(sendCoins).toHaveBeenCalledTimes(2);
             expect(sendCoins.mock.calls[1][0].addr).toBe('bc1qrecipient');
             expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+        });
+    });
+
+    describe('fee estimate', () => {
+        const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+        beforeEach(() => {
+            supportsOnchainFeeEstimation.mockReturnValue(true);
+        });
+
+        it('rescales the node estimate to the selected fee rate and shows rows only after a valid response', async () => {
+            let resolveEstimate: (value: any) => void = () => undefined;
+            estimateOnchainFee.mockReturnValueOnce(
+                new Promise((resolve) => (resolveEstimate = resolve))
+            );
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            expect(estimateOnchainFee).toHaveBeenCalledWith({
+                addr_to_amount: { bc1qrecipient: '5000' },
+                target_conf: 6,
+                spend_unconfirmed: true
+            });
+            expect(screen.getByText('LoadingIndicator')).toBeTruthy();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+
+            // (281 / 2) * 3 = 421.5 -> ceil = 422
+            await act(async () => {
+                resolveEstimate({ fee_sat: '281', sat_per_vbyte: '2' });
+                await flush();
+            });
+
+            expect(screen.queryByText('LoadingIndicator')).toBeNull();
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('422 sats')
+            ).toBeTruthy();
+            expect(
+                within(screen.getByTestId('kv-general.totalAmount')).getByText(
+                    '5422 sats'
+                )
+            ).toBeTruthy();
+        });
+
+        it('aggregates repeated destination addresses before requesting an estimate', async () => {
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '400',
+                sat_per_vbyte: '4'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, {
+                fee: '2',
+                additionalOutputs: [
+                    { address: 'bc1qrecipient', satAmount: 2500 },
+                    { address: 'bc1qother', satAmount: 1500 },
+                    { address: 'bc1qother', amount: '500' }
+                ]
+            });
+            await flush();
+
+            expect(estimateOnchainFee).toHaveBeenCalledWith({
+                addr_to_amount: {
+                    bc1qrecipient: '7500',
+                    bc1qother: '2000'
+                },
+                target_conf: 6,
+                spend_unconfirmed: true
+            });
+            // (400 / 4) * 2 = 200; total = 9500 + 200 = 9700
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('200 sats')
+            ).toBeTruthy();
+            expect(
+                within(screen.getByTestId('kv-general.totalAmount')).getByText(
+                    '9700 sats'
+                )
+            ).toBeTruthy();
+        });
+
+        it('skips estimation for Send Max', async () => {
+            const store = newStore();
+            await renderConfirm(store, 5000, { fundMax: true });
+            await flush();
+
+            expect(estimateOnchainFee).not.toHaveBeenCalled();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+        });
+
+        it('skips estimation for manually selected UTXOs', async () => {
+            const store = newStore();
+            await renderConfirm(store, 5000, { utxos: ['txid1:0'] });
+            await flush();
+
+            expect(estimateOnchainFee).not.toHaveBeenCalled();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+        });
+
+        it('skips estimation for non-default accounts', async () => {
+            const store = newStore();
+            await renderConfirm(store, 5000, { account: 'savings' });
+            await flush();
+
+            expect(estimateOnchainFee).not.toHaveBeenCalled();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+        });
+
+        it('hides fee estimate and total amount when the request fails', async () => {
+            estimateOnchainFee.mockRejectedValueOnce(
+                new Error('insufficient funds')
+            );
+            const store = newStore();
+            await renderConfirm(store, 5000);
+            await flush();
+
+            expect(estimateOnchainFee).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('LoadingIndicator')).toBeNull();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+        });
+
+        it('hides fee estimate and total amount when the node returns a zero fee rate', async () => {
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '280',
+                sat_per_vbyte: '0'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000);
+            await flush();
+
+            expect(estimateOnchainFee).toHaveBeenCalledTimes(1);
+            expect(screen.queryByText('LoadingIndicator')).toBeNull();
+            expect(
+                screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+            ).toBeNull();
+            expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
         });
     });
 });
