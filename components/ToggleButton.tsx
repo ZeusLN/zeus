@@ -8,6 +8,7 @@ import {
     Easing,
     Dimensions
 } from 'react-native';
+import { observer } from 'mobx-react';
 
 import { LiquidGlassView } from '@callstack/liquid-glass';
 
@@ -25,6 +26,7 @@ interface ToggleButtonProps {
     onToggle: (key: string) => void;
 }
 
+@observer
 export default class ToggleButton extends React.Component<ToggleButtonProps> {
     animation = new Animated.Value(
         this.props.options.findIndex((opt) => opt.key === this.props.value)
