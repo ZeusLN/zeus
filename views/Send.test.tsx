@@ -26,12 +26,20 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsAMP: jest.fn(() => false),
     supportsCashuWallet: jest.fn(() => false),
     supportsOffersDirectPay: jest.fn(() => false),
+    supportsP2mr: jest.fn(() => false),
     decodeOffer: jest.fn(),
     fetchInvoiceFromOffer: jest.fn()
 }));
 jest.mock('../utils/AddressUtils', () => ({
     extractBolt12Offer: (value: string) =>
         value.startsWith('lno1') ? value : undefined
+}));
+jest.mock('../ldknode/LdkNodeInjection', () => ({
+    onchain: {
+        p2mrSpendPath: jest.fn(() => Promise.resolve('hybrid')),
+        setP2mrSpendPath: jest.fn(() => Promise.resolve()),
+        shrincsKeyState: jest.fn(() => Promise.resolve(null))
+    }
 }));
 jest.mock('../utils/NFCUtils', () => ({
     scanNfcTag: jest.fn(),
@@ -51,6 +59,7 @@ jest.mock('../utils/LocaleUtils');
 jest.mock('../utils/ThemeUtils', () => ({
     themeColor: () => '#000000'
 }));
+jest.mock('../components/Accordion', () => 'Accordion');
 jest.mock('../components/AmountInput', () => 'AmountInput');
 jest.mock('../components/Button', () => 'Button');
 jest.mock('../components/FeeLimit', () => 'FeeLimit');

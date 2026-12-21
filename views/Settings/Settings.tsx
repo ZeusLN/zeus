@@ -14,6 +14,7 @@ import EcashIcon from '../../assets/images/SVG/Ecash.svg';
 import ForwardIcon from '../../assets/images/SVG/Caret Right-3.svg';
 import ChannelsIcon from '../../assets/images/SVG/Channels.svg';
 import PrivacyIcon from '../../assets/images/SVG/Eye On.svg';
+import PostQuantumIcon from '../../assets/images/SVG/PostQuantum.svg';
 import SecurityIcon from '../../assets/images/SVG/Lock.svg';
 import NetworkingIcon from '../../assets/images/SVG/Network.svg';
 import CurrencyIcon from '../../assets/images/SVG/Bitcoin.svg';
@@ -124,6 +125,52 @@ export default class Settings extends React.Component<SettingsProps, {}> {
                                     >
                                         {localeString(
                                             'views.Settings.EmbeddedNode.title'
+                                        )}
+                                    </Text>
+                                    <View style={styles.ForwardArrow}>
+                                        <ForwardIcon
+                                            stroke={forwardArrowColor}
+                                        />
+                                    </View>
+                                </TouchableOpacity>
+                            </View>
+                        )}
+
+                    {BackendUtils.supportsP2mr() &&
+                        selectedNode &&
+                        !isChannelMigrating && (
+                            <View
+                                style={{
+                                    backgroundColor: themeColor('secondary'),
+                                    width: '90%',
+                                    borderRadius: 10,
+                                    alignSelf: 'center',
+                                    marginVertical: 5
+                                }}
+                            >
+                                <TouchableOpacity
+                                    style={styles.columnField}
+                                    onPress={() =>
+                                        navigation.navigate(
+                                            'PostQuantumSettings'
+                                        )
+                                    }
+                                >
+                                    <View style={styles.icon}>
+                                        <PostQuantumIcon
+                                            fill={themeColor('text')}
+                                            width={26}
+                                            height={26}
+                                        />
+                                    </View>
+                                    <Text
+                                        style={{
+                                            ...styles.columnText,
+                                            color: themeColor('text')
+                                        }}
+                                    >
+                                        {localeString(
+                                            'views.Settings.PostQuantum.title'
                                         )}
                                     </Text>
                                     <View style={styles.ForwardArrow}>

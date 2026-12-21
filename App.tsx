@@ -130,8 +130,11 @@ import Products from './views/POS/Products';
 import ProductDetails from './views/POS/ProductDetails';
 import PaymentsSettings from './views/Settings/PaymentsSettings';
 import InvoicesSettings from './views/Settings/InvoicesSettings';
+import AddressTypeSettings from './views/Settings/AddressTypeSettings';
 import LSP from './views/Settings/LSP';
 import ChannelsSettings from './views/Settings/ChannelsSettings';
+import PostQuantumSettings from './views/Settings/PostQuantumSettings';
+import P2mrSpendLeafSettings from './views/Settings/P2mrSpendLeafSettings';
 import SetWalletPicture from './views/Settings/SetWalletPicture';
 import ChoosePaymentMethod from './views/ChoosePaymentMethod';
 import NWCConnectionsList from './views/Settings/NostrWalletConnect/NWCConnectionsList';
@@ -1112,6 +1115,12 @@ export default class App extends React.PureComponent {
                                                                 }
                                                             />
                                                             <Stack.Screen
+                                                                name="AddressTypeSettings" // @ts-ignore:next-line
+                                                                component={
+                                                                    AddressTypeSettings
+                                                                }
+                                                            />
+                                                            <Stack.Screen
                                                                 name="NostrWalletConnect" // @ts-ignore:next-line
                                                                 component={
                                                                     NWCConnectionsList
@@ -1461,6 +1470,18 @@ export default class App extends React.PureComponent {
                                                                 name="ChannelsSettings" // @ts-ignore:next-line
                                                                 component={
                                                                     ChannelsSettings
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="PostQuantumSettings" // @ts-ignore:next-line
+                                                                component={
+                                                                    PostQuantumSettings
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="P2mrSpendLeafSettings" // @ts-ignore:next-line
+                                                                component={
+                                                                    P2mrSpendLeafSettings
                                                                 }
                                                             />
                                                             <Stack.Screen

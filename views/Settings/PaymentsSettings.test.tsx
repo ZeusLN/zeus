@@ -12,7 +12,8 @@ jest.mock('../../stores/NodeInfoStore', () => ({}));
 jest.mock('../../utils/BackendUtils', () => ({
     isLNDBased: jest.fn(() => true),
     supportsCashuWallet: jest.fn(() => true),
-    supportsCustomFeeLimit: jest.fn(() => true)
+    supportsCustomFeeLimit: jest.fn(() => true),
+    supportsP2mr: jest.fn(() => false)
 }));
 jest.mock('../../utils/LocaleUtils');
 jest.mock('../../utils/ThemeUtils', () => ({
@@ -32,6 +33,18 @@ jest.mock('../../components/Text', () => {
     return ({ children }: any) => <Text>{children}</Text>;
 });
 jest.mock('../../components/TextInput', () => 'TextInput');
+jest.mock('../../ldknode/LdkNodeInjection', () => ({
+    __esModule: true,
+    default: {
+        onchain: {
+            p2mrSpendPath: jest.fn(),
+            setP2mrSpendPath: jest.fn()
+        }
+    }
+}));
+jest.mock('./PostQuantumSettings', () => ({
+    formatSpendLeafSummary: jest.fn(() => '')
+}));
 
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -48,7 +61,7 @@ const renderView = async (payments: any) => {
     };
     await render(
         <PaymentsSettings
-            navigation={{} as any}
+            navigation={{ addListener: jest.fn(() => jest.fn()) } as any}
             SettingsStore={SettingsStore as any}
             NodeInfoStore={{ nodeInfo: { isMainNet: true } } as any}
         />

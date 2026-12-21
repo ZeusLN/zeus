@@ -34,6 +34,7 @@ import SwapStore from '../stores/SwapStore';
 import TransactionsStore from '../stores/TransactionsStore';
 import UTXOsStore from '../stores/UTXOsStore';
 
+import Accordion from '../components/Accordion';
 import AmountInput from '../components/AmountInput';
 import Button from '../components/Button';
 import PaymentInFlightNotice from '../components/PaymentInFlightNotice';
@@ -45,6 +46,10 @@ import {
 } from '../components/SuccessErrorMessage';
 import Header from '../components/Header';
 import OnchainFeeInput from '../components/OnchainFeeInput';
+import P2mrSpendLeafSelector, {
+    MultiLeafSpendPath,
+    normalizeMultiLeafSpendPath
+} from '../components/P2mrSpendLeafSelector';
 import Screen from '../components/Screen';
 import SwipeButton from '../components/SwipeButton';
 import Switch from '../components/Switch';
@@ -53,6 +58,8 @@ import UTXOPicker from '../components/UTXOPicker';
 
 import AddressUtils from '../utils/AddressUtils';
 import BackendUtils from '../utils/BackendUtils';
+import LdkNode from '../ldknode/LdkNodeInjection';
+import type { P2mrSpendPath, ShrincsKeyState } from '../ldknode/LdkNode.d';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 import FeeUtils from '../utils/FeeUtils';
 import { scanNfcTag, payViaNfcTap } from '../utils/NFCUtils';
@@ -129,6 +136,9 @@ interface SendState {
     fundMax: boolean;
     nfcSupported: boolean;
     swipeButtonKey: number;
+    p2mrSpendPath: P2mrSpendPath | null;
+    shrincsKeyState: ShrincsKeyState | null;
+    switchingP2mrSpendPath: boolean;
 }
 
 @inject(
@@ -197,7 +207,10 @@ export default class Send extends React.Component<SendProps, SendState> {
             additionalOutputs: [],
             fundMax: false,
             nfcSupported: false,
-            swipeButtonKey: 0
+            swipeButtonKey: 0,
+            p2mrSpendPath: null,
+            shrincsKeyState: null,
+            switchingP2mrSpendPath: false
         };
     }
 
@@ -311,6 +324,18 @@ export default class Send extends React.Component<SendProps, SendState> {
 
         const nfcSupported = await NfcManager.isSupported();
         this.setState({ nfcSupported });
+
+        if (BackendUtils.supportsP2mr()) {
+            try {
+                const [p2mrSpendPath, shrincsKeyState] = await Promise.all([
+                    LdkNode.onchain.p2mrSpendPath(),
+                    LdkNode.onchain.shrincsKeyState().catch(() => null)
+                ]);
+                this.setState({ p2mrSpendPath, shrincsKeyState });
+            } catch {
+                // Ignore if embedded node is still starting
+            }
+        }
 
         // Reset the slide-to-pay slider position when the screen regains
         // focus, e.g. after backing out of a failed payment to retry
@@ -1416,6 +1441,73 @@ export default class Send extends React.Component<SendProps, SendState> {
                                             />
                                         </View>
                                     )}
+
+                                {BackendUtils.supportsP2mr() && (
+                                    <Accordion
+                                        headerLayout="form"
+                                        id="send-onchain-advanced"
+                                        title={localeString(
+                                            'general.advancedSettings'
+                                        )}
+                                    >
+                                        <View
+                                            style={{
+                                                marginTop: 8,
+                                                marginBottom: 8
+                                            }}
+                                        >
+                                            <P2mrSpendLeafSelector
+                                                value={normalizeMultiLeafSpendPath(
+                                                    this.state.p2mrSpendPath ||
+                                                        this.props.SettingsStore
+                                                            .settings?.payments
+                                                            ?.p2mrSpendMode
+                                                )}
+                                                shrincsKeyState={
+                                                    this.state.shrincsKeyState
+                                                }
+                                                disabled={
+                                                    this.state
+                                                        .switchingP2mrSpendPath
+                                                }
+                                                onChange={async (
+                                                    nextLeaf: MultiLeafSpendPath
+                                                ) => {
+                                                    const previous =
+                                                        this.state
+                                                            .p2mrSpendPath;
+                                                    if (
+                                                        normalizeMultiLeafSpendPath(
+                                                            previous
+                                                        ) === nextLeaf
+                                                    ) {
+                                                        return;
+                                                    }
+                                                    this.setState({
+                                                        p2mrSpendPath: nextLeaf,
+                                                        switchingP2mrSpendPath:
+                                                            true
+                                                    });
+                                                    try {
+                                                        await LdkNode.onchain.setP2mrSpendPath(
+                                                            nextLeaf
+                                                        );
+                                                    } catch {
+                                                        this.setState({
+                                                            p2mrSpendPath:
+                                                                previous
+                                                        });
+                                                    } finally {
+                                                        this.setState({
+                                                            switchingP2mrSpendPath:
+                                                                false
+                                                        });
+                                                    }
+                                                }}
+                                            />
+                                        </View>
+                                    </Accordion>
+                                )}
 
                                 {supportsOnchainSendFeeRate ? (
                                     <>

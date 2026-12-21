@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Platform, View } from 'react-native';
+import { Platform, TouchableOpacity, View } from 'react-native';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Slider from '@react-native-community/slider';
@@ -22,6 +22,10 @@ import { themeColor } from '../../utils/ThemeUtils';
 import Text from '../../components/Text';
 import TextInput from '../../components/TextInput';
 import AmountInput from '../../components/AmountInput';
+import ForwardIcon from '../../assets/images/SVG/Caret Right-3.svg';
+import LdkNode from '../../ldknode/LdkNodeInjection';
+import type { P2mrSpendPath } from '../../ldknode/LdkNode.d';
+import { formatSpendLeafSummary } from './PostQuantumSettings';
 
 interface PaymentsSettingsProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -40,6 +44,7 @@ interface PaymentsSettingsState {
     tapToPayLimit: string;
     enableDonations: boolean;
     donationPercentage: number;
+    p2mrSpendPath: P2mrSpendPath | null;
     mounted?: boolean;
 }
 
@@ -49,6 +54,8 @@ export default class PaymentsSettings extends React.Component<
     PaymentsSettingsProps,
     PaymentsSettingsState
 > {
+    private focusListener: any = null;
+
     state = {
         feeLimitMethod: 'fixed',
         feeLimit: '1000',
@@ -60,11 +67,22 @@ export default class PaymentsSettings extends React.Component<
         tapToPayLimit: DEFAULT_TAP_TO_PAY_LIMIT.toString(),
         enableDonations: false,
         donationPercentage: 5,
+        p2mrSpendPath: null as P2mrSpendPath | null,
         mounted: false
     };
 
+    refreshP2mrSpendPath = async () => {
+        if (!BackendUtils.supportsP2mr()) return;
+        try {
+            const p2mrSpendPath = await LdkNode.onchain.p2mrSpendPath();
+            this.setState({ p2mrSpendPath });
+        } catch {
+            // Ignore if embedded node is still starting
+        }
+    };
+
     async componentDidMount() {
-        const { SettingsStore } = this.props;
+        const { SettingsStore, navigation } = this.props;
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
 
@@ -86,9 +104,18 @@ export default class PaymentsSettings extends React.Component<
                 settings?.payments?.defaultDonationPercentage || 5,
             mounted: true
         });
+
+        await this.refreshP2mrSpendPath();
+        this.focusListener = navigation?.addListener?.(
+            'focus',
+            this.refreshP2mrSpendPath
+        );
     }
 
     componentWillUnmount() {
+        if (this.focusListener) {
+            this.focusListener();
+        }
         // Persist a fee limit, threshold or timeout typed just before
         // leaving
         this.props.SettingsStore.flushPendingSettings();
@@ -472,6 +499,53 @@ export default class PaymentsSettings extends React.Component<
                                 />
                             </View>
                         </>
+                    )}
+                    {BackendUtils.supportsP2mr() && (
+                        <TouchableOpacity
+                            testID="payments-p2mr-spend-leaf-row"
+                            onPress={() =>
+                                navigation.navigate('P2mrSpendLeafSettings')
+                            }
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between',
+                                backgroundColor: themeColor('secondary'),
+                                borderRadius: 8,
+                                paddingHorizontal: 14,
+                                paddingVertical: 14,
+                                marginTop: 18
+                            }}
+                        >
+                            <View style={{ flex: 1, paddingRight: 12 }}>
+                                <Text
+                                    style={{
+                                        fontFamily: 'Roboto-Regular',
+                                        fontSize: 16,
+                                        color: themeColor('text'),
+                                        marginBottom: 2
+                                    }}
+                                >
+                                    {localeString(
+                                        'views.Settings.PostQuantum.spendLeafTitle'
+                                    )}
+                                </Text>
+                                <Text
+                                    style={{
+                                        fontFamily: 'Roboto-Regular',
+                                        fontSize: 13,
+                                        color: themeColor('secondaryText')
+                                    }}
+                                >
+                                    {formatSpendLeafSummary(
+                                        this.state.p2mrSpendPath ||
+                                            SettingsStore.settings?.payments
+                                                ?.p2mrSpendMode
+                                    )}
+                                </Text>
+                            </View>
+                            <ForwardIcon stroke={themeColor('secondaryText')} />
+                        </TouchableOpacity>
                     )}
                 </View>
             </Screen>
