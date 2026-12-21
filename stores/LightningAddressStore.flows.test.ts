@@ -1247,6 +1247,39 @@ describe('LightningAddressStore flows', () => {
             expect(redeem).toHaveBeenCalledWith('q9', MINT, 5000, false, true);
         });
 
+        it('refreshes status on reconnect but not on the first connect', async () => {
+            const store = newStore();
+            const { socket, handlers } = newSocket();
+            ioMock.mockReturnValue(socket);
+            reply('/api/lnurl/auth/v2', ok({ verification: V }));
+            const redeemAll = jest
+                .spyOn(store, 'redeemAllOpenPaymentsCashu')
+                .mockResolvedValue(undefined);
+            const status = jest
+                .spyOn(store, 'status')
+                .mockResolvedValue(undefined);
+
+            store.prepareToAutomaticallyAcceptCashu();
+            await flushPromises();
+
+            // prepareToAutomaticallyAcceptCashu calls redeemAll once when it
+            // opens the socket
+            expect(redeemAll).toHaveBeenCalledTimes(1);
+
+            // first connect: no extra status/redeem
+            await handlers.connect();
+            expect(status).not.toHaveBeenCalled();
+            expect(redeemAll).toHaveBeenCalledTimes(1);
+
+            // reconnect: status refreshes paid; redeemAll runs only when
+            // this.paid is non-empty (mock leaves paid empty here, so
+            // redeemAll is skipped — this covers the "no extra call" path)
+            await handlers.connect();
+            await flushPromises();
+            expect(status).toHaveBeenCalledWith(true);
+            expect(redeemAll).toHaveBeenCalledTimes(1);
+        });
+
         it.each([
             ['no quote id', { mint_url: MINT, amount_msat: 1000 }],
             [

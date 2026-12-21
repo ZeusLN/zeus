@@ -978,6 +978,15 @@ export default class LightningAddressStore {
             }
         };
 
+        const catchUp = async (connect: number) => {
+            await this.status(true);
+            if (generation !== this.generation) return;
+            if (connect !== latestConnect) return;
+            if (this.paid.length > 0) {
+                await this.redeemAllOpenPaymentsCashu(true);
+            }
+        };
+
         const authenticate = async (
             connect: number,
             attempt: number
@@ -1014,6 +1023,19 @@ export default class LightningAddressStore {
                     retryTimer = undefined;
                     void authenticate(connect, attempt + 1);
                 }, delay);
+                return;
+            }
+
+            // On a reconnect, catch up on payments that arrived while the
+            // socket was down. Outside the auth try/catch so a transient
+            // /status failure does not trigger the auth retry backoff.
+            // Skip the first connect: at startup Wallet.tsx runs status()
+            // right before prepareToAutomaticallyAcceptCashu(), which
+            // already refreshes this.paid and runs redeemAllOpenPaymentsCashu(true).
+            if (connect > 1) {
+                catchUp(connect).catch((e) =>
+                    console.log('Error redeeming payments', e)
+                );
             }
         };
 
