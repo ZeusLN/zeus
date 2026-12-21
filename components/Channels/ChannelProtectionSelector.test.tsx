@@ -1,3 +1,8 @@
+jest.mock('@rneui/themed', () => ({ Icon: 'Icon' }));
+jest.mock('../../utils/TorUtils', () => ({
+    doTorRequest: jest.fn(),
+    RequestMethod: { GET: 'get' }
+}));
 jest.mock('../../utils/LocaleUtils', () => ({
     localeString: (key: string) => key
 }));
@@ -19,7 +24,7 @@ import ChannelProtectionSelector, {
 } from './ChannelProtectionSelector';
 
 describe('ChannelProtectionSelector', () => {
-    it('renders exactly 3 primary protection tiers with Double protection recommended', async () => {
+    it('renders 4 protection tiers with Double protection recommended and Classical marked Discouraged', async () => {
         const onChange = jest.fn();
         await render(
             <ChannelProtectionSelector
@@ -28,7 +33,7 @@ describe('ChannelProtectionSelector', () => {
             />
         );
 
-        expect(CHANNEL_PROTECTION_OPTIONS).toHaveLength(3);
+        expect(CHANNEL_PROTECTION_OPTIONS).toHaveLength(4);
         expect(
             screen.getByTestId('channel-protection-option-hashstone_preferred')
         ).toBeTruthy();
@@ -39,7 +44,13 @@ describe('ChannelProtectionSelector', () => {
             screen.getByTestId('channel-protection-option-pq_triple_bagged')
         ).toBeTruthy();
         expect(
+            screen.getByTestId('channel-protection-option-classical')
+        ).toBeTruthy();
+        expect(
             screen.getByText('views.Channels.protection.recommended')
+        ).toBeTruthy();
+        expect(
+            screen.getByText('views.Settings.PostQuantum.discouragedBadge')
         ).toBeTruthy();
         expect(screen.queryByTestId('public-lowest-fee-warning')).toBeNull();
     });

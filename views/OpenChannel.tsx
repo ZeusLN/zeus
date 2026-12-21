@@ -64,6 +64,11 @@ import Scan from '../assets/images/SVG/Scan.svg';
 import NfcIcon from '../assets/images/SVG/NFC-alt.svg';
 import CaretRight from '../assets/images/SVG/Caret Right.svg';
 import ToggleButton from '../components/ToggleButton';
+import WeakenedSettingConfirmModal from '../components/Modals/WeakenedSettingConfirmModal';
+import {
+    isChannelPolicyWeakened,
+    isTripwireEffectiveActive
+} from '../utils/QuantumTripwireUtils';
 
 interface OpenChannelProps {
     exitSetup: any;
@@ -93,6 +98,7 @@ interface OpenChannelState {
     close_address: string;
     simpleTaprootChannel: boolean;
     pqChannelPolicy: PqChannelProtectionTier;
+    pendingWeakenedPqPolicy: PqChannelProtectionTier | null;
     host: string;
     suggestImport: string;
     utxos: Array<string>;
@@ -142,6 +148,7 @@ export default class OpenChannel extends React.Component<
                 props.SettingsStore?.settings?.channels?.pqChannelPolicy ??
                     DEFAULT_PQ_CHANNEL_POLICY
             ),
+            pendingWeakenedPqPolicy: null,
             suggestImport: '',
             utxos: [],
             utxoBalance: 0,
@@ -1314,6 +1321,32 @@ export default class OpenChannel extends React.Component<
                                                                         </Text>
                                                                     </View>
                                                                 )}
+                                                                {activeMeta.discouraged && (
+                                                                    <View
+                                                                        style={{
+                                                                            ...styles.recommendedPill,
+                                                                            borderColor:
+                                                                                themeColor(
+                                                                                    'secondaryText'
+                                                                                ),
+                                                                            backgroundColor:
+                                                                                'rgba(158, 158, 158, 0.14)'
+                                                                        }}
+                                                                    >
+                                                                        <Text
+                                                                            style={{
+                                                                                ...styles.recommendedText,
+                                                                                color: themeColor(
+                                                                                    'secondaryText'
+                                                                                )
+                                                                            }}
+                                                                        >
+                                                                            {localeString(
+                                                                                'views.Settings.PostQuantum.discouragedBadge'
+                                                                            )}
+                                                                        </Text>
+                                                                    </View>
+                                                                )}
                                                             </View>
                                                             <Text
                                                                 style={{
@@ -1660,7 +1693,28 @@ export default class OpenChannel extends React.Component<
                                 isPublic={!privateChannel}
                                 showHeader={false}
                                 inModal
+                                tripwireActive={isTripwireEffectiveActive(
+                                    this.props.SettingsStore.settings
+                                        ?.postQuantum
+                                )}
                                 onChange={(nextPolicy) => {
+                                    const tripwireActive =
+                                        isTripwireEffectiveActive(
+                                            this.props.SettingsStore.settings
+                                                ?.postQuantum
+                                        );
+                                    if (
+                                        tripwireActive &&
+                                        isChannelPolicyWeakened(nextPolicy) &&
+                                        this.state.pqChannelPolicy !==
+                                            nextPolicy
+                                    ) {
+                                        this.pqProtectionModalRef.current?.close();
+                                        this.setState({
+                                            pendingWeakenedPqPolicy: nextPolicy
+                                        });
+                                        return;
+                                    }
                                     this.setState({
                                         pqChannelPolicy: nextPolicy
                                     });
@@ -1670,6 +1724,33 @@ export default class OpenChannel extends React.Component<
                         </ScrollView>
                     </ModalBox>
                 )}
+                <WeakenedSettingConfirmModal
+                    isOpen={this.state.pendingWeakenedPqPolicy !== null}
+                    testID="open-channel-weakened-confirm-modal"
+                    message={
+                        this.state.pendingWeakenedPqPolicy === 'classical'
+                            ? localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelClassicalBody'
+                              )
+                            : localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelBody'
+                              )
+                    }
+                    onCancel={() =>
+                        this.setState({ pendingWeakenedPqPolicy: null })
+                    }
+                    onConfirm={() => {
+                        const nextPolicy = this.state.pendingWeakenedPqPolicy;
+                        if (nextPolicy) {
+                            this.setState({
+                                pendingWeakenedPqPolicy: null,
+                                pqChannelPolicy: nextPolicy
+                            });
+                        } else {
+                            this.setState({ pendingWeakenedPqPolicy: null });
+                        }
+                    }}
+                />
             </Screen>
         );
     }

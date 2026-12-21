@@ -1,14 +1,22 @@
 import * as React from 'react';
 import { Text, View } from 'react-native';
+import { Icon } from '@rneui/themed';
 
 import { Body } from '../../components/text/Body';
 import { BalanceBar } from '../../components/Channels/BalanceBar';
 import { Row } from '../../components/layout/Row';
 import Amount from '../Amount';
+import { resolveSecurityCueColor } from '../SecurityStrengthIndicator';
 import { Tag } from './Tag';
 import { Status, ExpirationStatus } from '../../models/Status';
+import type { ChannelCryptoType } from '../../ldknode/LdkNode.d';
 
+import { getChannelTierTitle } from '../../utils/ChannelCryptoUtils';
 import PrivacyUtils from './../../utils/PrivacyUtils';
+import {
+    getChannelCryptoSecurityCue,
+    isTripwireEffectiveActive
+} from '../../utils/QuantumTripwireUtils';
 import { themeColor } from './../../utils/ThemeUtils';
 
 import { settingsStore } from '../../stores/Stores';
@@ -37,6 +45,8 @@ export function ChannelItem({
     highlightLabels,
     isBelowReserve,
     statusSuffix,
+    channelCryptoType,
+    showSecurityCue,
     cryptoTypeBadge,
     cryptoTypeColor,
     isTruc
@@ -60,6 +70,8 @@ export function ChannelItem({
     highlightLabels?: boolean;
     isBelowReserve?: boolean;
     statusSuffix?: string;
+    channelCryptoType?: ChannelCryptoType | string | null;
+    showSecurityCue?: boolean;
     cryptoTypeBadge?: string | null;
     cryptoTypeColor?: string | null;
     isTruc?: boolean;
@@ -67,6 +79,13 @@ export function ChannelItem({
     const { settings } = settingsStore;
     const { privacy } = settings;
     const lurkerMode = (privacy && privacy.lurkerMode) || false;
+    const tripwireActive = isTripwireEffectiveActive(settings?.postQuantum);
+    const securityCue = showSecurityCue
+        ? getChannelCryptoSecurityCue(channelCryptoType, tripwireActive)
+        : null;
+    const tierTitle = showSecurityCue
+        ? getChannelTierTitle(channelCryptoType)
+        : null;
 
     const isOffline =
         status === Status.Offline ||
@@ -153,7 +172,26 @@ export function ChannelItem({
                         <Body small={true}>{pendingTimelock}</Body>
                     </View>
                 ) : null}
-                {cryptoTypeBadge ? (
+                {securityCue ? (
+                    <View
+                        testID="channel-item-security-cue"
+                        accessible
+                        accessibilityLabel={tierTitle || undefined}
+                        style={{
+                            justifyContent: 'center',
+                            alignItems: 'center',
+                            marginRight: 8
+                        }}
+                    >
+                        <Icon
+                            name={securityCue.iconName}
+                            type="material"
+                            size={18}
+                            color={resolveSecurityCueColor(securityCue.tone)}
+                        />
+                    </View>
+                ) : null}
+                {!showSecurityCue && cryptoTypeBadge ? (
                     <View
                         style={{
                             borderWidth: 1,

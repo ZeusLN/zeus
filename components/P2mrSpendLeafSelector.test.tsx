@@ -1,3 +1,8 @@
+jest.mock('@rneui/themed', () => ({ Icon: 'Icon' }));
+jest.mock('../utils/TorUtils', () => ({
+    doTorRequest: jest.fn(),
+    RequestMethod: { GET: 'get' }
+}));
 jest.mock('../utils/LocaleUtils', () => ({
     localeString: (key: string, params?: Record<string, any>) =>
         params ? `${key}:${JSON.stringify(params)}` : key

@@ -1695,7 +1695,10 @@ describe('Receive P2MR address types', () => {
             InvoicesStore: {},
             SettingsStore: {
                 settings: configuredAddressType
-                    ? { invoices: { addressType: configuredAddressType } }
+                    ? {
+                          invoices: { addressType: configuredAddressType },
+                          postQuantum: { addressType: configuredAddressType }
+                      }
                     : {}
             },
             UnitsStore: {},
@@ -1711,13 +1714,13 @@ describe('Receive P2MR address types', () => {
         (BackendUtils as any).supportsP2mr = jest.fn(() => false);
     });
 
-    it('defaults to SegWit (0) even when P2MR is supported and applies selectedAddressType returned from AddressTypeSettings', async () => {
+    it('defaults to Double Protection (5) when P2MR is supported and applies selectedAddressType returned from AddressTypeSettings', async () => {
         (BackendUtils as any).supportsP2mr = jest.fn(() => true);
         const setParams = jest.fn();
         const clearAddress = jest.fn();
         const view = new Receive({
             navigation: { navigate: jest.fn(), setParams },
-            route: { params: { selectedAddressType: '5' } },
+            route: { params: { selectedAddressType: '7' } },
             InvoicesStore: { clearAddress },
             SettingsStore: { settings: {} },
             UnitsStore: {},
@@ -1730,14 +1733,14 @@ describe('Receive P2MR address types', () => {
             initialLoad: false,
             selectedIndex: 2,
             account: 'default',
-            addressType: '0'
+            addressType: '5'
         };
         const setState = jest.fn();
         view.setState = setState as any;
         const autoGen = jest.fn();
         (view as any).autoGenerateOnChainAddress = autoGen;
 
-        expect((view as any).getAddressType()).toBe('0');
+        expect((view as any).getAddressType()).toBe('5');
 
         await view.componentDidUpdate({
             ...view.props,
@@ -1745,8 +1748,8 @@ describe('Receive P2MR address types', () => {
         } as any);
 
         expect(clearAddress).toHaveBeenCalledTimes(1);
-        expect(setState).toHaveBeenCalledWith({ addressType: '5' });
-        expect(autoGen).toHaveBeenCalledWith('default', '5');
+        expect(setState).toHaveBeenCalledWith({ addressType: '7' });
+        expect(autoGen).toHaveBeenCalledWith('default', '7');
         expect(setParams).toHaveBeenCalledWith({
             selectedAddressType: undefined
         });

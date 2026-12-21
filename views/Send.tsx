@@ -50,6 +50,11 @@ import P2mrSpendLeafSelector, {
     MultiLeafSpendPath,
     normalizeMultiLeafSpendPath
 } from '../components/P2mrSpendLeafSelector';
+import WeakenedSettingConfirmModal from '../components/Modals/WeakenedSettingConfirmModal';
+import {
+    isSpendModeWeakened,
+    isTripwireEffectiveActive
+} from '../utils/QuantumTripwireUtils';
 import Screen from '../components/Screen';
 import SwipeButton from '../components/SwipeButton';
 import Switch from '../components/Switch';
@@ -139,6 +144,7 @@ interface SendState {
     p2mrSpendPath: P2mrSpendPath | null;
     shrincsKeyState: ShrincsKeyState | null;
     switchingP2mrSpendPath: boolean;
+    pendingWeakenedSpendPath: MultiLeafSpendPath | null;
 }
 
 @inject(
@@ -210,7 +216,8 @@ export default class Send extends React.Component<SendProps, SendState> {
             swipeButtonKey: 0,
             p2mrSpendPath: null,
             shrincsKeyState: null,
-            switchingP2mrSpendPath: false
+            switchingP2mrSpendPath: false,
+            pendingWeakenedSpendPath: null
         };
     }
 
@@ -345,6 +352,21 @@ export default class Send extends React.Component<SendProps, SendState> {
             });
         });
     }
+
+    applySendP2mrSpendPath = async (nextLeaf: MultiLeafSpendPath) => {
+        const previous = this.state.p2mrSpendPath;
+        this.setState({
+            p2mrSpendPath: nextLeaf,
+            switchingP2mrSpendPath: true
+        });
+        try {
+            await LdkNode.onchain.setP2mrSpendPath(nextLeaf);
+        } catch {
+            this.setState({ p2mrSpendPath: previous });
+        } finally {
+            this.setState({ switchingP2mrSpendPath: false });
+        }
+    };
 
     componentWillUnmount(): void {
         // hiding the NFC modal cancels a tap-to-pay request that hasn't
@@ -1470,12 +1492,19 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                     this.state
                                                         .switchingP2mrSpendPath
                                                 }
+                                                tripwireActive={isTripwireEffectiveActive(
+                                                    this.props.SettingsStore
+                                                        .settings?.postQuantum
+                                                )}
                                                 onChange={async (
                                                     nextLeaf: MultiLeafSpendPath
                                                 ) => {
                                                     const previous =
                                                         this.state
-                                                            .p2mrSpendPath;
+                                                            .p2mrSpendPath ||
+                                                        this.props.SettingsStore
+                                                            .settings?.payments
+                                                            ?.p2mrSpendMode;
                                                     if (
                                                         normalizeMultiLeafSpendPath(
                                                             previous
@@ -1483,31 +1512,58 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                     ) {
                                                         return;
                                                     }
-                                                    this.setState({
-                                                        p2mrSpendPath: nextLeaf,
-                                                        switchingP2mrSpendPath:
-                                                            true
-                                                    });
-                                                    try {
-                                                        await LdkNode.onchain.setP2mrSpendPath(
+                                                    if (
+                                                        isTripwireEffectiveActive(
+                                                            this.props
+                                                                .SettingsStore
+                                                                .settings
+                                                                ?.postQuantum
+                                                        ) &&
+                                                        isSpendModeWeakened(
                                                             nextLeaf
-                                                        );
-                                                    } catch {
+                                                        )
+                                                    ) {
                                                         this.setState({
-                                                            p2mrSpendPath:
-                                                                previous
+                                                            pendingWeakenedSpendPath:
+                                                                nextLeaf
                                                         });
-                                                    } finally {
-                                                        this.setState({
-                                                            switchingP2mrSpendPath:
-                                                                false
-                                                        });
+                                                        return;
                                                     }
+                                                    await this.applySendP2mrSpendPath(
+                                                        nextLeaf
+                                                    );
                                                 }}
                                             />
                                         </View>
                                     </Accordion>
                                 )}
+                                <WeakenedSettingConfirmModal
+                                    isOpen={
+                                        this.state.pendingWeakenedSpendPath !==
+                                        null
+                                    }
+                                    testID="send-spend-mode-weakened-confirm-modal"
+                                    message={localeString(
+                                        'views.Settings.PostQuantum.tripwire.weakenedSpendModeBody'
+                                    )}
+                                    onCancel={() =>
+                                        this.setState({
+                                            pendingWeakenedSpendPath: null
+                                        })
+                                    }
+                                    onConfirm={async () => {
+                                        const nextLeaf =
+                                            this.state.pendingWeakenedSpendPath;
+                                        this.setState({
+                                            pendingWeakenedSpendPath: null
+                                        });
+                                        if (nextLeaf) {
+                                            await this.applySendP2mrSpendPath(
+                                                nextLeaf
+                                            );
+                                        }
+                                    }}
+                                />
 
                                 {supportsOnchainSendFeeRate ? (
                                     <>

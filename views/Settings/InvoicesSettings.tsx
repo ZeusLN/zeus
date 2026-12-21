@@ -11,7 +11,7 @@ import Switch from '../../components/Switch';
 import Text from '../../components/Text';
 import TextInput from '../../components/TextInput';
 import { Spacer } from '../../components/layout/Spacer';
-import { resolveConfiguredAddressType } from './AddressTypeSettings';
+import { getConfiguredAddressType } from './AddressTypeSettings';
 
 import SettingsStore, {
     TIME_PERIOD_KEYS,
@@ -72,9 +72,7 @@ export default class InvoicesSettings extends React.Component<
         const { getSettings } = SettingsStore;
         const settings = await getSettings();
 
-        const resolvedAddressType = resolveConfiguredAddressType(
-            settings?.invoices?.addressType
-        );
+        const resolvedAddressType = getConfiguredAddressType(settings);
 
         this.setState({
             addressType: resolvedAddressType,
@@ -94,8 +92,8 @@ export default class InvoicesSettings extends React.Component<
         });
 
         this.focusListener = navigation.addListener?.('focus', () => {
-            const latest = resolveConfiguredAddressType(
-                this.props.SettingsStore.settings?.invoices?.addressType
+            const latest = getConfiguredAddressType(
+                this.props.SettingsStore.settings
             );
             if (latest !== this.state.addressType) {
                 this.setState({ addressType: latest });

@@ -10,9 +10,14 @@ import P2mrSpendLeafSelector, {
 } from '../../components/P2mrSpendLeafSelector';
 import Screen from '../../components/Screen';
 import Text from '../../components/Text';
+import WeakenedSettingConfirmModal from '../../components/Modals/WeakenedSettingConfirmModal';
 
 import SettingsStore from '../../stores/SettingsStore';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    isSpendModeWeakened,
+    isTripwireEffectiveActive
+} from '../../utils/QuantumTripwireUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
 import LdkNode from '../../ldknode/LdkNodeInjection';
@@ -27,6 +32,7 @@ interface P2mrSpendLeafSettingsState {
     p2mrSpendPath: MultiLeafSpendPath;
     shrincsKeyState: ShrincsKeyState | null;
     switching: boolean;
+    pendingWeakenedPath: MultiLeafSpendPath | null;
 }
 
 @inject('SettingsStore')
@@ -44,7 +50,8 @@ export default class P2mrSpendLeafSettings extends React.Component<
                 props.SettingsStore.settings?.payments?.p2mrSpendMode
             ),
             shrincsKeyState: null,
-            switching: false
+            switching: false,
+            pendingWeakenedPath: null
         };
     }
 
@@ -81,12 +88,17 @@ export default class P2mrSpendLeafSettings extends React.Component<
         }
     };
 
-    handleSelectLeaf = async (nextPath: MultiLeafSpendPath) => {
+    applySelectLeaf = async (nextPath: MultiLeafSpendPath) => {
         const previous = this.state.p2mrSpendPath;
         if (previous === nextPath || this.state.switching) {
+            this.setState({ pendingWeakenedPath: null });
             return;
         }
-        this.setState({ p2mrSpendPath: nextPath, switching: true });
+        this.setState({
+            p2mrSpendPath: nextPath,
+            switching: true,
+            pendingWeakenedPath: null
+        });
         try {
             await LdkNode.onchain.setP2mrSpendPath(nextPath);
             await this.props.SettingsStore.updateSettingsGroup('payments', {
@@ -101,9 +113,32 @@ export default class P2mrSpendLeafSettings extends React.Component<
         }
     };
 
+    handleSelectLeaf = async (nextPath: MultiLeafSpendPath) => {
+        const tripwireActive = isTripwireEffectiveActive(
+            this.props.SettingsStore.settings?.postQuantum
+        );
+        if (
+            tripwireActive &&
+            isSpendModeWeakened(nextPath) &&
+            this.state.p2mrSpendPath !== nextPath
+        ) {
+            this.setState({ pendingWeakenedPath: nextPath });
+            return;
+        }
+        await this.applySelectLeaf(nextPath);
+    };
+
     render() {
-        const { navigation } = this.props;
-        const { p2mrSpendPath, shrincsKeyState, switching } = this.state;
+        const { navigation, SettingsStore } = this.props;
+        const {
+            p2mrSpendPath,
+            shrincsKeyState,
+            switching,
+            pendingWeakenedPath
+        } = this.state;
+        const tripwireActive = isTripwireEffectiveActive(
+            SettingsStore.settings?.postQuantum
+        );
 
         return (
             <Screen>
@@ -140,9 +175,25 @@ export default class P2mrSpendLeafSettings extends React.Component<
                         shrincsKeyState={shrincsKeyState}
                         disabled={switching}
                         showHeader={false}
+                        tripwireActive={tripwireActive}
                         onChange={this.handleSelectLeaf}
                     />
                 </ScrollView>
+                <WeakenedSettingConfirmModal
+                    isOpen={pendingWeakenedPath !== null}
+                    testID="spend-mode-weakened-confirm-modal"
+                    message={localeString(
+                        'views.Settings.PostQuantum.tripwire.weakenedSpendModeBody'
+                    )}
+                    onCancel={() =>
+                        this.setState({ pendingWeakenedPath: null })
+                    }
+                    onConfirm={() => {
+                        if (pendingWeakenedPath) {
+                            this.applySelectLeaf(pendingWeakenedPath);
+                        }
+                    }}
+                />
             </Screen>
         );
     }

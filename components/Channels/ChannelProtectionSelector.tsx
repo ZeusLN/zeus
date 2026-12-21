@@ -1,12 +1,14 @@
 import * as React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
+import SecurityStrengthIndicator from '../SecurityStrengthIndicator';
 import Text from '../Text';
 import {
     PqChannelProtectionTier,
     normalizePqChannelPolicy
 } from '../../utils/ChannelCryptoUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import { getChannelSecurityCue } from '../../utils/QuantumTripwireUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
 export interface ChannelProtectionOptionMeta {
@@ -14,7 +16,9 @@ export interface ChannelProtectionOptionMeta {
     titleKey: string;
     shortKey: string;
     descriptionKey: string;
+    secondaryDescriptionKey?: string;
     recommended?: boolean;
+    discouraged?: boolean;
 }
 
 export const CHANNEL_PROTECTION_OPTIONS: ChannelProtectionOptionMeta[] = [
@@ -37,6 +41,14 @@ export const CHANNEL_PROTECTION_OPTIONS: ChannelProtectionOptionMeta[] = [
         titleKey: 'views.Channels.protection.alwaysShrincs.title',
         shortKey: 'views.Channels.protection.alwaysShrincs.short',
         descriptionKey: 'views.Channels.protection.alwaysShrincs.description'
+    },
+    {
+        value: 'classical',
+        titleKey: 'views.Channels.protection.classical.title',
+        shortKey: 'views.Channels.protection.classical.short',
+        descriptionKey: 'views.Channels.protection.classical.description',
+        secondaryDescriptionKey: 'views.Receive.p2wkhTestPeriodNote',
+        discouraged: true
     }
 ];
 
@@ -56,6 +68,7 @@ interface ChannelProtectionSelectorProps {
     isPublic?: boolean;
     showHeader?: boolean;
     inModal?: boolean;
+    tripwireActive?: boolean;
 }
 
 export default function ChannelProtectionSelector({
@@ -63,7 +76,8 @@ export default function ChannelProtectionSelector({
     onChange,
     isPublic = false,
     showHeader = true,
-    inModal = false
+    inModal = false,
+    tripwireActive = false
 }: ChannelProtectionSelectorProps) {
     const selectedValue = normalizePqChannelPolicy(value);
 
@@ -90,6 +104,9 @@ export default function ChannelProtectionSelector({
 
             {CHANNEL_PROTECTION_OPTIONS.map((option) => {
                 const selected = selectedValue === option.value;
+                const isRecommended = tripwireActive
+                    ? option.value === 'pq_triple_bagged'
+                    : Boolean(option.recommended);
                 return (
                     <TouchableOpacity
                         key={option.value}
@@ -137,7 +154,7 @@ export default function ChannelProtectionSelector({
                                     >
                                         {localeString(option.titleKey)}
                                     </Text>
-                                    {option.recommended && (
+                                    {isRecommended && (
                                         <View
                                             style={{
                                                 ...styles.recommendedPill,
@@ -157,7 +174,36 @@ export default function ChannelProtectionSelector({
                                             </Text>
                                         </View>
                                     )}
+                                    {option.discouraged && (
+                                        <View
+                                            style={{
+                                                ...styles.discouragedPill,
+                                                borderColor:
+                                                    themeColor('secondaryText')
+                                            }}
+                                        >
+                                            <Text
+                                                style={{
+                                                    ...styles.recommendedText,
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    )
+                                                }}
+                                            >
+                                                {localeString(
+                                                    'views.Settings.PostQuantum.discouragedBadge'
+                                                )}
+                                            </Text>
+                                        </View>
+                                    )}
                                 </View>
+                                <SecurityStrengthIndicator
+                                    cue={getChannelSecurityCue(
+                                        option.value,
+                                        tripwireActive
+                                    )}
+                                    testID={`channel-security-cue-${option.value}`}
+                                />
                                 <Text
                                     style={{
                                         ...styles.optionDescription,
@@ -166,6 +212,18 @@ export default function ChannelProtectionSelector({
                                 >
                                     {localeString(option.descriptionKey)}
                                 </Text>
+                                {option.secondaryDescriptionKey && (
+                                    <Text
+                                        style={{
+                                            ...styles.secondaryDescription,
+                                            color: themeColor('secondaryText')
+                                        }}
+                                    >
+                                        {localeString(
+                                            option.secondaryDescriptionKey
+                                        )}
+                                    </Text>
+                                )}
                             </View>
                         </View>
                     </TouchableOpacity>
@@ -253,6 +311,13 @@ const styles = StyleSheet.create({
         paddingVertical: 2,
         backgroundColor: 'rgba(63, 175, 104, 0.14)'
     },
+    discouragedPill: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        backgroundColor: 'rgba(158, 158, 158, 0.14)'
+    },
     recommendedText: {
         fontFamily: 'Roboto-Medium',
         fontSize: 11
@@ -261,6 +326,12 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular',
         fontSize: 13,
         lineHeight: 19
+    },
+    secondaryDescription: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 12,
+        lineHeight: 18,
+        marginTop: 8
     },
     warningBox: {
         borderWidth: 1,

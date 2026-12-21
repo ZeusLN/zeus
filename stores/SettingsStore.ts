@@ -11,6 +11,7 @@ import {
     DEFAULT_PQ_CHANNEL_POLICY,
     PqChannelProtectionTier
 } from '../utils/ChannelCryptoUtils';
+import type { PostQuantumSettingsConfig } from '../utils/QuantumTripwireUtils';
 import { getSupportedBiometryType } from '../utils/BiometricUtils';
 import { keychainSurvivedReinstall } from '../utils/KeychainReinstallUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -297,6 +298,7 @@ export interface Settings {
     selectNodeOnStartup: boolean;
     ecash: EcashSettings;
     networking?: NetworkingSettings;
+    postQuantum?: PostQuantumSettingsConfig;
 }
 
 interface NetworkingSettings {
@@ -1825,6 +1827,13 @@ export const DEFAULT_SETTINGS: Settings = {
     networking: {
         disableOfflineCheck: false
     },
+    postQuantum: {
+        addressType: '5',
+        tripwireEnabled: true,
+        tripwireSimulatedActive: false,
+        tripwireLastState: null,
+        tripwireDismissedVersion: null
+    },
     selectNodeOnStartup: false
 };
 
@@ -1840,7 +1849,8 @@ const REFRESH_EXEMPT_SETTINGS: Array<keyof Settings> = [
     'resetExpressGraphSyncOnStartup',
     'rescan',
     'recovery',
-    'recoveryWalletDirs'
+    'recoveryWalletDirs',
+    'postQuantum'
 ];
 
 export interface SettingsWriteOptions {

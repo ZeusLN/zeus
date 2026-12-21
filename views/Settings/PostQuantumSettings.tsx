@@ -6,6 +6,7 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../components/Header';
+import QuantumTripwireBanner from '../../components/QuantumTripwireBanner';
 import Screen from '../../components/Screen';
 import { getChannelProtectionOptionMeta } from '../../components/Channels/ChannelProtectionSelector';
 
@@ -16,6 +17,12 @@ import {
     formatPqTransportMode
 } from '../../utils/ChannelCryptoUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    getEffectiveTripwireAdvised,
+    getTripwireSettingsDiff,
+    isTripwireEffectiveActive,
+    isTripwireEnabled
+} from '../../utils/QuantumTripwireUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
 import LdkNode from '../../ldknode/LdkNodeInjection';
@@ -149,6 +156,26 @@ export default class PostQuantumSettings extends React.Component<
         const activeChannelMeta = getChannelProtectionOptionMeta(
             SettingsStore.settings?.channels?.pqChannelPolicy
         );
+        const pqSettings = SettingsStore.settings?.postQuantum;
+        const tripwireEnabled = isTripwireEnabled(pqSettings);
+        const tripwireActive = isTripwireEffectiveActive(pqSettings);
+        const tripwireDiff = getTripwireSettingsDiff({
+            addressType: pqSettings?.addressType,
+            p2mrSpendMode:
+                this.state.p2mrSpendPath ||
+                SettingsStore.settings?.payments?.p2mrSpendMode,
+            pqChannelPolicy: SettingsStore.settings?.channels?.pqChannelPolicy,
+            advised: getEffectiveTripwireAdvised(pqSettings)
+        });
+        const tripwireSubtitle = !tripwireEnabled
+            ? localeString(
+                  'views.Settings.PostQuantum.tripwire.subtitleDisabled'
+              )
+            : tripwireActive
+            ? localeString('views.Settings.PostQuantum.tripwire.subtitleActive')
+            : localeString(
+                  'views.Settings.PostQuantum.tripwire.subtitleMonitoring'
+              );
 
         return (
             <Screen>
@@ -167,6 +194,54 @@ export default class PostQuantumSettings extends React.Component<
                         navigation={navigation}
                     />
                     <ScrollView>
+                        {tripwireActive && (
+                            <QuantumTripwireBanner
+                                testID="post-quantum-tripwire-banner"
+                                hasWeakenedSettings={
+                                    tripwireDiff.hasWeakenedSettings
+                                }
+                                onPress={() =>
+                                    navigation.navigate(
+                                        'QuantumTripwireSettings'
+                                    )
+                                }
+                            />
+                        )}
+                        <ListItem
+                            testID="post-quantum-tripwire-row"
+                            containerStyle={{
+                                backgroundColor: 'transparent'
+                            }}
+                            onPress={() =>
+                                navigation.navigate('QuantumTripwireSettings')
+                            }
+                        >
+                            <ListItem.Content>
+                                <ListItem.Title
+                                    style={{
+                                        color: themeColor('text'),
+                                        fontFamily: 'Roboto-Regular'
+                                    }}
+                                >
+                                    {localeString(
+                                        'views.Settings.PostQuantum.tripwire.title'
+                                    )}
+                                </ListItem.Title>
+                                <ListItem.Subtitle
+                                    style={{
+                                        color: tripwireActive
+                                            ? themeColor('warning')
+                                            : themeColor('secondaryText'),
+                                        fontFamily: 'Roboto-Regular'
+                                    }}
+                                >
+                                    {tripwireSubtitle}
+                                </ListItem.Subtitle>
+                            </ListItem.Content>
+                            <ListItem.Chevron
+                                color={themeColor('secondaryText')}
+                            />
+                        </ListItem>
                         <ListItem
                             containerStyle={{
                                 backgroundColor: 'transparent'

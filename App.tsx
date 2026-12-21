@@ -135,6 +135,7 @@ import LSP from './views/Settings/LSP';
 import ChannelsSettings from './views/Settings/ChannelsSettings';
 import PostQuantumSettings from './views/Settings/PostQuantumSettings';
 import P2mrSpendLeafSettings from './views/Settings/P2mrSpendLeafSettings';
+import QuantumTripwireSettings from './views/Settings/QuantumTripwireSettings';
 import SetWalletPicture from './views/Settings/SetWalletPicture';
 import ChoosePaymentMethod from './views/ChoosePaymentMethod';
 import NWCConnectionsList from './views/Settings/NostrWalletConnect/NWCConnectionsList';
@@ -1482,6 +1483,12 @@ export default class App extends React.PureComponent {
                                                                 name="P2mrSpendLeafSettings" // @ts-ignore:next-line
                                                                 component={
                                                                     P2mrSpendLeafSettings
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="QuantumTripwireSettings" // @ts-ignore:next-line
+                                                                component={
+                                                                    QuantumTripwireSettings
                                                                 }
                                                             />
                                                             <Stack.Screen

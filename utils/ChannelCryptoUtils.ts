@@ -9,7 +9,8 @@ export const DEFAULT_SHRINCS_ROTATION_THRESHOLD = 32;
 export const PQ_CHANNEL_PROTECTION_TIERS = [
     'hashstone_preferred',
     'pq_hashcover_tree',
-    'pq_triple_bagged'
+    'pq_triple_bagged',
+    'classical'
 ] as const;
 
 export type PqChannelProtectionTier =
@@ -134,6 +135,30 @@ export function getChannelCryptoDisplay(
     if (!cryptoType) return null;
     const key = cryptoType as ChannelCryptoType;
     return CHANNEL_CRYPTO_DISPLAY[key] ?? null;
+}
+
+export function getChannelTierTitle(
+    cryptoType?: ChannelCryptoType | string | null
+): string {
+    switch (cryptoType) {
+        case 'p2mr_hashstone_tree':
+            return 'Double protection';
+        case 'p2mr_hashcover_tree':
+            return 'Lowest fee';
+        case 'p2mr_triple_bagged':
+            return 'Always SHRINCS';
+        case 'p2tr':
+            return 'Classical (Taproot)';
+        case 'p2wsh':
+        case undefined:
+        case null:
+            return 'Classical (SegWit)';
+        default:
+            return (
+                getChannelCryptoDisplay(cryptoType)?.shortBadge ??
+                'Classical (SegWit)'
+            );
+    }
 }
 
 export function isPostQuantumChannelType(

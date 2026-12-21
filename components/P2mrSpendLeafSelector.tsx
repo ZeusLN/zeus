@@ -1,9 +1,11 @@
 import * as React from 'react';
 import { StyleSheet, TouchableOpacity, View } from 'react-native';
 
+import SecurityStrengthIndicator from './SecurityStrengthIndicator';
 import Text from './Text';
 import type { P2mrSpendPath, ShrincsKeyState } from '../ldknode/LdkNode.d';
 import { localeString } from '../utils/LocaleUtils';
+import { getSpendModeSecurityCue } from '../utils/QuantumTripwireUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 export type MultiLeafSpendPath = 'ecc' | 'shrincs';
@@ -25,6 +27,7 @@ interface LeafOption {
     titleKey: string;
     descKey: string;
     badgeKey?: string;
+    badgeTone?: 'highlight' | 'success';
 }
 
 interface P2mrSpendLeafSelectorProps {
@@ -33,6 +36,7 @@ interface P2mrSpendLeafSelectorProps {
     shrincsKeyState?: ShrincsKeyState | null;
     disabled?: boolean;
     showHeader?: boolean;
+    tripwireActive?: boolean;
 }
 
 export default function P2mrSpendLeafSelector({
@@ -40,7 +44,8 @@ export default function P2mrSpendLeafSelector({
     onChange,
     shrincsKeyState,
     disabled = false,
-    showHeader = true
+    showHeader = true,
+    tripwireActive = false
 }: P2mrSpendLeafSelectorProps) {
     const normalizedValue = normalizeMultiLeafSpendPath(value);
 
@@ -49,12 +54,19 @@ export default function P2mrSpendLeafSelector({
             value: 'ecc',
             titleKey: 'views.Send.p2mrSpendLeaf.normalTitle',
             descKey: 'views.Send.p2mrSpendLeaf.normalDesc',
-            badgeKey: 'views.Send.p2mrSpendLeaf.defaultBadge'
+            badgeKey: !tripwireActive
+                ? 'views.Send.p2mrSpendLeaf.defaultBadge'
+                : undefined,
+            badgeTone: 'highlight'
         },
         {
             value: 'shrincs',
             titleKey: 'views.Send.p2mrSpendLeaf.shrincsTitle',
-            descKey: 'views.Send.p2mrSpendLeaf.shrincsDesc'
+            descKey: 'views.Send.p2mrSpendLeaf.shrincsDesc',
+            badgeKey: tripwireActive
+                ? 'views.Channels.protection.recommended'
+                : undefined,
+            badgeTone: 'success'
         }
     ];
 
@@ -132,15 +144,21 @@ export default function P2mrSpendLeafSelector({
                                         <View
                                             style={{
                                                 ...styles.badge,
-                                                borderColor:
-                                                    themeColor('highlight')
+                                                borderColor: themeColor(
+                                                    opt.badgeTone || 'highlight'
+                                                ),
+                                                backgroundColor:
+                                                    opt.badgeTone === 'success'
+                                                        ? 'rgba(63, 175, 104, 0.14)'
+                                                        : 'rgba(255, 169, 0, 0.14)'
                                             }}
                                         >
                                             <Text
                                                 style={{
                                                     ...styles.badgeText,
                                                     color: themeColor(
-                                                        'highlight'
+                                                        opt.badgeTone ||
+                                                            'highlight'
                                                     )
                                                 }}
                                             >
@@ -149,6 +167,13 @@ export default function P2mrSpendLeafSelector({
                                         </View>
                                     )}
                                 </View>
+                                <SecurityStrengthIndicator
+                                    cue={getSpendModeSecurityCue(
+                                        opt.value,
+                                        tripwireActive
+                                    )}
+                                    testID={`spend-mode-security-cue-${opt.value}`}
+                                />
                                 <Text
                                     style={{
                                         ...styles.description,

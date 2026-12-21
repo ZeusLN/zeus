@@ -1,3 +1,26 @@
+jest.mock('@rneui/themed', () => ({ Icon: 'Icon' }));
+jest.mock('../../utils/TorUtils', () => ({
+    doTorRequest: jest.fn(),
+    RequestMethod: { GET: 'get' }
+}));
+jest.mock('../../components/ModalBox', () => {
+    const ReactLib = require('react');
+    const { View } = require('react-native');
+    return function MockModalBox({ isOpen, children }: any) {
+        return isOpen ? ReactLib.createElement(View, null, children) : null;
+    };
+});
+jest.mock('../../components/Button', () => {
+    const ReactLib = require('react');
+    const { TouchableOpacity, Text } = require('react-native');
+    return (props: any) =>
+        ReactLib.createElement(
+            TouchableOpacity,
+            { onPress: props.onPress },
+            ReactLib.createElement(Text, null, props.title)
+        );
+});
+
 import React from 'react';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 
@@ -44,12 +67,14 @@ jest.mock('../../utils/ThemeUtils', () => ({
 jest.mock('../../utils/LocaleUtils', () => ({
     localeString: (key: string) => {
         const map: Record<string, string> = {
-            'views.Send.p2mrSpendLeaf.defaultBadge': 'Default',
+            'views.Settings.PostQuantum.discouragedBadge': 'Discouraged',
             'views.Channels.protection.recommended': 'Recommended',
             'views.Receive.addressType': 'Choose address type',
             'views.Receive.p2wkhKey': 'SegWit (P2WKH)',
             'views.Receive.p2wkhDescription':
                 'A more modern address type that saves on fees.',
+            'views.Receive.p2wkhTestPeriodNote':
+                'Available during the test period only. This option will be disabled upon release.',
             'views.Receive.p2mrKey': 'Double protection (P2MR)',
             'views.Receive.p2mrDescription':
                 '(secp256k1 + P-521) OR SHRINCS (BIP 360 P2MR).',
@@ -75,10 +100,10 @@ describe('AddressTypeSettings', () => {
         jest.clearAllMocks();
     });
 
-    it('renders all 4 SHRINCSnet address options with SegWit selected by default', async () => {
+    it('renders all 4 SHRINCSnet address options with Double protection selected by default and SegWit marked Discouraged', async () => {
         const navigation: any = { goBack: jest.fn(), navigate: jest.fn() };
         const settingsStore: any = {
-            settings: { invoices: { addressType: '0' } },
+            settings: { invoices: { addressType: '0' }, postQuantum: {} },
             updateSettingsGroup: jest.fn().mockResolvedValue(undefined)
         };
 
@@ -90,19 +115,29 @@ describe('AddressTypeSettings', () => {
         );
 
         expect(getByText('Choose address type')).toBeTruthy();
-        expect(getByTestId('address-type-option-0')).toBeTruthy();
         expect(getByTestId('address-type-option-5')).toBeTruthy();
         expect(getByTestId('address-type-option-7')).toBeTruthy();
         expect(getByTestId('address-type-option-6')).toBeTruthy();
+        expect(getByTestId('address-type-option-0')).toBeTruthy();
+        expect(getByText('Recommended')).toBeTruthy();
+        expect(getByText('Discouraged')).toBeTruthy();
         expect(
-            getByTestId('address-type-option-0').props.accessibilityState
+            getByText(
+                'Available during the test period only. This option will be disabled upon release.'
+            )
+        ).toBeTruthy();
+        expect(
+            getByTestId('address-type-option-5').props.accessibilityState
         ).toEqual({ checked: true });
     });
 
-    it('persists default address type when opened from InvoicesSettings', async () => {
+    it('persists SHRINCSnet address type to postQuantum settings when opened from InvoicesSettings', async () => {
         const navigation: any = { goBack: jest.fn(), navigate: jest.fn() };
         const settingsStore: any = {
-            settings: { invoices: { addressType: '0' } },
+            settings: {
+                invoices: { addressType: '0' },
+                postQuantum: { addressType: '5' }
+            },
             updateSettingsGroup: jest.fn().mockResolvedValue(undefined)
         };
 
@@ -113,7 +148,7 @@ describe('AddressTypeSettings', () => {
                     key: 'AddressTypeSettings',
                     name: 'AddressTypeSettings',
                     params: {
-                        selectedAddressType: '0',
+                        selectedAddressType: '5',
                         persistToSettings: true
                     }
                 }}
@@ -121,12 +156,12 @@ describe('AddressTypeSettings', () => {
             />
         );
 
-        fireEvent.press(getByTestId('address-type-option-5'));
+        fireEvent.press(getByTestId('address-type-option-6'));
 
         await waitFor(() => {
             expect(settingsStore.updateSettingsGroup).toHaveBeenCalledWith(
-                'invoices',
-                { addressType: '5' }
+                'postQuantum',
+                { addressType: '6' }
             );
             expect(navigation.goBack).toHaveBeenCalledTimes(1);
         });
@@ -165,6 +200,52 @@ describe('AddressTypeSettings', () => {
                 params: { selectedAddressType: '7' },
                 merge: true
             });
+        });
+    });
+
+    it('shifts Recommended to Always SHRINCS and prompts Are you sure for weakened address types when tripwire is active', async () => {
+        const navigation: any = { goBack: jest.fn(), navigate: jest.fn() };
+        const settingsStore: any = {
+            settings: {
+                invoices: { addressType: '0' },
+                postQuantum: {
+                    addressType: '6',
+                    tripwireEnabled: true,
+                    tripwireSimulatedActive: true
+                }
+            },
+            updateSettingsGroup: jest.fn().mockResolvedValue(undefined)
+        };
+
+        const { getByTestId, getByText, queryByTestId } = await render(
+            <AddressTypeSettings
+                navigation={navigation}
+                route={{
+                    key: 'AddressTypeSettings',
+                    name: 'AddressTypeSettings',
+                    params: {}
+                }}
+                SettingsStore={settingsStore}
+            />
+        );
+
+        expect(getByTestId('address-security-cue-6')).toBeTruthy();
+
+        await fireEvent.press(getByTestId('address-type-option-0'));
+        expect(settingsStore.updateSettingsGroup).not.toHaveBeenCalled();
+        expect(getByTestId('address-weakened-confirm-modal')).toBeTruthy();
+
+        await fireEvent.press(
+            getByText(
+                'views.Settings.PostQuantum.tripwire.confirmProceedAnyway'
+            )
+        );
+        await waitFor(() => {
+            expect(settingsStore.updateSettingsGroup).toHaveBeenCalledWith(
+                'postQuantum',
+                { addressType: '0' }
+            );
+            expect(queryByTestId('address-weakened-confirm-modal')).toBeNull();
         });
     });
 });

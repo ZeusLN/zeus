@@ -1,3 +1,25 @@
+jest.mock('@rneui/themed', () => ({ Icon: 'Icon' }));
+jest.mock('../../utils/TorUtils', () => ({
+    doTorRequest: jest.fn(),
+    RequestMethod: { GET: 'get' }
+}));
+jest.mock('../../components/ModalBox', () => {
+    const ReactLib = require('react');
+    const { View } = require('react-native');
+    return function MockModalBox({ isOpen, children }: any) {
+        return isOpen ? ReactLib.createElement(View, null, children) : null;
+    };
+});
+jest.mock('../../components/Button', () => {
+    const ReactLib = require('react');
+    const { TouchableOpacity, Text } = require('react-native');
+    return (props: any) =>
+        ReactLib.createElement(
+            TouchableOpacity,
+            { onPress: props.onPress },
+            ReactLib.createElement(Text, null, props.title)
+        );
+});
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component

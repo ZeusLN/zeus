@@ -185,7 +185,8 @@ describe('SettingsStore DEFAULT_SETTINGS', () => {
         'lightningAddress',
         'bolt12Address',
         'ecash',
-        'networking'
+        'networking',
+        'postQuantum'
     ];
 
     it('has exactly the expected object-valued top-level groups', () => {

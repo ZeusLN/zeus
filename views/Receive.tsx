@@ -43,6 +43,9 @@ import LoadingIndicator from '../components/LoadingIndicator';
 import PaidIndicator from '../components/PaidIndicator';
 import { Row } from '../components/layout/Row';
 import Screen from '../components/Screen';
+import SecurityStrengthIndicator, {
+    resolveSecurityCueColor
+} from '../components/SecurityStrengthIndicator';
 import SuccessAnimation from '../components/SuccessAnimation';
 import {
     SuccessMessage,
@@ -77,6 +80,10 @@ import { localeString } from '../utils/LocaleUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { toWalletrpcAddressTypeName } from '../utils/LndUtils';
 import { isNfcWithdraw, scanNfcTag } from '../utils/NFCUtils';
+import {
+    getAddressSecurityCue,
+    isTripwireEffectiveActive
+} from '../utils/QuantumTripwireUtils';
 import { themeColor } from '../utils/ThemeUtils';
 import { numberWithCommas, roundUpToWholeSats } from '../utils/UnitsUtils';
 import { buildOnChainUri, buildUnifiedUri } from '../utils/Bip21Utils';
@@ -315,16 +322,18 @@ export default class Receive extends React.Component<
     private getAddressType = (): string => {
         const { route, SettingsStore } = this.props;
         const { settings } = SettingsStore;
+        if (BackendUtils.supportsP2mr()) {
+            const configured =
+                route.params?.addressType || settings?.postQuantum?.addressType;
+            return configured === '5' ||
+                configured === '7' ||
+                configured === '6' ||
+                configured === '0'
+                ? configured
+                : '5';
+        }
         const configured =
             route.params?.addressType || settings?.invoices?.addressType;
-        if (BackendUtils.supportsP2mr()) {
-            return configured === '0' ||
-                configured === '5' ||
-                configured === '7' ||
-                configured === '6'
-                ? configured
-                : '0';
-        }
         if (configured === '5' || configured === '7' || configured === '6') {
             return '0';
         }
@@ -2046,31 +2055,96 @@ export default class Receive extends React.Component<
                                             !belowDustLimit &&
                                             btcAddress &&
                                             !creatingInvoice && (
-                                                <CollapsedQR
-                                                    value={btcAddress}
-                                                    copyValue={
-                                                        btcAddressCopyValue
-                                                    }
-                                                    expanded
-                                                    textBottom
-                                                    truncateLongValue
-                                                    logo={
-                                                        themeColor(
-                                                            'invertQrIcons'
-                                                        )
-                                                            ? OnChainIconWhite
-                                                            : OnChainIcon
-                                                    }
-                                                    nfcSupported={nfcSupported}
-                                                    satAmount={
-                                                        Number(satAmount) > 0
-                                                            ? roundUpToWholeSats(
-                                                                  satAmount
-                                                              )
-                                                            : undefined
-                                                    }
-                                                    displayAmount
-                                                />
+                                                <>
+                                                    {BackendUtils.supportsP2mr() &&
+                                                        (() => {
+                                                            const cue =
+                                                                getAddressSecurityCue(
+                                                                    addressType,
+                                                                    isTripwireEffectiveActive(
+                                                                        settings?.postQuantum
+                                                                    )
+                                                                );
+                                                            const cueColor =
+                                                                resolveSecurityCueColor(
+                                                                    cue.tone
+                                                                );
+                                                            const canSwitch =
+                                                                BackendUtils.supportsAddressTypeSelection() &&
+                                                                account ===
+                                                                    'default';
+                                                            return (
+                                                                <TouchableOpacity
+                                                                    testID="receive-onchain-security-badge"
+                                                                    disabled={
+                                                                        !canSwitch
+                                                                    }
+                                                                    activeOpacity={
+                                                                        0.75
+                                                                    }
+                                                                    onPress={() =>
+                                                                        navigation.navigate(
+                                                                            'AddressTypeSettings',
+                                                                            {
+                                                                                selectedAddressType:
+                                                                                    addressType,
+                                                                                persistToSettings:
+                                                                                    false,
+                                                                                returnTo:
+                                                                                    'Receive'
+                                                                            }
+                                                                        )
+                                                                    }
+                                                                    style={[
+                                                                        styles.securityBadge,
+                                                                        {
+                                                                            backgroundColor:
+                                                                                themeColor(
+                                                                                    'secondary'
+                                                                                ),
+                                                                            borderColor:
+                                                                                cueColor
+                                                                        }
+                                                                    ]}
+                                                                >
+                                                                    <SecurityStrengthIndicator
+                                                                        cue={
+                                                                            cue
+                                                                        }
+                                                                        compact
+                                                                    />
+                                                                </TouchableOpacity>
+                                                            );
+                                                        })()}
+                                                    <CollapsedQR
+                                                        value={btcAddress}
+                                                        copyValue={
+                                                            btcAddressCopyValue
+                                                        }
+                                                        expanded
+                                                        textBottom
+                                                        truncateLongValue
+                                                        logo={
+                                                            themeColor(
+                                                                'invertQrIcons'
+                                                            )
+                                                                ? OnChainIconWhite
+                                                                : OnChainIcon
+                                                        }
+                                                        nfcSupported={
+                                                            nfcSupported
+                                                        }
+                                                        satAmount={
+                                                            Number(satAmount) >
+                                                            0
+                                                                ? roundUpToWholeSats(
+                                                                      satAmount
+                                                                  )
+                                                                : undefined
+                                                        }
+                                                        displayAmount
+                                                    />
+                                                </>
                                             )}
 
                                         {selectedIndex == 3 &&
@@ -3257,5 +3331,14 @@ const styles = StyleSheet.create({
     },
     secondaryText: {
         fontFamily: 'Roboto-Regular'
+    },
+    securityBadge: {
+        alignSelf: 'center',
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        marginTop: 8,
+        marginBottom: 4
     }
 });

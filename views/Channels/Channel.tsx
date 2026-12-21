@@ -10,6 +10,12 @@ import { duration } from 'moment';
 
 import Channel from '../../models/Channel';
 import ClosedChannel from '../../models/ClosedChannel';
+import WeakenedSettingConfirmModal from '../../components/Modals/WeakenedSettingConfirmModal';
+import {
+    getChannelCryptoSecurityCue,
+    isCloseLeafWeakened,
+    isTripwireEffectiveActive
+} from '../../utils/QuantumTripwireUtils';
 import Contact from '../../models/Contact';
 
 import Amount from '../../components/Amount';
@@ -22,6 +28,9 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import OnchainFeeInput from '../../components/OnchainFeeInput';
 import { Row } from '../../components/layout/Row';
 import Screen from '../../components/Screen';
+import SecurityStrengthIndicator, {
+    resolveSecurityCueColor
+} from '../../components/SecurityStrengthIndicator';
 import {
     ErrorMessage,
     WarningMessage
@@ -36,6 +45,7 @@ import PrivacyUtils from '../../utils/PrivacyUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import {
+    getChannelTierTitle,
     isMultiLeafChannelCryptoType,
     needsShrincsFundingRotation,
     usesShrincsFundingKey
@@ -78,6 +88,7 @@ interface ChannelState {
     satPerByte: string;
     forceCloseChannel: boolean;
     closeSpendLeaf: 'normal' | 'shrincs';
+    pendingWeakenedCloseLeaf: 'normal' | null;
     deliveryAddress: string;
     aliasToggle: boolean;
     channel: Channel;
@@ -101,11 +112,16 @@ export default class ChannelView extends React.Component<
         const { route, ChannelsStore } = props;
         const channel = route.params?.channel;
 
+        const tripwireActive = isTripwireEffectiveActive(
+            props.SettingsStore?.settings?.postQuantum
+        );
+
         this.state = {
             confirmCloseChannel: false,
             satPerByte: '',
             forceCloseChannel: false,
-            closeSpendLeaf: 'normal',
+            closeSpendLeaf: tripwireActive ? 'shrincs' : 'normal',
+            pendingWeakenedCloseLeaf: null,
             deliveryAddress: '',
             aliasToggle: false,
             channel
@@ -419,6 +435,52 @@ export default class ChannelView extends React.Component<
                             )}
                             {remotePubkey &&
                                 this.renderContactLink(remotePubkey)}
+                            {(BackendUtils.supportsP2mr() || isPostQuantum) &&
+                                (() => {
+                                    const tripwireActive =
+                                        isTripwireEffectiveActive(
+                                            SettingsStore.settings?.postQuantum
+                                        );
+                                    const cue = getChannelCryptoSecurityCue(
+                                        channel_crypto_type,
+                                        tripwireActive
+                                    );
+                                    const cueColor = resolveSecurityCueColor(
+                                        cue.tone
+                                    );
+                                    const tierTitle =
+                                        getChannelTierTitle(
+                                            channel_crypto_type
+                                        );
+                                    return (
+                                        <View
+                                            testID="channel-detail-security-badge"
+                                            style={[
+                                                styles.securityBadgeCard,
+                                                {
+                                                    backgroundColor:
+                                                        themeColor('secondary'),
+                                                    borderColor: cueColor
+                                                }
+                                            ]}
+                                        >
+                                            <Text
+                                                style={{
+                                                    ...styles.securityBadgeTitle,
+                                                    color: themeColor('text')
+                                                }}
+                                            >
+                                                {is_truc
+                                                    ? `${tierTitle} · TRUC v3`
+                                                    : tierTitle}
+                                            </Text>
+                                            <SecurityStrengthIndicator
+                                                cue={cue}
+                                                compact
+                                            />
+                                        </View>
+                                    );
+                                })()}
                         </View>
                         <View style={{ height: 40 }}>
                             <BalanceSlider
@@ -749,7 +811,19 @@ export default class ChannelView extends React.Component<
                                         ? `${channelCryptoDetailLabel} (TRUC v3)`
                                         : channelCryptoDetailLabel
                                 }
-                                color={isPostQuantum ? '#7b61ff' : undefined}
+                                color={
+                                    BackendUtils.supportsP2mr() || isPostQuantum
+                                        ? resolveSecurityCueColor(
+                                              getChannelCryptoSecurityCue(
+                                                  channel_crypto_type,
+                                                  isTripwireEffectiveActive(
+                                                      SettingsStore.settings
+                                                          ?.postQuantum
+                                                  )
+                                              ).tone
+                                          )
+                                        : undefined
+                                }
                             />
                         )}
                         {(isPostQuantum || (funding_gen ?? 0) > 0) && (
@@ -1324,11 +1398,32 @@ export default class ChannelView extends React.Component<
                                                         .closeSpendLeaf ===
                                                     'normal'
                                             }}
-                                            onPress={() =>
+                                            onPress={() => {
+                                                const tripwireActive =
+                                                    isTripwireEffectiveActive(
+                                                        this.props.SettingsStore
+                                                            .settings
+                                                            ?.postQuantum
+                                                    );
+                                                if (
+                                                    tripwireActive &&
+                                                    isCloseLeafWeakened(
+                                                        'normal'
+                                                    ) &&
+                                                    this.state
+                                                        .closeSpendLeaf !==
+                                                        'normal'
+                                                ) {
+                                                    this.setState({
+                                                        pendingWeakenedCloseLeaf:
+                                                            'normal'
+                                                    });
+                                                    return;
+                                                }
                                                 this.setState({
                                                     closeSpendLeaf: 'normal'
-                                                })
-                                            }
+                                                });
+                                            }}
                                             style={{
                                                 backgroundColor:
                                                     themeColor('secondary'),
@@ -1361,11 +1456,18 @@ export default class ChannelView extends React.Component<
                                                     marginBottom: 4
                                                 }}
                                             >
-                                                {`${localeString(
-                                                    'views.Channel.closeSpendLeaf.normalTitle'
-                                                )} (${localeString(
-                                                    'views.Channel.closeSpendLeaf.defaultBadge'
-                                                )})`}
+                                                {isTripwireEffectiveActive(
+                                                    this.props.SettingsStore
+                                                        .settings?.postQuantum
+                                                )
+                                                    ? localeString(
+                                                          'views.Channel.closeSpendLeaf.normalTitle'
+                                                      )
+                                                    : `${localeString(
+                                                          'views.Channel.closeSpendLeaf.normalTitle'
+                                                      )} (${localeString(
+                                                          'views.Channel.closeSpendLeaf.defaultBadge'
+                                                      )})`}
                                             </Text>
                                             <Text
                                                 style={{
@@ -1431,9 +1533,18 @@ export default class ChannelView extends React.Component<
                                                     marginBottom: 4
                                                 }}
                                             >
-                                                {localeString(
-                                                    'views.Channel.closeSpendLeaf.shrincsTitle'
-                                                )}
+                                                {isTripwireEffectiveActive(
+                                                    this.props.SettingsStore
+                                                        .settings?.postQuantum
+                                                )
+                                                    ? `${localeString(
+                                                          'views.Channel.closeSpendLeaf.shrincsTitle'
+                                                      )} (${localeString(
+                                                          'views.Channels.protection.recommended'
+                                                      )})`
+                                                    : localeString(
+                                                          'views.Channel.closeSpendLeaf.shrincsTitle'
+                                                      )}
                                             </Text>
                                             <Text
                                                 style={{
@@ -1475,6 +1586,30 @@ export default class ChannelView extends React.Component<
                                                 )}
                                             />
                                         )}
+                                        <WeakenedSettingConfirmModal
+                                            isOpen={
+                                                this.state
+                                                    .pendingWeakenedCloseLeaf !==
+                                                null
+                                            }
+                                            testID="close-leaf-weakened-confirm-modal"
+                                            message={localeString(
+                                                'views.Settings.PostQuantum.tripwire.weakenedCloseLeafBody'
+                                            )}
+                                            onCancel={() =>
+                                                this.setState({
+                                                    pendingWeakenedCloseLeaf:
+                                                        null
+                                                })
+                                            }
+                                            onConfirm={() =>
+                                                this.setState({
+                                                    pendingWeakenedCloseLeaf:
+                                                        null,
+                                                    closeSpendLeaf: 'normal'
+                                                })
+                                            }
+                                        />
                                     </View>
                                 )}
                                 {BackendUtils.supportsForceClose() && (
@@ -1664,5 +1799,18 @@ const styles = StyleSheet.create({
     },
     tappableRowText: {
         fontSize: 16
+    },
+    securityBadgeCard: {
+        alignItems: 'center',
+        borderWidth: 1,
+        borderRadius: 14,
+        paddingHorizontal: 16,
+        paddingVertical: 8,
+        marginBottom: 16
+    },
+    securityBadgeTitle: {
+        fontFamily: 'Roboto-Bold',
+        fontSize: 13,
+        marginBottom: 4
     }
 });

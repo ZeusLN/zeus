@@ -5,6 +5,7 @@ import {
     formatPqOnionMode,
     formatPqTransportMode,
     getChannelCryptoDisplay,
+    getChannelTierTitle,
     isMultiLeafChannelCryptoType,
     isPostQuantumChannelType,
     needsShrincsFundingRotation,
@@ -53,13 +54,26 @@ describe('ChannelCryptoUtils', () => {
 
         expect(getChannelCryptoDisplay(undefined)).toBeNull();
         expect(getChannelCryptoDisplay('unknown_type')).toBeNull();
+
+        expect(getChannelTierTitle('p2mr_hashstone_tree')).toBe(
+            'Double protection'
+        );
+        expect(getChannelTierTitle('p2mr_hashcover_tree')).toBe('Lowest fee');
+        expect(getChannelTierTitle('p2mr_triple_bagged')).toBe(
+            'Always SHRINCS'
+        );
+        expect(getChannelTierTitle('p2wsh')).toBe('Classical (SegWit)');
+        expect(getChannelTierTitle('p2tr')).toBe('Classical (Taproot)');
+        expect(getChannelTierTitle('p2mr_hybrid')).toBe('PQ Hybrid');
+        expect(getChannelTierTitle(undefined)).toBe('Classical (SegWit)');
     });
 
     it('identifies multi-leaf channel types and normalizes channel protection tiers', () => {
         expect(PQ_CHANNEL_PROTECTION_TIERS).toEqual([
             'hashstone_preferred',
             'pq_hashcover_tree',
-            'pq_triple_bagged'
+            'pq_triple_bagged',
+            'classical'
         ]);
         expect(DEFAULT_PQ_CHANNEL_POLICY).toBe('hashstone_preferred');
         expect(normalizePqChannelPolicy(undefined)).toBe('hashstone_preferred');
@@ -70,6 +84,7 @@ describe('ChannelCryptoUtils', () => {
         expect(normalizePqChannelPolicy('pq_triple_bagged')).toBe(
             'pq_triple_bagged'
         );
+        expect(normalizePqChannelPolicy('classical')).toBe('classical');
 
         expect(isMultiLeafChannelCryptoType('p2mr_hashstone_tree')).toBe(true);
         expect(isMultiLeafChannelCryptoType('p2mr_hashcover_tree')).toBe(true);
