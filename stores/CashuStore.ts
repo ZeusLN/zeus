@@ -2348,7 +2348,7 @@ export default class CashuStore {
      * offline send's pending record survives the throw and is promoted at
      * next startup.
      */
-    private recordSentToken = async (nodeDir: string, token: CashuToken) => {
+    private persistSentToken = async (nodeDir: string, token: CashuToken) => {
         const sentKey = `${nodeDir}-cashu-sent-tokens`;
         if (this.getNodeDir() === nodeDir && this.sentTokens) {
             if (
@@ -2494,7 +2494,7 @@ export default class CashuStore {
                         continue;
                     }
 
-                    await this.recordSentToken(
+                    await this.persistSentToken(
                         nodeDir,
                         new CashuToken({
                             mint: record.mintUrl,
@@ -8430,7 +8430,8 @@ export default class CashuStore {
     private recordSentToken = async (
         mintUrl: string,
         cdkToken: CDKToken,
-        memo?: string
+        memo?: string,
+        nodeDir?: string
     ): Promise<CashuToken> => {
         const decoded = new CashuToken({
             mint: mintUrl,
@@ -8444,11 +8445,7 @@ export default class CashuStore {
             value: cdkToken.value
         });
 
-        this.sentTokens?.push(decoded);
-        await Storage.setItem(
-            `${this.getNodeDir()}-cashu-sent-tokens`,
-            this.sentTokens
-        );
+        await this.persistSentToken(nodeDir ?? this.getNodeDir(), decoded);
 
         return decoded;
     };
@@ -8571,20 +8568,13 @@ export default class CashuStore {
 
             const token = cdkToken.encoded;
 
-            const decoded = new CashuToken({
-                mint: mintUrl,
-                memo,
-                unit: 'sat',
-                sent: true,
-                proofs: cdkToken.proofs,
-                encodedToken: token,
-                created_at: Date.now() / 1000,
-                spent: false,
-                value: cdkToken.value
-            });
-
             // Record sent token activity
-            await this.recordSentToken(nodeDir, decoded);
+            const decoded = await this.recordSentToken(
+                mintUrl,
+                cdkToken,
+                memo,
+                nodeDir
+            );
 
             // The token is now durably recorded; drop the offline pending
             // record. Must never fail the send at this point: a leftover
