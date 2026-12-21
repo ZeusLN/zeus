@@ -9,7 +9,7 @@ import BaseModel from './BaseModel';
 import Swap, { SwapType } from './Swap';
 
 class Sample extends BaseModel {
-    label: string;
+    declare label: string;
 
     @computed get summary(): string {
         return `summary:${this.label}`;

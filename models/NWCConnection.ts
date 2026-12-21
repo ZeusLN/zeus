@@ -123,14 +123,14 @@ const BUDGET_RENEWAL_MS = {
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
 export default class NWCConnection extends BaseModel {
-    id: string;
+    declare id: string;
     @observable name: string;
     @observable icon?: any;
     @observable description?: string;
-    pubkey: string;
-    relayUrl: string;
+    declare pubkey: string;
+    declare relayUrl: string;
     @observable permissions: Nip47Method[];
-    createdAt: Date;
+    declare createdAt: Date;
     @observable lastUsed?: Date;
     @observable totalSpendSats: number;
     @observable maxAmountSats?: number;
@@ -146,7 +146,7 @@ export default class NWCConnection extends BaseModel {
     @observable implementation: Implementations;
     // NostrConnectUtils.getWalletConfigId of the wallet config that last
     // loaded this connection
-    walletConfigId?: string;
+    declare walletConfigId?: string;
     @observable metadata?: any;
     @observable activity: ConnectionActivity[] = [];
     @observable private _warningTypes: ConnectionWarningType[] = [];
