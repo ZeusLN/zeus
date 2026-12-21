@@ -78,6 +78,7 @@ import { protectedNavigation } from '../../utils/NavigationUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { isLiquidGlassEnabled } from '../../utils/LiquidGlassUtils';
+import { getWalletTabAccessibilityLabel } from '../../utils/WalletTabUtils';
 import { restartNeeded } from '../../utils/RestartUtils';
 import WalletRefreshRunner from '../../utils/WalletRefreshRunner';
 
@@ -2087,14 +2088,19 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                               'Keypad'
                                     }
                                     backBehavior="none"
-                                    screenOptions={({ route }: any) =>
-                                        nativeTabs
+                                    screenOptions={({ route }: any) => {
+                                        const tabBarAccessibilityLabel =
+                                            getWalletTabAccessibilityLabel(
+                                                route.name
+                                            );
+                                        return nativeTabs
                                             ? {
                                                   headerShown: false,
                                                   tabBarActiveTintColor: error
                                                       ? themeColor('error')
                                                       : themeColor('text'),
                                                   tabBarLabel: '',
+                                                  tabBarAccessibilityLabel,
                                                   tabBarIcon: ({
                                                       focused
                                                   }: {
@@ -2108,6 +2114,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                                       'onScrollDown'
                                               }
                                             : {
+                                                  tabBarAccessibilityLabel,
                                                   tabBarIcon: ({
                                                       color
                                                   }: {
@@ -2204,8 +2211,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                                       Platform.OS === 'android'
                                                           ? 'shift'
                                                           : undefined
-                                              }
-                                    }
+                                              };
+                                    }}
                                 >
                                     {!isChannelMigrating && posView ? (
                                         <Tab.Screen name="Products">
