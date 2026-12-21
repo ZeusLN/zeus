@@ -34,6 +34,7 @@ jest.mock('../stores/SettingsStore', () => ({
     ]
 }));
 
+import { sleep } from './SleepUtils';
 import {
     BITCOIN_MAINNET_P2P_PORT,
     BITCOIN_TESTNET_P2P_PORT,
@@ -303,6 +304,37 @@ describe('NeutrinoPeersUtils', () => {
             expect(neutrinoKitStatusMock).toHaveBeenCalledTimes(1);
         });
 
+        it.each([
+            ['the next poll would land on the deadline', 3000, 3],
+            ['the sleep wakes past the deadline', 5000, 2]
+        ])(
+            'makes no status call with no time left when %s',
+            async (_, slept, calls) => {
+                let now = 0;
+                const clock = jest
+                    .spyOn(Date, 'now')
+                    .mockImplementation(() => now);
+                (sleep as jest.Mock)
+                    .mockClear()
+                    .mockImplementation(async () => {
+                        now += slept;
+                    });
+                neutrinoKitStatusMock.mockResolvedValue({ peers: [] });
+
+                try {
+                    await expect(
+                        waitForNeutrinoPeers(() => true, 9000, 3000)
+                    ).resolves.toEqual([]);
+
+                    expect(neutrinoKitStatusMock).toHaveBeenCalledTimes(calls);
+                    expect(sleep).toHaveBeenCalledTimes(2);
+                } finally {
+                    clock.mockRestore();
+                    (sleep as jest.Mock).mockResolvedValue(undefined);
+                }
+            }
+        );
+
         it('gives up at the deadline when the status call never settles', async () => {
             jest.useFakeTimers();
             try {
@@ -547,6 +579,18 @@ describe('NeutrinoPeersUtils', () => {
             expect(settingsStore.updateSettings).toHaveBeenCalledWith(
                 expect.objectContaining({ dontAllowOtherPeersMainnet: false })
             );
+        });
+
+        it('stores the peer restriction under the testnet flag on testnet', async () => {
+            mockFetch.mockResolvedValue({ ok: true });
+
+            await optimizeNeutrinoPeers(true);
+
+            const [update] = (settingsStore.updateSettings as jest.Mock).mock
+                .calls[0];
+            expect(update).toHaveProperty('dontAllowOtherPeersTestnet', false);
+            expect(update).not.toHaveProperty('dontAllowOtherPeersMainnet');
+            expect(update).not.toHaveProperty('dontAllowOtherPeers');
         });
 
         it('never probes the mainnet secondary lists on testnet', async () => {

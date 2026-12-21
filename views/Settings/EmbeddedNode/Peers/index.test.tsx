@@ -116,4 +116,30 @@ describe('Peers Screen', () => {
             )
         ).toBeTruthy();
     });
+
+    it.each([
+        ['Mainnet', true, false, 'Not allowing'],
+        ['Mainnet', false, true, 'Allowing'],
+        ['Testnet', false, true, 'Not allowing'],
+        ['Testnet', true, false, 'Allowing']
+    ])(
+        'on %s with mainnet %s and testnet %s says "%s connections"',
+        async (network, mainnet, testnet, says) => {
+            await renderPeers(
+                {
+                    neutrinoPeersMainnet: [1],
+                    neutrinoPeersTestnet: [1],
+                    dontAllowOtherPeersMainnet: mainnet,
+                    dontAllowOtherPeersTestnet: testnet
+                },
+                network
+            );
+
+            expect(
+                screen.getByText(
+                    `Peers selected: 1. ${says} connections to other peers.`
+                )
+            ).toBeTruthy();
+        }
+    );
 });

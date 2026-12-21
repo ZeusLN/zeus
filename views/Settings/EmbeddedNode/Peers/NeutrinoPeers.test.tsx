@@ -33,6 +33,7 @@ jest.mock('../../../../utils/RestartUtils', () => ({
 }));
 jest.mock('../../../../utils/ThemeUtils', () => ({ themeColor: () => '' }));
 
+import { Alert } from 'react-native';
 import NeutrinoPeers from './NeutrinoPeers';
 import { optimizeNeutrinoPeers } from '../../../../utils/NeutrinoPeersUtils';
 import { restartNeeded } from '../../../../utils/RestartUtils';
@@ -41,18 +42,21 @@ const optimizeMock = optimizeNeutrinoPeers as jest.Mock;
 
 const OPTIMIZE = 'views.Settings.EmbeddedNode.NeutrinoPeers.optimize';
 
-const find = (node: any): any => {
-    if (Array.isArray(node)) return node.map(find).find(Boolean);
+const findWhere = (node: any, matches: (node: any) => boolean): any => {
+    if (Array.isArray(node))
+        return node.map((child) => findWhere(child, matches)).find(Boolean);
     if (!node?.props) return undefined;
-    if (node.props.title === OPTIMIZE) return node;
-    return find(Object.values(node.props));
+    if (matches(node)) return node;
+    return findWhere(Object.values(node.props), matches);
 };
+const find = (node: any) => findWhere(node, (n) => n.props.title === OPTIMIZE);
 
-const setup = (after: any, network: string = 'Mainnet') => {
+const setup = (after: any, network: string = 'Mainnet', initial: any = {}) => {
     let settings: any = {
         neutrinoPeersMainnet: ['a', 'b'],
         neutrinoPeersTestnet: ['t'],
-        dontAllowOtherPeers: true
+        dontAllowOtherPeers: true,
+        ...initial
     };
     const SettingsStore = {
         settings,
@@ -69,7 +73,17 @@ const setup = (after: any, network: string = 'Mainnet') => {
     } as any);
     view.setState = (patch: any) => Object.assign(view.state, patch);
     const press = () => find(view.render()).props.onPress();
-    return { view, press };
+    const toggle = () =>
+        findWhere(
+            view.render(),
+            (n) => n.type === 'Switch'
+        ).props.onValueChange();
+    const reset = () =>
+        findWhere(
+            view.render(),
+            (n) => n.props.title === 'general.reset'
+        ).props.onPress();
+    return { view, press, toggle, reset, SettingsStore };
 };
 
 describe('NeutrinoPeers Optimize', () => {
@@ -82,7 +96,7 @@ describe('NeutrinoPeers Optimize', () => {
         ['the same peers', { neutrinoPeersMainnet: ['a', 'b'] }, 0],
         ['a new order', { neutrinoPeersMainnet: ['b', 'a'] }, 0],
         ['other peers', { neutrinoPeersMainnet: ['a', 'c'] }, 1],
-        ['only the flag changed', { dontAllowOtherPeers: false }, 1]
+        ['only the flag changed', { dontAllowOtherPeersMainnet: false }, 1]
     ])('with %s asks for a restart %#', async (_, after, restarts) => {
         const { view, press } = setup(after);
 
@@ -90,13 +104,15 @@ describe('NeutrinoPeers Optimize', () => {
 
         expect(restartNeeded).toHaveBeenCalledTimes(restarts);
         expect(view.state.dontAllowOtherPeers).toBe(
-            (after as any).dontAllowOtherPeers ?? true
+            (after as any).dontAllowOtherPeersMainnet ?? true
         );
     });
 
     it.each([
         ['testnet peers changed', { neutrinoPeersTestnet: ['u'] }, 1],
-        ['mainnet peers changed', { neutrinoPeersMainnet: ['c'] }, 0]
+        ['mainnet peers changed', { neutrinoPeersMainnet: ['c'] }, 0],
+        ['its flag changed', { dontAllowOtherPeersTestnet: false }, 1],
+        ['the mainnet flag changed', { dontAllowOtherPeersMainnet: false }, 0]
     ])(
         'on testnet with %s asks for a restart %#',
         async (_, after, restarts) => {
@@ -136,5 +152,45 @@ describe('NeutrinoPeers Optimize', () => {
         await Promise.all([press(), press()]);
 
         expect(optimizeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not optimize under embedded Tor, and says why', async () => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const { press } = setup({}, 'Mainnet', { embeddedTor: true });
+
+        await press();
+
+        expect(alert).toHaveBeenCalledWith(
+            OPTIMIZE,
+            'views.Settings.EmbeddedNode.NeutrinoPeers.optimizeTor'
+        );
+        expect(optimizeMock).not.toHaveBeenCalled();
+        expect(restartNeeded).not.toHaveBeenCalled();
+    });
+});
+
+describe('NeutrinoPeers peer restriction per network', () => {
+    beforeEach(() => jest.clearAllMocks());
+
+    it.each([
+        ['Mainnet', 'dontAllowOtherPeersMainnet'],
+        ['Testnet', 'dontAllowOtherPeersTestnet']
+    ])('on %s shows, toggles and resets %s', async (network, key) => {
+        const { view, toggle, reset, SettingsStore } = setup({}, network, {
+            dontAllowOtherPeers: false,
+            [key]: true
+        });
+        expect(view.state.dontAllowOtherPeers).toBe(true);
+
+        await toggle();
+        expect(SettingsStore.updateSettings).toHaveBeenLastCalledWith({
+            [key]: false
+        });
+
+        Object.assign(view.state, { dontAllowOtherPeers: true });
+        await reset();
+        expect(SettingsStore.updateSettings).toHaveBeenLastCalledWith(
+            expect.objectContaining({ [key]: false })
+        );
     });
 });

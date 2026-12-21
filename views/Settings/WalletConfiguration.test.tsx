@@ -43,8 +43,10 @@ jest.mock('../../utils/DataClearUtils', () => ({
 }));
 jest.mock('../../utils/LndMobileUtils', () => ({
     createLndWallet: jest.fn(),
-    optimizeNeutrinoPeers: jest.fn(() => Promise.resolve()),
     stopLnd: jest.fn(() => Promise.resolve())
+}));
+jest.mock('../../utils/NeutrinoPeersUtils', () => ({
+    optimizeNeutrinoPeers: jest.fn(() => Promise.resolve())
 }));
 jest.mock('../../utils/LdkNodeUtils', () => ({
     getDefaultEsploraServer: jest.fn(() => ''),

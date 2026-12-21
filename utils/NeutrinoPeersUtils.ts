@@ -437,8 +437,10 @@ export async function waitForNeutrinoPeers(
             log.d('NeutrinoKit status unavailable', [e]);
         }
 
-        if (Date.now() + pollMs > deadline) break;
+        if (Date.now() + pollMs >= deadline) break;
         await sleep(pollMs);
+        // a late timer can wake past the deadline
+        if (Date.now() >= deadline) break;
     }
 
     if (!isCurrent()) return null;
