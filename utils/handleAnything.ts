@@ -992,10 +992,6 @@ const handleAnything = async (
         return getlnurlParams(raw)
             .then((params: any) => {
                 const lnurlHost = getLnurlHost(params?.url ?? params?.callback);
-                if (params.status === 'ERROR' && lnurlHost.endsWith('.onion')) {
-                    // TODO handle fetching of params with internal Tor
-                    throw new Error(`${lnurlHost} says: ${params.reason}`);
-                }
 
                 // The withdraw and channel screens name the service by the
                 // callback host. A callback url.parse finds no host in, such
