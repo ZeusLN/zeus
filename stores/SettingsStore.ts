@@ -1829,6 +1829,7 @@ export const DEFAULT_SETTINGS: Settings = {
     },
     postQuantum: {
         addressType: '5',
+        p2mrUpgradePromptDismissed: false,
         tripwireEnabled: true,
         tripwireSimulatedActive: false,
         tripwireLastState: null,

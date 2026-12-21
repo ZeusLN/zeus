@@ -1,3 +1,9 @@
+jest.mock('@rneui/themed', () => {
+    const { View } = require('react-native');
+    return {
+        Icon: (props: any) => <View testID={`icon-${props.name}`} />
+    };
+});
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component

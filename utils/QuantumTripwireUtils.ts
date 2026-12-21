@@ -54,6 +54,7 @@ export interface QuantumTripwireCachedState {
 
 export interface PostQuantumSettingsConfig {
     addressType?: string;
+    p2mrUpgradePromptDismissed?: boolean;
     tripwireEnabled?: boolean;
     tripwireSimulatedActive?: boolean;
     tripwireLastState?: QuantumTripwireCachedState | null;

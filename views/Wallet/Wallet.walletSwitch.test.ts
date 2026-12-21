@@ -60,6 +60,7 @@ function setup(
         supportsCashuWallet: () => false,
         supportsFlowLSP: () => false,
         supportsNostrWalletConnectService: () => false,
+        supportsP2mr: () => false,
         clearCachedCalls: () => {}
     };
     const ldk = {

@@ -6,17 +6,25 @@ import Clipboard from '@react-native-clipboard/clipboard';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../components/Header';
+import P2mrUpgradeModal from '../../components/Modals/P2mrUpgradeModal';
 import QuantumTripwireBanner from '../../components/QuantumTripwireBanner';
 import Screen from '../../components/Screen';
 import { getChannelProtectionOptionMeta } from '../../components/Channels/ChannelProtectionSelector';
 
 import SettingsStore from '../../stores/SettingsStore';
+import UTXOsStore from '../../stores/UTXOsStore';
 
+import BackendUtils from '../../utils/BackendUtils';
 import {
     formatPqOnionMode,
     formatPqTransportMode
 } from '../../utils/ChannelCryptoUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    buildP2mrUpgradeTxParams,
+    resolveUpgradeTargetAddressType,
+    summarizeUtxosForP2mrUpgrade
+} from '../../utils/P2mrUpgradeUtils';
 import {
     getEffectiveTripwireAdvised,
     getTripwireSettingsDiff,
@@ -35,6 +43,7 @@ import type {
 interface PostQuantumSettingsProps {
     navigation: NativeStackNavigationProp<any, any>;
     SettingsStore: SettingsStore;
+    UTXOsStore?: UTXOsStore;
 }
 
 interface PostQuantumSettingsState {
@@ -47,6 +56,9 @@ interface PostQuantumSettingsState {
     pqMlkemKeyCopied: boolean;
     pqGossipPubkey: string | null;
     pqGossipKeyCopied: boolean;
+    upgradeModalOpen: boolean;
+    upgradingCoins: boolean;
+    upgradeError: string | null;
 }
 
 export function formatSpendLeafSummary(path?: P2mrSpendPath | null): string {
@@ -55,7 +67,7 @@ export function formatSpendLeafSummary(path?: P2mrSpendPath | null): string {
         : localeString('views.Send.p2mrSpendLeaf.normalTitle');
 }
 
-@inject('SettingsStore')
+@inject('SettingsStore', 'UTXOsStore')
 @observer
 export default class PostQuantumSettings extends React.Component<
     PostQuantumSettingsProps,
@@ -73,7 +85,10 @@ export default class PostQuantumSettings extends React.Component<
         pqMlkemPubkey: null,
         pqMlkemKeyCopied: false,
         pqGossipPubkey: null,
-        pqGossipKeyCopied: false
+        pqGossipKeyCopied: false,
+        upgradeModalOpen: false,
+        upgradingCoins: false,
+        upgradeError: null
     };
 
     componentDidMount() {
@@ -103,6 +118,9 @@ export default class PostQuantumSettings extends React.Component<
 
     refreshState = async () => {
         if (this.props.SettingsStore.implementation !== 'ldk-node') return;
+        if (BackendUtils.supportsP2mr?.()) {
+            this.props.UTXOsStore?.getUTXOs({});
+        }
         try {
             const [
                 p2mrSpendPath,
@@ -151,8 +169,71 @@ export default class PostQuantumSettings extends React.Component<
         return localeString('views.Settings.EmbeddedNode.p2mr.stateStateless');
     };
 
+    private handleUpgradeCoins = async () => {
+        const { navigation, SettingsStore, UTXOsStore } = this.props;
+        const pqSettings = SettingsStore.settings?.postQuantum;
+        const tripwireActive = isTripwireEffectiveActive(pqSettings);
+        const summary = summarizeUtxosForP2mrUpgrade(UTXOsStore?.utxos);
+        if (!summary.hasClassicalUtxos) {
+            this.setState({ upgradeModalOpen: false });
+            return;
+        }
+        this.setState({ upgradingCoins: true, upgradeError: null });
+        try {
+            const configured = pqSettings?.addressType;
+            const targetType = resolveUpgradeTargetAddressType(
+                configured,
+                tripwireActive
+            );
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                ...(configured === '0' ? { addressType: targetType } : {}),
+                p2mrUpgradePromptDismissed: true
+            });
+            const txParams = await buildP2mrUpgradeTxParams({
+                outpoints: summary.classicalOutpoints,
+                amountSats: summary.classicalAmountSats,
+                configuredAddressType: targetType,
+                tripwireActive
+            });
+            this.setState({ upgradeModalOpen: false, upgradingCoins: false });
+            navigation.navigate('VerifyOnChain', txParams);
+        } catch (error: any) {
+            this.setState({
+                upgradingCoins: false,
+                upgradeError:
+                    error?.message ||
+                    localeString('views.UTXOs.p2mr.upgradeError')
+            });
+        }
+    };
+
+    private handleSwitchAddressType = async () => {
+        const { SettingsStore } = this.props;
+        const pqSettings = SettingsStore.settings?.postQuantum;
+        const targetType = resolveUpgradeTargetAddressType(
+            pqSettings?.addressType,
+            isTripwireEffectiveActive(pqSettings)
+        );
+        this.setState({ upgradingCoins: true, upgradeError: null });
+        try {
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                addressType: targetType,
+                p2mrUpgradePromptDismissed: true
+            });
+            this.setState({ upgradeModalOpen: false, upgradingCoins: false });
+        } catch (error: any) {
+            this.setState({
+                upgradingCoins: false,
+                upgradeError:
+                    error?.message ||
+                    localeString('views.UTXOs.p2mr.upgradeError')
+            });
+        }
+    };
+
     render() {
-        const { navigation, SettingsStore } = this.props;
+        const { navigation, SettingsStore, UTXOsStore } = this.props;
+        const upgradeSummary = summarizeUtxosForP2mrUpgrade(UTXOsStore?.utxos);
         const activeChannelMeta = getChannelProtectionOptionMeta(
             SettingsStore.settings?.channels?.pqChannelPolicy
         );
@@ -309,6 +390,66 @@ export default class PostQuantumSettings extends React.Component<
                                     )}: ${localeString(
                                         activeChannelMeta.shortKey
                                     )}`}
+                                </ListItem.Subtitle>
+                            </ListItem.Content>
+                            <ListItem.Chevron
+                                color={themeColor('secondaryText')}
+                            />
+                        </ListItem>
+
+                        <ListItem
+                            testID="post-quantum-p2mr-upgrade-row"
+                            containerStyle={{
+                                backgroundColor: 'transparent'
+                            }}
+                            onPress={() =>
+                                this.setState({
+                                    upgradeModalOpen: true,
+                                    upgradeError: null
+                                })
+                            }
+                        >
+                            <ListItem.Content>
+                                <ListItem.Title
+                                    style={{
+                                        color: themeColor('text'),
+                                        fontFamily: 'Roboto-Regular'
+                                    }}
+                                >
+                                    {localeString(
+                                        'views.UTXOs.p2mr.settingsRowTitle'
+                                    )}
+                                </ListItem.Title>
+                                <ListItem.Subtitle
+                                    style={{
+                                        color: upgradeSummary.hasClassicalUtxos
+                                            ? tripwireActive
+                                                ? themeColor('warning')
+                                                : themeColor('highlight')
+                                            : upgradeSummary.totalCount > 0
+                                            ? themeColor('success')
+                                            : themeColor('secondaryText'),
+                                        fontFamily: 'Roboto-Regular'
+                                    }}
+                                >
+                                    {upgradeSummary.hasClassicalUtxos
+                                        ? upgradeSummary.classicalCount === 1
+                                            ? localeString(
+                                                  'views.UTXOs.p2mr.settingsRowSingle'
+                                              )
+                                            : localeString(
+                                                  'views.UTXOs.p2mr.settingsRowPlural',
+                                                  {
+                                                      count: upgradeSummary.classicalCount
+                                                  }
+                                              )
+                                        : upgradeSummary.totalCount > 0
+                                        ? localeString(
+                                              'views.UTXOs.p2mr.settingsRowAllProtected'
+                                          )
+                                        : localeString(
+                                              'views.UTXOs.p2mr.settingsRowCheck'
+                                          )}
                                 </ListItem.Subtitle>
                             </ListItem.Content>
                             <ListItem.Chevron
@@ -579,6 +720,31 @@ export default class PostQuantumSettings extends React.Component<
                         )}
                     </ScrollView>
                 </View>
+                <P2mrUpgradeModal
+                    isOpen={this.state.upgradeModalOpen}
+                    summary={upgradeSummary}
+                    configuredAddressType={pqSettings?.addressType}
+                    tripwireActive={tripwireActive}
+                    loading={this.state.upgradingCoins}
+                    errorMessage={this.state.upgradeError}
+                    onUpgradeCoins={this.handleUpgradeCoins}
+                    onSwitchAddressType={this.handleSwitchAddressType}
+                    onReviewCoins={() => {
+                        this.setState({
+                            upgradeModalOpen: false,
+                            upgradeError: null
+                        });
+                        navigation.navigate('CoinControl', {
+                            account: 'default'
+                        });
+                    }}
+                    onDismiss={() =>
+                        this.setState({
+                            upgradeModalOpen: false,
+                            upgradeError: null
+                        })
+                    }
+                />
             </Screen>
         );
     }

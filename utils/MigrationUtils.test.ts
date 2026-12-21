@@ -218,6 +218,7 @@ jest.mock('../stores/SettingsStore', () => ({
         },
         postQuantum: {
             addressType: '5',
+            p2mrUpgradePromptDismissed: false,
             tripwireEnabled: true,
             tripwireSimulatedActive: false,
             tripwireLastState: null,
@@ -398,6 +399,7 @@ describe('MigrationUtils', () => {
         },
         postQuantum: {
             addressType: '5',
+            p2mrUpgradePromptDismissed: false,
             tripwireEnabled: true,
             tripwireSimulatedActive: false,
             tripwireLastState: null,

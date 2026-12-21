@@ -646,6 +646,16 @@ class AddressUtils {
         throw new Error('Unknown scriptPubKey format');
     };
 
+    isP2mrAddress = (address?: string | null): boolean => {
+        if (!address || typeof address !== 'string') return false;
+        const normalized = address.trim().toLowerCase();
+        return (
+            normalized.startsWith('bc1z') ||
+            normalized.startsWith('tb1z') ||
+            normalized.startsWith('bcrt1z')
+        );
+    };
+
     getAddressType = (address: string): string => {
         // Address type detection based on LND's and LDK Node's supported types
         if (address.startsWith('bc1q')) return 'P2WPKH (Segwit)';
