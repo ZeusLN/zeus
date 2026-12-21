@@ -269,6 +269,30 @@ describe('NWCConnectionsList', () => {
         expect(screen.queryByText('tag:InvoiceOnly')).not.toBeOnTheScreen();
     });
 
+    it('shows when a paying connection without a budget was last used, and that it has no limit', async () => {
+        await renderList(
+            buildConnection({
+                maxAmountSats: undefined,
+                hasBudgetLimit: false,
+                lastUsed: new Date('2026-12-01T00:00:00Z'),
+                hasPaymentPermissions: () => true,
+                hasPermission: () => true,
+                isInvoiceOnly: () => false
+            }),
+            async () => undefined
+        );
+
+        expect(
+            screen.getByText('views.Settings.NostrWalletConnect.lastUsed date')
+        ).toBeOnTheScreen();
+        expect(
+            screen.getByText(
+                'views.Settings.NostrWalletConnect.noSpendingLimit'
+            )
+        ).toBeOnTheScreen();
+        expect(screen.queryByRole('progressbar')).not.toBeOnTheScreen();
+    });
+
     it('tags only an expired connection, not an active one', async () => {
         await renderList(buildConnection(), async () => undefined);
         expect(screen.queryByText('tag:Active')).not.toBeOnTheScreen();
@@ -285,6 +309,7 @@ describe('NWCConnectionsList', () => {
         await renderList(
             buildConnection({
                 maxAmountSats: 10000,
+                hasBudgetLimit: true,
                 remainingBudget: 4000,
                 totalSpendSats: 5000,
                 // spent counts the pending payment too
@@ -306,6 +331,7 @@ describe('NWCConnectionsList', () => {
         await renderList(
             buildConnection({
                 maxAmountSats: 10000,
+                hasBudgetLimit: true,
                 remainingBudget: 10000,
                 totalSpendSats: 0,
                 effectiveSpendSats: 0,

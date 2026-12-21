@@ -216,6 +216,7 @@ export default class NWCConnectionsList extends React.Component<
         index: number;
     }) => {
         const hasPaymentPermissions = connection.hasPaymentPermissions();
+        const hasBudget = connection.hasBudgetLimit;
         // Custom connections that can create invoices but aren't the preset
         // are neither "Read Only" nor "Invoice Only", so they get no tag.
         // Nor does a connection that can sign messages: it can do more than
@@ -239,9 +240,7 @@ export default class NWCConnectionsList extends React.Component<
                             style={[
                                 styles.connectionInfo,
                                 {
-                                    paddingBottom: !hasPaymentPermissions
-                                        ? 15
-                                        : 0
+                                    paddingBottom: !hasBudget ? 15 : 0
                                 }
                             ]}
                         >
@@ -275,7 +274,7 @@ export default class NWCConnectionsList extends React.Component<
                             </View>
                         </View>
                     </View>
-                    {connection.maxAmountSats && (
+                    {hasBudget && (
                         <View style={styles.budgetSection}>
                             <View
                                 style={{
@@ -397,7 +396,9 @@ export default class NWCConnectionsList extends React.Component<
                             </View>
                         </View>
                     )}
-                    {!hasPaymentPermissions && (
+                    {/* without a budget: when it was last used, and what it
+                        received, or that its spending has no limit */}
+                    {!hasBudget && (
                         <View
                             style={{
                                 flexDirection: 'row',
@@ -421,48 +422,61 @@ export default class NWCConnectionsList extends React.Component<
                                           'views.Settings.NostrWalletConnect.neverUsed'
                                       )}
                             </Text>
-                            {connection.lastReceivedActivitySats > 0 && (
-                                <View
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 4
-                                    }}
+                            {hasPaymentPermissions && (
+                                <Text
+                                    style={[
+                                        styles.budgetDetailText,
+                                        { color: themeColor('secondaryText') }
+                                    ]}
                                 >
-                                    <Text
-                                        style={[
-                                            styles.budgetDetailText,
-                                            {
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }
-                                        ]}
-                                    >
-                                        {`${localeString(
-                                            'views.Settings.NostrWalletConnect.recentlyReceived'
-                                        )}:`}
-                                    </Text>
-                                    <Text
-                                        style={[
-                                            styles.budgetDetailText,
-                                            {
-                                                color: themeColor('success')
-                                            }
-                                        ]}
-                                    >
-                                        +
-                                    </Text>
-                                    <Amount
-                                        sats={
-                                            connection.lastReceivedActivitySats
-                                        }
-                                        credit
-                                        toggleable
-                                        fontSize={14}
-                                    />
-                                </View>
+                                    {localeString(
+                                        'views.Settings.NostrWalletConnect.noSpendingLimit'
+                                    )}
+                                </Text>
                             )}
+                            {!hasPaymentPermissions &&
+                                connection.lastReceivedActivitySats > 0 && (
+                                    <View
+                                        style={{
+                                            flexDirection: 'row',
+                                            alignItems: 'center',
+                                            gap: 4
+                                        }}
+                                    >
+                                        <Text
+                                            style={[
+                                                styles.budgetDetailText,
+                                                {
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    )
+                                                }
+                                            ]}
+                                        >
+                                            {`${localeString(
+                                                'views.Settings.NostrWalletConnect.recentlyReceived'
+                                            )}:`}
+                                        </Text>
+                                        <Text
+                                            style={[
+                                                styles.budgetDetailText,
+                                                {
+                                                    color: themeColor('success')
+                                                }
+                                            ]}
+                                        >
+                                            +
+                                        </Text>
+                                        <Amount
+                                            sats={
+                                                connection.lastReceivedActivitySats
+                                            }
+                                            credit
+                                            toggleable
+                                            fontSize={14}
+                                        />
+                                    </View>
+                                )}
                         </View>
                     )}
                 </TouchableOpacity>
