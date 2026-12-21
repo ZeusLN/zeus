@@ -1,23 +1,36 @@
 module.exports = {
-  // RN 0.87 changed the preset's default transform profile from 'default' to
-  // 'hermes-stable', which sets preserveClasses and therefore stops shipping
-  // @babel/plugin-transform-class-properties. MobX 5's legacy decorators
-  // require that transform, so without it every @observable class property
-  // throws "Decorating class property failed" at runtime.
-  //
-  // We pin the profile rather than re-adding the plugin ourselves: a plugin
-  // listed here runs *before* the preset strips TypeScript types, so it would
-  // treat type-only declarations (`payment_hash: string;`) as real class
-  // fields and emit `this.payment_hash = void 0` after super(). That silently
-  // wipes everything BaseModel's constructor assigns.
-  //
-  // TODO: migrate the models' type-only fields to `declare` so the
-  // hermes-stable profile (and its Hermes V1 optimisations) can be restored.
-  presets: [
-    ["module:@react-native/babel-preset", { unstable_transformProfile: "default" }]
+  // Restore @react-native/babel-preset's default 'hermes-stable' profile
+  // (preserving native classes for Hermes V1). Because MobX 5 legacy decorators
+  // require @babel/plugin-transform-class-properties and @react-native/babel-preset
+  // runs flow-strip-types before its own TypeScript override, strip TS types
+  // (including `declare` fields on BaseModel subclasses) first for first-party
+  // .ts/.tsx files, then run legacy decorators + loose class-properties.
+  presets: ['module:@react-native/babel-preset'],
+  overrides: [
+    {
+      test: /\.ts$/,
+      exclude: /node_modules/,
+      plugins: [
+        [
+          '@babel/plugin-transform-typescript',
+          { isTSX: false, allowNamespaces: true, allowDeclareFields: true }
+        ],
+        ['@babel/plugin-proposal-decorators', { legacy: true }],
+        ['@babel/plugin-transform-class-properties', { loose: true }]
+      ]
+    },
+    {
+      test: /\.tsx$/,
+      exclude: /node_modules/,
+      plugins: [
+        [
+          '@babel/plugin-transform-typescript',
+          { isTSX: true, allowNamespaces: true, allowDeclareFields: true }
+        ],
+        ['@babel/plugin-proposal-decorators', { legacy: true }],
+        ['@babel/plugin-transform-class-properties', { loose: true }]
+      ]
+    }
   ],
-  plugins: [
-    ["@babel/plugin-proposal-decorators", { legacy: true }],
-    'react-native-reanimated/plugin'
-  ]
-}
+  plugins: ['react-native-reanimated/plugin']
+};

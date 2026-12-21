@@ -1,7 +1,7 @@
 import Base64Utils from '../utils/Base64Utils';
 
 export default class FundedPsbt {
-    formatted: string;
+    declare formatted: string;
 
     constructor(data: any) {
         if (typeof data === 'object') {

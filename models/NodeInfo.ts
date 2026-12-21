@@ -2,29 +2,29 @@ import { observable, computed } from 'mobx';
 import BaseModel from './BaseModel';
 
 export default class NodeInfo extends BaseModel {
-    chains?: Array<any>;
-    uris?: Array<string>;
-    alias?: string;
-    num_active_channels?: number;
-    num_inactive_channels?: number;
-    version?: string;
-    pubkey?: string;
-    identity_pubkey?: string;
-    num_peers?: number;
-    synced_to_chain?: boolean;
+    declare chains?: Array<any>;
+    declare uris?: Array<string>;
+    declare alias?: string;
+    declare num_active_channels?: number;
+    declare num_inactive_channels?: number;
+    declare version?: string;
+    declare pubkey?: string;
+    declare identity_pubkey?: string;
+    declare num_peers?: number;
+    declare synced_to_chain?: boolean;
     @observable testnet?: boolean;
     @observable regtest?: boolean;
     @observable signet?: boolean;
     @observable mutinynet?: boolean;
-    block_hash?: string;
+    declare block_hash?: string;
     @observable block_height?: number;
-    best_header_timestamp?: string;
+    declare best_header_timestamp?: string;
     // c-lightning
-    id?: string;
+    declare id?: string;
     @observable network?: string;
     @observable blockheight?: number;
-    address?: Array<any>;
-    api_version?: string;
+    declare address?: Array<any>;
+    declare api_version?: string;
 
     @computed public get nodeId(): string {
         return this.id || this.pubkey || this.identity_pubkey || '';

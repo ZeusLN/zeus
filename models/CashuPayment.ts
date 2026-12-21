@@ -30,17 +30,17 @@ export interface MeltResponse {
 }
 
 export default class CashuPayment extends Payment {
-    public meltResponse: MeltResponse;
-    public mintUrl: string;
-    public proofs: Proof[];
+    public declare meltResponse: MeltResponse;
+    public declare mintUrl: string;
+    public declare proofs: Proof[];
     // Set when the payment is known to be paid but not what the mint spent
     // on fees, e.g. one reconcile settled from its melt quote
-    public fee_unknown?: boolean;
+    public declare fee_unknown?: boolean;
 
     // CDK transaction fields (for melts recovered from CDK history)
-    public fromCDK?: boolean;
-    public cdkTransactionId?: string;
-    public cdkQuoteId?: string;
+    public declare fromCDK?: boolean;
+    public declare cdkTransactionId?: string;
+    public declare cdkQuoteId?: string;
 
     constructor(data?: any) {
         super(data);
