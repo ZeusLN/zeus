@@ -6,8 +6,6 @@ jest.mock('react-native-encrypted-storage', () => ({
 }));
 
 jest.mock('../stores/Stores', () => ({
-    // read by localeString
-    settingsStore: { settings: { locale: 'en' } },
     SettingsStore: {
         settings: {
             display: {
@@ -573,18 +571,17 @@ describe('AddressUtils', () => {
             'lnbc1pwxmpg5pp5pfc6hq9cn2059n8q6n0qhlxlyk6y38f7yxsg0cdq0s3s8xryaj6qdph235hqurfdcsyuet9wfsk5j6pyq58g6tswp5kutndv55jsaf5x5mrs2gcqzysxqyz5vq54gltey50ra8utdya5xj5yr9d30s4p627ftz4fjp78ky2slka2gskvp096jjefq3d5ujhnqwrrh70espxyh09kdmq8q64n3jaj8ldegq5m4ddp';
         const offer =
             'lno1pgqpvggr3l9u9ppv79mzn7g9v98cf8zw900skucuz53zr5vvjss454zrnyes';
+        const otherOffer =
+            'lno1qgsqvgnwgcg35z6ee2h3yczraddm72xrfua9uve2rlrm9deu7xyfzrcgqgn3qzsyvummt3system';
         const noffer = 'noffer1qqqsyqcyq5rqwzqf';
-        const repeated =
-            'This payment code lists more than one Lightning invoice or offer, so it is not clear which one to pay';
+        const otherNoffer = 'noffer1qqqsyqcyq5rqw222';
 
-        // the last lowercase value used to win, so a URL parser (which
-        // keeps the first, any case) and ZEUS paid different invoices
+        // The last lowercase value used to win, so a URL parser (which keeps
+        // the first, in any case, stripping raw tab/LF/CR) and ZEUS paid
+        // different invoices. Keeping the first also matches BIP 321, which
+        // allows repeated payment instruction params.
         it.each([
             ['twice', `lightning=${invoice}&lightning=${otherInvoice}`],
-            [
-                'with the same value',
-                `lightning=${invoice}&lightning=${invoice}`
-            ],
             [
                 'in upper then lower case',
                 `LIGHTNING=${invoice}&lightning=${otherInvoice}`
@@ -594,12 +591,84 @@ describe('AddressUtils', () => {
                 'with a percent-encoded key',
                 `%6Cightning=${invoice}&lightning=${otherInvoice}`
             ],
-            ['as lno', `lno=${offer}&LNO=${offer}`],
-            ['as noffer', `noffer=${noffer}&noffer=${noffer}`]
-        ])('rejects a payment param that appears %s', (_case, query) => {
-            expect(() =>
-                AddressUtils.processBIP21Uri(`bitcoin:${address}?${query}`)
-            ).toThrow(repeated);
+            [
+                'with a raw LF inside the key',
+                `light\nning=${invoice}&lightning=${otherInvoice}`
+            ],
+            [
+                'with a raw tab inside the key',
+                `light\tning=${invoice}&lightning=${otherInvoice}`
+            ],
+            [
+                'with a raw CR inside the key',
+                `light\rning=${invoice}&lightning=${otherInvoice}`
+            ]
+        ])(
+            'keeps the first lightning param when repeated %s',
+            (_case, query) => {
+                expect(
+                    AddressUtils.processBIP21Uri(`bitcoin:${address}?${query}`)
+                ).toEqual({ value: address, lightning: invoice });
+            }
+        );
+
+        it('keeps the first value for repeated lno and noffer params', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?lno=${offer}&LNO=${otherOffer}`
+                )
+            ).toEqual({ value: address, offer });
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?noffer=${noffer}&NOFFER=${otherNoffer}`
+                )
+            ).toEqual({ value: address, clinkNoffer: noffer });
+        });
+
+        it.each([
+            ['empty', `lightning=&lightning=${otherInvoice}`],
+            ['bare', `lightning&lightning=${otherInvoice}`]
+        ])(
+            'does not fall through to a later lightning param when the first is %s',
+            (_case, query) => {
+                expect(
+                    AddressUtils.processBIP21Uri(`bitcoin:${address}?${query}`)
+                ).toEqual({ value: address });
+            }
+        );
+
+        it('does not strip a percent-encoded newline in a key', () => {
+            // WHATWG URL strips raw tab/LF/CR before percent-decoding, so
+            // light%0aning stays a distinct key from lightning
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?light%0aning=${invoice}&lightning=${otherInvoice}`
+                )
+            ).toEqual({ value: address, lightning: otherInvoice });
+        });
+
+        it('ignores a repeated amount even when one key contains a raw newline', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bitcoin:${address}?am\nount=0.001&amount=10`
+                )
+            ).toEqual({
+                value: address,
+                satAmount: undefined,
+                amountUnreadable: true
+            });
+        });
+
+        it('strips raw tab/LF/CR inside the scheme while leaving non-URI text untouched', () => {
+            expect(
+                AddressUtils.processBIP21Uri(
+                    `bit\ncoin:${address}?lightning=${invoice}`
+                )
+            ).toEqual({ value: address, lightning: invoice });
+            const multiline = '{\n  "key": "value"\n}';
+            expect(AddressUtils.processBIP21Uri(multiline)).toEqual({
+                value: multiline
+            });
         });
 
         it('reads a payment param in any case', () => {
@@ -687,15 +756,17 @@ describe('AddressUtils', () => {
     describe('extractBolt12Offer', () => {
         const offer =
             'lno1pgqpvggr3l9u9ppv79mzn7g9v98cf8zw900skucuz53zr5vvjss454zrnyes';
+        const otherOffer =
+            'lno1qgsqvgnwgcg35z6ee2h3yczraddm72xrfua9uve2rlrm9deu7xyfzrcgqgn3qzsyvummt3system';
         const sp =
             'sp1qqgste7k9hx0qftg6qmwlkqtwuy6cycyavzmzj85c6qdfhjdpdjtdgqjuexzk6murw56suy3e0rd2cgqvycxttddwsvgxe2usfpxumr70xc9pkqwv';
 
-        it('returns undefined for a URI that repeats lno', () => {
+        it('returns the first offer for a URI that repeats lno', () => {
             expect(
                 AddressUtils.extractBolt12Offer(
-                    `bitcoin:?lno=${offer}&LNO=${offer}`
+                    `bitcoin:?lno=${offer}&LNO=${otherOffer}`
                 )
-            ).toBeUndefined();
+            ).toEqual(offer);
         });
 
         it('returns a bare offer as is', () => {

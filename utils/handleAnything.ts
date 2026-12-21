@@ -38,7 +38,7 @@ const SUPPORTED_IMPORT_ADDRESS_TYPES: number[] = [
 ];
 
 const isClipboardValue = (data: string) =>
-    handleAnything(data, undefined, true);
+    handleAnything(data, undefined, true).catch(() => false);
 
 // Cashu melts require a fixed-amount invoice, so a no-amount bolt11 can
 // never be paid via ecash. Used to skip offering that choice at all.

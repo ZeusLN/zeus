@@ -17,6 +17,7 @@ import ContactUtils from './ContactUtils';
 import { isUnsafeLnurlError } from './LnurlFetchUtils';
 import { localeString } from './LocaleUtils';
 import handleAnything, {
+    isClipboardValue,
     strictUriEncode,
     convertMerchantQRToLightningAddress,
     isMerchantQR,
@@ -4239,6 +4240,18 @@ describe('handleAnything', () => {
                     creqString: undefined
                 })
             ]);
+        });
+    });
+
+    describe('isClipboardValue', () => {
+        it('returns false instead of rejecting when URI parsing throws', async () => {
+            mockProcessBIP21Uri.mockImplementation(() => {
+                throw new URIError('URI malformed');
+            });
+
+            await expect(isClipboardValue('bitcoin:?label=100%')).resolves.toBe(
+                false
+            );
         });
     });
 });

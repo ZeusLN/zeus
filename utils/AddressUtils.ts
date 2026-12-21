@@ -7,7 +7,6 @@ bitcoin.initEccLib(ecc);
 import { nodeInfoStore } from '../stores/Stores';
 
 import Base64Utils from '../utils/Base64Utils';
-import { localeString } from '../utils/LocaleUtils';
 import NostrUtils from '../utils/NostrUtils';
 import { MAX_SATS, SATS_PER_BTC } from '../utils/BitcoinConstants';
 
@@ -110,11 +109,12 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         queryStart === -1 ? '' : btcAddressAndParams.slice(queryStart + 1);
 
     // Parse keys the way a URL parser does (percent-decoded, any case) and
-    // count them, so a key that is repeated, or repeated in another case or
-    // encoding (lightning=, LIGHTNING=, %6Cightning=), can't pick a
-    // different value than another parser would.
-    const result: { [key: string]: string } = {};
-    const counts: { [key: string]: number } = {};
+    // keep the first value for each key, so a key that is repeated or written
+    // in another case or encoding (lightning=, LIGHTNING=, %6Cightning=)
+    // picks the same value as a URL parser and stays compliant with BIP 321,
+    // which allows repeated payment instruction params.
+    const result: Record<string, string> = Object.create(null);
+    const counts: Record<string, number> = Object.create(null);
     params &&
         params.split('&').forEach(function (part) {
             const separator = part.indexOf('=');
@@ -125,20 +125,13 @@ const bitcoinQrParser = (input: string, prefix: string) => {
             } catch (e) {}
             key = key.toLowerCase();
             counts[key] = (counts[key] || 0) + 1;
-            result[key] =
-                separator === -1
-                    ? ''
-                    : decodeURIComponent(part.slice(separator + 1));
+            if (!(key in result)) {
+                result[key] =
+                    separator === -1
+                        ? ''
+                        : decodeURIComponent(part.slice(separator + 1));
+            }
         });
-
-    // There is no single destination to pay when one is listed twice
-    for (const key of ['lightning', 'lno', 'noffer']) {
-        if (counts[key] > 1) {
-            throw new Error(
-                localeString('utils.AddressUtils.repeatedPaymentParam')
-            );
-        }
-    }
 
     const value = btcAddress;
     // a repeated amount is ignored, so the user enters one
@@ -208,11 +201,16 @@ class AddressUtils {
 
         // handle BTCPay invoices with amounts embedded
         // the scheme must start the input and is case-insensitive (RFC 3986).
-        // Leading whitespace is skipped, since some QR scanners pass the raw
-        // scan without trimming it. A zeusln: deep link can wrap a whole
-        // URI (zeusln:bitcoin:... or zeusln://bitcoin:...), so that prefix,
-        // in any case, is skipped as well.
-        const trimmed = input.trimStart().replace(/^zeusln:(\/\/)?/i, '');
+        // ASCII tab/LF/CR are stripped anywhere in the input, matching WHATWG
+        // URL parsers so a raw newline inside a key (e.g. light\nning=) does
+        // not split differently. Leading whitespace is skipped, since some QR
+        // scanners pass the raw scan without trimming it. A zeusln: deep link
+        // can wrap a whole URI (zeusln:bitcoin:... or zeusln://bitcoin:...),
+        // so that prefix, in any case, is skipped as well.
+        const trimmed = input
+            .replace(/[\t\n\r]/g, '')
+            .trimStart()
+            .replace(/^zeusln:(\/\/)?/i, '');
         const scheme = trimmed.slice(0, 'bitcoin:'.length);
         if (scheme.toLowerCase() === 'bitcoin:') {
             const [
@@ -274,13 +272,7 @@ class AddressUtils {
     // carrying an lno parameter, or undefined if there isn't a valid one
     extractBolt12Offer = (input: string): string | undefined => {
         if (!input) return undefined;
-        let offer;
-        try {
-            ({ offer } = this.processBIP21Uri(input));
-        } catch (e) {
-            // a URI that repeats lno has no single offer
-            return undefined;
-        }
+        const { offer } = this.processBIP21Uri(input);
         const candidate = offer || input;
         return this.isValidLightningOffer(candidate) ? candidate : undefined;
     };
