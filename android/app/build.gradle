@@ -215,6 +215,10 @@ dependencies {
     implementation "net.java.dev.jna:jna:5.18.1@aar"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.7.3"
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3"
+    // react-native-keychain 11 keeps RN_KEYCHAIN in DataStore and asks for
+    // 1.2.1. 1.3.0 is the first stable release that uses ATOMIC_MOVE on
+    // API 26+ instead of unlinking before renaming; don't go lower.
+    implementation "androidx.datastore:datastore-preferences:1.3.0"
 
     implementation 'androidx.multidex:multidex:2.0.1'
     implementation project(':react-native-randombytes')
