@@ -80,6 +80,7 @@ jest.mock('../storage', () => ({
     KEY_PREFIX: 'zeus:'
 }));
 
+import { autorun, runInAction } from 'mobx';
 import { Alert, Platform } from 'react-native';
 import { validateMnemonic } from '@scure/bip39';
 import NDK from '@nostr-dev-kit/ndk';
@@ -6374,5 +6375,148 @@ describe('CashuStore.createInvoice LNURL-withdraw callback host', () => {
             { cancelable: false }
         );
         alertSpy.mockRestore();
+    });
+});
+
+describe('CashuStore.offlineSpentBalanceSats', () => {
+    const makeSpentToken = (encodedToken: string, amount: number) =>
+        new CashuToken({
+            encodedToken,
+            mint: 'https://mint.example',
+            unit: 'sat',
+            proofs: [{ amount, secret: `secret-${encodedToken}` }]
+        });
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (Storage.setItem as jest.Mock).mockResolvedValue(true);
+    });
+
+    it('updates across token addition, removal, array replacement, and clearing', async () => {
+        const store = newStore();
+        const tokenA = makeSpentToken('cashuA-token-a', 100);
+        const tokenB = makeSpentToken('cashuA-token-b', 250);
+        const tokenC = new CashuToken({
+            encodedToken: 'cashuA-token-c',
+            mint: 'https://mint.example',
+            unit: 'sat',
+            proofs: [],
+            value: 75
+        });
+        const observed: number[] = [];
+
+        const dispose = autorun(() => {
+            observed.push(store.offlineSpentBalanceSats);
+        });
+
+        try {
+            expect(store.offlineSpentBalanceSats).toBe(0);
+
+            // Add via spread reassignment (matches sweepOfflinePendingTokens)
+            runInAction(() => {
+                store.offlineSpentTokens = [
+                    ...store.offlineSpentTokens,
+                    tokenA
+                ];
+            });
+            expect(store.offlineSpentBalanceSats).toBe(100);
+
+            // Add via in-place observable array mutation
+            runInAction(() => {
+                store.offlineSpentTokens.push(tokenB);
+            });
+            expect(store.offlineSpentBalanceSats).toBe(350);
+
+            // Remove a single token via store action
+            await store.removeOfflineSpentToken(tokenA.encodedToken!);
+            expect(store.offlineSpentBalanceSats).toBe(250);
+
+            // Replace the entire array (matches offline queue hydration)
+            runInAction(() => {
+                store.offlineSpentTokens = [tokenC, tokenA];
+            });
+            expect(store.offlineSpentBalanceSats).toBe(175);
+
+            // Clear the array (matches reset())
+            runInAction(() => {
+                store.offlineSpentTokens = [];
+            });
+            expect(store.offlineSpentBalanceSats).toBe(0);
+
+            expect(observed).toEqual([0, 100, 350, 250, 175, 0]);
+        } finally {
+            dispose();
+        }
+    });
+
+    it('memoizes offlineSpentBalanceSats across unrelated observable updates inside autorun', () => {
+        // Class instance (not a plain object) so MobX does not auto-promote
+        // getAmount into its own @computed, isolating offlineSpentBalanceSats.
+        class TrackedToken {
+            public encodedToken: string;
+            public reads = 0;
+            private amount: number;
+
+            constructor(encodedToken: string, amount: number) {
+                this.encodedToken = encodedToken;
+                this.amount = amount;
+            }
+
+            public get getAmount(): number {
+                this.reads += 1;
+                return this.amount;
+            }
+        }
+
+        const store = newStore();
+        const tokenA = new TrackedToken('cashuA-1', 120);
+        const tokenB = new TrackedToken('cashuA-2', 80);
+
+        runInAction(() => {
+            store.offlineSpentTokens = [tokenA as unknown as CashuToken];
+        });
+
+        const observed: number[] = [];
+        const dispose = autorun(() => {
+            // Read an unrelated observable so autorun re-runs when it changes
+            void store.showOfflineSpentAlert;
+            observed.push(store.offlineSpentBalanceSats);
+        });
+
+        try {
+            expect(observed).toEqual([120]);
+            expect(tokenA.reads).toBe(1);
+
+            // Unrelated observable change re-runs autorun without re-reducing
+            runInAction(() => {
+                store.showOfflineSpentAlert = true;
+            });
+
+            expect(observed).toEqual([120, 120]);
+            expect(tokenA.reads).toBe(1);
+
+            // Mutating offlineSpentTokens invalidates the computed getter
+            runInAction(() => {
+                store.offlineSpentTokens = [
+                    ...store.offlineSpentTokens,
+                    tokenB as unknown as CashuToken
+                ];
+            });
+
+            expect(observed).toEqual([120, 120, 200]);
+            expect(tokenA.reads).toBe(2);
+            expect(tokenB.reads).toBe(1);
+
+            // Another unrelated update hits the cache
+            runInAction(() => {
+                store.showOfflineSpentAlert = false;
+            });
+
+            expect(observed).toEqual([120, 120, 200, 200]);
+            expect(tokenA.reads).toBe(2);
+            expect(tokenB.reads).toBe(1);
+        } finally {
+            dispose();
+        }
     });
 });
