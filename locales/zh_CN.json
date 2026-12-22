@@ -196,6 +196,7 @@
     "general.to": "到",
     "general.appStore": "应用商店",
     "general.playStore": "谷歌应用商店",
+    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
     "channel.status.good": "很好",
     "channel.status.stable": "稳定",
     "channel.status.unstable": "不稳定",
