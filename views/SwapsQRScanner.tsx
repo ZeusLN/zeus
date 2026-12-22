@@ -12,7 +12,8 @@ import BackendUtils from '../utils/BackendUtils';
 export default class SwapsQRScanner extends BaseQRScanner {
     protected async processQRData(data: string): Promise<void> {
         const { navigation } = this.props;
-        const { value, satAmount } = AddressUtils.processBIP21Uri(data);
+        const { value, satAmount, amountUnreadable } =
+            AddressUtils.processBIP21Uri(data);
 
         // Reverse Swap - Bitcoin address
         if (AddressUtils.isValidBitcoinAddressForNode(value)) {
@@ -23,7 +24,8 @@ export default class SwapsQRScanner extends BaseQRScanner {
                     initialInvoice: value,
                     initialAmountSats: satAmount,
                     initialReverse: true,
-                    initialFee: undefined
+                    initialFee: undefined,
+                    amountUnreadable
                 },
                 merge: true
             });
@@ -50,7 +52,8 @@ export default class SwapsQRScanner extends BaseQRScanner {
                     initialInvoice: value,
                     initialAmountSats: amount,
                     initialReverse: false,
-                    initialFee: undefined
+                    initialFee: undefined,
+                    amountUnreadable: undefined
                 },
                 merge: true
             });

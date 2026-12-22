@@ -326,7 +326,7 @@ describe('handleAnything', () => {
             mockIsValidBitcoinAddress = true;
         });
 
-        it('opens Send without an amount', async () => {
+        it('opens Send without an amount and flags it as unreadable', async () => {
             const result = await handleAnything(
                 `bitcoin:${address}?amount=0,001`
             );
@@ -336,13 +336,14 @@ describe('handleAnything', () => {
                 {
                     destination: address,
                     satAmount: undefined,
+                    amountUnreadable: true,
                     transactionType: 'On-chain',
                     isValid: true
                 }
             ]);
         });
 
-        it('opens ChoosePaymentMethod without an amount', async () => {
+        it('opens ChoosePaymentMethod without an amount and flags it as unreadable', async () => {
             const result = await handleAnything(
                 `bitcoin:${address}?amount=0,001&lightning=${invoice}`
             );
@@ -352,6 +353,7 @@ describe('handleAnything', () => {
                 {
                     value: address,
                     satAmount: undefined,
+                    amountUnreadable: true,
                     lightning: invoice,
                     offer: undefined,
                     clinkNoffer: undefined
@@ -369,6 +371,7 @@ describe('handleAnything', () => {
                 {
                     destination: address,
                     satAmount: '100000',
+                    amountUnreadable: undefined,
                     transactionType: 'On-chain',
                     isValid: true
                 }

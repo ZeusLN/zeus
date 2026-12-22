@@ -27,7 +27,8 @@ import AmountInput from '../../components/AmountInput';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import {
     ErrorMessage,
-    SuccessMessage
+    SuccessMessage,
+    WarningMessage
 } from '../../components/SuccessErrorMessage';
 import OnchainFeeInput from '../../components/OnchainFeeInput';
 import ModalBox from '../../components/ModalBox';
@@ -119,6 +120,7 @@ interface SwapState {
     // a mempool rate lookup has finished, so an empty rate is now missing
     // rather than still on its way
     feeRateLookupDone: boolean;
+    amountUnreadable: boolean;
 }
 
 @inject(
@@ -163,7 +165,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         enableLSP: true,
         flowLspNotConfigured: true,
         lastEditedAmount: 'input' as 'input' | 'output',
-        feeRateLookupDone: false
+        feeRateLookupDone: false,
+        amountUnreadable: false
     };
 
     private isNavigatingAway = false;
@@ -614,7 +617,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                 initialInvoice,
                 initialAmountSats,
                 initialReverse,
-                initialFee
+                initialFee,
+                amountUnreadable
             } = route.params;
 
             // amounts entered before the params change the direction were
@@ -645,22 +649,41 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                 this.setState({
                     ...amounts,
                     paramsProcessed: true,
-                    reverse: initialReverse
+                    reverse: initialReverse,
+                    amountUnreadable: false
                 });
             } else if (
                 initialInvoice !== undefined &&
                 initialReverse !== undefined
             ) {
                 if (initialAmountSats === undefined) {
-                    this.setState(
-                        {
-                            ...amounts,
-                            paramsProcessed: true,
-                            invoice: initialInvoice,
-                            reverse: initialReverse
-                        },
-                        () => this.checkIsValid()
-                    );
+                    if (amountUnreadable) {
+                        this.setState(
+                            {
+                                paramsProcessed: true,
+                                invoice: initialInvoice,
+                                reverse: initialReverse,
+                                amountUnreadable: true,
+                                inputSats: 0,
+                                outputSats: 0,
+                                inputDisplay: '',
+                                outputDisplay: '',
+                                serviceFeeSats: 0
+                            },
+                            () => this.checkIsValid()
+                        );
+                    } else {
+                        this.setState(
+                            {
+                                ...amounts,
+                                paramsProcessed: true,
+                                invoice: initialInvoice,
+                                reverse: initialReverse,
+                                amountUnreadable: false
+                            },
+                            () => this.checkIsValid()
+                        );
+                    }
                 } else {
                     // The claim fee rate entered in Send, for a reverse
                     // swap. It is set before the amounts are worked out.
@@ -753,7 +776,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                 outputDisplay: newOutputDisplay,
                                 inputSats: newInputSats,
                                 inputDisplay: newInputDisplay,
-                                serviceFeeSats: newServiceFeeSats
+                                serviceFeeSats: newServiceFeeSats,
+                                amountUnreadable: false
                             },
                             () => this.checkIsValid()
                         );
@@ -793,7 +817,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                 inputDisplay: '',
                 outputDisplay: '',
                 invoice: '',
-                error: ''
+                error: '',
+                amountUnreadable: false
             },
             () => this.checkIsValid()
         );
@@ -1082,7 +1107,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
             flowLspNotConfigured,
             feeRateLookupDone,
             generatedInvoice,
-            generatedInvoiceLspFee
+            generatedInvoiceLspFee,
+            amountUnreadable
         } = this.state;
         const { subInfo, reverseInfo, loading, apiError, clearError } =
             SwapStore;
@@ -1244,6 +1270,14 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                         />
                                     )}
 
+                                    {amountUnreadable && (
+                                        <WarningMessage
+                                            message={localeString(
+                                                'general.qrAmountUnreadable'
+                                            )}
+                                        />
+                                    )}
+
                                     <View style={{ alignItems: 'center' }}>
                                         <Text
                                             style={{
@@ -1313,7 +1347,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                                                 '',
                                                                             serviceFeeSats: 0,
                                                                             invoice:
-                                                                                ''
+                                                                                '',
+                                                                            amountUnreadable:
+                                                                                false
                                                                         },
                                                                         () =>
                                                                             this.checkIsValid()
@@ -1479,7 +1515,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                             inputDisplay: '',
                                                             outputDisplay: '',
                                                             serviceFeeSats: 0,
-                                                            invoice: ''
+                                                            invoice: '',
+                                                            amountUnreadable:
+                                                                false
                                                         });
                                                     }}
                                                 >
@@ -1532,7 +1570,9 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                                                     '',
                                                                                 serviceFeeSats: 0,
                                                                                 invoice:
-                                                                                    ''
+                                                                                    '',
+                                                                                amountUnreadable:
+                                                                                    false
                                                                             },
                                                                             () =>
                                                                                 this.checkIsValid()
@@ -2395,7 +2435,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                 {
                                                     invoice: text,
                                                     error: '',
-                                                    apiUpdates: ''
+                                                    apiUpdates: '',
+                                                    amountUnreadable: false
                                                 },
                                                 () => this.checkIsValid()
                                             );
@@ -2437,7 +2478,8 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                         generatedInvoice: '',
                                                         generatedInvoiceLspFee:
                                                             null,
-                                                        fetchingInvoice: true
+                                                        fetchingInvoice: true,
+                                                        amountUnreadable: false
                                                     });
                                                     try {
                                                         if (!outputSats) {
