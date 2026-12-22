@@ -93,6 +93,8 @@ const renderPicker = async ({
         loading,
         accounts,
         getUTXOs: jest.fn(),
+        loadCoins: jest.fn(),
+        getKeyExposure: jest.fn(() => 'unknown'),
         listAccounts: jest.fn()
     });
     const onValueChange = jest.fn();
@@ -167,13 +169,10 @@ describe('UTXOPicker sheet', () => {
     it('refetches and lists the UTXOs with their amounts and labels', async () => {
         mockLabels.set(B, 'cold storage');
         const { UTXOsStore } = await renderPicker();
-        UTXOsStore.getUTXOs.mockClear();
 
         await openPicker();
 
-        expect(UTXOsStore.getUTXOs).toHaveBeenCalledWith({
-            account: 'default'
-        });
+        expect(UTXOsStore.loadCoins).toHaveBeenCalledWith('default');
         expect(screen.getByText(A)).toBeOnTheScreen();
         expect(screen.getByText(C)).toBeOnTheScreen();
         expect(
@@ -233,7 +232,7 @@ describe('UTXOPicker sheet', () => {
     it('refetches on pull to refresh', async () => {
         const { UTXOsStore } = await renderPicker();
         await openPicker();
-        UTXOsStore.getUTXOs.mockClear();
+        UTXOsStore.loadCoins.mockClear();
 
         await act(() =>
             screen.container
@@ -241,9 +240,7 @@ describe('UTXOPicker sheet', () => {
                 .props.onRefresh()
         );
 
-        expect(UTXOsStore.getUTXOs).toHaveBeenCalledWith({
-            account: 'default'
-        });
+        expect(UTXOsStore.loadCoins).toHaveBeenCalledWith('default');
     });
 });
 
@@ -447,9 +444,7 @@ describe('UTXOPicker accounts', () => {
             accountFilter().props.refresh('savings');
         });
 
-        expect(UTXOsStore.getUTXOs).toHaveBeenLastCalledWith({
-            account: 'savings'
-        });
+        expect(UTXOsStore.loadCoins).toHaveBeenLastCalledWith('savings');
         expect(isChecked(A)).toBe(false);
         expect(selectedBalance()).toBe(0);
 
@@ -487,5 +482,39 @@ describe('UTXOPicker labels', () => {
         });
 
         expect(storage.getItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('key exposure', () => {
+    it('loads the spend history only once the picker opens', async () => {
+        const { UTXOsStore } = await renderPicker();
+        expect(UTXOsStore.loadCoins).not.toHaveBeenCalled();
+        await openPicker();
+        expect(UTXOsStore.loadCoins).toHaveBeenCalledTimes(1);
+    });
+
+    it('tags each coin that could be checked', async () => {
+        const { UTXOsStore, rerender } = await renderPicker();
+        UTXOsStore.getKeyExposure.mockImplementation(
+            (coin: Utxo) =>
+                (({ [A]: 'spent', [B]: 'none' } as any)[coin.getOutpoint] ??
+                'unknown')
+        );
+        await openPicker();
+        await rerender();
+        within(row(A)).getByText('views.UTXOs.keyExposure.exposed');
+        within(row(B)).getByText('views.UTXOs.keyExposure.none');
+        expect(within(row(C)).queryByText(/keyExposure/)).toBeNull();
+        screen.getByText('components.UTXOPicker.modal.exposureHint');
+    });
+
+    it('leaves the spending hint out when no key is exposed', async () => {
+        const { UTXOsStore, rerender } = await renderPicker();
+        UTXOsStore.getKeyExposure.mockReturnValue('none');
+        await openPicker();
+        await rerender();
+        expect(
+            screen.queryByText('components.UTXOPicker.modal.exposureHint')
+        ).toBeNull();
     });
 });
