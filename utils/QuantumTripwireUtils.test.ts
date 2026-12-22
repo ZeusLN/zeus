@@ -36,7 +36,7 @@ const BASE_PAYLOAD = {
     advised: {
         addressType: '6',
         p2mrSpendMode: 'shrincs' as const,
-        pqChannelPolicy: 'pq_triple_bagged' as const
+        pqChannelPolicy: 'hashstone_preferred' as const
     },
     moreInfoUrl: 'https://zeusln.com/pq-advisory'
 };
@@ -61,7 +61,7 @@ describe('QuantumTripwireUtils', () => {
         expect(state.advised).toEqual({
             addressType: '6',
             p2mrSpendMode: 'shrincs',
-            pqChannelPolicy: 'pq_triple_bagged'
+            pqChannelPolicy: 'hashstone_preferred'
         });
     });
 
@@ -186,15 +186,14 @@ describe('QuantumTripwireUtils', () => {
         expect(isAddressTypeWeakened('6')).toBe(false);
         expect(isSpendModeWeakened('ecc')).toBe(true);
         expect(isSpendModeWeakened('shrincs')).toBe(false);
-        expect(isChannelPolicyWeakened('hashstone_preferred')).toBe(true);
-        expect(isChannelPolicyWeakened('pq_hashcover_tree')).toBe(true);
+        expect(isChannelPolicyWeakened('hashstone_preferred')).toBe(false);
+        expect(isChannelPolicyWeakened('pq_p521_tree')).toBe(true);
         expect(isChannelPolicyWeakened('classical')).toBe(true);
-        expect(isChannelPolicyWeakened('pq_triple_bagged')).toBe(false);
 
         const weakDiff = getTripwireSettingsDiff({
             addressType: '0',
             p2mrSpendMode: 'ecc',
-            pqChannelPolicy: 'hashstone_preferred'
+            pqChannelPolicy: 'pq_p521_tree'
         });
         expect(weakDiff.hasWeakenedSettings).toBe(true);
         expect(weakDiff.rows.every((r) => r.needsUpgrade)).toBe(true);
@@ -202,7 +201,7 @@ describe('QuantumTripwireUtils', () => {
         const safeDiff = getTripwireSettingsDiff({
             addressType: '6',
             p2mrSpendMode: 'shrincs',
-            pqChannelPolicy: 'pq_triple_bagged'
+            pqChannelPolicy: 'hashstone_preferred'
         });
         expect(safeDiff.hasWeakenedSettings).toBe(false);
         expect(safeDiff.rows.every((r) => !r.needsUpgrade)).toBe(true);
@@ -216,6 +215,7 @@ describe('QuantumTripwireUtils', () => {
         expect(getChannelSecurityCue('hashstone_preferred', false).tone).toBe(
             'green'
         );
+        expect(getChannelSecurityCue('pq_p521_tree', false).tone).toBe('green');
         expect(getSpendModeSecurityCue('ecc', false).tone).toBe('gold');
 
         // Tripwire active mode
@@ -224,37 +224,29 @@ describe('QuantumTripwireUtils', () => {
         expect(getAddressSecurityCue('5', true).tone).toBe('amber');
         expect(getAddressSecurityCue('6', true).tone).toBe('green');
         expect(getChannelSecurityCue('hashstone_preferred', true).tone).toBe(
-            'amber'
-        );
-        expect(getChannelSecurityCue('pq_hashcover_tree', true).tone).toBe(
-            'amber'
-        );
-        expect(getChannelSecurityCue('classical', true).tone).toBe('danger');
-        expect(getChannelSecurityCue('classical', true).filled).toBe(0);
-        expect(getChannelSecurityCue('pq_triple_bagged', true).tone).toBe(
             'green'
         );
+        expect(getChannelSecurityCue('pq_p521_tree', true).tone).toBe('amber');
+        expect(getChannelSecurityCue('classical', true).tone).toBe('danger');
+        expect(getChannelSecurityCue('classical', true).filled).toBe(0);
         expect(getSpendModeSecurityCue('ecc', true).tone).toBe('amber');
         expect(getSpendModeSecurityCue('shrincs', true).tone).toBe('green');
 
         // Runtime ChannelCryptoType mapping
         expect(
-            getChannelCryptoSecurityCue('p2mr_triple_bagged', false).filled
+            getChannelCryptoSecurityCue('p2mr_hashstone_tree', false).filled
         ).toBe(4);
         expect(
-            getChannelCryptoSecurityCue('p2mr_hashstone_tree', false).filled
+            getChannelCryptoSecurityCue('p2mr_p521_tree', false).filled
         ).toBe(3);
-        expect(
-            getChannelCryptoSecurityCue('p2mr_hashcover_tree', false).filled
-        ).toBe(2);
         expect(getChannelCryptoSecurityCue('p2wsh', false).filled).toBe(1);
         expect(getChannelCryptoSecurityCue('p2wsh', true).tone).toBe('danger');
         expect(getChannelCryptoSecurityCue('p2wsh', true).filled).toBe(0);
         expect(
             getChannelCryptoSecurityCue('p2mr_hashstone_tree', true).tone
-        ).toBe('amber');
-        expect(
-            getChannelCryptoSecurityCue('p2mr_triple_bagged', true).tone
         ).toBe('green');
+        expect(getChannelCryptoSecurityCue('p2mr_p521_tree', true).tone).toBe(
+            'amber'
+        );
     });
 });

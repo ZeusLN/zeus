@@ -8,8 +8,7 @@ export const DEFAULT_SHRINCS_ROTATION_THRESHOLD = 32;
 
 export const PQ_CHANNEL_PROTECTION_TIERS = [
     'hashstone_preferred',
-    'pq_hashcover_tree',
-    'pq_triple_bagged',
+    'pq_p521_tree',
     'classical'
 ] as const;
 
@@ -35,8 +34,7 @@ export function isMultiLeafChannelCryptoType(
     cryptoType?: ChannelCryptoType | string | null
 ): boolean {
     return (
-        cryptoType === 'p2mr_hashstone_tree' ||
-        cryptoType === 'p2mr_hashcover_tree'
+        cryptoType === 'p2mr_hashstone_tree' || cryptoType === 'p2mr_p521_tree'
     );
 }
 
@@ -64,68 +62,20 @@ const CHANNEL_CRYPTO_DISPLAY: Record<ChannelCryptoType, ChannelCryptoDisplay> =
             usesShrincs: false,
             accentColor: '#f59e0b'
         },
-        p2mr_hybrid: {
-            shortBadge: 'PQ Hybrid',
-            detailLabel: 'P2MR Hybrid (secp256k1 + SHRINCS)',
+        p2mr_hashstone_tree: {
+            shortBadge: 'Hashstone Tree',
+            detailLabel:
+                'P2MR Hashstone Tree (secp256k1 + P-521 / Triple-Bagged SHRINCS)',
             isPostQuantum: true,
             usesShrincs: true,
-            accentColor: '#7b61ff'
+            accentColor: '#10b981'
         },
-        p2mr_musig2: {
-            shortBadge: 'PQ MuSig2',
-            detailLabel: 'P2MR MuSig2 + SHRINCS',
-            isPostQuantum: true,
-            usesShrincs: true,
-            accentColor: '#7b61ff'
-        },
-        p2mr_shrincs: {
-            shortBadge: 'SHRINCS',
-            detailLabel: 'P2MR Pure SHRINCS',
-            isPostQuantum: true,
-            usesShrincs: true,
-            accentColor: '#2d8afd'
-        },
-        p2mr_triple_bagged: {
-            shortBadge: 'PQ Triple',
-            detailLabel: 'P2MR Triple-Bagged (secp256k1 + P-521 + SHRINCS)',
-            isPostQuantum: true,
-            usesShrincs: true,
-            accentColor: '#9333ea'
-        },
-        p2mr_p521_shrincs: {
-            shortBadge: 'P-521 + SHRINCS',
-            detailLabel: 'P2MR Hashstone (P-521 + SHRINCS)',
+        p2mr_p521_tree: {
+            shortBadge: 'P-521 Tree',
+            detailLabel: 'P2MR P-521 Tree (P-521 / P-521 + SHRINCS)',
             isPostQuantum: true,
             usesShrincs: true,
             accentColor: '#7c3aed'
-        },
-        p2mr_ecc_p521: {
-            shortBadge: 'secp + P-521',
-            detailLabel: 'P2MR Hybrid ECC (secp256k1 + P-521)',
-            isPostQuantum: false,
-            usesShrincs: false,
-            accentColor: '#0ea5e9'
-        },
-        p2mr_p521: {
-            shortBadge: 'P-521',
-            detailLabel: 'P2MR Pure P-521',
-            isPostQuantum: false,
-            usesShrincs: false,
-            accentColor: '#0ea5e9'
-        },
-        p2mr_hashstone_tree: {
-            shortBadge: 'Hashstone Tree',
-            detailLabel: 'P2MR Hashstone Tree (ECC+P-521 / SHRINCS)',
-            isPostQuantum: true,
-            usesShrincs: true,
-            accentColor: '#10b981'
-        },
-        p2mr_hashcover_tree: {
-            shortBadge: 'Hashcover Tree',
-            detailLabel: 'P2MR Hashcover Tree (secp256k1 / SHRINCS)',
-            isPostQuantum: true,
-            usesShrincs: true,
-            accentColor: '#10b981'
         }
     };
 
@@ -143,10 +93,8 @@ export function getChannelTierTitle(
     switch (cryptoType) {
         case 'p2mr_hashstone_tree':
             return 'Double protection';
-        case 'p2mr_hashcover_tree':
-            return 'Lowest fee';
-        case 'p2mr_triple_bagged':
-            return 'Always SHRINCS';
+        case 'p2mr_p521_tree':
+            return 'P-521 + SHRINCS';
         case 'p2tr':
             return 'Classical (Taproot)';
         case 'p2wsh':

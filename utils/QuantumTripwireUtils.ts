@@ -64,7 +64,7 @@ export interface PostQuantumSettingsConfig {
 export const DEFAULT_ADVISED_SETTINGS: QuantumTripwireAdvisedSettings = {
     addressType: '6',
     p2mrSpendMode: 'shrincs',
-    pqChannelPolicy: 'pq_triple_bagged'
+    pqChannelPolicy: 'hashstone_preferred'
 };
 
 // Pinned ZEUS tripwire Ed25519 public keys (hex-encoded 32-byte keys).
@@ -373,7 +373,7 @@ export function isSpendModeWeakened(
 export function isChannelPolicyWeakened(
     policy?: PqChannelProtectionTier | string | null
 ): boolean {
-    return normalizePqChannelPolicy(policy) !== 'pq_triple_bagged';
+    return normalizePqChannelPolicy(policy) !== 'hashstone_preferred';
 }
 
 export function isCloseLeafWeakened(
@@ -415,11 +415,8 @@ export function formatChannelPolicyLabel(
     policy?: PqChannelProtectionTier | string | null
 ): string {
     const normalized = normalizePqChannelPolicy(policy);
-    if (normalized === 'pq_triple_bagged') {
-        return localeString('views.Channels.protection.alwaysShrincs.title');
-    }
-    if (normalized === 'pq_hashcover_tree') {
-        return localeString('views.Channels.protection.lowestFee.title');
+    if (normalized === 'pq_p521_tree') {
+        return localeString('views.Channels.protection.p521Tree.title');
     }
     if (normalized === 'classical') {
         return localeString('views.Channels.protection.classical.title');
@@ -573,7 +570,7 @@ export function getChannelSecurityCue(
 ): SecurityCueSpec {
     if (tripwireActive) {
         switch (policy) {
-            case 'pq_triple_bagged':
+            case 'hashstone_preferred':
                 return {
                     filled: 4,
                     total: 4,
@@ -582,18 +579,9 @@ export function getChannelSecurityCue(
                     labelKey:
                         'views.Settings.PostQuantum.securityCues.quantumSafeShrincs'
                 };
-            case 'hashstone_preferred':
+            case 'pq_p521_tree':
                 return {
-                    filled: 2,
-                    total: 4,
-                    tone: 'amber',
-                    iconName: 'warning',
-                    labelKey:
-                        'views.Settings.PostQuantum.securityCues.eccLeafWeakened'
-                };
-            case 'pq_hashcover_tree':
-                return {
-                    filled: 1,
+                    filled: 3,
                     total: 4,
                     tone: 'amber',
                     iconName: 'warning',
@@ -613,30 +601,21 @@ export function getChannelSecurityCue(
     }
 
     switch (policy) {
-        case 'pq_triple_bagged':
+        case 'hashstone_preferred':
             return {
                 filled: 4,
                 total: 4,
                 tone: 'green',
                 iconName: 'verified-user',
                 labelKey:
-                    'views.Settings.PostQuantum.securityCues.fullHashBasedPq'
+                    'views.Settings.PostQuantum.securityCues.twoCurvePqBackup'
             };
-        case 'hashstone_preferred':
+        case 'pq_p521_tree':
             return {
                 filled: 3,
                 total: 4,
                 tone: 'green',
                 iconName: 'security',
-                labelKey:
-                    'views.Settings.PostQuantum.securityCues.twoCurvePqBackup'
-            };
-        case 'pq_hashcover_tree':
-            return {
-                filled: 2,
-                total: 4,
-                tone: 'gold',
-                iconName: 'shield',
                 labelKey:
                     'views.Settings.PostQuantum.securityCues.oneCurvePqBackup'
             };
@@ -657,35 +636,10 @@ export function getChannelCryptoSecurityCue(
     tripwireActive: boolean = false
 ): SecurityCueSpec {
     switch (cryptoType) {
-        case 'p2mr_triple_bagged':
-        case 'p2mr_shrincs':
-        case 'p2mr_p521_shrincs':
-        case 'p2mr_hybrid':
-        case 'p2mr_musig2':
-            return getChannelSecurityCue('pq_triple_bagged', tripwireActive);
         case 'p2mr_hashstone_tree':
             return getChannelSecurityCue('hashstone_preferred', tripwireActive);
-        case 'p2mr_hashcover_tree':
-            return getChannelSecurityCue('pq_hashcover_tree', tripwireActive);
-        case 'p2mr_ecc_p521':
-        case 'p2mr_p521':
-            return tripwireActive
-                ? {
-                      filled: 0,
-                      total: 4,
-                      tone: 'danger',
-                      iconName: 'error',
-                      labelKey:
-                          'views.Settings.PostQuantum.securityCues.vulnerableEccOnly'
-                  }
-                : {
-                      filled: 1,
-                      total: 4,
-                      tone: 'gold',
-                      iconName: 'shield',
-                      labelKey:
-                          'views.Settings.PostQuantum.securityCues.classicalOnly'
-                  };
+        case 'p2mr_p521_tree':
+            return getChannelSecurityCue('pq_p521_tree', tripwireActive);
         default:
             return getChannelSecurityCue('classical', tripwireActive);
     }

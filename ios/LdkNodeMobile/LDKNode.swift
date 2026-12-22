@@ -8634,14 +8634,8 @@ public enum ChannelCryptoType {
     
     case p2wsh
     case p2tr
-    case p2mrHybrid
-    case p2mrMusig2
-    case p2mrShrincs
-    case p2mrTripleBagged
-    case p2mrP521Shrincs
-    case p2mrEccP521
-    case p2mrP521
     case p2mrHashstoneTree
+    case p2mrP521Tree
 }
 
 
@@ -8659,21 +8653,9 @@ public struct FfiConverterTypeChannelCryptoType: FfiConverterRustBuffer {
         
         case 2: return .p2tr
         
-        case 3: return .p2mrHybrid
+        case 3: return .p2mrHashstoneTree
         
-        case 4: return .p2mrMusig2
-        
-        case 5: return .p2mrShrincs
-        
-        case 6: return .p2mrTripleBagged
-        
-        case 7: return .p2mrP521Shrincs
-        
-        case 8: return .p2mrEccP521
-        
-        case 9: return .p2mrP521
-        
-        case 10: return .p2mrHashstoneTree
+        case 4: return .p2mrP521Tree
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -8691,36 +8673,12 @@ public struct FfiConverterTypeChannelCryptoType: FfiConverterRustBuffer {
             writeInt(&buf, Int32(2))
         
         
-        case .p2mrHybrid:
+        case .p2mrHashstoneTree:
             writeInt(&buf, Int32(3))
         
         
-        case .p2mrMusig2:
+        case .p2mrP521Tree:
             writeInt(&buf, Int32(4))
-        
-        
-        case .p2mrShrincs:
-            writeInt(&buf, Int32(5))
-        
-        
-        case .p2mrTripleBagged:
-            writeInt(&buf, Int32(6))
-        
-        
-        case .p2mrP521Shrincs:
-            writeInt(&buf, Int32(7))
-        
-        
-        case .p2mrEccP521:
-            writeInt(&buf, Int32(8))
-        
-        
-        case .p2mrP521:
-            writeInt(&buf, Int32(9))
-        
-        
-        case .p2mrHashstoneTree:
-            writeInt(&buf, Int32(10))
         
         }
     }

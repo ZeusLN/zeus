@@ -257,24 +257,26 @@ describe('Channel PQ / Hashstone crypto type helpers', () => {
         expect(classical.channelCryptoBadgeLabel).toBeNull();
         expect(classical.channelCryptoDetailLabel).toBe('P2WSH (SegWit v0)');
 
-        const hybrid = new Channel({
-            channel_crypto_type: 'p2mr_hybrid',
+        const hashstone = new Channel({
+            channel_crypto_type: 'p2mr_hashstone_tree',
             is_truc: true,
             funding_gen: 1,
             shrincs_funding_remaining: 240
         });
-        expect(hybrid.isPostQuantum).toBe(true);
-        expect(hybrid.channelCryptoBadgeLabel).toBe('PQ Hybrid');
-        expect(hybrid.channelCryptoBadgeColor).toBe('#7b61ff');
-        expect(hybrid.channelCryptoDetailLabel).toContain('SHRINCS');
+        expect(hashstone.isPostQuantum).toBe(true);
+        expect(hashstone.channelCryptoBadgeLabel).toBe('Hashstone Tree');
+        expect(hashstone.channelCryptoBadgeColor).toBe('#10b981');
+        expect(hashstone.channelCryptoDetailLabel).toContain('SHRINCS');
 
-        const triple = new Channel({
-            channel_crypto_type: 'p2mr_triple_bagged',
+        const p521Tree = new Channel({
+            channel_crypto_type: 'p2mr_p521_tree',
             is_truc: true,
             funding_gen: 2,
             shrincs_funding_remaining: 12
         });
-        expect(triple.isPostQuantum).toBe(true);
-        expect(triple.channelCryptoBadgeLabel).toBe('PQ Triple');
+        expect(p521Tree.isPostQuantum).toBe(true);
+        expect(p521Tree.channelCryptoBadgeLabel).toBe('P-521 Tree');
+        expect(p521Tree.channelCryptoBadgeColor).toBe('#7c3aed');
+        expect(p521Tree.channelCryptoDetailLabel).toContain('P-521');
     });
 });

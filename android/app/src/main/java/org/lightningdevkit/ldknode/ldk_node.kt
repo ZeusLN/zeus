@@ -14057,14 +14057,8 @@ public object FfiConverterTypeBuildError : FfiConverterRustBuffer<BuildException
 enum class ChannelCryptoType {
     P2WSH,
     P2TR,
-    P2MR_HYBRID,
-    P2MR_MUSIG2,
-    P2MR_SHRINCS,
-    P2MR_TRIPLE_BAGGED,
-    P2MR_P521_SHRINCS,
-    P2MR_ECC_P521,
-    P2MR_P521,
     P2MR_HASHSTONE_TREE,
+    P2MR_P521_TREE,
     ;
 
     companion object

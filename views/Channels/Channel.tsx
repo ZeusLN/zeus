@@ -1483,7 +1483,7 @@ export default class ChannelView extends React.Component<
                                                           'views.Channel.closeSpendLeaf.normalDescHashstone'
                                                       )
                                                     : localeString(
-                                                          'views.Channel.closeSpendLeaf.normalDescHashcover'
+                                                          'views.Channel.closeSpendLeaf.normalDescP521'
                                                       )}
                                             </Text>
                                         </TouchableOpacity>

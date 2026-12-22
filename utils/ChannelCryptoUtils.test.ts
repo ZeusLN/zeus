@@ -14,31 +14,14 @@ import {
 } from './ChannelCryptoUtils';
 
 describe('ChannelCryptoUtils', () => {
-    it('classifies classical, Hashcover, and Hashstone channel crypto types', () => {
+    it('classifies classical and 2-tier P2MR tree channel crypto types', () => {
         expect(getChannelCryptoDisplay('p2wsh')?.shortBadge).toBeNull();
         expect(isPostQuantumChannelType('p2wsh')).toBe(false);
         expect(usesShrincsFundingKey('p2wsh')).toBe(false);
 
         expect(getChannelCryptoDisplay('p2tr')?.shortBadge).toBe('P2TR');
         expect(isPostQuantumChannelType('p2tr')).toBe(false);
-
-        expect(getChannelCryptoDisplay('p2mr_hybrid')?.shortBadge).toBe(
-            'PQ Hybrid'
-        );
-        expect(isPostQuantumChannelType('p2mr_hybrid')).toBe(true);
-        expect(usesShrincsFundingKey('p2mr_hybrid')).toBe(true);
-
-        expect(getChannelCryptoDisplay('p2mr_triple_bagged')?.shortBadge).toBe(
-            'PQ Triple'
-        );
-        expect(isPostQuantumChannelType('p2mr_triple_bagged')).toBe(true);
-        expect(usesShrincsFundingKey('p2mr_triple_bagged')).toBe(true);
-
-        expect(getChannelCryptoDisplay('p2mr_ecc_p521')?.shortBadge).toBe(
-            'secp + P-521'
-        );
-        expect(isPostQuantumChannelType('p2mr_ecc_p521')).toBe(false);
-        expect(usesShrincsFundingKey('p2mr_ecc_p521')).toBe(false);
+        expect(usesShrincsFundingKey('p2tr')).toBe(false);
 
         expect(getChannelCryptoDisplay('p2mr_hashstone_tree')?.shortBadge).toBe(
             'Hashstone Tree'
@@ -46,11 +29,11 @@ describe('ChannelCryptoUtils', () => {
         expect(isPostQuantumChannelType('p2mr_hashstone_tree')).toBe(true);
         expect(usesShrincsFundingKey('p2mr_hashstone_tree')).toBe(true);
 
-        expect(getChannelCryptoDisplay('p2mr_hashcover_tree')?.shortBadge).toBe(
-            'Hashcover Tree'
+        expect(getChannelCryptoDisplay('p2mr_p521_tree')?.shortBadge).toBe(
+            'P-521 Tree'
         );
-        expect(isPostQuantumChannelType('p2mr_hashcover_tree')).toBe(true);
-        expect(usesShrincsFundingKey('p2mr_hashcover_tree')).toBe(true);
+        expect(isPostQuantumChannelType('p2mr_p521_tree')).toBe(true);
+        expect(usesShrincsFundingKey('p2mr_p521_tree')).toBe(true);
 
         expect(getChannelCryptoDisplay(undefined)).toBeNull();
         expect(getChannelCryptoDisplay('unknown_type')).toBeNull();
@@ -58,37 +41,26 @@ describe('ChannelCryptoUtils', () => {
         expect(getChannelTierTitle('p2mr_hashstone_tree')).toBe(
             'Double protection'
         );
-        expect(getChannelTierTitle('p2mr_hashcover_tree')).toBe('Lowest fee');
-        expect(getChannelTierTitle('p2mr_triple_bagged')).toBe(
-            'Always SHRINCS'
-        );
+        expect(getChannelTierTitle('p2mr_p521_tree')).toBe('P-521 + SHRINCS');
         expect(getChannelTierTitle('p2wsh')).toBe('Classical (SegWit)');
         expect(getChannelTierTitle('p2tr')).toBe('Classical (Taproot)');
-        expect(getChannelTierTitle('p2mr_hybrid')).toBe('PQ Hybrid');
         expect(getChannelTierTitle(undefined)).toBe('Classical (SegWit)');
     });
 
     it('identifies multi-leaf channel types and normalizes channel protection tiers', () => {
         expect(PQ_CHANNEL_PROTECTION_TIERS).toEqual([
             'hashstone_preferred',
-            'pq_hashcover_tree',
-            'pq_triple_bagged',
+            'pq_p521_tree',
             'classical'
         ]);
         expect(DEFAULT_PQ_CHANNEL_POLICY).toBe('hashstone_preferred');
         expect(normalizePqChannelPolicy(undefined)).toBe('hashstone_preferred');
         expect(normalizePqChannelPolicy('invalid')).toBe('hashstone_preferred');
-        expect(normalizePqChannelPolicy('pq_hashcover_tree')).toBe(
-            'pq_hashcover_tree'
-        );
-        expect(normalizePqChannelPolicy('pq_triple_bagged')).toBe(
-            'pq_triple_bagged'
-        );
+        expect(normalizePqChannelPolicy('pq_p521_tree')).toBe('pq_p521_tree');
         expect(normalizePqChannelPolicy('classical')).toBe('classical');
 
         expect(isMultiLeafChannelCryptoType('p2mr_hashstone_tree')).toBe(true);
-        expect(isMultiLeafChannelCryptoType('p2mr_hashcover_tree')).toBe(true);
-        expect(isMultiLeafChannelCryptoType('p2mr_triple_bagged')).toBe(false);
+        expect(isMultiLeafChannelCryptoType('p2mr_p521_tree')).toBe(true);
         expect(isMultiLeafChannelCryptoType('p2wsh')).toBe(false);
         expect(isMultiLeafChannelCryptoType(undefined)).toBe(false);
     });
@@ -103,28 +75,28 @@ describe('ChannelCryptoUtils', () => {
         ).toBe(false);
         expect(
             needsShrincsFundingRotation(
-                'p2mr_ecc_p521',
+                'p2tr',
                 null,
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD
             )
         ).toBe(false);
         expect(
             needsShrincsFundingRotation(
-                'p2mr_hybrid',
+                'p2mr_hashstone_tree',
                 null,
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD
             )
         ).toBe(true);
         expect(
             needsShrincsFundingRotation(
-                'p2mr_triple_bagged',
+                'p2mr_p521_tree',
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD,
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD
             )
         ).toBe(true);
         expect(
             needsShrincsFundingRotation(
-                'p2mr_triple_bagged',
+                'p2mr_hashstone_tree',
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD + 1,
                 DEFAULT_SHRINCS_ROTATION_THRESHOLD
             )

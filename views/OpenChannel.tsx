@@ -1369,33 +1369,6 @@ export default class OpenChannel extends React.Component<
                                                             )}
                                                         />
                                                     </TouchableOpacity>
-                                                    {!privateChannel &&
-                                                        this.state
-                                                            .pqChannelPolicy ===
-                                                            'pq_hashcover_tree' && (
-                                                            <View
-                                                                style={{
-                                                                    ...styles.protectionWarnBox,
-                                                                    borderColor:
-                                                                        themeColor(
-                                                                            'warning'
-                                                                        )
-                                                                }}
-                                                            >
-                                                                <Text
-                                                                    style={{
-                                                                        ...styles.protectionWarnText,
-                                                                        color: themeColor(
-                                                                            'warning'
-                                                                        )
-                                                                    }}
-                                                                >
-                                                                    {localeString(
-                                                                        'views.Channels.protection.publicLowestFeeWarning'
-                                                                    )}
-                                                                </Text>
-                                                            </View>
-                                                        )}
                                                 </View>
                                             );
                                         })()}
@@ -1852,17 +1825,5 @@ const styles = StyleSheet.create({
     protectionSub: {
         fontFamily: 'Roboto-Regular',
         fontSize: 13
-    },
-    protectionWarnBox: {
-        borderWidth: 1,
-        borderRadius: 8,
-        padding: 10,
-        marginTop: 8,
-        backgroundColor: 'rgba(245, 166, 35, 0.12)'
-    },
-    protectionWarnText: {
-        fontFamily: 'Roboto-Regular',
-        fontSize: 12,
-        lineHeight: 17
     }
 });

@@ -286,14 +286,8 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         return when (cryptoType) {
             ChannelCryptoType.P2WSH -> "p2wsh"
             ChannelCryptoType.P2TR -> "p2tr"
-            ChannelCryptoType.P2MR_HYBRID -> "p2mr_hybrid"
-            ChannelCryptoType.P2MR_MUSIG2 -> "p2mr_musig2"
-            ChannelCryptoType.P2MR_SHRINCS -> "p2mr_shrincs"
-            ChannelCryptoType.P2MR_TRIPLE_BAGGED -> "p2mr_triple_bagged"
-            ChannelCryptoType.P2MR_P521_SHRINCS -> "p2mr_p521_shrincs"
-            ChannelCryptoType.P2MR_ECC_P521 -> "p2mr_ecc_p521"
-            ChannelCryptoType.P2MR_P521 -> "p2mr_p521"
             ChannelCryptoType.P2MR_HASHSTONE_TREE -> "p2mr_hashstone_tree"
+            ChannelCryptoType.P2MR_P521_TREE -> "p2mr_p521_tree"
         }
     }
 
@@ -320,15 +314,10 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         return when (cryptoType.lowercase()) {
             "p2wsh" -> ChannelCryptoType.P2WSH
             "p2tr" -> ChannelCryptoType.P2TR
-            "p2mr_hybrid", "p2mrhybrid" -> ChannelCryptoType.P2MR_HYBRID
-            "p2mr_musig2", "p2mrmusig2" -> ChannelCryptoType.P2MR_MUSIG2
-            "p2mr_shrincs", "p2mrshrincs" -> ChannelCryptoType.P2MR_SHRINCS
-            "p2mr_triple_bagged", "p2mrtriplebagged" -> ChannelCryptoType.P2MR_TRIPLE_BAGGED
-            "p2mr_p521_shrincs", "p2mrp521shrincs" -> ChannelCryptoType.P2MR_P521_SHRINCS
-            "p2mr_ecc_p521", "p2mreccp521" -> ChannelCryptoType.P2MR_ECC_P521
-            "p2mr_p521", "p2mrp521" -> ChannelCryptoType.P2MR_P521
-            "p2mr_hashstone_tree", "p2mrhashstonetree", "p2mr_hashcover_tree", "p2mrhashcovertree" ->
+            "p2mr_hashstone_tree", "p2mrhashstonetree", "hashstone_preferred" ->
                 ChannelCryptoType.P2MR_HASHSTONE_TREE
+            "p2mr_p521_tree", "p2mrp521tree", "pq_p521_tree" ->
+                ChannelCryptoType.P2MR_P521_TREE
             else -> throw Exception("Unknown channel crypto type: $cryptoType")
         }
     }

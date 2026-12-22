@@ -24,7 +24,7 @@ import ChannelProtectionSelector, {
 } from './ChannelProtectionSelector';
 
 describe('ChannelProtectionSelector', () => {
-    it('renders 4 protection tiers with Double protection recommended and Classical marked Discouraged', async () => {
+    it('renders 3 protection tiers with Double protection recommended and Classical marked Discouraged', async () => {
         const onChange = jest.fn();
         await render(
             <ChannelProtectionSelector
@@ -33,15 +33,12 @@ describe('ChannelProtectionSelector', () => {
             />
         );
 
-        expect(CHANNEL_PROTECTION_OPTIONS).toHaveLength(4);
+        expect(CHANNEL_PROTECTION_OPTIONS).toHaveLength(3);
         expect(
             screen.getByTestId('channel-protection-option-hashstone_preferred')
         ).toBeTruthy();
         expect(
-            screen.getByTestId('channel-protection-option-pq_hashcover_tree')
-        ).toBeTruthy();
-        expect(
-            screen.getByTestId('channel-protection-option-pq_triple_bagged')
+            screen.getByTestId('channel-protection-option-pq_p521_tree')
         ).toBeTruthy();
         expect(
             screen.getByTestId('channel-protection-option-classical')
@@ -52,7 +49,6 @@ describe('ChannelProtectionSelector', () => {
         expect(
             screen.getByText('views.Settings.PostQuantum.discouragedBadge')
         ).toBeTruthy();
-        expect(screen.queryByTestId('public-lowest-fee-warning')).toBeNull();
     });
 
     it('invokes onChange when selecting another protection tier', async () => {
@@ -65,34 +61,14 @@ describe('ChannelProtectionSelector', () => {
         );
 
         await fireEvent.press(
-            screen.getByTestId('channel-protection-option-pq_triple_bagged')
+            screen.getByTestId('channel-protection-option-pq_p521_tree')
         );
-        expect(onChange).toHaveBeenCalledWith('pq_triple_bagged');
-    });
-
-    it('shows public pubkey exposure warning only when public and Lowest fee are active', async () => {
-        const { rerender } = await render(
-            <ChannelProtectionSelector
-                value="pq_hashcover_tree"
-                isPublic={false}
-                onChange={jest.fn()}
-            />
-        );
-        expect(screen.queryByTestId('public-lowest-fee-warning')).toBeNull();
-
-        await rerender(
-            <ChannelProtectionSelector
-                value="pq_hashcover_tree"
-                isPublic={true}
-                onChange={jest.fn()}
-            />
-        );
-        expect(screen.getByTestId('public-lowest-fee-warning')).toBeTruthy();
+        expect(onChange).toHaveBeenCalledWith('pq_p521_tree');
     });
 
     it('resolves option metadata with fallback to default tier', () => {
-        expect(getChannelProtectionOptionMeta('pq_hashcover_tree').value).toBe(
-            'pq_hashcover_tree'
+        expect(getChannelProtectionOptionMeta('pq_p521_tree').value).toBe(
+            'pq_p521_tree'
         );
         expect(getChannelProtectionOptionMeta('unknown').value).toBe(
             'hashstone_preferred'

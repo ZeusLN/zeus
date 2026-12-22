@@ -46,15 +46,8 @@ export interface PqP2pConfig {
 export type ChannelCryptoType =
     | 'p2wsh'
     | 'p2tr'
-    | 'p2mr_hybrid'
-    | 'p2mr_musig2'
-    | 'p2mr_shrincs'
-    | 'p2mr_triple_bagged'
-    | 'p2mr_p521_shrincs'
-    | 'p2mr_ecc_p521'
-    | 'p2mr_p521'
     | 'p2mr_hashstone_tree'
-    | 'p2mr_hashcover_tree';
+    | 'p2mr_p521_tree';
 
 export type PqChannelLifecyclePhase =
     | 'awaiting_accept'

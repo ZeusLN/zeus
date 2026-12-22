@@ -390,22 +390,10 @@ class LdkNodeModule: RCTEventEmitter {
             return "p2wsh"
         case .p2tr:
             return "p2tr"
-        case .p2mrHybrid:
-            return "p2mr_hybrid"
-        case .p2mrMusig2:
-            return "p2mr_musig2"
-        case .p2mrShrincs:
-            return "p2mr_shrincs"
-        case .p2mrTripleBagged:
-            return "p2mr_triple_bagged"
-        case .p2mrP521Shrincs:
-            return "p2mr_p521_shrincs"
-        case .p2mrEccP521:
-            return "p2mr_ecc_p521"
-        case .p2mrP521:
-            return "p2mr_p521"
         case .p2mrHashstoneTree:
             return "p2mr_hashstone_tree"
+        case .p2mrP521Tree:
+            return "p2mr_p521_tree"
         }
     }
 
@@ -435,22 +423,10 @@ class LdkNodeModule: RCTEventEmitter {
             return .p2wsh
         case "p2tr":
             return .p2tr
-        case "p2mr_hybrid", "p2mrhybrid":
-            return .p2mrHybrid
-        case "p2mr_musig2", "p2mrmusig2":
-            return .p2mrMusig2
-        case "p2mr_shrincs", "p2mrshrincs":
-            return .p2mrShrincs
-        case "p2mr_triple_bagged", "p2mrtriplebagged":
-            return .p2mrTripleBagged
-        case "p2mr_p521_shrincs", "p2mrp521shrincs":
-            return .p2mrP521Shrincs
-        case "p2mr_ecc_p521", "p2mreccp521":
-            return .p2mrEccP521
-        case "p2mr_p521", "p2mrp521":
-            return .p2mrP521
-        case "p2mr_hashstone_tree", "p2mrhashstonetree", "p2mr_hashcover_tree", "p2mrhashcovertree":
+        case "p2mr_hashstone_tree", "p2mrhashstonetree", "hashstone_preferred":
             return .p2mrHashstoneTree
+        case "p2mr_p521_tree", "p2mrp521tree", "pq_p521_tree":
+            return .p2mrP521Tree
         default:
             return nil
         }
