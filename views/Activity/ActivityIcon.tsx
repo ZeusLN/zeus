@@ -18,10 +18,11 @@ import {
 } from '../../utils/ActivityImageUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
-export type ActivityImageCache = Map<
-    string,
-    Promise<LnurlPayTransaction | undefined>
->;
+type ActivityImageLookup =
+    | { ok: true; transaction?: LnurlPayTransaction }
+    | { ok: false };
+
+export type ActivityImageCache = Map<string, Promise<ActivityImageLookup>>;
 
 interface Props {
     item: any;
@@ -44,9 +45,10 @@ const ActivityIcon = inject(
             LnurlPayStore
         }: Props) => {
             const hash =
-                item instanceof Payment ? item.resolvedPaymentHash : '';
+                item instanceof Payment ? item.resolvedPaymentHash || '' : '';
             const [history, setHistory] = useState<{
                 hash: string;
+                ok: boolean;
                 transaction?: LnurlPayTransaction;
             }>();
             const [failedImages, setFailedImages] = useState<string[]>([]);
@@ -57,29 +59,46 @@ const ActivityIcon = inject(
                 let lookup = imageCache.get(hash);
                 if (!lookup) {
                     lookup = LnurlPayStore.load(hash)
-                        .then((transaction) => {
+                        .then((transaction): ActivityImageLookup => {
                             if (!transaction) imageCache.delete(hash);
-                            return transaction || undefined;
+                            return {
+                                ok: true,
+                                transaction: transaction || undefined
+                            };
                         })
-                        .catch(() => {
+                        .catch((): ActivityImageLookup => {
                             imageCache.delete(hash);
-                            return undefined;
+                            return { ok: false };
                         });
                     imageCache.set(hash, lookup);
                 }
-                lookup.then((transaction) => {
-                    if (active) setHistory({ hash, transaction });
+                lookup.then((result) => {
+                    if (!active) return;
+                    setHistory(
+                        result.ok
+                            ? {
+                                  hash,
+                                  ok: true,
+                                  transaction: result.transaction
+                              }
+                            : { hash, ok: false }
+                    );
                 });
                 return () => {
                     active = false;
                 };
             }, [hash, imageCache, LnurlPayStore]);
 
-            const transaction =
-                history?.hash === hash ? history?.transaction : undefined;
-            // Wait for history before matching pubkeys: an LNURL service can host many recipients.
+            const historyLoaded = Boolean(
+                hash && history && history.hash === hash && history.ok
+            );
+            const transaction = historyLoaded
+                ? history?.transaction
+                : undefined;
+            // Wait for a successful history lookup before matching pubkeys:
+            // an LNURL service can host many recipients.
             const contactPhoto =
-                !hash || history?.hash === hash
+                !hash || historyLoaded
                     ? getActivityContactPhoto(
                           item,
                           ContactStore?.contacts || [],
