@@ -206,6 +206,18 @@ export default class CLNRest {
             return res;
         });
     getTransactions = async () => await getChainTransactions();
+    // getTransactions leaves out channel transactions and the inputs, both
+    // needed to tell which addresses the wallet has spent from
+    getSpendTransactions = async () => {
+        const { transactions } = await this.postRequest('/v1/listtransactions');
+        return {
+            transactions: transactions.map((tx: any) => ({
+                tx_hash: tx.hash,
+                raw_tx_hex: tx.rawtx
+            })),
+            complete: true
+        };
+    };
     getChannels = async () => {
         const channels = await this.postRequest('/v1/listpeerchannels');
         return await listPeerChannels(channels);

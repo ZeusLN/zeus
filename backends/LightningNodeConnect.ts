@@ -47,6 +47,7 @@ import VersionUtils from '../utils/VersionUtils';
 import {
     DEFAULT_MAX_TRANSACTIONS,
     getNewestTransactions,
+    isWholeHistory,
     TransactionPageRequest
 } from '../utils/OnchainTransactionUtils';
 
@@ -1057,6 +1058,12 @@ export default class LightningNodeConnect {
         return await this.lnc.lnd.lightning
             .fundingStateStep(req)
             .then((data: lnrpc.FundingStateStepResp) => snakeize(data));
+    };
+    // the transactions that show which addresses the wallet has spent from,
+    // and whether they are its whole history
+    getSpendTransactions = async () => {
+        const { transactions } = await this.getTransactions();
+        return { transactions, complete: isWholeHistory(transactions) };
     };
     getUTXOs = async (req: walletrpc.ListUnspentRequest) =>
         await this.lnc.lnd.walletKit

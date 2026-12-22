@@ -2,6 +2,7 @@ import {
     ALL_FORWARD,
     DEFAULT_MAX_TRANSACTIONS,
     getNewestTransactions,
+    isWholeHistory,
     OLDEST,
     SQL_MAX_TRANSACTIONS,
     SQL_RECENT_BLOCKS,
@@ -499,5 +500,19 @@ describe('getNewestTransactions', () => {
             'tx2',
             'tx1'
         ]);
+    });
+});
+
+describe('isWholeHistory', () => {
+    it.each([
+        [0, true],
+        [199, true],
+        [200, false],
+        [201, true],
+        [500, false],
+        // a node that ignores the cap sent everything
+        [501, true]
+    ])('of %d transactions is %s', (length, whole) => {
+        expect(isWholeHistory(new Array(length))).toBe(whole);
     });
 });

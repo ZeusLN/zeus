@@ -1419,3 +1419,22 @@ describe('CLNRest.lookupInvoice', () => {
         expect(isInvoiceNotFoundError(error)).toBe(false);
     });
 });
+
+describe('CLNRest.getSpendTransactions', () => {
+    it('passes on every raw transaction the node lists', async () => {
+        mockFetch.mockResolvedValue(
+            blobResponse(
+                200,
+                '{"transactions":[{"hash":"aa","rawtx":"0200"},{"hash":"bb","rawtx":"0201"}]}'
+            )
+        );
+
+        expect(await cln.getSpendTransactions()).toEqual({
+            transactions: [
+                { tx_hash: 'aa', raw_tx_hex: '0200' },
+                { tx_hash: 'bb', raw_tx_hex: '0201' }
+            ],
+            complete: true
+        });
+    });
+});
