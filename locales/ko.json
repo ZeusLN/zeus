@@ -196,6 +196,7 @@
     "general.to": "To",
     "general.appStore": "App Store",
     "general.playStore": "Play 스토어",
+    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
     "channel.status.good": "좋음",
     "channel.status.stable": "안정",
     "channel.status.unstable": "불안정",
