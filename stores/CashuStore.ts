@@ -1102,7 +1102,7 @@ export default class CashuStore {
     /**
      * Records that the restore of the mint list from Nostr reached no relay
      * (pending) or that a relay answered (not pending). Throws if the write
-     * fails.
+     * fails or is refused.
      */
     private setNostrRestorePending = async (
         nodeDir: string,
@@ -1110,7 +1110,12 @@ export default class CashuStore {
     ) => {
         const key = `${nodeDir}-cashu-nostrMintRestorePending`;
         if (pending) {
-            await Storage.setItem(key, 'true');
+            const written = await Storage.setItem(key, 'true');
+            if (!written) {
+                throw new Error(
+                    'Failed to store Nostr mint restore pending state'
+                );
+            }
         } else {
             await Storage.removeItem(key);
         }
@@ -4084,6 +4089,10 @@ export default class CashuStore {
             );
             return 'heldBack';
         }
+        // The relays can take seconds to answer, and a wallet switch in
+        // that time points getNodeDir() at the next wallet
+        const nodeDir = this.getNodeDir();
+        const session = this.walletSession;
         const seed = this.getNostrBackupSeed();
         if (!seed) return 'noSeed';
 
@@ -4096,11 +4105,13 @@ export default class CashuStore {
                 this.mintUrls,
                 DEFAULT_NOSTR_RELAYS
             );
-            runInAction(() => {
-                this.nostrMintBackupTimestamp = timestamp;
-            });
+            if (!this.walletChangedSince(session, nodeDir)) {
+                runInAction(() => {
+                    this.nostrMintBackupTimestamp = timestamp;
+                });
+            }
             await Storage.setItem(
-                `${this.getNodeDir()}-cashu-nostrMintBackupTimestamp`,
+                `${nodeDir}-cashu-nostrMintBackupTimestamp`,
                 String(timestamp)
             );
         } catch (e) {
@@ -5283,8 +5294,12 @@ export default class CashuStore {
                         }
                     } catch (e) {
                         console.warn('Failed to restore mints from Nostr:', e);
+                        // Preserve an already-persisted pending marker so
+                        // the in-memory backup guard stays aligned with
+                        // storage on unexpected restore errors
                         restoreOwed =
-                            e instanceof MintBackupRelaysUnreachableError;
+                            e instanceof MintBackupRelaysUnreachableError ||
+                            storedNostrRestorePending === 'true';
                         if (restoreOwed && !storedNostrRestorePending) {
                             // On failure the list stays unset below, which
                             // also makes the next start ask, and

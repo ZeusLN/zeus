@@ -631,6 +631,40 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(store.mintUrls).toEqual([SAVED_MINT]);
         });
 
+        it('does not store the mint list when the pending key write returns false', async () => {
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === PENDING_KEY) {
+                        return false;
+                    }
+                    storage.set(key, value);
+                    return true;
+                }
+            );
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+            const first = newStore();
+            await first.initializeWallets();
+            await first.addMint(OTHER_MINT);
+
+            expect(first.errorAddingMint).toBe(true);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+
+            // the unset list makes the next start ask
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const store = newStore();
+            await store.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+            expect(store.mintUrls).toEqual([SAVED_MINT]);
+        });
+
         it('asks the relays once more when the pending key could not be removed', async () => {
             await addMintWhileUnreachable();
 
@@ -745,6 +779,30 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
 
             await newStore().initializeWallets();
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+        });
+
+        it('applies a backup timestamp after a wallet switch only to its own wallet', async () => {
+            const publish = deferred<number>();
+            (backupMintsToNostr as jest.Mock).mockReturnValueOnce(
+                publish.promise
+            );
+            const store = newStore();
+            store.mintUrls = [OTHER_MINT];
+            const run = store.nostrBackupMints();
+            await untilCalled(backupMintsToNostr);
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            store.nostrMintBackupTimestamp = 1000;
+
+            publish.resolve(1768435200);
+            await expect(run).resolves.toBe('published');
+
+            expect(storage.get('lnd-cashu-nostrMintBackupTimestamp')).toEqual(
+                '1768435200'
+            );
+            expect(nextWalletKeys()).toEqual([]);
+            expect(store.nostrMintBackupTimestamp).toBe(1000);
         });
 
         // Another wallet is opened while the first restored mint is added
@@ -871,6 +929,8 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             });
             await store.initializeWallets();
             expect(storage.get(PENDING_KEY)).toEqual('true');
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
 
             (restoreMintsFromNostr as jest.Mock).mockResolvedValue(null);
             await newStore().initializeWallets();
