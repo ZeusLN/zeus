@@ -144,4 +144,151 @@ describe('LdkNode.getBlockchainBalance', () => {
         });
         expect(mockListUtxos).not.toHaveBeenCalled();
     });
+
+    it('ignores a failed payment record when resolving UTXO confirmations', async () => {
+        mockBalances({
+            totalOnchainBalanceSats: 50_000,
+            spendableOnchainBalanceSats: 50_000,
+            totalAnchorChannelsReserveSats: 0
+        });
+        mockListUtxos.mockResolvedValue([utxo('reorged', 50_000)]);
+        mockListPayments.mockResolvedValue([
+            {
+                id: 'reorged',
+                status: 'failed',
+                kind: {
+                    type: 'onchain',
+                    txid: 'reorged',
+                    status: 'unconfirmed',
+                    confirmationHeight: 105
+                }
+            }
+        ]);
+
+        expect(await new LdkNode().getBlockchainBalance()).toEqual({
+            total_balance: '50000',
+            confirmed_balance: '0',
+            unconfirmed_balance: '50000'
+        });
+    });
+});
+
+describe('LdkNode.getTransactions', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        mockStatus.mockResolvedValue({ currentBestBlock_height: 150 });
+    });
+
+    it('excludes failed on-chain payments such as replaced RBF transactions', async () => {
+        mockListPayments.mockResolvedValue([
+            {
+                id: 'old-replaced-tx',
+                direction: 'inbound',
+                status: 'failed',
+                amountMsat: 500_000_000,
+                latestUpdateTimestamp: 1700000000,
+                kind: {
+                    type: 'onchain',
+                    txid: 'old-replaced-tx',
+                    status: 'unconfirmed'
+                }
+            },
+            {
+                id: 'new-confirmed-tx',
+                direction: 'inbound',
+                status: 'succeeded',
+                amountMsat: 499_000_000,
+                latestUpdateTimestamp: 1700000600,
+                kind: {
+                    type: 'onchain',
+                    txid: 'new-confirmed-tx',
+                    status: 'confirmed',
+                    confirmationHeight: 113,
+                    confirmationTimestamp: 1700000600
+                }
+            },
+            {
+                id: 'still-pending-tx',
+                direction: 'outbound',
+                status: 'pending',
+                amountMsat: 100_000_000,
+                latestUpdateTimestamp: 1700001000,
+                kind: {
+                    type: 'onchain',
+                    txid: 'still-pending-tx',
+                    status: 'unconfirmed'
+                }
+            },
+            {
+                id: 'ln-payment',
+                direction: 'outbound',
+                status: 'succeeded',
+                amountMsat: 50_000_000,
+                latestUpdateTimestamp: 1700001200,
+                kind: {
+                    type: 'bolt11',
+                    hash: 'abcd'
+                }
+            }
+        ]);
+
+        const { transactions } = await new LdkNode().getTransactions();
+
+        expect(transactions).toEqual([
+            {
+                tx_hash: 'new-confirmed-tx',
+                amount: '499000',
+                num_confirmations: 38,
+                block_height: 113,
+                time_stamp: '1700000600',
+                dest_addresses: [],
+                total_fees: '0',
+                status: 'confirmed'
+            },
+            {
+                tx_hash: 'still-pending-tx',
+                amount: '-100000',
+                num_confirmations: 0,
+                block_height: 0,
+                time_stamp: '1700001000',
+                dest_addresses: [],
+                total_fees: '0',
+                status: 'pending'
+            }
+        ]);
+    });
+
+    it('keeps a confirmed on-chain payment whose status is still pending before threshold confirmations', async () => {
+        mockListPayments.mockResolvedValue([
+            {
+                id: 'recent-confirmed-tx',
+                direction: 'inbound',
+                status: 'pending',
+                amountMsat: 250_000_000,
+                latestUpdateTimestamp: 1700002000,
+                kind: {
+                    type: 'onchain',
+                    txid: 'recent-confirmed-tx',
+                    status: 'confirmed',
+                    confirmationHeight: 149,
+                    confirmationTimestamp: 1700002000
+                }
+            }
+        ]);
+
+        const { transactions } = await new LdkNode().getTransactions();
+
+        expect(transactions).toEqual([
+            {
+                tx_hash: 'recent-confirmed-tx',
+                amount: '250000',
+                num_confirmations: 2,
+                block_height: 149,
+                time_stamp: '1700002000',
+                dest_addresses: [],
+                total_fees: '0',
+                status: 'confirmed'
+            }
+        ]);
+    });
 });

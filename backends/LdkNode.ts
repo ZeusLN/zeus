@@ -1199,6 +1199,7 @@ export default class LdkNode {
         for (const payment of payments) {
             if (
                 payment.kind.type === 'onchain' &&
+                payment.status !== 'failed' &&
                 payment.kind.txid &&
                 payment.kind.confirmationHeight
             ) {
@@ -1294,9 +1295,12 @@ export default class LdkNode {
         ]);
         const bestBlockHeight = status.currentBestBlock_height;
 
-        // Filter to only on-chain payments
+        // Filter to active/confirmed on-chain payments. Exclude failed entries
+        // (e.g. transactions replaced via RBF or evicted from the mempool) so
+        // they are not shown as pending/unconfirmed or counted as active
+        // deposits.
         const onchainPayments = payments.filter(
-            (p) => p.kind.type === 'onchain'
+            (p) => p.kind.type === 'onchain' && p.status !== 'failed'
         );
 
         return {
@@ -2365,11 +2369,15 @@ export default class LdkNode {
         // For on-chain payments, txid is in the kind object
         const txid = payment.kind.txid || payment.id;
         const confirmationStatus = payment.kind.status;
+        const isFailed = payment.status === 'failed';
         const isConfirmed =
-            confirmationStatus === 'confirmed' ||
-            payment.status === 'succeeded';
+            !isFailed &&
+            (confirmationStatus === 'confirmed' ||
+                payment.status === 'succeeded');
 
-        const confirmationHeight = payment.kind.confirmationHeight;
+        const confirmationHeight = isFailed
+            ? undefined
+            : payment.kind.confirmationHeight;
         const numConfirmations =
             isConfirmed && confirmationHeight
                 ? bestBlockHeight - confirmationHeight + 1
@@ -2385,7 +2393,7 @@ export default class LdkNode {
                 payment.latestUpdateTimestamp.toString(),
             dest_addresses: [],
             total_fees: '0',
-            status: isConfirmed ? 'confirmed' : 'pending'
+            status: isFailed ? 'failed' : isConfirmed ? 'confirmed' : 'pending'
         };
     }
 
