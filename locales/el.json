@@ -196,6 +196,7 @@
     "general.to": "Προς",
     "general.appStore": "App Store",
     "general.playStore": "Play Store",
+    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
     "channel.status.good": "Καλώς",
     "channel.status.stable": "Σταθερό",
     "channel.status.unstable": "Μη σταθερό",
