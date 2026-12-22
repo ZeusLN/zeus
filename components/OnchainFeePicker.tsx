@@ -34,7 +34,11 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferred = settings?.payments?.preferredMempoolRate || 'fastestFee';
-    const { recommendedFees, loading, error } = feeStore;
+    const [recommendedFees, setRecommendedFees] = useState<{
+        [key: string]: number;
+    }>({});
+    const [loading, setLoading] = useState(!!enableMempoolRates);
+    const [error, setError] = useState(false);
 
     const [selected, setSelected] = useState<FeePreset | 'custom' | ''>('');
     const [customFee, setCustomFee] = useState('');
@@ -74,6 +78,9 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             if (!mounted.current) return;
             const current = latestFee.current;
             const given = currentGiven();
+            setRecommendedFees({});
+            setError(true);
+            setLoading(false);
             // nothing to pick from, so open the card and ask for a rate
             setExpanded(true);
             setSelected('custom');
@@ -81,14 +88,18 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             if (given !== current) report(given);
         };
 
+        setLoading(true);
         feeStore
             .getOnchainFeesviaMempool()
             .then((fees: any) => {
                 if (!mounted.current) return;
-                if (!fees) {
+                if (!fees || fees.fastestFee === undefined) {
                     fallback();
                     return;
                 }
+                setRecommendedFees(fees);
+                setError(false);
+                setLoading(false);
                 const current = latestFee.current;
                 const rate =
                     currentGiven() ||

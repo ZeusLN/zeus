@@ -180,7 +180,6 @@ describe('OnchainFeePicker closed card', () => {
     );
 
     it('shows a spinner in the summary while the rates load', async () => {
-        feeStore.loading = true;
         feeStore.getOnchainFeesviaMempool = jest.fn(
             () => new Promise(() => {})
         );
@@ -264,7 +263,6 @@ describe('OnchainFeePicker presets', () => {
     });
 
     it('shows a spinner while the rates load', async () => {
-        feeStore.loading = true;
         feeStore.getOnchainFeesviaMempool = jest.fn(
             () => new Promise(() => {})
         );
@@ -488,6 +486,75 @@ describe('OnchainFeePicker rate set from outside', () => {
         expect(isOpen()).toBe(true);
         expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
         expect(rateInput().props.value).toBe('17');
+    });
+});
+
+describe('OnchainFeePicker isolated from FeeStore updates', () => {
+    it('keeps its own rates when FeeStore later receives newer rates', async () => {
+        const { onChangeFee } = await renderPicker('', { closed: true });
+        expect(onChangeFee).toHaveBeenCalledWith('5');
+
+        Object.assign(feeStore, {
+            loading: false,
+            error: false,
+            recommendedFees: {
+                fastestFee: 20,
+                halfHourFee: 15,
+                hourFee: 10,
+                minimumFee: 2
+            }
+        });
+
+        await fireEvent.press(toggle()!);
+
+        expect(isSelected(FASTEST)).toBe(true);
+        expect(
+            screen.queryByRole('button', {
+                name: 'views.EditFee.fastestFee 20'
+            })
+        ).toBeNull();
+        await fireEvent.press(preset(HALF_HOUR));
+        expect(onChangeFee).toHaveBeenLastCalledWith('4');
+    });
+
+    it('keeps presets usable when another FeeStore request later fails', async () => {
+        const { onChangeFee } = await renderPicker();
+        expect(isSelected(FASTEST)).toBe(true);
+
+        Object.assign(feeStore, {
+            loading: false,
+            error: true,
+            recommendedFees: {}
+        });
+
+        // close and reopen to force a re-render with the mutated store
+        await fireEvent.press(toggle()!);
+        await fireEvent.press(toggle()!);
+
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(isSelected(FASTEST)).toBe(true);
+        await fireEvent.press(preset(CUSTOM));
+        expect(rateInput()).toBeDefined();
+        await fireEvent.changeText(rateInput(), '9');
+        expect(onChangeFee).toHaveBeenLastCalledWith('9');
+    });
+
+    it('does not show a spinner when another FeeStore request starts loading', async () => {
+        await renderPicker();
+
+        feeStore.loading = true;
+
+        await fireEvent.press(toggle()!);
+        expect(
+            screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(0);
+        expect(screen.getByText('5')).toBeOnTheScreen();
+
+        await fireEvent.press(toggle()!);
+        expect(
+            screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(0);
+        expect(preset(FASTEST)).toBeOnTheScreen();
     });
 });
 
