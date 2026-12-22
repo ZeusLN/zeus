@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     },
     keyText: {
         fontSize: 24,
-        fontFamily: 'PPNeueMontreal-Medium'
+        fontFamily: 'Roboto-Medium'
     },
     buttons: {
         position: 'absolute',
@@ -170,6 +170,6 @@ const styles = StyleSheet.create({
     },
     buttonText: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     }
 });

@@ -98,10 +98,10 @@ const styles = StyleSheet.create({
         alignItems: 'baseline'
     },
     amount: {
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     unit: {
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     header: {
         flexDirection: 'row',

@@ -130,7 +130,7 @@ export default class Display extends React.Component<
                                 flex: 1,
                                 color: themeColor('secondaryText'),
                                 fontSize: 17,
-                                fontFamily: 'PPNeueMontreal-Book'
+                                fontFamily: 'Roboto-Regular'
                             }}
                         >
                             {localeString('views.Settings.Theme.title')}
@@ -139,7 +139,7 @@ export default class Display extends React.Component<
                             style={{
                                 color: themeColor('text'),
                                 fontSize: 17,
-                                fontFamily: 'PPNeueMontreal-Book',
+                                fontFamily: 'Roboto-Regular',
                                 marginRight: 10
                             }}
                         >

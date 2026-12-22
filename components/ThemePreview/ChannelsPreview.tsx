@@ -239,11 +239,11 @@ const styles = StyleSheet.create({
     },
     toggleText: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     toggleActiveText: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Medium'
+        fontFamily: 'Roboto-Medium'
     },
     totals: {
         height: 100,
@@ -269,7 +269,7 @@ const styles = StyleSheet.create({
     },
     body: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     channel: {
         padding: 16,
@@ -308,6 +308,6 @@ const styles = StyleSheet.create({
     },
     channelTab: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     }
 });

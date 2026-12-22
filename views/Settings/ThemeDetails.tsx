@@ -136,7 +136,7 @@ export default class ThemeDetails extends React.Component<
                         text: themeLabel(theme),
                         style: {
                             color: themeColor('text'),
-                            fontFamily: 'PPNeueMontreal-Book'
+                            fontFamily: 'Roboto-Regular'
                         }
                     }}
                     navigation={navigation}
@@ -227,7 +227,7 @@ const styles = StyleSheet.create({
         height: CAPTION_HEIGHT - 10,
         marginTop: 10,
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     dots: {
         flexDirection: 'row',

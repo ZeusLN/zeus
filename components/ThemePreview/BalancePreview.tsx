@@ -117,7 +117,7 @@ const styles = StyleSheet.create({
     rowLabel: {
         marginLeft: 5,
         fontSize: 15,
-        fontFamily: 'PPNeueMontreal-Medium'
+        fontFamily: 'Roboto-Medium'
     },
     activity: {
         position: 'absolute',
@@ -128,6 +128,6 @@ const styles = StyleSheet.create({
     },
     activityText: {
         marginTop: 7,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     }
 });

@@ -90,7 +90,7 @@ const styles = StyleSheet.create({
     },
     title: {
         fontSize: 16,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     headerSpacer: {
         width: 30
@@ -111,7 +111,7 @@ const styles = StyleSheet.create({
         marginTop: 20,
         marginHorizontal: 40,
         fontSize: 14,
-        fontFamily: 'PPNeueMontreal-Book'
+        fontFamily: 'Roboto-Regular'
     },
     actions: {
         flexDirection: 'row',
