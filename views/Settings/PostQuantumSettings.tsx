@@ -62,9 +62,13 @@ interface PostQuantumSettingsState {
 }
 
 export function formatSpendLeafSummary(path?: P2mrSpendPath | null): string {
-    return path === 'shrincs'
-        ? localeString('views.Send.p2mrSpendLeaf.shrincsTitle')
-        : localeString('views.Send.p2mrSpendLeaf.normalTitle');
+    if (path === 'shrincs') {
+        return localeString('views.Send.p2mrSpendLeaf.shrincsTitle');
+    }
+    if (path === 'p521') {
+        return localeString('views.Send.p2mrSpendLeaf.p521Title');
+    }
+    return localeString('views.Send.p2mrSpendLeaf.normalTitle');
 }
 
 @inject('SettingsStore', 'UTXOsStore')

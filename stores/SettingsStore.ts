@@ -151,7 +151,7 @@ interface PaymentsSettings {
     tapToPayLimit?: number;
     enableDonations?: boolean;
     defaultDonationPercentage?: number;
-    p2mrSpendMode?: 'ecc' | 'shrincs';
+    p2mrSpendMode?: 'ecc' | 'p521' | 'shrincs';
 }
 
 interface InvoicesSettings {

@@ -49,12 +49,6 @@ export function getAddressTypeOptions(
             securityCue: getAddressSecurityCue('5', tripwireActive)
         });
         options.push({
-            key: localeString('views.Receive.p2mrLowestFeeKey'),
-            value: '7',
-            description: localeString('views.Receive.p2mrLowestFeeDescription'),
-            securityCue: getAddressSecurityCue('7', tripwireActive)
-        });
-        options.push({
             key: localeString('views.Receive.p2mrTripleKey'),
             value: '6',
             description: localeString('views.Receive.p2mrTripleDescription'),
@@ -63,6 +57,12 @@ export function getAddressTypeOptions(
                 : undefined,
             badgeTone: 'success',
             securityCue: getAddressSecurityCue('6', tripwireActive)
+        });
+        options.push({
+            key: localeString('views.Receive.p2mrLowestFeeKey'),
+            value: '7',
+            description: localeString('views.Receive.p2mrLowestFeeDescription'),
+            securityCue: getAddressSecurityCue('7', tripwireActive)
         });
         options.push({
             key: localeString('views.Receive.p2wkhKey'),

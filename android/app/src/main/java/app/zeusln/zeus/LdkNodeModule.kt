@@ -215,6 +215,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             "dual_leaf", "dualleaf" -> P2mrDescriptorPolicy.DUAL_LEAF
             "hashstone_three_leaf", "hashstonethreeleaf" -> P2mrDescriptorPolicy.HASHSTONE_THREE_LEAF
             "double_protection", "doubleprotection" -> P2mrDescriptorPolicy.DOUBLE_PROTECTION
+            "single_protection", "singleprotection" -> P2mrDescriptorPolicy.SINGLE_PROTECTION
             else -> throw Exception("Unknown P2MR descriptor policy: $policy")
         }
     }

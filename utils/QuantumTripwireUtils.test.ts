@@ -217,6 +217,8 @@ describe('QuantumTripwireUtils', () => {
         );
         expect(getChannelSecurityCue('pq_p521_tree', false).tone).toBe('green');
         expect(getSpendModeSecurityCue('ecc', false).tone).toBe('gold');
+        expect(getSpendModeSecurityCue('p521', false).tone).toBe('green');
+        expect(getSpendModeSecurityCue('p521', false).filled).toBe(2);
 
         // Tripwire active mode
         expect(getAddressSecurityCue('0', true).filled).toBe(0);
@@ -230,6 +232,7 @@ describe('QuantumTripwireUtils', () => {
         expect(getChannelSecurityCue('classical', true).tone).toBe('danger');
         expect(getChannelSecurityCue('classical', true).filled).toBe(0);
         expect(getSpendModeSecurityCue('ecc', true).tone).toBe('amber');
+        expect(getSpendModeSecurityCue('p521', true).tone).toBe('amber');
         expect(getSpendModeSecurityCue('shrincs', true).tone).toBe('green');
 
         // Runtime ChannelCryptoType mapping

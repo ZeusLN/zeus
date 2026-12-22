@@ -21,7 +21,8 @@ export type P2mrDescriptorPolicy =
     | 'triple_bagged'
     | 'dual_leaf'
     | 'hashstone_three_leaf'
-    | 'double_protection';
+    | 'double_protection'
+    | 'single_protection';
 
 export type P2mrSpendPath =
     | 'hybrid'

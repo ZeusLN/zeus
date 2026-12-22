@@ -34,11 +34,12 @@ describe('P2mrSpendLeafSelector', () => {
         expect(isMultiLeafSpendPath(null)).toBe(false);
 
         expect(normalizeMultiLeafSpendPath('ecc')).toBe('ecc');
-        expect(normalizeMultiLeafSpendPath('p521')).toBe('ecc');
+        expect(normalizeMultiLeafSpendPath('p521')).toBe('p521');
         expect(normalizeMultiLeafSpendPath('shrincs')).toBe('shrincs');
+        expect(normalizeMultiLeafSpendPath('hybrid')).toBe('ecc');
     });
 
-    it('renders Cheapest and Quantum-safe (SHRINCS) options with stateful count and single-leaf note', async () => {
+    it('renders Cheapest, P-521 fallback, and Quantum-safe (SHRINCS) options with stateful count and single-leaf note', async () => {
         const onChange = jest.fn();
         await render(
             <P2mrSpendLeafSelector
@@ -53,7 +54,7 @@ describe('P2mrSpendLeafSelector', () => {
         );
 
         expect(screen.getByTestId('p2mr-spend-leaf-ecc')).toBeTruthy();
-        expect(screen.queryByTestId('p2mr-spend-leaf-p521')).toBeNull();
+        expect(screen.getByTestId('p2mr-spend-leaf-p521')).toBeTruthy();
         expect(screen.getByTestId('p2mr-spend-leaf-shrincs')).toBeTruthy();
         expect(
             screen.getByText(
@@ -64,11 +65,14 @@ describe('P2mrSpendLeafSelector', () => {
             screen.getByText('views.Send.p2mrSpendLeaf.singleLeafNote')
         ).toBeTruthy();
 
+        await fireEvent.press(screen.getByTestId('p2mr-spend-leaf-p521'));
+        expect(onChange).toHaveBeenCalledWith('p521');
+
         await fireEvent.press(screen.getByTestId('p2mr-spend-leaf-shrincs'));
         expect(onChange).toHaveBeenCalledWith('shrincs');
     });
 
-    it('treats legacy p521 spend path as Cheapest and surfaces stateless fallback', async () => {
+    it('selects p521 spend path and surfaces stateless fallback', async () => {
         const onChange = jest.fn();
         await render(
             <P2mrSpendLeafSelector
@@ -79,7 +83,7 @@ describe('P2mrSpendLeafSelector', () => {
         );
 
         expect(
-            screen.getByTestId('p2mr-spend-leaf-ecc').props.accessibilityState
+            screen.getByTestId('p2mr-spend-leaf-p521').props.accessibilityState
         ).toEqual({ selected: true, disabled: false });
         expect(
             screen.getByText('views.Send.p2mrSpendLeaf.shrincsStateless')

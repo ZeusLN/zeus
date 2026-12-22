@@ -38,7 +38,9 @@ jest.mock('../../utils/BackendUtils', () => ({
     }
 }));
 
-import AddressTypeSettings from './AddressTypeSettings';
+import AddressTypeSettings, {
+    getAddressTypeOptions
+} from './AddressTypeSettings';
 import BackendUtils from '../../utils/BackendUtils';
 
 jest.mock('../../components/Header', () => {
@@ -77,13 +79,13 @@ jest.mock('../../utils/LocaleUtils', () => ({
                 'Available during the test period only. This option will be disabled upon release.',
             'views.Receive.p2mrKey': 'Double protection (P2MR)',
             'views.Receive.p2mrDescription':
-                '(secp256k1 + P-521) OR SHRINCS (BIP 360 P2MR).',
-            'views.Receive.p2mrLowestFeeKey': 'Lowest fee (P2MR)',
+                "Everyday spends use Bitcoin's current signature plus a much stronger one (secp256k1 + P-521). Adds SHRINCS as a fallback when needed.",
+            'views.Receive.p2mrLowestFeeKey': 'Single protection (P2MR)',
             'views.Receive.p2mrLowestFeeDescription':
-                'secp256k1 OR SHRINCS (BIP 360 P2MR).',
-            'views.Receive.p2mrTripleKey': 'Always SHRINCS (P2MR)',
+                "Everyday spends use Bitcoin's current signature only (secp256k1). Adds P-521, then SHRINCS, as fallbacks when needed. About 25% lower fee.",
+            'views.Receive.p2mrTripleKey': 'Triple protection (P2MR)',
             'views.Receive.p2mrTripleDescription':
-                'secp256k1 + P-521 + SHRINCS (BIP 360 P2MR).'
+                'Every spend uses all three (secp256k1 + P-521 + SHRINCS), from day one.'
         };
         return map[key] || key;
     }
@@ -115,9 +117,15 @@ describe('AddressTypeSettings', () => {
         );
 
         expect(getByText('Choose address type')).toBeTruthy();
+        expect(getAddressTypeOptions(false).map((o) => o.value)).toEqual([
+            '5',
+            '6',
+            '7',
+            '0'
+        ]);
         expect(getByTestId('address-type-option-5')).toBeTruthy();
-        expect(getByTestId('address-type-option-7')).toBeTruthy();
         expect(getByTestId('address-type-option-6')).toBeTruthy();
+        expect(getByTestId('address-type-option-7')).toBeTruthy();
         expect(getByTestId('address-type-option-0')).toBeTruthy();
         expect(getByText('Recommended')).toBeTruthy();
         expect(getByText('Discouraged')).toBeTruthy();
@@ -203,7 +211,7 @@ describe('AddressTypeSettings', () => {
         });
     });
 
-    it('shifts Recommended to Always SHRINCS and prompts Are you sure for weakened address types when tripwire is active', async () => {
+    it('shifts Recommended to Triple protection and prompts Are you sure for weakened address types when tripwire is active', async () => {
         const navigation: any = { goBack: jest.fn(), navigate: jest.fn() };
         const settingsStore: any = {
             settings: {

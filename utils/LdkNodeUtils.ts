@@ -274,6 +274,7 @@ export function getDefaultP2mrSpendPath(
 ): P2mrSpendPath {
     switch (policy) {
         case 'double_protection':
+        case 'single_protection':
         case 'dual_leaf':
         case 'hashstone_three_leaf':
             return 'ecc';
@@ -376,7 +377,7 @@ async function initNode({
     failOnVssError?: boolean;
     registerFreshShrincsState?: boolean;
     p2mrDescriptorPolicy?: P2mrDescriptorPolicy;
-    p2mrSpendMode?: 'ecc' | 'shrincs';
+    p2mrSpendMode?: 'ecc' | 'p521' | 'shrincs';
 }): Promise<{ vssError?: string }> {
     const networkType = getNetworkType(network);
     const resolvedElectrumUrl =
@@ -571,7 +572,7 @@ export async function startLdkNodeWallet({
     trustedPeers0conf?: string[];
     vssServerUrl?: string;
     p2mrDescriptorPolicy?: P2mrDescriptorPolicy;
-    p2mrSpendMode?: 'ecc' | 'shrincs';
+    p2mrSpendMode?: 'ecc' | 'p521' | 'shrincs';
     skipInit?: boolean;
     onSyncStart?: () => void;
 }): Promise<{ vssError?: string; esploraError?: string; rgsError?: string }> {

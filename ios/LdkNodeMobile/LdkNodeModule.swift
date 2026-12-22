@@ -287,6 +287,8 @@ class LdkNodeModule: RCTEventEmitter {
             return .hashstoneThreeLeaf
         case "double_protection", "doubleprotection":
             return .doubleProtection
+        case "single_protection", "singleprotection":
+            return .singleProtection
         default:
             return nil
         }

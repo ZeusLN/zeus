@@ -10476,6 +10476,7 @@ public enum P2mrDescriptorPolicy {
     case hashstoneThreeLeaf
     case tripleBagged
     case doubleProtection
+    case singleProtection
 }
 
 
@@ -10498,6 +10499,8 @@ public struct FfiConverterTypeP2mrDescriptorPolicy: FfiConverterRustBuffer {
         case 4: return .tripleBagged
         
         case 5: return .doubleProtection
+        
+        case 6: return .singleProtection
         
         default: throw UniffiInternalError.unexpectedEnumCase
         }
@@ -10525,6 +10528,10 @@ public struct FfiConverterTypeP2mrDescriptorPolicy: FfiConverterRustBuffer {
         
         case .doubleProtection:
             writeInt(&buf, Int32(5))
+        
+        
+        case .singleProtection:
+            writeInt(&buf, Int32(6))
         
         }
     }

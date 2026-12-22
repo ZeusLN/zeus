@@ -22,7 +22,7 @@ export interface QuantumTripwireSignature {
 
 export interface QuantumTripwireAdvisedSettings {
     addressType: string;
-    p2mrSpendMode: 'ecc' | 'shrincs';
+    p2mrSpendMode: 'ecc' | 'p521' | 'shrincs';
     pqChannelPolicy: PqChannelProtectionTier;
 }
 
@@ -163,6 +163,7 @@ export function parseAndVerifyTripwirePayload(
                 : DEFAULT_ADVISED_SETTINGS.addressType,
         p2mrSpendMode:
             rawAdvised.p2mrSpendMode === 'ecc' ||
+            rawAdvised.p2mrSpendMode === 'p521' ||
             rawAdvised.p2mrSpendMode === 'shrincs'
                 ? rawAdvised.p2mrSpendMode
                 : DEFAULT_ADVISED_SETTINGS.p2mrSpendMode,
@@ -406,9 +407,13 @@ export function formatAddressTypeLabel(addressType?: string | null): string {
 export function formatSpendModeLabel(
     spendMode?: 'ecc' | 'p521' | 'shrincs' | null
 ): string {
-    return spendMode === 'shrincs'
-        ? localeString('views.Send.p2mrSpendLeaf.shrincsTitle')
-        : localeString('views.Send.p2mrSpendLeaf.normalTitle');
+    if (spendMode === 'shrincs') {
+        return localeString('views.Send.p2mrSpendLeaf.shrincsTitle');
+    }
+    if (spendMode === 'p521') {
+        return localeString('views.Send.p2mrSpendLeaf.p521Title');
+    }
+    return localeString('views.Send.p2mrSpendLeaf.normalTitle');
 }
 
 export function formatChannelPolicyLabel(
@@ -435,7 +440,12 @@ export function getTripwireSettingsDiff(params: {
 } {
     const advised = params.advised ?? DEFAULT_ADVISED_SETTINGS;
     const currentAddress = params.addressType || '5';
-    const currentSpend = params.p2mrSpendMode === 'shrincs' ? 'shrincs' : 'ecc';
+    const currentSpend =
+        params.p2mrSpendMode === 'shrincs'
+            ? 'shrincs'
+            : params.p2mrSpendMode === 'p521'
+            ? 'p521'
+            : 'ecc';
     const currentChannel = normalizePqChannelPolicy(params.pqChannelPolicy);
 
     const rows: TripwireSettingDiffRow[] = [
@@ -646,13 +656,13 @@ export function getChannelCryptoSecurityCue(
 }
 
 export function getSpendModeSecurityCue(
-    mode: 'ecc' | 'shrincs',
+    mode: 'ecc' | 'p521' | 'shrincs',
     tripwireActive: boolean
 ): SecurityCueSpec {
     if (mode === 'shrincs') {
         return {
-            filled: 2,
-            total: 2,
+            filled: 3,
+            total: 3,
             tone: 'green',
             iconName: 'verified-user',
             labelKey: tripwireActive
@@ -660,10 +670,29 @@ export function getSpendModeSecurityCue(
                 : 'views.Settings.PostQuantum.securityCues.hashBasedPq'
         };
     }
+    if (mode === 'p521') {
+        if (tripwireActive) {
+            return {
+                filled: 1,
+                total: 3,
+                tone: 'amber',
+                iconName: 'warning',
+                labelKey:
+                    'views.Settings.PostQuantum.securityCues.eccLeafWeakened'
+            };
+        }
+        return {
+            filled: 2,
+            total: 3,
+            tone: 'green',
+            iconName: 'security',
+            labelKey: 'views.Settings.PostQuantum.securityCues.doubleEccRescue'
+        };
+    }
     if (tripwireActive) {
         return {
             filled: 0,
-            total: 2,
+            total: 3,
             tone: 'amber',
             iconName: 'warning',
             labelKey: 'views.Settings.PostQuantum.securityCues.eccLeafWeakened'
@@ -671,7 +700,7 @@ export function getSpendModeSecurityCue(
     }
     return {
         filled: 1,
-        total: 2,
+        total: 3,
         tone: 'gold',
         iconName: 'shield',
         labelKey: 'views.Settings.PostQuantum.securityCues.lowerFeesEcc'

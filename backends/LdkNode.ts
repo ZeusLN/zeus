@@ -1182,8 +1182,8 @@ export default class LdkNode {
      * Supports ZEUS address type codes:
      * - '0': SegWit (P2WPKH, default)
      * - '5': Double protection (P2MR: (secp256k1 + P-521) OR SHRINCS)
-     * - '7': Lowest fee (P2MR: secp256k1 OR SHRINCS)
-     * - '6': Always SHRINCS (P2MR: secp256k1 + P-521 + SHRINCS)
+     * - '6': Triple protection (P2MR: secp256k1 + P-521 + SHRINCS)
+     * - '7': Single protection (P2MR: secp256k1 -> (secp256k1 + P-521) -> SHRINCS)
      */
     getNewAddress = async (req?: { type?: string }): Promise<any> => {
         const type = req?.type;

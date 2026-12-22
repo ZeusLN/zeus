@@ -8,7 +8,7 @@ import { localeString } from '../utils/LocaleUtils';
 import { getSpendModeSecurityCue } from '../utils/QuantumTripwireUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
-export type MultiLeafSpendPath = 'ecc' | 'shrincs';
+export type MultiLeafSpendPath = 'ecc' | 'p521' | 'shrincs';
 
 export function isMultiLeafSpendPath(
     path?: P2mrSpendPath | null
@@ -19,7 +19,9 @@ export function isMultiLeafSpendPath(
 export function normalizeMultiLeafSpendPath(
     path?: P2mrSpendPath | null
 ): MultiLeafSpendPath {
-    return path === 'shrincs' ? 'shrincs' : 'ecc';
+    if (path === 'shrincs') return 'shrincs';
+    if (path === 'p521') return 'p521';
+    return 'ecc';
 }
 
 interface LeafOption {
@@ -58,6 +60,11 @@ export default function P2mrSpendLeafSelector({
                 ? 'views.Send.p2mrSpendLeaf.defaultBadge'
                 : undefined,
             badgeTone: 'highlight'
+        },
+        {
+            value: 'p521',
+            titleKey: 'views.Send.p2mrSpendLeaf.p521Title',
+            descKey: 'views.Send.p2mrSpendLeaf.p521Desc'
         },
         {
             value: 'shrincs',

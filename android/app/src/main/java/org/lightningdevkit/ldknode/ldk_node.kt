@@ -16232,6 +16232,7 @@ enum class P2mrDescriptorPolicy {
     HASHSTONE_THREE_LEAF,
     TRIPLE_BAGGED,
     DOUBLE_PROTECTION,
+    SINGLE_PROTECTION,
     ;
 
     companion object

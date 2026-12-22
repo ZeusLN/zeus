@@ -1558,7 +1558,7 @@ describe('LdkNode.getNewAddress', () => {
         );
     });
 
-    it('requests Lowest fee P2MR (p2mr_lowest_fee) for type 7', async () => {
+    it('requests Single protection P2MR (p2mr_lowest_fee) for type 7', async () => {
         await expect(ldk.getNewAddress({ type: '7' })).resolves.toEqual({
             address: 'addr-p2mr_lowest_fee'
         });
@@ -1567,7 +1567,7 @@ describe('LdkNode.getNewAddress', () => {
         );
     });
 
-    it('requests Always SHRINCS P2MR (p2mr_triple_bagged) for type 6', async () => {
+    it('requests Triple protection P2MR (p2mr_triple_bagged) for type 6', async () => {
         await expect(ldk.getNewAddress({ type: '6' })).resolves.toEqual({
             address: 'addr-p2mr_triple_bagged'
         });
