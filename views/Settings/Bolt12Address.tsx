@@ -63,6 +63,12 @@ export default class Bolt12AddressSettings extends React.Component<
         error: ''
     };
 
+    private isUnmounted = false;
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+    }
+
     async componentDidMount() {
         const { SettingsStore } = this.props;
         const { getSettings } = SettingsStore;
@@ -99,6 +105,13 @@ export default class Bolt12AddressSettings extends React.Component<
     async lookupOffer(localPart: string) {
         const { SettingsStore } = this.props;
         const { updateSettings } = SettingsStore;
+        const isConnectionCurrent = SettingsStore.getConnectionGuard
+            ? SettingsStore.getConnectionGuard()
+            : () => true;
+        const isCurrent = () =>
+            !this.isUnmounted &&
+            isConnectionCurrent() &&
+            this.state.existingLocalPart === localPart;
 
         const address = `${localPart}@${HOST}`;
         const isMatchingOffer = (offer: any) =>
@@ -107,11 +120,14 @@ export default class Bolt12AddressSettings extends React.Component<
         try {
             const offers = await listAllOffers(
                 (params) => BackendUtils.listOffers(params),
-                { stopWhen: isMatchingOffer }
+                {
+                    stopWhen: isMatchingOffer,
+                    shouldContinue: isCurrent
+                }
             );
+            if (!isCurrent()) return;
             const match = offers.find(isMatchingOffer);
             if (!match) return;
-            if (this.state.existingLocalPart !== localPart) return;
 
             await updateSettings({
                 bolt12Address: {
@@ -119,6 +135,7 @@ export default class Bolt12AddressSettings extends React.Component<
                     offer: match.bolt12
                 }
             });
+            if (!isCurrent()) return;
             this.setState({ existingOffer: match.bolt12 });
         } catch (e) {
             console.error('Failed to look up BOLT 12 address offer:', e);

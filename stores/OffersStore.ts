@@ -1,5 +1,6 @@
 import { action, observable, runInAction } from 'mobx';
 
+import SettingsStore from './SettingsStore';
 import BackendUtils from '../utils/BackendUtils';
 import { listAllOffers } from '../utils/Bolt12OfferUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
@@ -9,21 +10,36 @@ export default class OffersStore {
     @observable public loading: boolean = false;
     @observable public error: boolean = false;
     @observable public error_msg: string;
+    private settingsStore: SettingsStore;
+    private listRequestSeq: number = 0;
+
+    constructor(settingsStore: SettingsStore) {
+        this.settingsStore = settingsStore;
+    }
 
     @action
     public listOffers = async () => {
+        const seq = ++this.listRequestSeq;
+        const isConnectionCurrent = this.settingsStore.getConnectionGuard();
+        const isCurrent = () =>
+            seq === this.listRequestSeq && isConnectionCurrent();
+
         this.loading = true;
         this.error = false;
         this.error_msg = '';
 
-        await listAllOffers((params) => BackendUtils.listOffers(params))
+        await listAllOffers((params) => BackendUtils.listOffers(params), {
+            shouldContinue: isCurrent
+        })
             .then((offers) => {
+                if (!isCurrent()) return;
                 runInAction(() => {
                     this.offers = offers;
                     this.loading = false;
                 });
             })
             .catch((e: any) => {
+                if (!isCurrent()) return;
                 const errorMsg = errorToUserFriendly(e);
                 runInAction(() => {
                     this.offers = [];

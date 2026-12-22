@@ -537,6 +537,25 @@ describe('listAllOffers', () => {
         expect(fetchPage).toHaveBeenCalledTimes(2);
     });
 
+    it('stops before fetching subsequent pages when shouldContinue returns false', async () => {
+        let active = true;
+        const page1 = Array.from({ length: 100 }, (_, i) => makeOffer(i + 1));
+        const fetchPage = jest.fn(async (params?: any) => {
+            if (!params?.index_offset) {
+                active = false;
+                return { offers: page1, last_index_offset: 100 };
+            }
+            return { offers: [makeOffer(101)], last_index_offset: 101 };
+        });
+
+        const result = await listAllOffers(fetchPage, {
+            shouldContinue: () => active
+        });
+
+        expect(fetchPage).toHaveBeenCalledTimes(1);
+        expect(result).toEqual([]);
+    });
+
     it('returns an empty array when the backend returns false or nullish', async () => {
         expect(await listAllOffers(async () => false)).toEqual([]);
         expect(await listAllOffers(async () => undefined)).toEqual([]);

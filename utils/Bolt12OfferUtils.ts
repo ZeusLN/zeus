@@ -236,6 +236,7 @@ export const listAllOffers = async <T extends { offer_id?: string } = any>(
         pageSize?: number;
         maxPages?: number;
         stopWhen?: (offer: T) => boolean;
+        shouldContinue?: () => boolean;
     } = {}
 ): Promise<T[]> => {
     const pageSize =
@@ -252,11 +253,17 @@ export const listAllOffers = async <T extends { offer_id?: string } = any>(
     let indexOffset = 0;
 
     for (let page = 0; page < maxPages; page++) {
+        if (options.shouldContinue && !options.shouldContinue()) {
+            break;
+        }
         const params: ListOffersPageParams =
             indexOffset > 0
                 ? { index_offset: indexOffset, num_max_offers: pageSize }
                 : { num_max_offers: pageSize };
         const resp = await fetchPage(params);
+        if (options.shouldContinue && !options.shouldContinue()) {
+            break;
+        }
         if (!resp || !Array.isArray(resp.offers) || resp.offers.length === 0) {
             break;
         }

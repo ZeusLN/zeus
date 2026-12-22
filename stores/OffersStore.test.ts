@@ -18,12 +18,38 @@ const createOfferMock = BackendUtils.createOffer as jest.Mock;
 const disableOfferMock = BackendUtils.disableOffer as jest.Mock;
 const enableOfferMock = BackendUtils.enableOffer as jest.Mock;
 
+const makeDeferred = <T = any>() => {
+    let resolve!: (value: T) => void;
+    let reject!: (reason?: any) => void;
+    const promise = new Promise<T>((res, rej) => {
+        resolve = res;
+        reject = rej;
+    });
+    return { promise, resolve, reject };
+};
+
+const makeSettingsStore = () => {
+    const mock = {
+        connectionSeq: 0,
+        switchWallet() {
+            mock.connectionSeq += 1;
+        },
+        getConnectionGuard() {
+            const seq = mock.connectionSeq;
+            return () => mock.connectionSeq === seq;
+        }
+    };
+    return mock;
+};
+
 describe('OffersStore', () => {
     let store: OffersStore;
+    let settingsStore: ReturnType<typeof makeSettingsStore>;
 
     beforeEach(() => {
         jest.clearAllMocks();
-        store = new OffersStore();
+        settingsStore = makeSettingsStore();
+        store = new OffersStore(settingsStore as any);
     });
 
     it('loads offers and clears error state on success', async () => {
@@ -71,6 +97,154 @@ describe('OffersStore', () => {
         });
         expect(store.error).toBe(false);
         expect(store.loading).toBe(false);
+    });
+
+    it('stops pagination and ignores stale results on wallet switch between pages', async () => {
+        const walletAPage1 = Array.from({ length: 100 }, (_, i) => ({
+            offer_id: `wallet-a-offer-${i + 1}`,
+            bolt12: `lno1a${i + 1}`,
+            active: true,
+            index: i + 1
+        }));
+        const walletBOffer = {
+            offer_id: 'wallet-b-offer-1',
+            bolt12: 'lno1b1',
+            active: true,
+            index: 1
+        };
+
+        const firstPageDeferred = makeDeferred();
+        let activeWallet: 'A' | 'B' = 'A';
+
+        listOffersMock.mockImplementation((params?: any) => {
+            if (activeWallet === 'A' && !params?.index_offset) {
+                return firstPageDeferred.promise;
+            }
+            if (activeWallet === 'B') {
+                return Promise.resolve({
+                    offers: [walletBOffer],
+                    last_index_offset: 1
+                });
+            }
+            return Promise.resolve({ offers: [], last_index_offset: 0 });
+        });
+
+        const walletAList = store.listOffers();
+        expect(listOffersMock).toHaveBeenCalledTimes(1);
+
+        // User switches from wallet A to wallet B while page 1 is pending
+        activeWallet = 'B';
+        settingsStore.switchWallet();
+
+        firstPageDeferred.resolve({
+            offers: walletAPage1,
+            last_index_offset: 100
+        });
+        await walletAList;
+
+        // Must not fetch page 2 against wallet B or commit wallet A offers
+        expect(listOffersMock).toHaveBeenCalledTimes(1);
+        expect(store.offers).toEqual([]);
+        expect(store.error).toBe(false);
+
+        // Listing on wallet B returns only wallet B's offer
+        await store.listOffers();
+        expect(listOffersMock).toHaveBeenCalledTimes(2);
+        expect(listOffersMock).toHaveBeenNthCalledWith(2, {
+            num_max_offers: 100
+        });
+        expect(store.offers).toEqual([walletBOffer]);
+        expect(store.loading).toBe(false);
+    });
+
+    it('ignores an older refresh resolving after a newer refresh succeeds', async () => {
+        const firstDeferred = makeDeferred();
+        const secondDeferred = makeDeferred();
+        listOffersMock
+            .mockImplementationOnce(() => firstDeferred.promise)
+            .mockImplementationOnce(() => secondDeferred.promise);
+
+        const older = store.listOffers();
+        const newer = store.listOffers();
+
+        const freshOffers = [
+            { offer_id: 'fresh', bolt12: 'lno1fresh', active: true }
+        ];
+        secondDeferred.resolve({ offers: freshOffers });
+        await newer;
+
+        expect(store.offers).toEqual(freshOffers);
+        expect(store.loading).toBe(false);
+
+        // Older refresh resolves later with a full page that would otherwise paginate
+        firstDeferred.resolve({
+            offers: Array.from({ length: 100 }, (_, i) => ({
+                offer_id: `stale-${i + 1}`,
+                bolt12: `lno1stale${i + 1}`,
+                active: true,
+                index: i + 1
+            })),
+            last_index_offset: 100
+        });
+        await older;
+
+        expect(listOffersMock).toHaveBeenCalledTimes(2);
+        expect(store.offers).toEqual(freshOffers);
+        expect(store.error).toBe(false);
+        expect(store.loading).toBe(false);
+    });
+
+    it('ignores an older refresh rejecting after a newer refresh succeeds', async () => {
+        const firstDeferred = makeDeferred();
+        const secondDeferred = makeDeferred();
+        listOffersMock
+            .mockImplementationOnce(() => firstDeferred.promise)
+            .mockImplementationOnce(() => secondDeferred.promise);
+
+        const older = store.listOffers();
+        const newer = store.listOffers();
+
+        const freshOffers = [
+            { offer_id: 'fresh', bolt12: 'lno1fresh', active: true }
+        ];
+        secondDeferred.resolve({ offers: freshOffers });
+        await newer;
+
+        firstDeferred.reject(new Error('stale network timeout'));
+        await older;
+
+        expect(store.offers).toEqual(freshOffers);
+        expect(store.error).toBe(false);
+        expect(store.error_msg).toBe('');
+        expect(store.loading).toBe(false);
+    });
+
+    it('keeps loading true when an older refresh settles while a newer refresh is still in flight', async () => {
+        const firstDeferred = makeDeferred();
+        const secondDeferred = makeDeferred();
+        listOffersMock
+            .mockImplementationOnce(() => firstDeferred.promise)
+            .mockImplementationOnce(() => secondDeferred.promise);
+
+        const older = store.listOffers();
+        const newer = store.listOffers();
+
+        firstDeferred.resolve({
+            offers: [{ offer_id: 'stale', bolt12: 'lno1stale', active: true }]
+        });
+        await older;
+
+        expect(store.loading).toBe(true);
+        expect(store.offers).toEqual([]);
+
+        const freshOffers = [
+            { offer_id: 'fresh', bolt12: 'lno1fresh', active: true }
+        ];
+        secondDeferred.resolve({ offers: freshOffers });
+        await newer;
+
+        expect(store.loading).toBe(false);
+        expect(store.offers).toEqual(freshOffers);
     });
 
     it('captures error_msg when listOffers fails (e.g. LND without --protocol.bolt12-offers)', async () => {

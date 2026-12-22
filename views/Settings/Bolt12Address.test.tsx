@@ -132,4 +132,73 @@ describe('Bolt12AddressSettings', () => {
         });
         expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
     });
+
+    it('stops paginating and skips persistence when the wallet switches mid-lookup', async () => {
+        let connectionSeq = 0;
+        let resolveFirstPage!: (value: any) => void;
+        const firstPagePromise = new Promise((resolve) => {
+            resolveFirstPage = resolve;
+        });
+
+        listOffersMock.mockImplementation((params?: any) => {
+            if (!params?.index_offset) {
+                return firstPagePromise;
+            }
+            return Promise.resolve({
+                offers: [
+                    {
+                        offer_id: 'wallet-b-match',
+                        bolt12: 'lno1walletb',
+                        label: 'alice@twelve.cash',
+                        active: true,
+                        index: 101
+                    }
+                ],
+                last_index_offset: 101
+            });
+        });
+
+        const SettingsStore = {
+            getSettings: jest.fn(async () => ({
+                bolt12Address: { localPart: 'alice' }
+            })),
+            updateSettings: jest.fn(async () => {}),
+            getConnectionGuard: jest.fn(() => {
+                const seq = connectionSeq;
+                return () => connectionSeq === seq;
+            })
+        };
+
+        await render(
+            <Bolt12AddressSettings
+                {...({
+                    navigation: { goBack: jest.fn() },
+                    SettingsStore
+                } as any)}
+            />
+        );
+
+        await waitFor(() => {
+            expect(listOffersMock).toHaveBeenCalledTimes(1);
+        });
+
+        // Switch wallet before page 1 resolves
+        connectionSeq += 1;
+        resolveFirstPage({
+            offers: Array.from({ length: 100 }, (_, i) => ({
+                offer_id: `wallet-a-${i + 1}`,
+                bolt12: `lno1a${i + 1}`,
+                label: `Other ${i + 1}`,
+                active: true,
+                index: i + 1
+            })),
+            last_index_offset: 100
+        });
+
+        await Promise.resolve();
+        await Promise.resolve();
+
+        expect(listOffersMock).toHaveBeenCalledTimes(1);
+        expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
+    });
 });
