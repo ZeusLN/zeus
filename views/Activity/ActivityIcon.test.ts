@@ -62,10 +62,14 @@ function oneOfType(renderer: RenderResult, type: unknown) {
 
 function deferred() {
     let resolve!: (value: LnurlPayTransaction | undefined) => void;
-    const promise = new Promise<LnurlPayTransaction | undefined>((done) => {
-        resolve = done;
-    });
-    return { promise, resolve };
+    let reject!: (reason?: unknown) => void;
+    const promise = new Promise<LnurlPayTransaction | undefined>(
+        (done, fail) => {
+            resolve = done;
+            reject = fail;
+        }
+    );
+    return { promise, resolve, reject };
 }
 
 describe('ActivityIcon', () => {
@@ -272,8 +276,41 @@ describe('ActivityIcon', () => {
         expect(load).toHaveBeenCalledTimes(1);
     });
 
+    it('keeps the layer icon on lookup failure and retries after evicting the cache', async () => {
+        const contactPhoto = 'https://example.com/contact.png';
+        jest.mocked(getActivityContactPhoto).mockReturnValue(contactPhoto);
+        const failedLookup = deferred();
+        load.mockReturnValueOnce(failedLookup.promise);
+
+        const first = await mount();
+        const second = await mount(payment('first'));
+        expect(load).toHaveBeenCalledTimes(1);
+
+        await act(async () => failedLookup.reject(new Error('storage error')));
+
+        for (const renderer of [first, second]) {
+            expect(allOfType(renderer, 'Image')).toHaveLength(0);
+            expect(allOfType(renderer, LightningSvg)).toHaveLength(1);
+        }
+        expect(getActivityContactPhoto).not.toHaveBeenCalled();
+        expect(imageCache.has('first')).toBe(false);
+
+        load.mockResolvedValueOnce(undefined);
+        const retried = await mount(payment('first'));
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(getActivityContactPhoto).toHaveBeenCalledWith(
+            expect.objectContaining({ resolvedPaymentHash: 'first' }),
+            props.ContactStore!.contacts,
+            undefined
+        );
+        expect(oneOfType(retried, 'Image').props.source).toEqual({
+            uri: contactPhoto
+        });
+    });
+
     it.each([
         ['a payment without a hash', payment('')],
+        ['a payment with an undefined hash', Object.create(Payment.prototype)],
         ['a non-payment with a hash field', { resolvedPaymentHash: 'first' }]
     ])('does not load history for %s', async (_description, item) => {
         const renderer = await mount(item);
