@@ -196,6 +196,7 @@
     "general.to": "宛先",
     "general.appStore": "アプリストア",
     "general.playStore": "Playストア",
+    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
     "channel.status.good": "いいね",
     "channel.status.stable": "安定",
     "channel.status.unstable": "変動",
