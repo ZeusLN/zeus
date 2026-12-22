@@ -196,6 +196,7 @@
     "general.to": "Vastaaottaja",
     "general.appStore": "App Store",
     "general.playStore": "Play Store",
+    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
     "channel.status.good": "Hyvä",
     "channel.status.stable": "Vakaa",
     "channel.status.unstable": "Epävakaa",
