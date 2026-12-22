@@ -840,9 +840,13 @@ async function deleteLdkNodeWalletFiles(nodeDir: string): Promise<void> {
  */
 export async function deleteLdkNodeWallet(nodeDir: string): Promise<void> {
     await ldkNodeLifecycle.delete(nodeDir, async () => {
-        // A superseded start or create may have left its build or deferred
-        // cleanup running in the directory. Wait for both before unlinking so
-        // this never deletes under a running build or races a pending cleanup.
+        // A superseded start or create may have left a buildNode call or
+        // deferred cleanup in flight for this directory. Wait for both to
+        // settle before unlinking so this does not delete under an active JS
+        // build call or race a pending cleanup. If a native dual-store build
+        // times out while its FFI worker is still blocked on VSS, buildNode
+        // settles early; coordinating past that requires native worker
+        // completion tracking (follow-up).
         await waitForNodeBuild(nodeDir);
         await waitForNodeCleanup(nodeDir);
         await deleteLdkNodeWalletFiles(nodeDir);
