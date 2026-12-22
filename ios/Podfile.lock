@@ -1808,7 +1808,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-netinfo (12.0.1):
+  - react-native-netinfo (12.1.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1986,11 +1986,11 @@ PODS:
   - react-native-udp (4.1.7):
     - CocoaAsyncSocket
     - React-Core
-  - react-native-vector-icons-feather (14.0.0)
-  - react-native-vector-icons-fontawesome (14.0.0)
-  - react-native-vector-icons-material-design-icons (14.0.0)
-  - react-native-vector-icons-material-icons (14.0.0)
-  - react-native-view-shot (6.4.0):
+  - react-native-vector-icons-feather (14.0.2)
+  - react-native-vector-icons-fontawesome (14.0.2)
+  - react-native-vector-icons-material-design-icons (14.0.2)
+  - react-native-vector-icons-material-icons (14.0.2)
+  - react-native-view-shot (6.4.1):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3445,7 +3445,7 @@ SPEC CHECKSUMS:
   react-native-get-random-values: aed063a3fb9ac87d21a1dbaed86b62b0fdf8a4d1
   react-native-hce: ad5462e792d84e87924308dda1ee516757f1c0eb
   react-native-image-picker: 4a734809453413edba0715e127e124da161bca4e
-  react-native-netinfo: b22742b991fa38d74d10be89ec1a465d0b3b8dbf
+  react-native-netinfo: 1557bd9c3eec2de37e2d4a1cbce475a452e224f2
   react-native-nfc-manager: 2949055c7321cd7776455b3c5860cf7cc3cd8c28
   react-native-notifications: e2d3c022d6077de7e420ba5c01b4bd9464f3941d
   react-native-print: 692e8782bc89872ea01738c6759631388e77358c
@@ -3455,11 +3455,11 @@ SPEC CHECKSUMS:
   react-native-safe-area-context: b5f8115eaad362e482964310a82f55b545ac1b04
   react-native-slider: 1bbb03cb30eb080a3b241cb2b5ea7f925ddbbfd4
   react-native-udp: 806f16ab890dd838bc073afcebd6a221d4965572
-  react-native-vector-icons-feather: 32f485a696f1ac4c3e17216782e7b26475e9e6d4
-  react-native-vector-icons-fontawesome: d62f292e7256c0047d415a1da58955fae1e32162
-  react-native-vector-icons-material-design-icons: 811f6c4447a60d8a66394644093dcffdc546772f
-  react-native-vector-icons-material-icons: c62c72e4fa041a49e2cab6c760e4cb5c1343acb3
-  react-native-view-shot: fd91ceff6be97a69233d64b1000a187a84d24e23
+  react-native-vector-icons-feather: b7803717bd0da65cc6f229f3165d997a3a9ecb97
+  react-native-vector-icons-fontawesome: 09efe31cee0bbb8b82d32206924f7daa41921c0b
+  react-native-vector-icons-material-design-icons: 2feb568484fd30aa33dbff7fc440eab8fa92346c
+  react-native-vector-icons-material-icons: 0452b18e23204e217ea1c06a9d5c85655d59dc33
+  react-native-view-shot: 5b83388e68a3c127ab0049504699b0c0808b4d87
   React-NativeModulesApple: 5cd3c57c08fbe18965d89954adaf2ef7e256a255
   React-networking: 466f2a436961bcf9573f12b2d394469341679db9
   React-oscompat: 708f9aa4c623c3fee818f87ac8d15b9574d296f4
