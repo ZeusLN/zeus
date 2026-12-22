@@ -196,7 +196,7 @@
     "general.to": "Pro",
     "general.appStore": "App Store",
     "general.playStore": "Obchod Google Play",
-    "general.qrAmountUnreadable": "The amount in this payment request couldn't be read. Check it with the recipient.",
+    "general.qrAmountUnreadable": "Částku k tomuto požadavku k platbě se nezdařilo přečíst. Ověřte si ji u příjemce.",
     "channel.status.good": "Dobrý",
     "channel.status.stable": "Stabilní",
     "channel.status.unstable": "Nestabilní",
