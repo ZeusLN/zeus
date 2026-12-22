@@ -19,7 +19,7 @@ jest.mock('../utils/handleAnything', () => ({
 jest.mock('../utils/BackendUtils', () => ({
     supportsOnchainSends: jest.fn(() => true),
     supportsOnchainSendMax: () => true,
-    supportsOnchainSendFeeRate: () => false,
+    supportsOnchainSendFeeRate: jest.fn(() => false),
     supportsOnchainBatching: jest.fn(() => false),
     supportsCoinControl: () => false,
     supportsKeysend: jest.fn(() => false),
@@ -538,6 +538,46 @@ describe('Send on-chain amount card', () => {
             screen.queryByRole('button', { name: 'views.Send.addOutput' })
         ).toBeNull();
     });
+});
+
+describe('Send on-chain fee validation', () => {
+    const supportsOnchainSendFeeRate =
+        BackendUtils.supportsOnchainSendFeeRate as jest.Mock;
+
+    beforeEach(() => supportsOnchainSendFeeRate.mockReturnValue(true));
+    afterEach(() => supportsOnchainSendFeeRate.mockReturnValue(false));
+
+    const setFee = (rate: string) =>
+        fireEvent(hosts('OnchainFeePicker')[0], 'changeFee', rate);
+
+    it.each([[''], ['0'], ['0.5'], ['5000'], ['-1'], ['abc']])(
+        'disables Proceed when the fee rate is %p',
+        async (rate) => {
+            await renderView();
+            await enterAmount('50000', 50000);
+
+            await setFee(rate);
+
+            expect(isProceedDisabled()).toBe(true);
+        }
+    );
+
+    it.each([['1'], ['5'], ['2000']])(
+        'enables Proceed and passes %p sat/vB to VerifyOnChain',
+        async (rate) => {
+            const { navigation } = await renderView();
+            await enterAmount('50000', 50000);
+
+            await setFee(rate);
+
+            expect(isProceedDisabled()).toBe(false);
+            await fireEvent.press(button('general.proceed'));
+            expect(navigation.navigate).toHaveBeenCalledWith(
+                'VerifyOnChain',
+                expect.objectContaining({ fee: rate })
+            );
+        }
+    );
 });
 
 describe('Send BOLT 12 Proceed', () => {
