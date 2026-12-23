@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
     AccessibilityInfo,
+    BackHandler,
     LayoutChangeEvent,
     StyleSheet,
     View
@@ -81,6 +82,15 @@ export default function ThemeTransitionHost() {
     const revealEnded = React.useCallback(() => {
         onRevealEnd.current?.();
     }, []);
+
+    React.useEffect(() => {
+        if (!snapshot) return;
+        const subscription = BackHandler.addEventListener(
+            'hardwareBackPress',
+            () => true
+        );
+        return () => subscription.remove();
+    }, [snapshot]);
 
     React.useEffect(() => {
         const transition: Transition = async (apply, origin) => {

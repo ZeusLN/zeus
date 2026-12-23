@@ -31,7 +31,7 @@ jest.mock('react-native-svg', () => {
 });
 
 import * as React from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, BackHandler } from 'react-native';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { captureScreen, releaseCapture } from 'react-native-view-shot';
 
@@ -167,6 +167,39 @@ describe('switchThemeWithTransition', () => {
             'pointerEvents',
             'none'
         );
+    });
+
+    it('blocks hardware back only while the snapshot is up', async () => {
+        const remove = jest.fn();
+        let handler: (() => boolean | null | undefined) | undefined;
+        const backSpy = jest
+            .spyOn(BackHandler, 'addEventListener')
+            .mockImplementation((_event: any, cb: any) => {
+                handler = cb;
+                return { remove };
+            });
+
+        try {
+            await mountHost();
+            expect(backSpy).not.toHaveBeenCalled();
+
+            const transition = switchThemeWithTransition(
+                jest.fn(async () => {})
+            );
+            await flush();
+            expect(backSpy).toHaveBeenCalledWith(
+                'hardwareBackPress',
+                expect.any(Function)
+            );
+            expect(handler?.()).toBe(true);
+            expect(remove).not.toHaveBeenCalled();
+
+            await act(() => screen.getByTestId('svg-image').props.onLoad());
+            await act(() => transition);
+            expect(remove).toHaveBeenCalledTimes(1);
+        } finally {
+            backSpy.mockRestore();
+        }
     });
 
     it('switches without the snapshot if it never loads', async () => {
