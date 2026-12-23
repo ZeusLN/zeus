@@ -14,6 +14,8 @@ jest.mock('../utils/BackendUtils', () => ({
         payLightningInvoice: jest.fn(),
         lookupPayment: jest.fn(),
         supportsPaymentLookup: () => true,
+        supportsPaymentTimeout: () => true,
+        supportsCustomFeeLimit: () => true,
         isLNDBased: () => false
     }
 }));

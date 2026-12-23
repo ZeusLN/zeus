@@ -33,6 +33,10 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsOffersDirectPay: () => false,
         supportsPaymentLookup: () =>
             mockBackend.current.supportsPaymentLookup(),
+        supportsPaymentTimeout: () =>
+            mockBackend.current.supportsPaymentTimeout(),
+        supportsCustomFeeLimit: () =>
+            mockBackend.current.supportsCustomFeeLimit(),
         isLNDBased: () => false
     }
 }));

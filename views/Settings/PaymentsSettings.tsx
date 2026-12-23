@@ -120,11 +120,8 @@ export default class PaymentsSettings extends React.Component<
         const { nodeInfo } = NodeInfoStore;
         const { isMainNet } = nodeInfo;
 
-        const {
-            updateSettingsGroup,
-            updateSettingsGroupDebounced,
-            implementation
-        } = SettingsStore;
+        const { updateSettingsGroup, updateSettingsGroupDebounced } =
+            SettingsStore;
 
         return (
             <Screen>
@@ -297,9 +294,7 @@ export default class PaymentsSettings extends React.Component<
                         </>
                     )}
 
-                    {(BackendUtils.isLNDBased() ||
-                        implementation === 'cln-rest' ||
-                        implementation === 'ldk-node') && (
+                    {BackendUtils.supportsPaymentTimeout() && (
                         <>
                             <Text
                                 style={{

@@ -32,6 +32,8 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsOnchainSendMax: jest.fn(() => true),
         supportsOffersDirectPay: jest.fn(() => false),
         supportsPaymentLookup: jest.fn(() => false),
+        supportsPaymentTimeout: jest.fn(() => true),
+        supportsCustomFeeLimit: jest.fn(() => true),
         sendCoins: jest.fn(),
         payLightningInvoice: jest.fn(),
         getTransactions: jest.fn(),
