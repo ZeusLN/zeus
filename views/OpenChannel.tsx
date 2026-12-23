@@ -1303,7 +1303,7 @@ export default class OpenChannel extends React.Component<
                                                 />
                                             </View>
                                         )}
-                                        {implementation !== 'ldk-node' && (
+                                        {BackendUtils.supportsAnnouncedChannels() && (
                                             <>
                                                 <Text
                                                     style={{

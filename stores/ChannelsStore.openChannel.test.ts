@@ -15,7 +15,8 @@ jest.mock('../utils/BackendUtils', () => ({
     getPendingChannels: jest.fn(),
     getChannels: jest.fn(),
     supportsClosedChannels: () => false,
-    supportsPendingChannels: () => false
+    supportsPendingChannels: () => false,
+    supportsAnnouncedChannels: jest.fn(() => true)
 }));
 jest.mock('../utils/LocaleUtils', () => ({
     localeString: (key: string) => key
