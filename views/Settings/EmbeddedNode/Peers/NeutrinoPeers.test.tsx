@@ -31,14 +31,20 @@ jest.mock('../../../../utils/LocaleUtils');
 jest.mock('../../../../utils/RestartUtils', () => ({
     restartNeeded: jest.fn()
 }));
-jest.mock('../../../../utils/ThemeUtils', () => ({ themeColor: () => '' }));
+jest.mock('../../../../utils/ThemeUtils', () => ({
+    themeColor: (key: string) => key
+}));
 
 import { Alert } from 'react-native';
 import NeutrinoPeers from './NeutrinoPeers';
-import { optimizeNeutrinoPeers } from '../../../../utils/NeutrinoPeersUtils';
+import {
+    optimizeNeutrinoPeers,
+    pingPeer
+} from '../../../../utils/NeutrinoPeersUtils';
 import { restartNeeded } from '../../../../utils/RestartUtils';
 
 const optimizeMock = optimizeNeutrinoPeers as jest.Mock;
+const pingMock = pingPeer as jest.Mock;
 
 const OPTIMIZE = 'views.Settings.EmbeddedNode.NeutrinoPeers.optimize';
 
@@ -192,5 +198,200 @@ describe('NeutrinoPeers peer restriction per network', () => {
         expect(SettingsStore.updateSettings).toHaveBeenLastCalledWith(
             expect.objectContaining({ [key]: false })
         );
+    });
+});
+
+const INVALID = 'views.Settings.EmbeddedNode.NeutrinoPeers.invalidPeer';
+const EXISTS = 'views.Settings.EmbeddedNode.NeutrinoPeers.peerExists';
+
+const setupAdd = (network: string = 'Mainnet') => {
+    const SettingsStore = {
+        settings: {
+            neutrinoPeersMainnet: ['Node.Example.com'],
+            neutrinoPeersTestnet: ['t.example.com'],
+            dontAllowOtherPeers: false
+        },
+        embeddedLndNetwork: network,
+        updateSettings: jest.fn(async () => {})
+    };
+    const view = new NeutrinoPeers({ navigation: {}, SettingsStore } as any);
+    view.setState = (patch: any) => Object.assign(view.state, patch);
+    const type = (text: string) => view.setState({ addPeer: text });
+    const addButton = () =>
+        findWhere(view.render(), (n) => n.props.icon?.name === 'plus');
+    const errorText = () =>
+        [INVALID, EXISTS].find(
+            (key) =>
+                !!findWhere(
+                    view.render(),
+                    (n) => n.props.children === key && n.type === 'Text'
+                )
+        );
+    return { view, SettingsStore, type, addButton, errorText };
+};
+
+describe('NeutrinoPeers add peer', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        pingMock.mockResolvedValue({ ms: 50, reachable: true });
+    });
+
+    it.each(['dnodnod', 'localhost', '999.1.1.1', 'http://a.example.com'])(
+        'refuses %j and says why',
+        async (text) => {
+            const { view, SettingsStore, type, addButton, errorText } =
+                setupAdd();
+            type(text);
+
+            expect(errorText()).toBe(INVALID);
+            await addButton().props.onPress();
+
+            expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
+            expect(restartNeeded).not.toHaveBeenCalled();
+            expect(view.state.neutrinoPeers).toEqual(['Node.Example.com']);
+        }
+    );
+
+    it('refuses a peer already in the list, whatever its case', async () => {
+        const { SettingsStore, type, addButton, errorText } = setupAdd();
+        type(' node.example.COM ');
+
+        expect(errorText()).toBe(EXISTS);
+        await addButton().props.onPress();
+
+        expect(SettingsStore.updateSettings).not.toHaveBeenCalled();
+    });
+
+    it('adds a valid peer, trimmed, and asks for a restart', async () => {
+        const { view, SettingsStore, type, addButton, errorText } = setupAdd();
+        type('  btcd2.lnolymp.us:8333 ');
+
+        expect(errorText()).toBeUndefined();
+        await addButton().props.onPress();
+
+        expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
+            neutrinoPeersMainnet: ['Node.Example.com', 'btcd2.lnolymp.us:8333']
+        });
+        expect(view.state.addPeer).toBe('');
+        expect(restartNeeded).toHaveBeenCalledTimes(1);
+    });
+
+    it('saves a testnet peer to the testnet list', async () => {
+        const { SettingsStore, type, addButton } = setupAdd('Testnet');
+        type('1.2.3.4');
+
+        await addButton().props.onPress();
+
+        expect(SettingsStore.updateSettings).toHaveBeenCalledWith({
+            neutrinoPeersTestnet: ['t.example.com', '1.2.3.4']
+        });
+    });
+
+    it('does not ping an invalid peer', async () => {
+        const { view, type } = setupAdd();
+        type('dnodnod');
+        const stopwatch = findWhere(
+            view.render(),
+            (n) => n.props.children?.type === 'Stopwatch'
+        );
+
+        await stopwatch.props.onPress();
+
+        expect(pingMock).not.toHaveBeenCalled();
+    });
+
+    it('pings a valid peer', async () => {
+        const { view, type } = setupAdd();
+        type(' btcd2.lnolymp.us ');
+        const stopwatch = findWhere(
+            view.render(),
+            (n) => n.props.children?.type === 'Stopwatch'
+        );
+
+        await stopwatch.props.onPress();
+
+        expect(pingMock).toHaveBeenCalledWith(
+            'btcd2.lnolymp.us',
+            undefined,
+            8333
+        );
+    });
+
+    it('pings a peer that is already in the list', async () => {
+        const { view, type, errorText } = setupAdd();
+        type('node.example.com');
+        expect(errorText()).toBe(EXISTS);
+        const stopwatch = findWhere(
+            view.render(),
+            (n) => n.props.children?.type === 'Stopwatch'
+        );
+
+        await stopwatch.props.onPress();
+
+        expect(pingMock).toHaveBeenCalledWith(
+            'node.example.com',
+            undefined,
+            8333
+        );
+    });
+
+    it.each([
+        ['empty', '', true, true],
+        ['invalid', 'dnodnod', true, true],
+        ['already in the list', 'node.example.com', false, true],
+        ['valid', 'btcd2.lnolymp.us', false, false]
+    ])(
+        'with %s text, ping disabled is %s and add disabled is %s',
+        (_, text, pingDisabled, addDisabled) => {
+            const { view, type, addButton } = setupAdd();
+            type(text);
+            const stopwatch = findWhere(
+                view.render(),
+                (n) => n.props.children?.type === 'Stopwatch'
+            );
+
+            expect(!!stopwatch.props.disabled).toBe(pingDisabled);
+            expect(!!addButton().props.disabled).toBe(addDisabled);
+        }
+    );
+
+    it('dims the stopwatch while the text is not a valid peer', () => {
+        const { view, type } = setupAdd();
+        const fill = () =>
+            findWhere(view.render(), (n) => n.type === 'Stopwatch').props.fill;
+
+        type('btcd2.lnolymp.us');
+        expect(fill()).toBe('text');
+        type('dnodnod');
+        expect(fill()).toBe('secondaryText');
+    });
+
+    it.each([
+        ['invalid', 'dnodnod', true],
+        ['already in the list', 'node.example.com', true],
+        ['valid', 'btcd2.lnolymp.us', false],
+        ['empty', '', false]
+    ])('with %s text the input is flagged and red: %s', (_, text, flagged) => {
+        const { view, type } = setupAdd();
+        type(text);
+        const input = findWhere(
+            view.render(),
+            (n) => n.props.placeholder === 'btcd.lnolymp.us'
+        );
+
+        expect(input.props.error).toBe(flagged);
+        expect(input.props.textColor).toBe(flagged ? 'error' : 'text');
+    });
+
+    it('announces the reason as an alert', () => {
+        const { view, type } = setupAdd();
+        type('dnodnod');
+        const alert = findWhere(
+            view.render(),
+            (n) => n.props.accessibilityRole === 'alert'
+        );
+
+        expect(alert.props.children.props.children).toBe(INVALID);
+        expect(alert.props.accessibilityLiveRegion).toBe('polite');
     });
 });
