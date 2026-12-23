@@ -146,6 +146,7 @@ describe('OffersStore', () => {
         expect(listOffersMock).toHaveBeenCalledTimes(1);
         expect(store.offers).toEqual([]);
         expect(store.error).toBe(false);
+        expect(store.loading).toBe(false);
 
         // Listing on wallet B returns only wallet B's offer
         await store.listOffers();
@@ -155,6 +156,82 @@ describe('OffersStore', () => {
         });
         expect(store.offers).toEqual([walletBOffer]);
         expect(store.loading).toBe(false);
+    });
+
+    it('clears loading without setting error when an invalidated listOffers rejects after wallet switch', async () => {
+        const deferred = makeDeferred();
+        listOffersMock.mockImplementationOnce(() => deferred.promise);
+
+        const walletAList = store.listOffers();
+        expect(store.loading).toBe(true);
+
+        settingsStore.switchWallet();
+
+        deferred.reject(new Error('connection closed'));
+        await walletAList;
+
+        expect(store.loading).toBe(false);
+        expect(store.offers).toEqual([]);
+        expect(store.error).toBe(false);
+        expect(store.error_msg).toBe('');
+    });
+
+    it('keeps loading true when an invalidated listOffers settles while a newer createOffer is in flight', async () => {
+        const listDeferred = makeDeferred();
+        const createDeferred = makeDeferred();
+        listOffersMock.mockImplementationOnce(() => listDeferred.promise);
+        createOfferMock.mockImplementationOnce(() => createDeferred.promise);
+
+        const walletAList = store.listOffers();
+        settingsStore.switchWallet();
+
+        const walletBCreate = store.createOffer({ description: 'Coffee' });
+        expect(store.loading).toBe(true);
+
+        listDeferred.resolve({
+            offers: [{ offer_id: 'stale', bolt12: 'lno1stale', active: true }]
+        });
+        await walletAList;
+
+        expect(store.loading).toBe(true);
+        expect(store.offers).toEqual([]);
+
+        const created = {
+            offer_id: 'fresh',
+            bolt12: 'lno1fresh',
+            active: true
+        };
+        createDeferred.resolve(created);
+        expect(await walletBCreate).toEqual(created);
+        expect(store.loading).toBe(false);
+    });
+
+    it('keeps loading true when an older createOffer settles while a newer listOffers is in flight', async () => {
+        const createDeferred = makeDeferred();
+        const listDeferred = makeDeferred();
+        createOfferMock.mockImplementationOnce(() => createDeferred.promise);
+        listOffersMock.mockImplementationOnce(() => listDeferred.promise);
+
+        const createPromise = store.createOffer({ description: 'Coffee' });
+        const listPromise = store.listOffers();
+
+        createDeferred.resolve({
+            offer_id: 'created',
+            bolt12: 'lno1created',
+            active: true
+        });
+        await createPromise;
+
+        expect(store.loading).toBe(true);
+
+        const freshOffers = [
+            { offer_id: 'created', bolt12: 'lno1created', active: true }
+        ];
+        listDeferred.resolve({ offers: freshOffers });
+        await listPromise;
+
+        expect(store.loading).toBe(false);
+        expect(store.offers).toEqual(freshOffers);
     });
 
     it('ignores an older refresh resolving after a newer refresh succeeds', async () => {

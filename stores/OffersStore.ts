@@ -12,19 +12,34 @@ export default class OffersStore {
     @observable public error_msg: string;
     private settingsStore: SettingsStore;
     private listRequestSeq: number = 0;
+    private loadingSeq: number = 0;
 
     constructor(settingsStore: SettingsStore) {
         this.settingsStore = settingsStore;
     }
 
+    private beginLoading = () => {
+        const loadingSeq = ++this.loadingSeq;
+        this.loading = true;
+        return loadingSeq;
+    };
+
+    private finishLoading = (loadingSeq: number) => {
+        if (loadingSeq === this.loadingSeq) {
+            runInAction(() => {
+                this.loading = false;
+            });
+        }
+    };
+
     @action
     public listOffers = async () => {
         const seq = ++this.listRequestSeq;
+        const loadingSeq = this.beginLoading();
         const isConnectionCurrent = this.settingsStore.getConnectionGuard();
         const isCurrent = () =>
             seq === this.listRequestSeq && isConnectionCurrent();
 
-        this.loading = true;
         this.error = false;
         this.error_msg = '';
 
@@ -32,33 +47,45 @@ export default class OffersStore {
             shouldContinue: isCurrent
         })
             .then((offers) => {
-                if (!isCurrent()) return;
+                const current = isCurrent();
+                const ownsLoading = loadingSeq === this.loadingSeq;
+                if (!current && !ownsLoading) return;
                 runInAction(() => {
-                    this.offers = offers;
-                    this.loading = false;
+                    if (current) {
+                        this.offers = offers;
+                    }
+                    if (ownsLoading) {
+                        this.loading = false;
+                    }
                 });
             })
             .catch((e: any) => {
-                if (!isCurrent()) return;
-                const errorMsg = errorToUserFriendly(e);
+                const current = isCurrent();
+                const ownsLoading = loadingSeq === this.loadingSeq;
+                if (!current && !ownsLoading) return;
+                const errorMsg = current ? errorToUserFriendly(e) : '';
                 runInAction(() => {
-                    this.offers = [];
-                    this.error = true;
-                    this.error_msg = errorMsg;
-                    this.loading = false;
+                    if (current) {
+                        this.offers = [];
+                        this.error = true;
+                        this.error_msg = errorMsg;
+                    }
+                    if (ownsLoading) {
+                        this.loading = false;
+                    }
                 });
             });
     };
 
     @action
     public disableOffer = async (offer_id: string) => {
-        this.loading = true;
+        const loadingSeq = this.beginLoading();
         this.error = false;
         this.error_msg = '';
 
         return await BackendUtils.disableOffer({ offer_id })
             .then((data: any) => {
-                this.loading = false;
+                this.finishLoading(loadingSeq);
                 return data;
             })
             .catch((e: any) => {
@@ -66,20 +93,22 @@ export default class OffersStore {
                 runInAction(() => {
                     this.error = true;
                     this.error_msg = errorMsg;
-                    this.loading = false;
+                    if (loadingSeq === this.loadingSeq) {
+                        this.loading = false;
+                    }
                 });
             });
     };
 
     @action
     public enableOffer = async (offer_id: string) => {
-        this.loading = true;
+        const loadingSeq = this.beginLoading();
         this.error = false;
         this.error_msg = '';
 
         return await BackendUtils.enableOffer({ offer_id })
             .then((data: any) => {
-                this.loading = false;
+                this.finishLoading(loadingSeq);
                 return data;
             })
             .catch((e: any) => {
@@ -87,20 +116,22 @@ export default class OffersStore {
                 runInAction(() => {
                     this.error = true;
                     this.error_msg = errorMsg;
-                    this.loading = false;
+                    if (loadingSeq === this.loadingSeq) {
+                        this.loading = false;
+                    }
                 });
             });
     };
 
     @action
     public createOffer = async (data: any) => {
-        this.loading = true;
+        const loadingSeq = this.beginLoading();
         this.error = false;
         this.error_msg = '';
 
         return await BackendUtils.createOffer(data)
             .then((data: any) => {
-                this.loading = false;
+                this.finishLoading(loadingSeq);
                 return data;
             })
             .catch((e: any) => {
@@ -109,7 +140,9 @@ export default class OffersStore {
                 runInAction(() => {
                     this.error = true;
                     this.error_msg = errorMsg;
-                    this.loading = false;
+                    if (loadingSeq === this.loadingSeq) {
+                        this.loading = false;
+                    }
                 });
             });
     };
