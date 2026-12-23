@@ -2369,15 +2369,11 @@ export default class LdkNode {
         // For on-chain payments, txid is in the kind object
         const txid = payment.kind.txid || payment.id;
         const confirmationStatus = payment.kind.status;
-        const isFailed = payment.status === 'failed';
         const isConfirmed =
-            !isFailed &&
-            (confirmationStatus === 'confirmed' ||
-                payment.status === 'succeeded');
+            confirmationStatus === 'confirmed' ||
+            payment.status === 'succeeded';
 
-        const confirmationHeight = isFailed
-            ? undefined
-            : payment.kind.confirmationHeight;
+        const confirmationHeight = payment.kind.confirmationHeight;
         const numConfirmations =
             isConfirmed && confirmationHeight
                 ? bestBlockHeight - confirmationHeight + 1
@@ -2393,7 +2389,7 @@ export default class LdkNode {
                 payment.latestUpdateTimestamp.toString(),
             dest_addresses: [],
             total_fees: '0',
-            status: isFailed ? 'failed' : isConfirmed ? 'confirmed' : 'pending'
+            status: isConfirmed ? 'confirmed' : 'pending'
         };
     }
 
