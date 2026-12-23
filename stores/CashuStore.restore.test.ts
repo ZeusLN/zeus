@@ -826,6 +826,8 @@ describe('CashuStore: ecash restore after seed recovery', () => {
 
         expect(CashuDevKit.addMint).not.toHaveBeenCalled();
         expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(store.initializing).toBe(false);
+        expect(store.loadingMsg).toBeUndefined();
     });
 
     it('stops initial restore when reset runs during the pending-marker write', async () => {
@@ -854,6 +856,188 @@ describe('CashuStore: ecash restore after seed recovery', () => {
             Storage.setItem.mockImplementation(originalSetItem);
         }
 
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
         expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(store.initializing).toBe(false);
+        expect(store.loadingMsg).toBeUndefined();
+    });
+
+    it('clears initializing on early return when wallet dir changes without reset', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const pendingRead = deferred<any>();
+        const Storage = jest.requireMock('../storage');
+        const originalGetItem = Storage.getItem.getMockImplementation();
+        Storage.getItem.mockImplementation(async (key: string) => {
+            if (key === pendingKey) {
+                return pendingRead.promise;
+            }
+            return mockStorage.get(key) ?? false;
+        });
+
+        const store = createStore();
+        try {
+            const init = store.initializeWallets();
+            expect(await settlesWithin(init)).toBe(false);
+
+            (store as any).settingsStore.lndDir = 'lnd-other';
+            pendingRead.resolve(false);
+            await init;
+        } finally {
+            Storage.getItem.mockImplementation(originalGetItem);
+        }
+
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(store.initializing).toBe(false);
+        expect(store.loadingMsg).toBeUndefined();
+    });
+
+    it('does not let a stale initialization clear a newer wallet loading state', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        mockStorage.set('lnd-other-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const firstRead = deferred<any>();
+        const secondRead = deferred<any>();
+        const Storage = jest.requireMock('../storage');
+        const originalGetItem = Storage.getItem.getMockImplementation();
+        Storage.getItem.mockImplementation(async (key: string) => {
+            if (key === pendingKey) {
+                return firstRead.promise;
+            }
+            if (key === 'lnd-other-cashu-pendingRestoreMints') {
+                return secondRead.promise;
+            }
+            return mockStorage.get(key) ?? false;
+        });
+
+        const store = createStore();
+        try {
+            const firstInit = store.initializeWallets();
+            expect(await settlesWithin(firstInit)).toBe(false);
+            expect(store.initializing).toBe(true);
+
+            store.reset();
+            expect(store.initializing).toBe(false);
+            expect(store.loadingMsg).toBeUndefined();
+
+            (store as any).settingsStore.lndDir = 'lnd-other';
+            cacheMintInfos(store);
+            const secondInit = store.initializeWallets();
+            expect(await settlesWithin(secondInit)).toBe(false);
+            expect(store.initializing).toBe(true);
+            expect(store.loadingMsg).toBeDefined();
+
+            firstRead.resolve(false);
+            await firstInit;
+            expect(store.initializing).toBe(true);
+            expect(store.loadingMsg).toBeDefined();
+
+            secondRead.resolve(false);
+            await secondInit;
+            expect(store.initializing).toBe(false);
+            expect(store.loadingMsg).toBeUndefined();
+        } finally {
+            Storage.getItem.mockImplementation(originalGetItem);
+        }
+    });
+
+    it('does not start a background retry if the wallet switches before scheduling it', async () => {
+        seedPendingMints(mintUrl);
+        const multiMintWrite = deferred<void>();
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === 'lnd-cashu-multiMintSelectedUrls') {
+                    await multiMintWrite.promise;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        const store = createStore();
+        try {
+            const init = store.initializeWallets();
+            expect(await settlesWithin(init)).toBe(false);
+
+            (store as any).settingsStore.lndDir = 'lnd-other';
+            multiMintWrite.resolve(undefined);
+            await init;
+            await flush();
+            await retryOf(store);
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(retryOf(store)).toBeUndefined();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(mockStorage.has('lnd-other-cashu-pendingRestoreMints')).toBe(
+            false
+        );
+    });
+
+    it('retries a transient pending-marker write failure before restoring', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        let failedPendingWrite = false;
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey && !failedPendingWrite) {
+                    failedPendingWrite = true;
+                    throw new Error('keychain busy');
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+        (CashuDevKit.restore as jest.Mock).mockRejectedValueOnce(unreachable);
+
+        try {
+            await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+    });
+
+    it('defers restore and keeps mint eligibility when pending-marker writes keep failing', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    throw new Error('keychain locked');
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        try {
+            await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(mockCdkMints).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+
+        const store = await startApp();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(store.mintUrls).toEqual([mintUrl]);
+        expect(mockStorage.has(pendingKey)).toBe(false);
     });
 });
