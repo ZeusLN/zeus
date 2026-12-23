@@ -1321,12 +1321,7 @@ export default class TransactionsStore {
             data.max_fee_percent = max_fee_percent;
         }
 
-        // payment timeout for LND, CLN, and ldk-node
-        if (
-            BackendUtils.isLNDBased() ||
-            this.settingsStore.implementation === 'cln-rest' ||
-            this.settingsStore.implementation === 'ldk-node'
-        ) {
+        if (BackendUtils.supportsPaymentTimeout()) {
             data.timeout_seconds = Number(timeout_seconds) || 60;
         }
 
@@ -1741,18 +1736,16 @@ export default class TransactionsStore {
             data.max_parts = max_parts || '16';
         }
 
-        // payment timeout and fee limit for LND, CLN, and ldk-node
-        if (
-            BackendUtils.isLNDBased() ||
-            this.settingsStore.implementation === 'cln-rest' ||
-            this.settingsStore.implementation === 'ldk-node'
-        ) {
+        if (BackendUtils.supportsCustomFeeLimit()) {
             // a cap of 0 is valid (e.g. an NWC budget with no room left
             // for fees), so only a missing cap gets the default
             data.fee_limit_sat =
                 fee_limit_sat != null && !isNaN(Number(fee_limit_sat))
                     ? Number(fee_limit_sat)
                     : 100;
+        }
+
+        if (BackendUtils.supportsPaymentTimeout()) {
             data.timeout_seconds = Number(timeout_seconds) || 60;
         }
 
