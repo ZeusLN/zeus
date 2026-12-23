@@ -28,6 +28,9 @@ interface OnchainFeeInputProps {
     subSatFeeRate?: boolean;
 }
 
+const hasValidFee = (value?: string): value is string =>
+    Boolean(value && Number.isFinite(Number(value)) && Number(value) > 0);
+
 export default function OnchainFeeInput(props: OnchainFeeInputProps) {
     const {
         fee,
@@ -47,12 +50,23 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
     const [errorOccurredLoadingFees, setErrorOccurredLoadingFees] =
         useState(false);
     const manualFeeSelectedRef = useRef(false);
+    const latestFeeRef = useRef(fee);
+    latestFeeRef.current = fee;
 
-    useEffect(() => setNewFee(fee), [fee]);
+    useEffect(() => {
+        setNewFee(fee);
+        if (hasValidFee(fee)) {
+            setErrorOccurredLoadingFees(false);
+            setLoading(false);
+        }
+    }, [fee]);
 
     useEffect(() => {
         let cancelled = false;
-        const isStale = () => cancelled || manualFeeSelectedRef.current;
+        const isStale = () =>
+            cancelled ||
+            manualFeeSelectedRef.current ||
+            hasValidFee(latestFeeRef.current);
 
         const handleFeeError = () => {
             if (isStale()) return;
@@ -65,8 +79,7 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
         };
 
         if (enableMempoolRates) {
-            const hasValidFee = fee && Number(fee) > 0;
-            if (hasValidFee) {
+            if (hasValidFee(fee)) {
                 setNewFee(fee);
                 onChangeFee(fee);
                 setLoading(false);
