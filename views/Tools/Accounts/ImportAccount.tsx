@@ -20,7 +20,6 @@ import { ErrorMessage } from '../../../components/SuccessErrorMessage';
 
 import UTXOsStore from '../../../stores/UTXOsStore';
 import NodeInfoStore from '../../../stores/NodeInfoStore';
-import SettingsStore from '../../../stores/SettingsStore';
 
 import Base64Utils from '../../../utils/Base64Utils';
 import BackendUtils from '../../../utils/BackendUtils';
@@ -46,7 +45,6 @@ interface ImportAccountProps {
     exitSetup: any;
     navigation: NativeStackNavigationProp<any, any>;
     UTXOsStore: UTXOsStore;
-    SettingsStore: SettingsStore;
     NodeInfoStore: NodeInfoStore;
     route: Route<
         'ImportAccount',
@@ -70,7 +68,7 @@ interface ImportAccountState {
     understood: boolean;
 }
 
-@inject('UTXOsStore', 'SettingsStore', 'NodeInfoStore')
+@inject('UTXOsStore', 'NodeInfoStore')
 @observer
 export default class ImportAccount extends React.Component<
     ImportAccountProps,
@@ -146,7 +144,7 @@ export default class ImportAccount extends React.Component<
     }
 
     render() {
-        const { navigation, UTXOsStore, SettingsStore } = this.props;
+        const { navigation, UTXOsStore } = this.props;
         const {
             name,
             extended_public_key,
@@ -158,7 +156,6 @@ export default class ImportAccount extends React.Component<
             understood
         } = this.state;
         const { errorMsg, importingAccount } = UTXOsStore;
-        const { implementation } = SettingsStore;
 
         const trimmedName = name.trim();
         const trimmedExtendedPublicKey = extended_public_key.trim();
@@ -241,7 +238,7 @@ export default class ImportAccount extends React.Component<
                                 'views.ImportAccount.Warning.text3'
                             ).replace('Zeus', 'ZEUS')}
                         </Text>
-                        {implementation !== 'embedded-lnd' && (
+                        {!supportsRescan && (
                             <Text
                                 style={{
                                     ...styles.warningText,
