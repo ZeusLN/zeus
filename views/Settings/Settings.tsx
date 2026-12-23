@@ -59,7 +59,7 @@ export default class Settings extends React.Component<SettingsProps, {}> {
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const { implementation, settings, isChannelMigrating } = SettingsStore;
+        const { settings, isChannelMigrating } = SettingsStore;
 
         const selectedNode: any =
             (settings &&
@@ -305,53 +305,7 @@ export default class Settings extends React.Component<SettingsProps, {}> {
 
                     {selectedNode &&
                         BackendUtils.supportsChannelManagement() &&
-                        implementation !== 'ldk-node' &&
-                        !isChannelMigrating && (
-                            <View
-                                style={{
-                                    backgroundColor: themeColor('secondary'),
-                                    width: '90%',
-                                    borderRadius: 10,
-                                    alignSelf: 'center',
-                                    marginVertical: 5
-                                }}
-                            >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate('ChannelsSettings')
-                                    }
-                                >
-                                    <View style={styles.columnField}>
-                                        <View style={styles.icon}>
-                                            <ChannelsIcon
-                                                fill={themeColor('text')}
-                                                width={27}
-                                                height={27}
-                                            />
-                                        </View>
-                                        <Text
-                                            style={{
-                                                ...styles.columnText,
-                                                color: themeColor('text')
-                                            }}
-                                        >
-                                            {localeString(
-                                                'views.Wallet.Wallet.channels'
-                                            )}
-                                        </Text>
-                                        <View style={styles.ForwardArrow}>
-                                            <ForwardIcon
-                                                stroke={forwardArrowColor}
-                                            />
-                                        </View>
-                                    </View>
-                                </TouchableOpacity>
-                            </View>
-                        )}
-
-                    {selectedNode &&
-                        !BackendUtils.isLNDBased() &&
-                        implementation !== 'lndhub' &&
+                        BackendUtils.supportsAnnouncedChannels() &&
                         !isChannelMigrating && (
                             <View
                                 style={{
