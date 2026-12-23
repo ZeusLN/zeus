@@ -1357,7 +1357,10 @@ describe('CLNRest capability flags', () => {
         supportsSettingInvoiceExpiration: true,
         supportsNostrWalletConnectService: true,
         supportsPaymentLookup: true,
-        supportsChannelMemo: false
+        supportsChannelMemo: false,
+        supportsAnnouncedChannels: true,
+        supportsOfferLabels: true,
+        supportsPaymentTimeout: true
     };
 
     it.each(Object.entries(expected))('%s() returns %s', (flag, value) => {

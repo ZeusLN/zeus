@@ -976,4 +976,7 @@ export default class CLNRest {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => true;
+    supportsPaymentTimeout = () => true;
 }
