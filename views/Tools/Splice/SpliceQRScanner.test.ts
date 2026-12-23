@@ -78,6 +78,17 @@ describe('SpliceQRScanner', () => {
         }
     );
 
+    it('rejects an address with a wrong checksum', async () => {
+        const { navigation, result } = scan(
+            { isSigNet: true },
+            `${TESTNET.slice(0, -1)}q`
+        );
+        await expect(result).rejects.toThrow(
+            'components.QRCodeScanner.notRecognized'
+        );
+        expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
     it('rejects a Lightning invoice', async () => {
         const { navigation, result } = scan({}, 'lightning:lnbc1invalid');
         await expect(result).rejects.toThrow(

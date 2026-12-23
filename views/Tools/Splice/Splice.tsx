@@ -230,7 +230,9 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
     private getAddressError = (): string | null => {
         const { direction, address } = this.state;
         if (direction !== 'out' || !address) return null;
-        return AddressUtils.isValidBitcoinAddressForNode(address)
+        // decoded, checksum included: an address the fee and Max can't be
+        // worked out for is one the node can't pay
+        return AddressUtils.isAddressForNodeNetwork(address)
             ? null
             : localeString('views.Splice.error.invalidAddress');
     };

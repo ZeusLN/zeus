@@ -22,12 +22,13 @@ jest.mock('../../../utils/BackendUtils', () => ({
 jest.mock('../../../utils/AddressUtils', () => ({
     __esModule: true,
     default: {
-        // a testnet node: only tb1 addresses are valid
-        isValidBitcoinAddressForNode: (address: string) =>
-            address.startsWith('tb1'),
+        // a testnet node: only tb1 addresses decode, and one with "bad" in
+        // it stands for an address with a wrong checksum
+        isAddressForNodeNetwork: (address: string) =>
+            address.startsWith('tb1') && !address.includes('bad'),
         // a P2WSH script, 12 bytes longer than our own wallet's
         getOutputScriptLength: (address: string) =>
-            address.startsWith('tb1') ? 34 : null,
+            address.startsWith('tb1') && !address.includes('bad') ? 34 : null,
         processBIP21Uri: (value: string) => ({ value })
     }
 }));
@@ -635,6 +636,23 @@ describe('Splice form', () => {
         await fireEvent.changeText(
             screen.getByTestId('address'),
             'bc1qmainnet'
+        );
+
+        expect(reviewDisabled()).toBe(true);
+        expect(
+            screen.getByText('views.Splice.error.invalidAddress')
+        ).toBeOnTheScreen();
+    });
+
+    // such as tb1q typed and the whole address pasted after it: it looks
+    // like an address but has no fee, so it would reach the node unpriced
+    it('keeps Review disabled for an address with a wrong checksum', async () => {
+        await renderForm();
+        await spliceOut();
+        await fireEvent.changeText(screen.getByTestId('amount'), '30000');
+        await fireEvent.changeText(
+            screen.getByTestId('address'),
+            'tb1qtb1qbadchecksum'
         );
 
         expect(reviewDisabled()).toBe(true);
