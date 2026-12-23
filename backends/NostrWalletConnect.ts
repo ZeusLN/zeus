@@ -420,4 +420,7 @@ export default class NostrWalletConnect {
     supportsNostrWalletConnectService = () => false;
     supportsActivityPaging = () => true;
     supportsActivityDateFilter = () => true;
+    supportsAnnouncedChannels = () => false;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => false;
 }

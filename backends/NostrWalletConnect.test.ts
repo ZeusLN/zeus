@@ -1492,7 +1492,10 @@ describe('NostrWalletConnect capability flags', () => {
         supportsPaymentLookup: true,
         supportsChannelMemo: false,
         supportsActivityPaging: true,
-        supportsActivityDateFilter: true
+        supportsActivityDateFilter: true,
+        supportsAnnouncedChannels: false,
+        supportsOfferLabels: false,
+        supportsPaymentTimeout: false
     };
 
     const backend = new NostrWalletConnect();

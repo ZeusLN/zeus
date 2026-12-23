@@ -2723,4 +2723,7 @@ export default class LdkNode {
     supportsNostrWalletConnectService = () => true;
     supportsActivityPaging = () => false;
     supportsActivityDateFilter = () => false;
+    supportsAnnouncedChannels = () => false;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

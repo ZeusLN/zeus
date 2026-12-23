@@ -1153,4 +1153,7 @@ export default class CLNRest {
     supportsNostrWalletConnectService = () => true;
     supportsActivityPaging = () => true;
     supportsActivityDateFilter = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => true;
+    supportsPaymentTimeout = () => true;
 }
