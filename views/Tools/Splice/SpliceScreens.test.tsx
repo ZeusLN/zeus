@@ -333,14 +333,22 @@ describe('Splice form', () => {
         isActive: true
     };
 
-    const renderForm = async (reserveSats = 0) => {
+    const toggleInfoModal = jest.fn();
+    const infoText = async (testID: string) => {
+        toggleInfoModal.mockClear();
+        await fireEvent.press(screen.getByTestId(testID));
+        return toggleInfoModal.mock.calls[0][0].text;
+    };
+
+    const renderForm = async (reserveSats = 0, picked: any = channel) => {
         const nav = navigation();
-        mockPickedChannel = channel;
+        mockPickedChannel = picked;
         await render(
             <Splice
                 navigation={nav}
                 route={{ params: {} } as any}
                 ChannelsStore={{ getChannels: jest.fn() } as any}
+                ModalStore={{ toggleInfoModal } as any}
                 SpliceStore={
                     {
                         reset: jest.fn(),
@@ -463,19 +471,62 @@ describe('Splice form', () => {
             );
         });
 
+        // what stays has to cover the new channel's 1% reserve and our
+        // commitment fee: at most 1,928 of 6,000 can leave, less than the
+        // 2,247 the channel can send
+        it('takes Max as the most a splice-out can be when the reserve limits it', async () => {
+            await renderForm(0, {
+                ...channel,
+                capacity: '375275',
+                localBalance: '6000',
+                sendingCapacity: '2247',
+                fee_per_kw: '261'
+            });
+            await spliceOut();
+            await setRate('1');
+            expect(screen.getByText('1745 sats')).toBeOnTheScreen();
+
+            await fireEvent.changeText(screen.getByTestId('amount'), '1745');
+            expect(reviewDisabled()).toBe(false);
+
+            await fireEvent.changeText(screen.getByTestId('amount'), '1746');
+            expect(reviewDisabled()).toBe(true);
+            expect(
+                screen.getByText(
+                    'views.Splice.error.insufficientChannelBalanceWithFee'
+                )
+            ).toBeOnTheScreen();
+        });
+
+        it('refuses any splice-out when less than the dust limit can leave', async () => {
+            await renderForm(0, {
+                ...channel,
+                capacity: '375275',
+                localBalance: '4651',
+                sendingCapacity: '899',
+                fee_per_kw: '261'
+            });
+            await spliceOut();
+            await setRate('1');
+            await fireEvent.changeText(screen.getByTestId('amount'), '546');
+
+            expect(max()).toBeNull();
+            expect(reviewDisabled()).toBe(true);
+        });
+
         it('says why Max is less than Available, by direction', async () => {
-            const inNote = () => screen.queryByText('views.Splice.maxInNote');
-            const outNote = () => screen.queryByText('views.Splice.maxOutNote');
             await renderForm();
-            expect(inNote()).toBeNull();
+            expect(screen.queryByTestId('max-info')).toBeNull();
 
             await setRate();
-            expect(inNote()).toBeOnTheScreen();
-            expect(outNote()).toBeNull();
+            expect(await infoText('max-info')).toEqual([
+                'views.Splice.maxInNote'
+            ]);
 
             await spliceOut();
-            expect(inNote()).toBeNull();
-            expect(outNote()).toBeOnTheScreen();
+            expect(await infoText('max-info')).toEqual([
+                'views.Splice.maxOutNote'
+            ]);
         });
 
         // above Max it works only if the node happens to pick fewer coins
@@ -533,20 +584,25 @@ describe('Splice form', () => {
         });
     });
 
-    it('says how much a splice-in leaves in reserve', async () => {
-        const note = () =>
-            screen.queryByText('views.Splice.reserveNote 25,000');
-        await renderForm(25000);
-        expect(note()).toBeOnTheScreen();
+    it('says what Available counts, with the reserve per channel', async () => {
+        await renderForm(50000);
+        expect(await infoText('available-info')).toEqual([
+            'views.Splice.availableInNote',
+            'views.Splice.reserveNote 25,000 50,000'
+        ]);
 
         await spliceOut();
-        expect(note()).toBeNull();
+        expect(await infoText('available-info')).toEqual([
+            'views.Splice.availableOutNote'
+        ]);
     });
 
     it('has no reserve to mention without one', async () => {
         await renderForm(0);
 
-        expect(screen.queryByText(/views\.Splice\.reserveNote/)).toBeNull();
+        expect(await infoText('available-info')).toEqual([
+            'views.Splice.availableInNote'
+        ]);
     });
 
     it('has no fee rate or Max where the node picks the rate', async () => {

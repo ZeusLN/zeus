@@ -39,6 +39,7 @@ import {
     getSpliceOutFeeSats
 } from '../../../utils/SpliceFeeUtils';
 import {
+    LDK_ANCHOR_RESERVE_PER_CHANNEL_SATS,
     SpliceDirection,
     getSpliceAmountError,
     getSpliceChannelError,
@@ -48,6 +49,7 @@ import { themeColor } from '../../../utils/ThemeUtils';
 import { numberWithCommas } from '../../../utils/UnitsUtils';
 
 import ChannelsStore from '../../../stores/ChannelsStore';
+import ModalStore from '../../../stores/ModalStore';
 import SpliceStore from '../../../stores/SpliceStore';
 import UnitsStore from '../../../stores/UnitsStore';
 
@@ -59,6 +61,7 @@ interface SpliceProps {
     navigation: NativeStackNavigationProp<any, any>;
     route: Route<'Splice', { scannedAddress?: string }>;
     ChannelsStore: ChannelsStore;
+    ModalStore: ModalStore;
     SpliceStore: SpliceStore;
     UnitsStore: UnitsStore;
 }
@@ -78,7 +81,7 @@ interface SpliceState {
 
 const DIRECTIONS: SpliceDirection[] = ['in', 'out'];
 
-@inject('ChannelsStore', 'SpliceStore', 'UnitsStore')
+@inject('ChannelsStore', 'ModalStore', 'SpliceStore', 'UnitsStore')
 @observer
 export default class Splice extends React.Component<SpliceProps, SpliceState> {
     private focusListener: (() => void) | undefined;
@@ -199,15 +202,17 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         const { direction, amount, satAmount } = this.state;
         const availableSats = this.getAvailableSats();
         if (!amount || availableSats === null) return null;
-        // a splice-in above Max works only if the node happens to pick fewer
-        // coins, so Max is its limit: what Max holds back counts as fee
-        const maxSats = direction === 'in' ? this.getMaxSats() : null;
+        // Max is the limit when it is known: a splice-in above it works only
+        // if the node happens to pick fewer coins, and a splice-out above it
+        // leaves too little for the new channel's reserve. What Max holds
+        // back counts as fee
+        const maxSats = this.getMaxSats();
         const leastFeeSats =
-            direction === 'out'
+            maxSats !== null
+                ? availableSats - maxSats
+                : direction === 'out'
                 ? this.getSpliceOutFee()
-                : maxSats === null
-                ? null
-                : availableSats - maxSats;
+                : null;
         return getSpliceAmountError(
             direction,
             satAmount,
@@ -461,44 +466,28 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         </View>
     );
 
-    private renderMax = () => {
-        const maxSats = this.getMaxSats();
-        if (!maxSats) return null;
+    private renderInfoButton = (testID: string, text: Array<string>) => (
+        <TouchableOpacity
+            testID={testID}
+            onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
+            hitSlop={10}
+            accessibilityRole="button"
+            accessibilityLabel={localeString('general.info')}
+            style={styles.infoButton}
+        >
+            <Text
+                style={{
+                    ...styles.message,
+                    color: themeColor('secondaryText'),
+                    fontWeight: 'bold'
+                }}
+            >
+                ⓘ
+            </Text>
+        </TouchableOpacity>
+    );
 
-        return (
-            <>
-                <TouchableOpacity
-                    onPress={() => this.onMax(maxSats)}
-                    accessibilityRole="button"
-                >
-                    <Row>
-                        <Text
-                            style={{
-                                ...styles.message,
-                                color: themeColor('highlight'),
-                                marginRight: 5
-                            }}
-                        >
-                            {`${localeString('general.max')}:`}
-                        </Text>
-                        <Amount sats={maxSats} sensitive />
-                    </Row>
-                </TouchableOpacity>
-                <Text
-                    style={{
-                        ...styles.message,
-                        color: themeColor('secondaryText')
-                    }}
-                >
-                    {this.state.direction === 'in'
-                        ? localeString('views.Splice.maxInNote')
-                        : localeString('views.Splice.maxOutNote')}
-                </Text>
-            </>
-        );
-    };
-
-    private renderAvailable = () => {
+    private renderAvailableAndMax = () => {
         const {
             loadingSpliceInAvailable,
             spliceInAvailableError,
@@ -528,8 +517,25 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
 
         if (availableSats === null) return null;
 
+        const maxSats = this.getMaxSats();
+        const availableInfo = isIn
+            ? [
+                  localeString('views.Splice.availableInNote'),
+                  ...(spliceInReserveSats > 0
+                      ? [
+                            localeString('views.Splice.reserveNote', {
+                                perChannel: numberWithCommas(
+                                    LDK_ANCHOR_RESERVE_PER_CHANNEL_SATS
+                                ),
+                                reserve: numberWithCommas(spliceInReserveSats)
+                            })
+                        ]
+                      : [])
+              ]
+            : [localeString('views.Splice.availableOutNote')];
+
         return (
-            <>
+            <Row justify="space-between" style={styles.amountsRow}>
                 <Row>
                     <Text
                         style={{
@@ -541,20 +547,39 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                         {`${localeString('views.Splice.available')}:`}
                     </Text>
                     <Amount sats={availableSats} sensitive toggleable />
+                    {this.renderInfoButton('available-info', availableInfo)}
                 </Row>
-                {isIn && spliceInReserveSats > 0 && (
-                    <Text
-                        style={{
-                            ...styles.message,
-                            color: themeColor('secondaryText')
-                        }}
-                    >
-                        {localeString('views.Splice.reserveNote', {
-                            reserve: numberWithCommas(spliceInReserveSats)
-                        })}
-                    </Text>
+                {!!maxSats && (
+                    <Row>
+                        <TouchableOpacity
+                            onPress={() => this.onMax(maxSats)}
+                            accessibilityRole="button"
+                        >
+                            <Row>
+                                <Text
+                                    style={{
+                                        ...styles.message,
+                                        color: themeColor('highlight'),
+                                        marginRight: 5
+                                    }}
+                                >
+                                    {`${localeString('general.max')}:`}
+                                </Text>
+                                <Amount
+                                    sats={maxSats}
+                                    sensitive
+                                    color="highlight"
+                                />
+                            </Row>
+                        </TouchableOpacity>
+                        {this.renderInfoButton('max-info', [
+                            isIn
+                                ? localeString('views.Splice.maxInNote')
+                                : localeString('views.Splice.maxOutNote')
+                        ])}
+                    </Row>
                 )}
-            </>
+            </Row>
         );
     };
 
@@ -626,8 +651,7 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                             forceUnit={fiatError ? 'sats' : undefined}
                             fiatError={fiatError}
                         />
-                        {this.renderAvailable()}
-                        {this.renderMax()}
+                        {this.renderAvailableAndMax()}
                         {amountError && (
                             <Text
                                 style={{
@@ -692,6 +716,13 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular',
         fontSize: 14,
         marginTop: 5
+    },
+    amountsRow: {
+        flexWrap: 'wrap',
+        columnGap: 10
+    },
+    infoButton: {
+        marginLeft: 6
     },
     button: {
         paddingHorizontal: 20,

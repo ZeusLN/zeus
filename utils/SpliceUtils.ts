@@ -78,6 +78,11 @@ const CLN_ERROR_EMERGENCY_RESERVE = 'not enough to meet the emergency minimum';
 const CLN_ERROR_FEE_TOO_HIGH = 'Feerate too high';
 const CLN_ERROR_BROADCAST_FAILED = 'Error broadcasting splice';
 
+// The on-chain reserve ldk-node keeps per anchor channel, as both native
+// modules set perChannelReserveSats. Channels with trusted 0-conf peers (the
+// LSP) need none
+export const LDK_ANCHOR_RESERVE_PER_CHANNEL_SATS = 25000;
+
 // ldk-node funds a splice-in from confirmed UTXOs and leaves the anchor
 // channel reserve on-chain. Its UTXO list still shows the coins it holds for
 // another open or splice-in until the next sync. Its spendable balance
