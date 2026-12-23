@@ -31,6 +31,12 @@ jest.mock('../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
+jest.mock('../../components/SuccessErrorMessage', () => {
+    const { Text } = require('react-native');
+    return {
+        ErrorMessage: ({ message }: any) => <Text>{message}</Text>
+    };
+});
 let mockButtonOnPress: ((event?: any) => Promise<void>) | undefined;
 jest.mock('../../components/Button', () => {
     const { Pressable, Text } = require('react-native');
@@ -204,7 +210,7 @@ describe('ThemeDetails', () => {
     it('guards against a second tap and disables Apply until the transition finishes', async () => {
         let resolveTransition!: () => void;
         let pendingApply!: () => Promise<void>;
-        (switchThemeWithTransition as jest.Mock).mockImplementation(
+        (switchThemeWithTransition as jest.Mock).mockImplementationOnce(
             (apply: () => Promise<void>) => {
                 pendingApply = apply;
                 return new Promise<void>((resolve) => {
@@ -239,23 +245,39 @@ describe('ThemeDetails', () => {
         expect(navigation.goBack).toHaveBeenCalledTimes(1);
     });
 
-    it('re-enables Apply if the transition fails', async () => {
-        (switchThemeWithTransition as jest.Mock).mockRejectedValueOnce(
-            new Error('keychain write failed')
-        );
+    it('shows an error, stays put and allows retry if saving the theme fails', async () => {
+        const consoleError = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        try {
+            const { navigation, SettingsStore } = await renderDetails();
+            SettingsStore.updateSettingsGroup.mockRejectedValueOnce(
+                new Error('keychain write failed')
+            );
 
-        const { navigation } = await renderDetails();
+            await fireEvent.press(
+                screen.getByText('views.Settings.Theme.apply')
+            );
 
-        let error: Error | undefined;
-        await act(async () => {
-            await mockButtonOnPress!().catch((e: Error) => {
-                error = e;
-            });
-        });
+            expect(
+                screen.getByText('views.Settings.Theme.saveFailed')
+            ).toBeTruthy();
+            expect(navigation.goBack).not.toHaveBeenCalled();
+            expect(screen.getByRole('button')).not.toBeDisabled();
 
-        expect(error?.message).toBe('keychain write failed');
-        expect(navigation.goBack).not.toHaveBeenCalled();
-        expect(screen.getByRole('button')).not.toBeDisabled();
+            await fireEvent.press(
+                screen.getByText('views.Settings.Theme.apply')
+            );
+
+            expect(
+                screen.queryByText('views.Settings.Theme.saveFailed')
+            ).toBeNull();
+            expect(SettingsStore.updateSettingsGroup).toHaveBeenCalledTimes(2);
+            expect(applySystemNavigationBarTheme).toHaveBeenCalledTimes(1);
+            expect(navigation.goBack).toHaveBeenCalledTimes(1);
+        } finally {
+            consoleError.mockRestore();
+        }
     });
 
     it('does not go back if unmounted before the transition finishes', async () => {

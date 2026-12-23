@@ -1283,6 +1283,7 @@
     "views.Settings.Theme.title": "Theme",
     "views.Settings.Theme.apply": "Apply theme",
     "views.Settings.Theme.current": "Current theme",
+    "views.Settings.Theme.saveFailed": "Could not save. Try again.",
     "views.Settings.Theme.dark": "Dark",
     "views.Settings.Theme.light": "Light",
     "views.Settings.Theme.spooky": "Spooky",

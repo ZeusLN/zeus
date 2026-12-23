@@ -16,6 +16,7 @@ import { RouteProp } from '@react-navigation/native';
 import Button from '../../components/Button';
 import Header from '../../components/Header';
 import Screen from '../../components/Screen';
+import { ErrorMessage } from '../../components/SuccessErrorMessage';
 import { switchThemeWithTransition } from '../../components/ThemeTransition';
 import ThemePreview, {
     PREVIEW_ASPECT_RATIO,
@@ -52,6 +53,7 @@ interface ThemeDetailsState {
     height: number;
     page: number;
     applying: boolean;
+    saveError: boolean;
 }
 
 @inject('SettingsStore')
@@ -64,7 +66,8 @@ export default class ThemeDetails extends React.Component<
         width: 0,
         height: 0,
         page: 0,
-        applying: false
+        applying: false,
+        saveError: false
     };
 
     private applying = false;
@@ -90,7 +93,7 @@ export default class ThemeDetails extends React.Component<
     applyTheme = async (event?: GestureResponderEvent) => {
         if (this.applying) return;
         this.applying = true;
-        this.setState({ applying: true });
+        this.setState({ applying: true, saveError: false });
 
         const { navigation, route, SettingsStore } = this.props;
         const { theme } = route.params;
@@ -108,6 +111,11 @@ export default class ThemeDetails extends React.Component<
             if (!this.unmounted) {
                 navigation.goBack();
             }
+        } catch (error) {
+            console.error('Failed to save theme', error);
+            if (!this.unmounted) {
+                this.setState({ saveError: true });
+            }
         } finally {
             this.applying = false;
             if (!this.unmounted) {
@@ -119,7 +127,7 @@ export default class ThemeDetails extends React.Component<
     render() {
         const { navigation, route, SettingsStore } = this.props;
         const { theme } = route.params;
-        const { width, height, page, applying } = this.state;
+        const { width, height, page, applying, saveError } = this.state;
         const selected = SettingsStore.settings.display?.theme === theme;
 
         // Largest preview that fits the page with room for its caption
@@ -141,6 +149,15 @@ export default class ThemeDetails extends React.Component<
                     }}
                     navigation={navigation}
                 />
+                {saveError && (
+                    <View style={styles.error}>
+                        <ErrorMessage
+                            message={localeString(
+                                'views.Settings.Theme.saveFailed'
+                            )}
+                        />
+                    </View>
+                )}
                 <View style={styles.pager} onLayout={this.onLayout}>
                     {previewWidth > 0 && (
                         <FlatList
@@ -216,6 +233,9 @@ export default class ThemeDetails extends React.Component<
 }
 
 const styles = StyleSheet.create({
+    error: {
+        paddingHorizontal: 15
+    },
     pager: {
         flex: 1
     },
