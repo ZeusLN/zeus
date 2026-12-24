@@ -1130,13 +1130,11 @@ export default class CashuStore {
      */
     private storeMintUrls = async () => {
         const nodeDir = this.getNodeDir();
+        const serialized = JSON.stringify(this.mintUrls);
         if (this.nostrMintRestorePending) {
             await this.setNostrRestorePending(nodeDir, true);
         }
-        await Storage.setItem(
-            `${nodeDir}-cashu-mintUrls`,
-            JSON.stringify(this.mintUrls)
-        );
+        await Storage.setItem(`${nodeDir}-cashu-mintUrls`, serialized);
     };
 
     /**
@@ -5280,10 +5278,15 @@ export default class CashuStore {
                                 `Restored ${nostrMints.length} mint(s) from Nostr backup`
                             );
                             // Persist so we don't re-fetch next time
-                            await Storage.setItem(
+                            const written = await Storage.setItem(
                                 `${lndDir}-cashu-mintUrls`,
                                 JSON.stringify(localMintUrls)
                             );
+                            if (!written) {
+                                throw new Error(
+                                    'Failed to store restored Nostr mint list'
+                                );
+                            }
                         }
                         // Cleared after the list is stored: a crash in
                         // between, or a failed clear, asks the relays again

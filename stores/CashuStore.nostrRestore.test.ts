@@ -806,6 +806,43 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(store.nostrMintBackupTimestamp).toBe(1000);
         });
 
+        it('stores the originating wallet mint list when the wallet switches during the pending key write', async () => {
+            const NEXT_WALLET_MINT = 'https://mint.next.example';
+            const pendingWrite = deferred<boolean>();
+            const defaultSetItem = (
+                Storage.setItem as jest.Mock
+            ).getMockImplementation()!;
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === PENDING_KEY) {
+                        const ok = await pendingWrite.promise;
+                        if (ok) storage.set(key, value);
+                        return ok;
+                    }
+                    return defaultSetItem(key, value);
+                }
+            );
+
+            const store = newStore();
+            store.mintUrls = [OTHER_MINT];
+            (store as any).nostrMintRestorePending = true;
+            const run = (store as any).storeMintUrls();
+            await untilCalled(Storage.setItem);
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            store.mintUrls = [NEXT_WALLET_MINT];
+
+            pendingWrite.resolve(true);
+            await run;
+
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(nextWalletKeys()).toEqual([]);
+        });
+
         // Another wallet is opened while the first restored mint is added
         // to CDK (step 'addMint') or restored (step 'restore'). Each wallet
         // has its own CDK database, and CDK calls go to the one open when
@@ -988,6 +1025,50 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(storage.get(MINT_URLS_KEY)).toEqual(
                 JSON.stringify([SAVED_MINT])
             );
+            await expect(next.nostrBackupMints()).resolves.toBe('published');
+            expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps backups held back and retries when storing the restored mint list returns false', async () => {
+            await addMintWhileUnreachable();
+
+            let refuseMintListWrite = true;
+            const defaultSetItem = (
+                Storage.setItem as jest.Mock
+            ).getMockImplementation()!;
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === MINT_URLS_KEY && refuseMintListWrite) {
+                        return false;
+                    }
+                    return defaultSetItem(key, value);
+                }
+            );
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+
+            const first = newStore();
+            await first.initializeWallets();
+
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            await expect(first.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+
+            refuseMintListWrite = false;
+            const next = newStore();
+            await next.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(3);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([OTHER_MINT, SAVED_MINT])
+            );
+            expect(next.mintUrls).toEqual([OTHER_MINT, SAVED_MINT]);
             await expect(next.nostrBackupMints()).resolves.toBe('published');
             expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
         });
