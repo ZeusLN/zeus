@@ -109,7 +109,13 @@ export default class ThemeDetails extends React.Component<
 
         try {
             await switchThemeWithTransition(async () => {
-                await SettingsStore.updateSettingsGroup('display', { theme });
+                const settings = await SettingsStore.updateSettingsGroup(
+                    'display',
+                    { theme }
+                );
+                if (settings?.display?.theme !== theme) {
+                    throw new Error('Theme setting was not saved');
+                }
                 applySystemNavigationBarTheme();
             }, origin);
             if (!this.unmounted) {

@@ -82,11 +82,19 @@ const renderDetails = async ({
     const navigation = {
         goBack: jest.fn(() => calls.push('goBack'))
     };
+    const settings = { display: { theme: selected } };
     const SettingsStore = {
-        settings: { display: { theme: selected } },
+        settings,
         settingsUpdateInProgress,
-        updateSettingsGroup: jest.fn(async () => {
+        updateSettingsGroup: jest.fn(async (group: string, patch: any) => {
             calls.push('updateSettingsGroup');
+            return {
+                ...settings,
+                [group]: {
+                    ...(settings as any)[group],
+                    ...patch
+                }
+            };
         })
     };
     const view = await render(
@@ -308,6 +316,42 @@ describe('ThemeDetails', () => {
             expect(
                 screen.getByText('views.Settings.Theme.saveFailed')
             ).toBeTruthy();
+            expect(navigation.goBack).not.toHaveBeenCalled();
+            expect(screen.getByRole('button')).not.toBeDisabled();
+
+            await fireEvent.press(
+                screen.getByText('views.Settings.Theme.apply')
+            );
+
+            expect(
+                screen.queryByText('views.Settings.Theme.saveFailed')
+            ).toBeNull();
+            expect(SettingsStore.updateSettingsGroup).toHaveBeenCalledTimes(2);
+            expect(applySystemNavigationBarTheme).toHaveBeenCalledTimes(1);
+            expect(navigation.goBack).toHaveBeenCalledTimes(1);
+        } finally {
+            consoleError.mockRestore();
+        }
+    });
+
+    it('shows an error, stays put and allows retry if the settings write is refused', async () => {
+        const consoleError = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        try {
+            const { navigation, SettingsStore } = await renderDetails();
+            SettingsStore.updateSettingsGroup.mockResolvedValueOnce({
+                display: { theme: 'dark' }
+            });
+
+            await fireEvent.press(
+                screen.getByText('views.Settings.Theme.apply')
+            );
+
+            expect(
+                screen.getByText('views.Settings.Theme.saveFailed')
+            ).toBeTruthy();
+            expect(applySystemNavigationBarTheme).not.toHaveBeenCalled();
             expect(navigation.goBack).not.toHaveBeenCalled();
             expect(screen.getByRole('button')).not.toBeDisabled();
 
