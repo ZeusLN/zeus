@@ -33,6 +33,7 @@ jest.mock('../../utils/ThemeUtils', () => ({
 jest.mock('../../utils/RestartUtils', () => ({ restartNeeded: jest.fn() }));
 jest.mock('../../utils/ChannelMigrationUtils', () => ({}));
 jest.mock('../../utils/LndMobileUtils', () => ({}));
+jest.mock('../../utils/NeutrinoPeersUtils', () => ({}));
 jest.mock('../../utils/LdkNodeUtils', () => ({
     createLdkNodeWallet: jest.fn(() => Promise.resolve({})),
     stopLdkNode: jest.fn(() => Promise.resolve()),

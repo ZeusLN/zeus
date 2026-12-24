@@ -1,5 +1,11 @@
 import * as React from 'react';
-import { FlatList, ScrollView, TouchableOpacity, View } from 'react-native';
+import {
+    Alert,
+    FlatList,
+    ScrollView,
+    TouchableOpacity,
+    View
+} from 'react-native';
 import { ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,12 +28,17 @@ import SettingsStore, {
     DEFAULT_NEUTRINO_PEERS_MAINNET,
     DEFAULT_NEUTRINO_PEERS_TESTNET
 } from '../../../../stores/SettingsStore';
+import {
+    dontAllowOtherPeersKey,
+    getDontAllowOtherPeers
+} from '../../../../utils/NeutrinoPeerModeUtils';
 
 import {
+    bitcoinP2pPort,
     optimizeNeutrinoPeers,
     pingPeer,
     NEUTRINO_PING_THRESHOLD_MS
-} from '../../../../utils/LndMobileUtils';
+} from '../../../../utils/NeutrinoPeersUtils';
 import { localeString } from '../../../../utils/LocaleUtils';
 import { restartNeeded } from '../../../../utils/RestartUtils';
 import { themeColor } from '../../../../utils/ThemeUtils';
@@ -63,7 +74,10 @@ export default class NeutrinoPeers extends React.Component<
         const { settings, embeddedLndNetwork } = SettingsStore;
 
         this.state = {
-            dontAllowOtherPeers: settings.dontAllowOtherPeers ?? false,
+            dontAllowOtherPeers: getDontAllowOtherPeers(
+                settings,
+                embeddedLndNetwork === 'Testnet'
+            ),
             neutrinoPeers:
                 embeddedLndNetwork === 'Testnet'
                     ? settings.neutrinoPeersTestnet
@@ -76,6 +90,10 @@ export default class NeutrinoPeers extends React.Component<
             loading: false
         };
     }
+
+    // Set synchronously, so a second tap before the re-render that disables
+    // the button cannot start another run
+    private optimizing = false;
 
     remove = (arrOriginal: Array<string>, elementToRemove: any) => {
         return arrOriginal.filter(function (el) {
@@ -96,6 +114,9 @@ export default class NeutrinoPeers extends React.Component<
             loading
         } = this.state;
         const { updateSettings, embeddedLndNetwork }: any = SettingsStore;
+        const isTestnetNetwork = embeddedLndNetwork === 'Testnet';
+
+        const p2pPort = bitcoinP2pPort(embeddedLndNetwork === 'Testnet');
 
         const mainnetPeersChanged =
             embeddedLndNetwork === 'Mainnet' &&
@@ -221,6 +242,7 @@ export default class NeutrinoPeers extends React.Component<
                                         }}
                                     >
                                         <Switch
+                                            disabled={loading}
                                             value={dontAllowOtherPeers ?? false}
                                             onValueChange={async () => {
                                                 this.setState({
@@ -228,8 +250,9 @@ export default class NeutrinoPeers extends React.Component<
                                                         !dontAllowOtherPeers
                                                 });
                                                 await updateSettings({
-                                                    dontAllowOtherPeers:
-                                                        !dontAllowOtherPeers
+                                                    [dontAllowOtherPeersKey(
+                                                        isTestnetNetwork
+                                                    )]: !dontAllowOtherPeers
                                                 });
                                                 restartNeeded();
                                             }}
@@ -279,6 +302,7 @@ export default class NeutrinoPeers extends React.Component<
                                             }}
                                         >
                                             <TouchableOpacity
+                                                disabled={loading}
                                                 onPress={async () => {
                                                     if (!addPeer) return;
                                                     try {
@@ -293,7 +317,9 @@ export default class NeutrinoPeers extends React.Component<
 
                                                         const result =
                                                             await pingPeer(
-                                                                addPeer
+                                                                addPeer,
+                                                                undefined,
+                                                                p2pPort
                                                             );
                                                         if (result.reachable) {
                                                             this.setState({
@@ -337,6 +363,7 @@ export default class NeutrinoPeers extends React.Component<
                                                         : themeColor('text')
                                                 }}
                                                 iconOnly
+                                                disabled={loading}
                                                 onPress={async () => {
                                                     if (!addPeer) return;
                                                     const newNeutrinoPeers = [
@@ -398,6 +425,7 @@ export default class NeutrinoPeers extends React.Component<
                                                         }}
                                                     >
                                                         <TouchableOpacity
+                                                            disabled={loading}
                                                             onPress={async () => {
                                                                 try {
                                                                     this.setState(
@@ -416,7 +444,9 @@ export default class NeutrinoPeers extends React.Component<
 
                                                                     const result =
                                                                         await pingPeer(
-                                                                            item
+                                                                            item,
+                                                                            undefined,
+                                                                            p2pPort
                                                                         );
                                                                     if (
                                                                         result.reachable
@@ -478,6 +508,7 @@ export default class NeutrinoPeers extends React.Component<
                                                                 )
                                                             }}
                                                             iconOnly
+                                                            disabled={loading}
                                                             onPress={async () => {
                                                                 const newNeutrinoPeers =
                                                                     this.remove(
@@ -539,37 +570,89 @@ export default class NeutrinoPeers extends React.Component<
                             </View>
                         </ScrollView>
                     </View>
-                    {embeddedLndNetwork === 'Mainnet' && (
-                        <View style={{ marginBottom: 10, marginTop: 10 }}>
-                            <Button
-                                title={localeString(
-                                    'views.Settings.EmbeddedNode.NeutrinoPeers.optimize'
-                                )}
-                                onPress={async () => {
-                                    this.setState({
-                                        loading: true
-                                    });
-                                    await optimizeNeutrinoPeers();
+                    <View style={{ marginBottom: 10, marginTop: 10 }}>
+                        <Button
+                            title={localeString(
+                                'views.Settings.EmbeddedNode.NeutrinoPeers.optimize'
+                            )}
+                            disabled={loading}
+                            onPress={async () => {
+                                if (this.optimizing) return;
+                                // Optimizing tests the peers over clearnet,
+                                // outside embedded Tor
+                                if (SettingsStore.settings?.embeddedTor) {
+                                    Alert.alert(
+                                        localeString(
+                                            'views.Settings.EmbeddedNode.NeutrinoPeers.optimize'
+                                        ),
+                                        localeString(
+                                            'views.Settings.EmbeddedNode.NeutrinoPeers.optimizeTor'
+                                        )
+                                    );
+                                    return;
+                                }
+                                this.optimizing = true;
+                                const isTestnet =
+                                    embeddedLndNetwork === 'Testnet';
+                                const peersOf = (settings: any) =>
+                                    (isTestnet
+                                        ? settings?.neutrinoPeersTestnet
+                                        : settings?.neutrinoPeersMainnet) || [];
+                                // lnd.conf depends on the set of peers and
+                                // on the flag, not on the peers' order
+                                const configOf = (settings: any) =>
+                                    JSON.stringify([
+                                        [...peersOf(settings)].sort(),
+                                        getDontAllowOtherPeers(
+                                            settings,
+                                            isTestnet
+                                        )
+                                    ]);
+                                this.setState({
+                                    loading: true
+                                });
+                                let changed = false;
+                                try {
                                     const { getSettings } = SettingsStore;
+                                    const before = configOf(
+                                        await getSettings()
+                                    );
+                                    await optimizeNeutrinoPeers(isTestnet);
                                     const settings = await getSettings();
+                                    const after = peersOf(settings);
+                                    changed = before !== configOf(settings);
+                                    // Optimize also sets dontAllowOtherPeers
                                     this.setState({
-                                        loading: false,
-                                        neutrinoPeers:
-                                            settings.neutrinoPeersMainnet
+                                        neutrinoPeers: after,
+                                        dontAllowOtherPeers:
+                                            getDontAllowOtherPeers(
+                                                settings,
+                                                isTestnet
+                                            )
                                     });
+                                } catch (e) {
+                                    console.log(
+                                        'Neutrino peer optimize failed',
+                                        e
+                                    );
+                                } finally {
+                                    this.optimizing = false;
+                                    this.setState({ loading: false });
+                                }
 
-                                    restartNeeded();
-                                }}
-                                tertiary
-                            />
-                        </View>
-                    )}
+                                // LND only reads its peers at startup
+                                if (changed) restartNeeded();
+                            }}
+                            tertiary
+                        />
+                    </View>
                     {(dontAllowOtherPeers ||
                         mainnetPeersChanged ||
                         testnetPeersChanged) && (
                         <View style={{ marginBottom: 10, marginTop: 10 }}>
                             <Button
                                 title={localeString('general.reset')}
+                                disabled={loading}
                                 onPress={async () => {
                                     if (embeddedLndNetwork === 'Mainnet') {
                                         this.setState({
@@ -580,7 +663,8 @@ export default class NeutrinoPeers extends React.Component<
                                         await updateSettings({
                                             neutrinoPeersMainnet:
                                                 DEFAULT_NEUTRINO_PEERS_MAINNET,
-                                            dontAllowOtherPeers: false
+                                            [dontAllowOtherPeersKey(false)]:
+                                                false
                                         });
                                     }
 
@@ -593,7 +677,8 @@ export default class NeutrinoPeers extends React.Component<
                                         await updateSettings({
                                             neutrinoPeersTestnet:
                                                 DEFAULT_NEUTRINO_PEERS_TESTNET,
-                                            dontAllowOtherPeers: false
+                                            [dontAllowOtherPeersKey(true)]:
+                                                false
                                         });
                                     }
 

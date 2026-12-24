@@ -1,9 +1,11 @@
 jest.mock('uuid', () => ({ v4: jest.fn(() => 'new-dir') }));
 jest.mock('./LndMobileUtils', () => ({
-    optimizeNeutrinoPeers: jest.fn(),
     createLndWallet: jest.fn(),
     stopLnd: jest.fn(),
     waitForRpcReady: jest.fn()
+}));
+jest.mock('./NeutrinoPeersUtils', () => ({
+    optimizeNeutrinoPeers: jest.fn()
 }));
 jest.mock('./LdkNodeUtils', () => ({
     createLdkNodeWallet: jest.fn(),
@@ -19,12 +21,8 @@ jest.mock('../stores/SettingsStore', () => ({
 }));
 
 import { createOnboardingWallet } from './WalletCreationUtils';
-import {
-    optimizeNeutrinoPeers,
-    createLndWallet,
-    stopLnd,
-    waitForRpcReady
-} from './LndMobileUtils';
+import { createLndWallet, stopLnd, waitForRpcReady } from './LndMobileUtils';
+import { optimizeNeutrinoPeers } from './NeutrinoPeersUtils';
 import {
     createLdkNodeWallet,
     DEFAULT_SCORER_URL,

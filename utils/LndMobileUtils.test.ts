@@ -341,6 +341,39 @@ describe('embedded LND start with an invalid lndDir', () => {
         expect(lndMobile.index.initialize).toHaveBeenCalledTimes(1);
     });
 
+    it.each([
+        [false, true, false, 'neutrino.connect=main'],
+        [false, false, true, 'neutrino.addpeer=main'],
+        [true, false, true, 'neutrino.connect=test'],
+        [true, true, false, 'neutrino.addpeer=test']
+    ])(
+        'writes the peers by the active network flag (testnet %s, mainnet flag %s, testnet flag %s)',
+        async (isTestnet, mainnet, testnet, line) => {
+            const original = { ...(settingsStore.settings as any) };
+            Object.assign(settingsStore.settings as any, {
+                neutrinoPeersMainnet: ['main'],
+                neutrinoPeersTestnet: ['test'],
+                dontAllowOtherPeersMainnet: mainnet,
+                dontAllowOtherPeersTestnet: testnet
+            });
+            try {
+                await initializeLnd({
+                    lndDir: 'lnd',
+                    isSqlite: true,
+                    isTestnet
+                });
+
+                expect(lndMobile.index.writeConfig).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        config: expect.stringContaining(line)
+                    })
+                );
+            } finally {
+                (settingsStore as any).settings = original;
+            }
+        }
+    );
+
     it.each(invalidDirs)(
         'initializeLnd refuses %j before touching native files',
         async (lndDir) => {
