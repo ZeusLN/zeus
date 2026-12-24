@@ -82,12 +82,16 @@ export default class ThemeDetails extends React.Component<
         this.setState({ width, height });
     };
 
-    onScrollEnd = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    onScroll = (event: NativeSyntheticEvent<NativeScrollEvent>) => {
         const { width } = this.state;
         if (width <= 0) return;
-        this.setState({
-            page: Math.round(event.nativeEvent.contentOffset.x / width)
-        });
+        const page = Math.min(
+            Math.max(Math.round(event.nativeEvent.contentOffset.x / width), 0),
+            THEME_PREVIEW_VIEWS.length - 1
+        );
+        if (page !== this.state.page) {
+            this.setState({ page });
+        }
     };
 
     applyTheme = async (event?: GestureResponderEvent) => {
@@ -166,7 +170,8 @@ export default class ThemeDetails extends React.Component<
                             horizontal
                             pagingEnabled
                             showsHorizontalScrollIndicator={false}
-                            onMomentumScrollEnd={this.onScrollEnd}
+                            onScroll={this.onScroll}
+                            scrollEventThrottle={16}
                             getItemLayout={(_, index) => ({
                                 length: width,
                                 offset: width * index,

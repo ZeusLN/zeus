@@ -116,6 +116,15 @@ const dotColors = () =>
         )
         .map((node) => StyleSheet.flatten(node.props.style).backgroundColor);
 
+const scrollTo = (list: any, x: number) =>
+    fireEvent.scroll(list, {
+        nativeEvent: {
+            contentOffset: { x, y: 0 },
+            contentSize: { width: 1600, height: 640 },
+            layoutMeasurement: { width: 400, height: 640 }
+        }
+    });
+
 describe('ThemeDetails', () => {
     beforeEach(() => jest.clearAllMocks());
 
@@ -134,7 +143,7 @@ describe('ThemeDetails', () => {
         expect(screen.getByTestId('preview-balance')).toHaveProp('width', 300);
     });
 
-    it('moves the page dot when a swipe settles', async () => {
+    it('updates the page dot as soon as a swipe crosses the midpoint', async () => {
         await renderDetails();
         expect(dotColors()).toEqual([
             '#highlight',
@@ -143,18 +152,55 @@ describe('ThemeDetails', () => {
             '#secondaryText'
         ]);
         const list = screen.container.queryAll((node) =>
-            Boolean(node.props.onMomentumScrollEnd)
+            Boolean(node.props.onScroll)
         )[0];
-        await act(() =>
-            list.props.onMomentumScrollEnd({
-                nativeEvent: { contentOffset: { x: 800 } }
-            })
-        );
+        expect(list.props.scrollEventThrottle).toBe(16);
+
+        await scrollTo(list, 199);
+        expect(dotColors()).toEqual([
+            '#highlight',
+            '#secondaryText',
+            '#secondaryText',
+            '#secondaryText'
+        ]);
+
+        await scrollTo(list, 200);
+        expect(dotColors()).toEqual([
+            '#secondaryText',
+            '#highlight',
+            '#secondaryText',
+            '#secondaryText'
+        ]);
+
+        await scrollTo(list, 800);
         expect(dotColors()).toEqual([
             '#secondaryText',
             '#secondaryText',
             '#highlight',
             '#secondaryText'
+        ]);
+    });
+
+    it('clamps the page dot on overscroll', async () => {
+        await renderDetails();
+        const list = screen.container.queryAll((node) =>
+            Boolean(node.props.onScroll)
+        )[0];
+
+        await scrollTo(list, -250);
+        expect(dotColors()).toEqual([
+            '#highlight',
+            '#secondaryText',
+            '#secondaryText',
+            '#secondaryText'
+        ]);
+
+        await scrollTo(list, 1500);
+        expect(dotColors()).toEqual([
+            '#secondaryText',
+            '#secondaryText',
+            '#secondaryText',
+            '#highlight'
         ]);
     });
 
