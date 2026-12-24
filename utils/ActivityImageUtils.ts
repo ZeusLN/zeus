@@ -8,6 +8,18 @@ import { getPhoto } from './PhotoUtils';
 const normalizeLnurl = (value: string) =>
     /^lnurl1/i.test(value) ? value.toLowerCase() : value;
 
+const getMetadataEntries = (metadata: unknown[], type: string): string[] =>
+    metadata
+        .filter(
+            (entry): entry is [string, string] =>
+                Array.isArray(entry) &&
+                entry.length === 2 &&
+                entry[0] === type &&
+                typeof entry[1] === 'string' &&
+                Boolean(entry[1].trim())
+        )
+        .map((entry) => entry[1].trim().toLowerCase());
+
 export function getActivityContactPhoto(
     item: any,
     contacts: Contact[],
@@ -34,24 +46,22 @@ export function getActivityContactPhoto(
                     return undefined;
                 }
                 if (Array.isArray(metadata)) {
-                    const identifiers = metadata
-                        .filter(
-                            (entry) =>
-                                Array.isArray(entry) &&
-                                entry.length === 2 &&
-                                (entry[0] === 'text/identifier' ||
-                                    entry[0] === 'text/plain') &&
-                                typeof entry[1] === 'string' &&
-                                entry[1].trim()
-                        )
-                        .map((entry) => entry[1].trim().toLowerCase());
-                    matches = contacts.filter((contact) =>
-                        contact.lnAddress?.some(
-                            (address) =>
-                                address &&
-                                identifiers.includes(address.toLowerCase())
-                        )
+                    const explicitIdentifiers = getMetadataEntries(
+                        metadata,
+                        'text/identifier'
                     );
+                    const identifiers = explicitIdentifiers.length
+                        ? explicitIdentifiers
+                        : getMetadataEntries(metadata, 'text/plain');
+                    if (identifiers.length) {
+                        matches = contacts.filter((contact) =>
+                            contact.lnAddress?.some(
+                                (address) =>
+                                    address &&
+                                    identifiers.includes(address.toLowerCase())
+                            )
+                        );
+                    }
                 }
             }
             // A service node pubkey does not identify its LNURL recipient.
