@@ -617,7 +617,11 @@ export default class NeutrinoPeers extends React.Component<
                                     const before = configOf(
                                         await getSettings()
                                     );
-                                    await optimizeNeutrinoPeers(isTestnet);
+                                    await optimizeNeutrinoPeers(
+                                        isTestnet,
+                                        undefined,
+                                        true
+                                    );
                                     const settings = await getSettings();
                                     const after = peersOf(settings);
                                     changed = before !== configOf(settings);
