@@ -147,6 +147,50 @@ describe('getActivityContactPhoto', () => {
         }
     );
 
+    it('prefers text/identifier over text/plain when both are present', () => {
+        const alice = contact({
+            lnAddress: ['alice@example.com'],
+            photo: 'rnfs://alice.png'
+        });
+        const bob = contact({
+            lnAddress: ['bob@example.com'],
+            photo: 'rnfs://bob.png'
+        });
+        const metadata = history(
+            [
+                ['text/plain', 'alice@example.com'],
+                ['text/identifier', 'bob@example.com']
+            ],
+            'unknown'
+        );
+
+        expect(
+            getActivityContactPhoto(new Payment({}), [alice], metadata)
+        ).toBeUndefined();
+        expect(
+            getActivityContactPhoto(new Payment({}), [alice, bob], metadata)
+        ).toBe('file:///documents/bob.png');
+    });
+
+    it.each(['', '   ', 123])(
+        'falls back to text/plain when text/identifier is unusable: %p',
+        (unusable) => {
+            expect(
+                getActivityContactPhoto(
+                    new Payment({}),
+                    [contact({ lnAddress: ['alice@example.com'] })],
+                    history(
+                        [
+                            ['text/identifier', unusable],
+                            ['text/plain', 'alice@example.com']
+                        ],
+                        'unknown'
+                    )
+                )
+            ).toBe('file:///documents/alice.png');
+        }
+    );
+
     it.each([
         'bad json',
         'null',
