@@ -5263,7 +5263,6 @@ export default class CashuStore {
                     // the restored mints are in this.mintUrls below
                     try {
                         const nostrMints = await this.nostrRestoreMints();
-                        restoreOwed = false;
                         if (nostrMints && nostrMints.length > 0) {
                             // Keep the mints added while no relay could be
                             // reached
@@ -5292,15 +5291,10 @@ export default class CashuStore {
                         if (storedNostrRestorePending) {
                             await this.setNostrRestorePending(lndDir, false);
                         }
+                        restoreOwed = false;
                     } catch (e) {
                         console.warn('Failed to restore mints from Nostr:', e);
-                        // Preserve an already-persisted pending marker so
-                        // the in-memory backup guard stays aligned with
-                        // storage on unexpected restore errors
-                        restoreOwed =
-                            e instanceof MintBackupRelaysUnreachableError ||
-                            storedNostrRestorePending === 'true';
-                        if (restoreOwed && !storedNostrRestorePending) {
+                        if (!storedNostrRestorePending) {
                             // On failure the list stays unset below, which
                             // also makes the next start ask, and
                             // storeMintUrls tries the key again before it
