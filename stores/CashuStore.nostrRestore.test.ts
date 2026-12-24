@@ -282,17 +282,18 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
         });
 
-        it('allows backups again after a restore that failed for another reason', async () => {
+        it('keeps backups held back when the first restore throws an unexpected error', async () => {
             const store = newStore();
             (store as any).getNostrBackupSeed.mockImplementationOnce(() => {
-                throw new Error('no seed');
+                throw new Error('seed read failed');
             });
 
             await store.initializeWallets();
 
             expect(restoreMintsFromNostr).not.toHaveBeenCalled();
-            await store.nostrBackupMints();
-            expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
+            expect(storedMintLists()).toEqual([]);
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
         });
 
         it('keeps backups held back when the retry reaches no relay either', async () => {
@@ -935,6 +936,60 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             (restoreMintsFromNostr as jest.Mock).mockResolvedValue(null);
             await newStore().initializeWallets();
             expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps backups held back and retries when a fresh restore throws an unexpected error', async () => {
+            const first = newStore();
+            (first as any).getNostrBackupSeed.mockImplementationOnce(() => {
+                throw new Error('seed read failed');
+            });
+            await first.initializeWallets();
+
+            expect(restoreMintsFromNostr).not.toHaveBeenCalled();
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            await expect(first.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const next = newStore();
+            await next.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(1);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            expect(next.mintUrls).toEqual([SAVED_MINT]);
+            await expect(next.nostrBackupMints()).resolves.toBe('published');
+            expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
+        });
+
+        it('keeps backups held back and retries when storing the restored mint list throws', async () => {
+            failingWrites.set(MINT_URLS_KEY, 1);
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValue({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+
+            const first = newStore();
+            await first.initializeWallets();
+
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            await expect(first.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+
+            const next = newStore();
+            await next.initializeWallets();
+
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+            expect(storage.has(PENDING_KEY)).toBe(false);
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([SAVED_MINT])
+            );
+            await expect(next.nostrBackupMints()).resolves.toBe('published');
+            expect(backupMintsToNostr).toHaveBeenCalledTimes(1);
         });
 
         // Cannot happen in the app: the restore runs only after
