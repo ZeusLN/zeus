@@ -28,6 +28,9 @@ const seed = (notes: { [key: string]: string }) => {
 describe('NotesStore', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        (Storage.getItem as jest.Mock).mockImplementation(
+            async (key: string) => mockStorage.get(key) || false
+        );
         mockStorage.clear();
     });
 
@@ -54,5 +57,116 @@ describe('NotesStore', () => {
         });
         expect(Storage.setItem).not.toHaveBeenCalled();
         expect(Storage.removeItem).not.toHaveBeenCalled();
+    });
+
+    // A wallet connect is the only time the notes are loaded, and a save
+    // writes the whole index back
+    it('keeps the other notes in the index when a note is saved after a failed load', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee' });
+        (Storage.getItem as jest.Mock).mockRejectedValueOnce(
+            new Error('keychain error')
+        );
+        const store = new NotesStore();
+        await store.loadNoteKeys();
+
+        await store.storeNoteKeys('note-new', 'tea');
+
+        expect(JSON.parse(mockStorage.get(NOTES_KEY)!)).toEqual([
+            PAYMENT_KEY,
+            'note-new'
+        ]);
+        expect(store.notes).toEqual({
+            [PAYMENT_KEY]: 'coffee',
+            'note-new': 'tea'
+        });
+
+        // that load succeeded, so the next save does not repeat it
+        (Storage.getItem as jest.Mock).mockClear();
+        await store.storeNoteKeys('note-other', 'juice');
+        expect(Storage.getItem).not.toHaveBeenCalled();
+    });
+
+    it('saves nothing while the index cannot be read', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee' });
+        const stored = new Map(mockStorage);
+        (Storage.getItem as jest.Mock)
+            .mockRejectedValueOnce(new Error('keychain error'))
+            .mockRejectedValueOnce(new Error('keychain error'));
+        const store = new NotesStore();
+        await store.loadNoteKeys();
+
+        await expect(store.storeNoteKeys('note-new', 'tea')).rejects.toThrow();
+
+        expect(mockStorage).toEqual(stored);
+        expect(store.notes).toEqual({});
+
+        await store.storeNoteKeys('note-new', 'tea');
+        expect(JSON.parse(mockStorage.get(NOTES_KEY)!)).toEqual([
+            PAYMENT_KEY,
+            'note-new'
+        ]);
+        expect(mockStorage.get('note-new')).toBe('tea');
+    });
+
+    it('stores no note when the index write is refused, and lists it on a retry', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee' });
+        const stored = new Map(mockStorage);
+        const store = new NotesStore();
+        await store.loadNoteKeys();
+        (Storage.setItem as jest.Mock).mockResolvedValueOnce(false);
+
+        await expect(store.storeNoteKeys('note-new', 'tea')).rejects.toThrow();
+
+        expect(mockStorage).toEqual(stored);
+        expect(store.noteKeys).toEqual([PAYMENT_KEY]);
+
+        await store.storeNoteKeys('note-new', 'tea');
+        expect(JSON.parse(mockStorage.get(NOTES_KEY)!)).toEqual([
+            PAYMENT_KEY,
+            'note-new'
+        ]);
+        expect(mockStorage.get('note-new')).toBe('tea');
+    });
+
+    it('keeps the old text when the note write is refused', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee' });
+        const store = new NotesStore();
+        await store.loadNoteKeys();
+        (Storage.setItem as jest.Mock).mockResolvedValueOnce(false);
+
+        await expect(store.storeNoteKeys(PAYMENT_KEY, 'tea')).rejects.toThrow();
+
+        expect(store.notes).toEqual({ [PAYMENT_KEY]: 'coffee' });
+    });
+
+    it('saves a note while another one cannot be read', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee', 'note-unreadable': 'x' });
+        (Storage.getItem as jest.Mock).mockImplementation(
+            async (key: string) => {
+                if (key === 'note-unreadable')
+                    throw new Error('keychain error');
+                return mockStorage.get(key) || false;
+            }
+        );
+        const store = new NotesStore();
+        await store.loadNoteKeys();
+
+        await store.storeNoteKeys('note-new', 'tea');
+
+        expect(JSON.parse(mockStorage.get(NOTES_KEY)!)).toEqual([
+            PAYMENT_KEY,
+            'note-unreadable',
+            'note-new'
+        ]);
+        expect(mockStorage.get('note-new')).toBe('tea');
+    });
+
+    it('keeps the saved text when that save loads the notes first', async () => {
+        seed({ [PAYMENT_KEY]: 'coffee' });
+        const store = new NotesStore();
+
+        await store.storeNoteKeys(PAYMENT_KEY, 'tea');
+
+        expect(store.notes).toEqual({ [PAYMENT_KEY]: 'tea' });
     });
 });

@@ -7,6 +7,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Header from '../components/Header';
 import Screen from '../components/Screen';
 import Button from '../components/Button';
+import { ErrorMessage } from '../components/SuccessErrorMessage';
 
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -28,6 +29,7 @@ interface AddNotesState {
     notes?: string;
     noteKey?: string;
     isNoteStored?: boolean;
+    saveError?: boolean;
 }
 
 @inject('NotesStore')
@@ -43,7 +45,8 @@ export default class AddNotes extends React.Component<
         this.state = {
             notes: '',
             noteKey,
-            isNoteStored: false
+            isNoteStored: false,
+            saveError: false
         };
     }
     async componentDidMount() {
@@ -57,17 +60,23 @@ export default class AddNotes extends React.Component<
     render() {
         const { navigation, NotesStore } = this.props;
         const { storeNoteKeys, removeNoteKeys } = NotesStore;
-        const { noteKey, isNoteStored } = this.state;
+        const { noteKey, isNoteStored, saveError } = this.state;
         const { notes } = this.state;
         const { context } = this.props.route.params;
 
         const saveNote = async () => {
-            if (noteKey && notes?.trim() === '') {
-                await Storage.removeItem(noteKey);
-                await removeNoteKeys(noteKey);
-            } else if (noteKey) {
-                Storage.setItem(noteKey, notes || '');
-                await storeNoteKeys(noteKey, notes || '');
+            this.setState({ saveError: false });
+            try {
+                if (noteKey && notes?.trim() === '') {
+                    await Storage.removeItem(noteKey);
+                    await removeNoteKeys(noteKey);
+                } else if (noteKey) {
+                    await storeNoteKeys(noteKey, notes || '');
+                }
+            } catch (error) {
+                console.error('Could not save the note', error);
+                this.setState({ saveError: true });
+                return;
             }
 
             navigation.goBack();
@@ -114,6 +123,13 @@ export default class AddNotes extends React.Component<
                         rightComponent={saveButton()}
                         navigation={navigation}
                     />
+                    {saveError && (
+                        <ErrorMessage
+                            message={localeString(
+                                'views.Settings.Security.saveFailed'
+                            )}
+                        />
+                    )}
                     <TextInput
                         onChangeText={(text: string) => {
                             this.setState({ notes: text });
