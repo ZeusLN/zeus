@@ -88,6 +88,8 @@ export default class NWCConnectionActivity extends React.Component<
         };
     }
 
+    private activityLoadId = 0;
+
     componentDidMount() {
         const { navigation, route } = this.props;
         const { connectionId } = route.params;
@@ -97,12 +99,15 @@ export default class NWCConnectionActivity extends React.Component<
     }
 
     componentWillUnmount() {
+        this.activityLoadId++;
         if (this.unsubscribeFocus) {
             this.unsubscribeFocus();
         }
     }
 
     loadActivities = async (connectionId: string) => {
+        // Focus and pull-to-refresh may finish out of order.
+        const loadId = ++this.activityLoadId;
         const { NostrWalletConnectStore } = this.props;
 
         try {
@@ -110,6 +115,7 @@ export default class NWCConnectionActivity extends React.Component<
 
             const { name, activity } =
                 await NostrWalletConnectStore.getActivities(connectionId);
+            if (loadId !== this.activityLoadId) return;
             const filteredActivity = this.applyFilters(
                 activity,
                 this.state.activeFilters
@@ -125,6 +131,7 @@ export default class NWCConnectionActivity extends React.Component<
                 () => this.tryOpenFailedPaymentModalFromRoute()
             );
         } catch (e: any) {
+            if (loadId !== this.activityLoadId) return;
             this.setState({
                 error:
                     e.message ||
