@@ -396,7 +396,7 @@ async function initNode({
     const vssStoreId = Buffer.from(vssKey.publicKey).toString('hex');
 
     try {
-        return await LdkNode.utils.initializeNode({
+        const result = await LdkNode.utils.initializeNode({
             network: networkType,
             storagePath,
             esploraServerUrl: esploraUrl,
@@ -415,11 +415,14 @@ async function initNode({
             failOnVssError,
             buildControl
         });
+        buildControl.throwIfCancelled();
+        return result;
     } catch (e: any) {
         if (e?.code === LDK_NODE_BUILD_CANCELLED) {
-            // An abandoned build is still waiting on VSS. Advance the native
-            // build generation before the next transition configures its
-            // wallet, so that build can never publish its node. Idempotent
+            // An abandoned build may still be waiting on VSS or may have just
+            // published its node before cancellation was observed. Stop the
+            // native node and advance the native build generation before the
+            // next transition configures its wallet. Idempotent
             try {
                 await LdkNode.node.stop();
             } catch (stopError) {

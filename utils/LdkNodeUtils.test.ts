@@ -537,6 +537,30 @@ describe('LdkNodeUtils', () => {
             buildA.resolve({});
         });
 
+        it('stops the native node when a build resolves immediately before the next wallet starts', async () => {
+            const buildA = deferred();
+            mockInitializeNode
+                .mockImplementationOnce(
+                    initializeWith(buildA.promise, events, 'a')
+                )
+                .mockImplementationOnce(
+                    initializeWith(Promise.resolve({}), events, 'b')
+                );
+
+            const startA = codeOf(startWallet('wallet-a'));
+            await flush();
+            buildA.resolve({});
+            await startWallet('wallet-b');
+
+            expect(await startA).toBe('build_cancelled');
+            expect(events).toEqual([
+                'build-a',
+                'native-stop',
+                'build-b',
+                'native-start'
+            ]);
+        });
+
         it('deleteLdkNodeWallet waits for a build a superseded start left running', async () => {
             const build = deferred();
             mockInitializeNode.mockImplementation(
@@ -606,6 +630,32 @@ describe('LdkNodeUtils', () => {
             expect(mockUnlink).toHaveBeenCalledWith(
                 '/mock/documents/ldk-node/wallet-new'
             );
+        });
+
+        it('cancels wallet creation when its build resolves immediately before stopLdkNode', async () => {
+            const build = deferred();
+            mockInitializeNode.mockImplementation(
+                initializeWith(build.promise, events, 'new')
+            );
+
+            const create = codeOf(
+                createLdkNodeWallet({
+                    nodeDir: 'wallet-new',
+                    seedMnemonic: 'test seed',
+                    network: 'mainnet'
+                })
+            );
+            await flush();
+            build.resolve({});
+            await stopLdkNode();
+
+            expect(await create).toBe('build_cancelled');
+            expect(events.slice(0, 2)).toEqual(['build-new', 'native-stop']);
+            await flush();
+            expect(mockUnlink).toHaveBeenCalledWith(
+                '/mock/documents/ldk-node/wallet-new'
+            );
+            expect(ldkNodeLifecycle.state).toBe('STOPPED');
         });
 
         it('skips directory cleanup when a cancelled wallet creation build later rejects with vss_error', async () => {
