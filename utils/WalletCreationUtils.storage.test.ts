@@ -99,6 +99,7 @@ jest.mock('./MigrationUtils', () => ({
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined),
     purgeChannelExportFiles: jest.fn().mockResolvedValue(undefined),
     retireWalletSeedRescueKey: jest.fn().mockResolvedValue(undefined),
+    migrateLegacyCashuNotes: jest.fn().mockResolvedValue(undefined),
     runSettingsMigrations: jest
         .fn()
         .mockImplementation(async (settings: any) => settings),

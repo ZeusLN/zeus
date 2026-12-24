@@ -2458,6 +2458,16 @@ export default class SettingsStore {
             if (!silentUpdate) this.loading = false;
         }
 
+        // Outside the try above, so an error there cannot skip it: the wallet
+        // connects next, and NotesStore then loads the note index and keeps
+        // it for the session. In its own try, so an error here (e.g. from
+        // EncryptedStorage on Android) cannot abort the load.
+        try {
+            await MigrationsUtils.migrateLegacyCashuNotes();
+        } catch (error) {
+            console.error('Could not migrate legacy Cashu notes', error);
+        }
+
         return this.settings;
     };
 

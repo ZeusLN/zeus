@@ -15,7 +15,11 @@ import {
     LEGACY_CURRENCY_CODES_KEY,
     FAVORITE_CURRENCIES_KEY
 } from '../stores/SettingsStore';
-import { NOTES_KEY, LEGACY_NOTES_KEY } from '../stores/NotesStore';
+import {
+    NOTES_KEY,
+    LEGACY_NOTES_KEY,
+    RESOLVED_LEGACY_NOTES_KEY
+} from '../stores/NotesStore';
 import { CONTACTS_KEY, LEGACY_CONTACTS_KEY } from '../stores/ContactStore';
 import {
     LAST_CHANNEL_BACKUP_STATUS,
@@ -109,6 +113,7 @@ const STORAGE_KEYS = [
     ...SETTINGS_ICLOUD_COPY_KEYS,
     CONTACTS_KEY,
     NOTES_KEY,
+    RESOLVED_LEGACY_NOTES_KEY,
     LAST_CHANNEL_BACKUP_STATUS,
     LAST_CHANNEL_BACKUP_TIME,
     ADDRESS_ACTIVATED_STRING,

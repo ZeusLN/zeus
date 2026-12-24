@@ -113,7 +113,8 @@ jest.mock('../stores/SettingsStore', () => ({
 }));
 jest.mock('../stores/NotesStore', () => ({
     NOTES_KEY: 'zeus-notes-v2',
-    LEGACY_NOTES_KEY: 'note-Keys'
+    LEGACY_NOTES_KEY: 'note-Keys',
+    RESOLVED_LEGACY_NOTES_KEY: 'zeus-resolved-legacy-notes-v1'
 }));
 jest.mock('../stores/ContactStore', () => ({
     CONTACTS_KEY: 'zeus-contacts',
@@ -351,6 +352,8 @@ describe('clearAllData baseline (no failures)', () => {
         mockEncryptedStorage.items.set('note-Keys', '["note-legacy"]');
         mockEncryptedStorage.items.set('note-legacy', 'paid carol');
         seedEverywhere('note-legacy', 'paid carol');
+        // left while migrateLegacyCashuNotes still has notes to move
+        seedEverywhere('zeus-resolved-legacy-notes-v1', '{"note-b":"keep"}');
 
         await clearAllData();
 

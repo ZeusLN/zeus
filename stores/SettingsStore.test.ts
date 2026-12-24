@@ -46,6 +46,7 @@ jest.mock('../utils/MigrationUtils', () => ({
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined),
     purgeChannelExportFiles: jest.fn().mockResolvedValue(undefined),
     retireWalletSeedRescueKey: jest.fn().mockResolvedValue(undefined),
+    migrateLegacyCashuNotes: jest.fn().mockResolvedValue(undefined),
     // getSettings adopts the return value (the queue's authoritative
     // object when consolidation routes through updateSettings), so the
     // stub must hand the settings back rather than resolve undefined
@@ -1809,6 +1810,94 @@ describe('SettingsStore.getSettings', () => {
         );
         expect(store.settingsLoaded).toBe(true);
         errorSpy.mockClear();
+    });
+
+    // The wallet connects once getSettings resolves, and NotesStore then
+    // loads the note index this migration rewrites
+    describe('legacy Cashu note migration', () => {
+        const EncryptedStorageMock: any = jest.requireMock(
+            'react-native-encrypted-storage'
+        );
+        const migrate = MigrationsUtils.migrateLegacyCashuNotes;
+
+        beforeEach(() => {
+            jest.clearAllMocks();
+        });
+
+        it.each([
+            [
+                'stored settings',
+                () => seedSettings({ fiat: 'EUR' }),
+                ['keychainCloudSyncMigration', 'migrateScbBackupFormat']
+            ],
+            [
+                'legacy settings',
+                () =>
+                    EncryptedStorageMock.getItem.mockResolvedValueOnce(
+                        JSON.stringify({ fiat: 'EUR' })
+                    ),
+                ['keychainCloudSyncMigration', 'storageMigrationV2']
+            ]
+        ])(
+            'runs after the other storage migrations when loading %s',
+            async (_, seed, earlier) => {
+                seed();
+
+                await new SettingsStore().getSettings();
+
+                expect(migrate).toHaveBeenCalledTimes(1);
+                for (const name of earlier) {
+                    expect(
+                        MigrationsUtils[name].mock.invocationCallOrder[0]
+                    ).toBeLessThan(migrate.mock.invocationCallOrder[0]);
+                }
+            }
+        );
+
+        it('does not abort the load when it throws', async () => {
+            seedSettings({ fiat: 'EUR' });
+            migrate.mockRejectedValueOnce(new Error('storage unavailable'));
+            const store = new SettingsStore();
+
+            const settings = await store.getSettings();
+
+            expect(settings.fiat).toBe('EUR');
+            expect(store.settingsLoaded).toBe(true);
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Could not migrate legacy Cashu notes',
+                expect.any(Error)
+            );
+        });
+
+        it('runs when an earlier step of the load throws', async () => {
+            seedSettings({ fiat: 'EUR' });
+            MigrationsUtils.migrateScbBackupFormat.mockRejectedValueOnce(
+                new Error('storage unavailable')
+            );
+
+            await new SettingsStore().getSettings();
+
+            expect(errorSpy).toHaveBeenCalledWith(
+                'Could not load settings',
+                expect.any(Error)
+            );
+            // expected here; the suite-wide afterEach fails on it
+            errorSpy.mockClear();
+            expect(migrate).toHaveBeenCalledTimes(1);
+        });
+
+        it('finishes before getSettings resolves', async () => {
+            seedSettings({ fiat: 'EUR' });
+            let finished = false;
+            migrate.mockImplementationOnce(async () => {
+                await new Promise((resolve) => setTimeout(resolve));
+                finished = true;
+            });
+
+            await new SettingsStore().getSettings();
+
+            expect(finished).toBe(true);
+        });
     });
 });
 

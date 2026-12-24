@@ -3,14 +3,12 @@ import Storage from '../storage';
 
 export const LEGACY_NOTES_KEY = 'note-Keys';
 export const NOTES_KEY = 'zeus-notes-v2';
+// What MigrationUtils.migrateLegacyCashuNotes decided so far, until it is done
+export const RESOLVED_LEGACY_NOTES_KEY = 'zeus-resolved-legacy-notes-v1';
 
 export default class NotesStore {
     @observable public noteKeys: string[] = [];
     @observable public notes: { [key: string]: string } = {};
-
-    constructor() {
-        this.loadNoteKeys();
-    }
 
     @action
     public storeNoteKeys = async (key: string, notes: string) => {
