@@ -7,7 +7,7 @@ import {
     Text,
     RefreshControl
 } from 'react-native';
-import { Divider, SearchBar, ButtonGroup } from '@rneui/themed';
+import { ButtonGroup, Divider, Icon, SearchBar } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -26,13 +26,20 @@ import { placeholderColor, themeColor } from '../../../utils/ThemeUtils';
 import { localeString } from '../../../utils/LocaleUtils';
 import DateTimeUtils from '../../../utils/DateTimeUtils';
 import UrlUtils from '../../../utils/UrlUtils';
+import NostrConnectUtils from '../../../utils/NostrConnectUtils';
+import {
+    BUDGET_DANGER_PERCENT,
+    boundedPercent,
+    budgetHealthColor
+} from '../../../utils/NWCBudgetDisplayUtils';
 
 import NWCConnection, {
     ConnectionWarningType
 } from '../../../models/NWCConnection';
 import { Status, ExpirationStatus } from '../../../models/Status';
 
-import Add from '../../../assets/images/SVG/Add.svg';
+import BudgetProgressBar from './BudgetProgressBar';
+
 import Gear from '../../../assets/images/SVG/Gear.svg';
 import NWCLogo from '../../../assets/images/SVG/nwc-logo.svg';
 
@@ -128,17 +135,6 @@ export default class NWCConnectionsList extends React.Component<
         UrlUtils.goToUrl('https://docs.zeusln.com/nostr-wallet-connect');
     };
 
-    renderLearnMoreButton = () => (
-        <View style={{ marginTop: 20, width: '100%' }}>
-            <Button
-                title={localeString(
-                    'views.Settings.NostrWalletConnect.learnMore'
-                )}
-                onPress={this.openNWCDocs}
-            />
-        </View>
-    );
-
     getFilterOptions = () => {
         const { connections } = this.props.NostrWalletConnectStore;
         return [
@@ -164,11 +160,6 @@ export default class NWCConnectionsList extends React.Component<
         this.props.navigation.navigate('NWCConnectionDetails', {
             connectionId: connection.id
         });
-    };
-
-    getFilterButtonIndex = () => {
-        const filters = this.getFilterOptions();
-        return filters.findIndex((f) => f.key === this.state.filter);
     };
 
     handleFilterChange = (selectedIndex: number) => {
@@ -206,247 +197,188 @@ export default class NWCConnectionsList extends React.Component<
         return filteredConnections;
     };
 
-    renderConnection = ({
-        item: connection,
-        index
-    }: {
-        item: NWCConnection;
-        index: number;
-    }) => {
+    renderConnection = ({ item: connection }: { item: NWCConnection }) => {
         const hasPaymentPermissions = connection.hasPaymentPermissions();
+        const hasBudget = connection.hasBudgetLimit;
         // Custom connections that can create invoices but aren't the preset
         // are neither "Read Only" nor "Invoice Only", so they get no tag.
-        const restrictedStatus = hasPaymentPermissions
-            ? undefined
-            : connection.isInvoiceOnly()
-            ? Status.InvoiceOnly
-            : connection.hasPermission('make_invoice')
-            ? undefined
-            : Status.ReadOnly;
+        // Nor does a connection that can sign messages: it can do more than
+        // either tag says.
+        const restrictedStatus =
+            hasPaymentPermissions || connection.hasPermission('sign_message')
+                ? undefined
+                : connection.isInvoiceOnly()
+                ? Status.InvoiceOnly
+                : connection.hasPermission('make_invoice')
+                ? undefined
+                : Status.ReadOnly;
+        const usedPercent = connection.budgetUsagePercentage;
+        // almost spent, before the limit tag takes over
+        const lowBudget =
+            hasBudget &&
+            !connection.budgetLimitReached &&
+            usedPercent >= BUDGET_DANGER_PERCENT;
+        const secondaryText = { color: themeColor('secondaryText') };
+        const activity =
+            connection.isExpired && connection.expiresAt
+                ? localeString('views.Settings.NostrWalletConnect.expiredOn', {
+                      date: DateTimeUtils.listFormattedDateShort(
+                          connection.expiresAt.getTime() / 1000
+                      )
+                  })
+                : connection.lastUsed
+                ? `${localeString(
+                      'views.Settings.NostrWalletConnect.lastUsed'
+                  )} ${DateTimeUtils.listFormattedDateShort(
+                      connection.lastUsed.getTime() / 1000
+                  )}`
+                : localeString('views.Settings.NostrWalletConnect.neverUsed');
+        const renewalTitle =
+            connection.budgetRenewal && connection.budgetRenewal !== 'never'
+                ? NostrConnectUtils.getBudgetRenewalOptions().find(
+                      (option) => option.key === connection.budgetRenewal
+                  )?.title ?? connection.budgetRenewal
+                : undefined;
+
         return (
-            <View style={{ paddingTop: index === 0 ? 10 : 0 }}>
-                <TouchableOpacity
-                    style={styles.connectionCard}
-                    onPress={() => this.navigateToConnectionDetails(connection)}
-                >
+            <TouchableOpacity
+                style={styles.connectionCard}
+                accessibilityRole="button"
+                onPress={() => this.navigateToConnectionDetails(connection)}
+            >
+                <View style={styles.cardContent}>
                     <View style={styles.connectionHeader}>
-                        <View
+                        <Text
                             style={[
-                                styles.connectionInfo,
-                                {
-                                    paddingBottom: !hasPaymentPermissions
-                                        ? 15
-                                        : 0
-                                }
+                                styles.connectionName,
+                                { color: themeColor('text') }
                             ]}
+                            numberOfLines={1}
+                            ellipsizeMode="tail"
                         >
-                            <Text
-                                style={[
-                                    styles.connectionName,
-                                    { color: themeColor('text') }
-                                ]}
-                                numberOfLines={1}
-                                ellipsizeMode="tail"
-                            >
-                                {connection.name}
-                            </Text>
-                            <View style={{ flexDirection: 'row', gap: 4 }}>
-                                {restrictedStatus && (
-                                    <Tag status={restrictedStatus} />
-                                )}
-                                {connection.hasWarnings && (
-                                    <Tag
-                                        status={
-                                            connection.primaryWarning?.type ==
-                                            ConnectionWarningType.BudgetLimitReached
-                                                ? Status.LimitExceed
-                                                : ExpirationStatus.LSPDiscretion
-                                        }
-                                    />
-                                )}
+                            {connection.name}
+                        </Text>
+                        <View style={styles.tags}>
+                            {restrictedStatus && (
+                                <Tag status={restrictedStatus} />
+                            )}
+                            {lowBudget && <Tag status={Status.LowBudget} />}
+                            {connection.hasWarnings && (
                                 <Tag
                                     status={
-                                        connection.isExpired
-                                            ? ExpirationStatus.Expired
-                                            : Status.Active
+                                        connection.primaryWarning?.type ==
+                                        ConnectionWarningType.BudgetLimitReached
+                                            ? Status.LimitExceed
+                                            : ExpirationStatus.LSPDiscretion
                                     }
                                 />
-                            </View>
+                            )}
+                            {connection.isExpired && (
+                                <Tag status={ExpirationStatus.Expired} />
+                            )}
                         </View>
                     </View>
-                    {connection.maxAmountSats && (
+
+                    {hasBudget && (
                         <View style={styles.budgetSection}>
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    gap: 10,
-                                    alignItems: 'center',
-                                    marginBottom: 8
-                                }}
-                            >
-                                <Amount
-                                    sats={connection.remainingBudget}
-                                    toggleable
-                                    fontSize={20}
-                                    colorOverride={themeColor('text')}
-                                />
+                            <View style={styles.budgetSummary}>
+                                <View style={styles.budgetLeft}>
+                                    <Amount
+                                        sats={connection.remainingBudget}
+                                        toggleable
+                                        fontSize={18}
+                                        colorOverride={themeColor('text')}
+                                    />
+                                    <Text
+                                        style={[
+                                            styles.budgetDetailText,
+                                            secondaryText
+                                        ]}
+                                    >
+                                        {localeString(
+                                            'views.Settings.NostrWalletConnect.leftInBudget'
+                                        ).toLowerCase()}
+                                    </Text>
+                                </View>
                                 <Text
                                     style={[
-                                        styles.budgetLabel,
+                                        styles.budgetPercent,
                                         {
-                                            color: themeColor('secondaryText'),
-                                            marginBottom: 0
+                                            color: budgetHealthColor(
+                                                usedPercent
+                                            )
                                         }
                                     ]}
                                 >
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.leftInBudget'
-                                    ).toLowerCase()}
+                                    {`${boundedPercent(usedPercent)}%`}
                                 </Text>
                             </View>
 
-                            <View style={styles.budgetBarContainer}>
-                                <View
-                                    style={[
-                                        styles.budgetBarBackground,
-                                        {
-                                            backgroundColor:
-                                                themeColor('secondary')
-                                        }
-                                    ]}
-                                />
-                                <View
-                                    style={[
-                                        styles.budgetBarProgress,
-                                        {
-                                            width: `${Math.min(
-                                                100,
-                                                connection.budgetUsagePercentage
-                                            )}%`,
-                                            backgroundColor:
-                                                connection.budgetUsagePercentage >=
-                                                80
-                                                    ? themeColor('delete')
-                                                    : themeColor('success')
-                                        }
-                                    ]}
-                                />
-                            </View>
+                            <BudgetProgressBar percentage={usedPercent} />
+                        </View>
+                    )}
+
+                    <View
+                        style={[
+                            styles.activityRow,
+                            hasBudget && styles.activityRowAfterBudget
+                        ]}
+                    >
+                        <Text style={[styles.budgetDetailText, secondaryText]}>
+                            {activity}
+                        </Text>
+                        {/* on the right: what a budget has spent, that
+                            spending has no limit, or what it received */}
+                        {hasBudget && (
                             <View style={styles.budgetDetails}>
+                                <Amount
+                                    sats={connection.effectiveSpendSats}
+                                    toggleable
+                                    fontSize={14}
+                                    colorOverride={themeColor('secondaryText')}
+                                />
                                 <Text
                                     style={[
                                         styles.budgetDetailText,
-                                        { color: themeColor('secondaryText') }
+                                        secondaryText
                                     ]}
                                 >
-                                    {connection.lastUsed
-                                        ? `${localeString(
-                                              'views.Settings.NostrWalletConnect.lastUsed'
-                                          )} ${DateTimeUtils.listFormattedDateShort(
-                                              connection.lastUsed.getTime() /
-                                                  1000
-                                          )}`
-                                        : localeString(
-                                              'views.Settings.NostrWalletConnect.neverUsed'
-                                          )}
+                                    {'/'}
                                 </Text>
-                                <View
-                                    style={{
-                                        flex: 1,
-                                        flexDirection: 'row',
-                                        flexWrap: 'wrap',
-                                        justifyContent: 'flex-end',
-                                        alignItems: 'center',
-                                        gap: 4,
-                                        marginLeft: 8
-                                    }}
-                                >
-                                    <Amount
-                                        sats={connection.totalSpendSats}
-                                        toggleable
-                                        fontSize={14}
-                                        colorOverride={themeColor(
-                                            'secondaryText'
-                                        )}
-                                    />
+                                <Amount
+                                    sats={connection.maxAmountSats}
+                                    toggleable
+                                    fontSize={14}
+                                    colorOverride={themeColor('secondaryText')}
+                                />
+                                {renewalTitle && (
                                     <Text
                                         style={[
                                             styles.budgetDetailText,
-                                            {
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }
+                                            secondaryText
                                         ]}
                                     >
-                                        {'/'}
+                                        {`· ${renewalTitle}`}
                                     </Text>
-                                    <Amount
-                                        sats={connection.maxAmountSats}
-                                        toggleable
-                                        fontSize={14}
-                                        colorOverride={themeColor(
-                                            'secondaryText'
-                                        )}
-                                    />
-                                    {connection.budgetRenewal !== 'never' && (
-                                        <Text
-                                            style={[
-                                                styles.budgetDetailText,
-                                                {
-                                                    color: themeColor(
-                                                        'secondaryText'
-                                                    )
-                                                }
-                                            ]}
-                                        >
-                                            {`(${connection.budgetRenewal})`}
-                                        </Text>
-                                    )}
-                                </View>
+                                )}
                             </View>
-                        </View>
-                    )}
-                    {!hasPaymentPermissions && (
-                        <View
-                            style={{
-                                flexDirection: 'row',
-                                justifyContent: 'space-between',
-                                alignItems: 'center'
-                            }}
-                        >
+                        )}
+                        {!hasBudget && hasPaymentPermissions && (
                             <Text
-                                style={[
-                                    styles.budgetDetailText,
-                                    { color: themeColor('secondaryText') }
-                                ]}
+                                style={[styles.budgetDetailText, secondaryText]}
                             >
-                                {connection.lastUsed
-                                    ? `${localeString(
-                                          'views.Settings.NostrWalletConnect.lastUsed'
-                                      )} ${DateTimeUtils.listFormattedDateShort(
-                                          connection.lastUsed.getTime() / 1000
-                                      )}`
-                                    : localeString(
-                                          'views.Settings.NostrWalletConnect.neverUsed'
-                                      )}
+                                {localeString(
+                                    'views.Settings.NostrWalletConnect.noSpendingLimit'
+                                )}
                             </Text>
-                            {connection.lastReceivedActivitySats > 0 && (
-                                <View
-                                    style={{
-                                        flexDirection: 'row',
-                                        alignItems: 'center',
-                                        gap: 4
-                                    }}
-                                >
+                        )}
+                        {!hasPaymentPermissions &&
+                            connection.lastReceivedActivitySats > 0 && (
+                                <View style={styles.received}>
                                     <Text
                                         style={[
                                             styles.budgetDetailText,
-                                            {
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }
+                                            secondaryText
                                         ]}
                                     >
                                         {`${localeString(
@@ -456,9 +388,7 @@ export default class NWCConnectionsList extends React.Component<
                                     <Text
                                         style={[
                                             styles.budgetDetailText,
-                                            {
-                                                color: themeColor('success')
-                                            }
+                                            { color: themeColor('success') }
                                         ]}
                                     >
                                         +
@@ -473,47 +403,72 @@ export default class NWCConnectionsList extends React.Component<
                                     />
                                 </View>
                             )}
-                        </View>
-                    )}
-                </TouchableOpacity>
-            </View>
+                    </View>
+                </View>
+            </TouchableOpacity>
         );
     };
 
+    // the first visit: what connections are for, with one action, Add
+    // Connection, at the bottom
     renderEmptyState = () => (
         <View style={styles.emptyState}>
             <NWCLogo
                 fill={themeColor('text')}
-                width={60}
-                height={60}
-                style={{ alignSelf: 'center', marginBottom: 16 }}
+                width={64}
+                height={64}
+                style={styles.emptyStateLogo}
             />
+            <Text
+                style={[styles.emptyStateTitle, { color: themeColor('text') }]}
+                accessibilityRole="header"
+            >
+                {localeString('views.Settings.NostrWalletConnect.emptyTitle')}
+            </Text>
             <Text
                 style={[
                     styles.emptyStateSubtitle,
                     { color: themeColor('secondaryText') }
                 ]}
             >
-                {localeString('views.Settings.NostrWalletConnect.description')}
-            </Text>
-            {this.renderLearnMoreButton()}
-            <Text
-                style={[
-                    styles.emptyStateHint,
-                    { color: themeColor('secondaryText') }
-                ]}
-            >
                 {localeString(
-                    'views.Settings.NostrWalletConnect.createFirstConnection'
+                    'views.Settings.NostrWalletConnect.emptySubtitle'
                 )}
             </Text>
+            <TouchableOpacity
+                style={styles.learnMore}
+                onPress={this.openNWCDocs}
+                accessibilityRole="link"
+                accessibilityLabel={localeString(
+                    'views.Settings.NostrWalletConnect.learnMore'
+                )}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            >
+                <Text
+                    style={[
+                        styles.learnMoreText,
+                        { color: themeColor('highlight') }
+                    ]}
+                >
+                    {localeString('general.learnMore')}
+                </Text>
+                <Icon
+                    name="open-in-new"
+                    color={themeColor('highlight')}
+                    size={16}
+                />
+            </TouchableOpacity>
         </View>
     );
 
     render() {
         const { NostrWalletConnectStore, navigation } = this.props;
         const { connections, loading } = NostrWalletConnectStore;
-        const { connectionsLoading, error } = this.state;
+        const { connectionsLoading, error, filter } = this.state;
+        // worked out once for this render: the buttons, the selected one and
+        // the list all read them
+        const filterOptions = this.getFilterOptions();
+        const filteredConnections = this.getFilteredConnections();
         return (
             <Screen>
                 <Header
@@ -533,46 +488,21 @@ export default class NWCConnectionsList extends React.Component<
                                 <LoadingIndicator size={30} />
                             </View>
                         ) : (
-                            <View
-                                style={{
-                                    flexDirection: 'row',
-                                    alignItems: 'center'
-                                }}
+                            <TouchableOpacity
+                                onPress={() =>
+                                    navigation.navigate('NWCSettings')
+                                }
+                                accessibilityLabel={localeString(
+                                    'views.Settings.NostrWalletConnect.nwcSettings'
+                                )}
                             >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate('NWCSettings')
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.nwcSettings'
-                                    )}
-                                    style={{ marginRight: 8 }}
-                                >
-                                    <Gear
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        navigation.navigate(
-                                            'AddOrEditNWCConnection'
-                                        )
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'views.Settings.NostrWalletConnect.addConnection'
-                                    )}
-                                >
-                                    <Add
-                                        fill={themeColor('text')}
-                                        width={30}
-                                        height={30}
-                                        style={{ alignSelf: 'center' }}
-                                    />
-                                </TouchableOpacity>
-                            </View>
+                                <Gear
+                                    fill={themeColor('text')}
+                                    width={30}
+                                    height={30}
+                                    style={{ alignSelf: 'center' }}
+                                />
+                            </TouchableOpacity>
                         )
                     }
                     navigation={navigation}
@@ -580,13 +510,13 @@ export default class NWCConnectionsList extends React.Component<
 
                 {error && <ErrorMessage message={error} dismissable />}
 
-                <View style={{ marginTop: 16, paddingHorizontal: 5 }}>
+                <View style={styles.content}>
                     {connectionsLoading ? (
                         <View style={styles.connectionsLoadingContainer}>
                             <LoadingIndicator />
                         </View>
                     ) : (
-                        <View>
+                        <View style={styles.list}>
                             {connections.length > 0 && (
                                 <>
                                     <SearchBar
@@ -636,35 +566,34 @@ export default class NWCConnectionsList extends React.Component<
                                     {/* Filter Buttons */}
                                     <ButtonGroup
                                         onPress={this.handleFilterChange}
-                                        selectedIndex={this.getFilterButtonIndex()}
-                                        buttons={this.getFilterOptions().map(
-                                            (option) => {
-                                                const isSelected =
-                                                    this.state.filter ===
-                                                    option.key;
-                                                return {
-                                                    element: () => (
-                                                        <Text
-                                                            style={[
-                                                                styles.filterButtonText,
-                                                                {
-                                                                    color: isSelected
-                                                                        ? themeColor(
-                                                                              'background'
-                                                                          )
-                                                                        : themeColor(
-                                                                              'text'
-                                                                          )
-                                                                }
-                                                            ]}
-                                                        >
-                                                            {option.label} (
-                                                            {option.count})
-                                                        </Text>
-                                                    )
-                                                } as any;
-                                            }
+                                        selectedIndex={filterOptions.findIndex(
+                                            (option) => option.key === filter
                                         )}
+                                        buttons={filterOptions.map((option) => {
+                                            const isSelected =
+                                                filter === option.key;
+                                            return {
+                                                element: () => (
+                                                    <Text
+                                                        style={[
+                                                            styles.filterButtonText,
+                                                            {
+                                                                color: isSelected
+                                                                    ? themeColor(
+                                                                          'background'
+                                                                      )
+                                                                    : themeColor(
+                                                                          'text'
+                                                                      )
+                                                            }
+                                                        ]}
+                                                    >
+                                                        {option.label} (
+                                                        {option.count})
+                                                    </Text>
+                                                )
+                                            } as any;
+                                        })}
                                         selectedButtonStyle={{
                                             backgroundColor:
                                                 themeColor('highlight'),
@@ -687,9 +616,11 @@ export default class NWCConnectionsList extends React.Component<
                                 </>
                             )}
 
-                            {this.getFilteredConnections().length > 0 ? (
+                            {connections.length === 0 ? (
+                                this.renderEmptyState()
+                            ) : (
                                 <FlatList
-                                    data={this.getFilteredConnections()}
+                                    data={filteredConnections}
                                     extraData={this.state.refreshTick}
                                     renderItem={this.renderConnection}
                                     keyExtractor={(item) => item.id}
@@ -698,13 +629,38 @@ export default class NWCConnectionsList extends React.Component<
                                         <Divider
                                             style={[
                                                 {
-                                                    marginBottom: 10,
+                                                    marginHorizontal: 10,
+                                                    // the separator colour is the
+                                                    // card colour in dark themes
                                                     backgroundColor:
-                                                        themeColor('separator')
+                                                        themeColor(
+                                                            'secondaryText'
+                                                        ),
+                                                    opacity: 0.3
                                                 }
                                             ]}
                                         />
                                     )}
+                                    // no connection matches the search or
+                                    // the filter
+                                    ListEmptyComponent={
+                                        <View style={styles.emptySearch}>
+                                            <Text
+                                                style={[
+                                                    styles.emptySearchText,
+                                                    {
+                                                        color: themeColor(
+                                                            'secondaryText'
+                                                        )
+                                                    }
+                                                ]}
+                                            >
+                                                {localeString(
+                                                    'views.Settings.NostrWalletConnect.noConnectionsFound'
+                                                )}
+                                            </Text>
+                                        </View>
+                                    }
                                     contentContainerStyle={
                                         styles.connectionsList
                                     }
@@ -719,28 +675,23 @@ export default class NWCConnectionsList extends React.Component<
                                         />
                                     }
                                 />
-                            ) : connections.length > 0 ? (
-                                <View style={styles.emptySearch}>
-                                    <Text
-                                        style={[
-                                            styles.emptySearchText,
-                                            {
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }
-                                        ]}
-                                    >
-                                        {localeString(
-                                            'views.Settings.NostrWalletConnect.noConnectionsFound'
-                                        )}
-                                    </Text>
-                                </View>
-                            ) : (
-                                this.renderEmptyState()
                             )}
                         </View>
                     )}
+                </View>
+
+                <View style={styles.footer}>
+                    <Button
+                        title={localeString(
+                            'views.Settings.NostrWalletConnect.addConnection'
+                        )}
+                        icon={{ name: 'add', size: 25 }}
+                        onPress={() =>
+                            navigation.navigate('AddOrEditNWCConnection')
+                        }
+                        disabled={connectionsLoading}
+                        noUppercase
+                    />
                 </View>
             </Screen>
         );
@@ -748,6 +699,18 @@ export default class NWCConnectionsList extends React.Component<
 }
 
 const styles = StyleSheet.create({
+    content: {
+        flex: 1,
+        marginTop: 16,
+        paddingHorizontal: 5
+    },
+    list: {
+        flex: 1
+    },
+    footer: {
+        paddingHorizontal: 20,
+        paddingVertical: 15
+    },
     connectionsLoadingContainer: {
         paddingVertical: 40,
         justifyContent: 'center',
@@ -757,93 +720,128 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular',
         borderRadius: 16
     },
+    // grows with the rows, so a long list scrolls; a fixed height kept the
+    // content to the screen's height
     connectionsList: {
         paddingBottom: 10,
-        height: '100%'
+        flexGrow: 1
     },
     connectionCard: {
-        borderRadius: 12,
-        paddingHorizontal: 5,
-        paddingVertical: 5,
-        marginBottom: 4
+        flexDirection: 'row',
+        alignItems: 'center',
+        paddingHorizontal: 10,
+        paddingVertical: 12
+    },
+    cardContent: {
+        flex: 1
     },
     connectionHeader: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'flex-start'
+        alignItems: 'center'
     },
-    connectionInfo: {
-        flex: 1,
+    connectionName: {
+        fontSize: 16,
+        fontFamily: 'Roboto-Regular',
+        fontWeight: '600',
+        flex: 1
+    },
+    // wraps, and leaves room for the name; a Tag has its own left margin
+    tags: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center',
-        gap: 12
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        maxWidth: '65%',
+        rowGap: 4
     },
     filterButtonText: {
         fontSize: 13,
         fontFamily: 'Roboto-Regular',
         textAlign: 'center'
     },
-    connectionName: {
-        fontSize: 16,
-        fontFamily: 'Roboto-Regular',
-        fontWeight: '600',
-        flex: 1,
-        marginRight: 8
-    },
     budgetSection: {
-        marginTop: 8
+        marginTop: 10,
+        gap: 8
     },
-    budgetLabel: {
-        fontSize: 13,
+    budgetSummary: {
+        flexDirection: 'row',
+        justifyContent: 'space-between',
+        alignItems: 'center'
+    },
+    budgetLeft: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6
+    },
+    budgetPercent: {
+        fontSize: 14,
         fontFamily: 'Roboto-Regular',
-        marginBottom: 6
-    },
-    budgetBarContainer: {
-        position: 'relative',
-        marginBottom: 8,
-        height: 8
-    },
-    budgetBarBackground: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        height: 8,
-        borderRadius: 4,
-        width: '100%'
-    },
-    budgetBarProgress: {
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        height: 8
+        fontWeight: '600'
     },
     budgetDetails: {
         flexDirection: 'row',
-        justifyContent: 'space-between'
+        flexWrap: 'wrap',
+        justifyContent: 'flex-end',
+        alignItems: 'center',
+        gap: 4
     },
     budgetDetailText: {
         fontSize: 14,
         fontFamily: 'Roboto-Regular'
     },
+    activityRow: {
+        flexDirection: 'row',
+        flexWrap: 'wrap',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 8,
+        marginTop: 6
+    },
+    activityRowAfterBudget: {
+        marginTop: 8
+    },
+    received: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 4
+    },
+    // centred in the space above the button, a little high so it reads
+    // as the middle of the screen
     emptyState: {
+        flex: 1,
         justifyContent: 'center',
         alignItems: 'center',
-        paddingHorizontal: 30,
-        paddingVertical: 48
+        paddingHorizontal: 32,
+        paddingBottom: 64
+    },
+    emptyStateLogo: {
+        marginBottom: 24
+    },
+    emptyStateTitle: {
+        textAlign: 'center',
+        fontSize: 22,
+        lineHeight: 28,
+        fontFamily: 'Roboto-Regular',
+        fontWeight: '600',
+        marginBottom: 12
     },
     emptyStateSubtitle: {
         textAlign: 'center',
-        fontSize: 14,
+        fontSize: 15,
+        lineHeight: 22,
         fontFamily: 'Roboto-Regular',
-        lineHeight: 20
+        maxWidth: 320
     },
-    emptyStateHint: {
-        textAlign: 'center',
-        fontSize: 14,
-        fontFamily: 'Roboto-Regular',
+    learnMore: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        marginTop: 24,
+        paddingVertical: 4
+    },
+    learnMoreText: {
+        fontSize: 15,
         lineHeight: 20,
-        marginTop: 24
+        fontFamily: 'Roboto-Regular'
     },
     emptySearch: {
         justifyContent: 'center',

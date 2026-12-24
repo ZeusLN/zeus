@@ -11,7 +11,8 @@ export enum Status {
     Closing = localeString('channel.status.closing'),
     ReadOnly = localeString('views.Settings.NostrWalletConnect.readOnly'),
     InvoiceOnly = localeString('views.Settings.NostrWalletConnect.invoiceOnly'),
-    LimitExceed = localeString('general.limitexceed')
+    LimitExceed = localeString('general.limitexceed'),
+    LowBudget = localeString('views.Settings.NostrWalletConnect.lowBudget')
 }
 
 export enum ExpirationStatus {

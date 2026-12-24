@@ -36,11 +36,40 @@ jest.mock('../../../components/KeyValue', () => {
         </View>
     );
 });
+// the accordion animates with reanimated; here it is a labelled group whose
+// rows show only while open
+jest.mock('../../../components/Accordion', () => {
+    const React = require('react');
+    const { Pressable, Text: RNText, View } = require('react-native');
+    return ({ title, children }: any) => {
+        const [open, setOpen] = React.useState(false);
+        return (
+            <View>
+                <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={title}
+                    onPress={() => setOpen(!open)}
+                >
+                    <RNText>{title}</RNText>
+                </Pressable>
+                {open && children}
+            </View>
+        );
+    };
+});
 jest.mock('../../../components/Amount', () => {
     const { Text: RNText } = require('react-native');
     return ({ sats }: any) => <RNText>{`amount:${sats}`}</RNText>;
 });
 jest.mock('../../../components/text/Body', () => ({ Body: () => null }));
+jest.mock('./BudgetDonut', () => {
+    const { Text: RNText } = require('react-native');
+    return (props: any) => (
+        <RNText>
+            {`donut:${props.limitSats}/${props.spentSats}/${props.pendingSats}/${props.remainingSats}/${props.renewal}`}
+        </RNText>
+    );
+});
 jest.mock('../../../stores/ModalStore', () => ({}));
 jest.mock('../../../utils/ThemeUtils', () => ({
     themeColor: jest.fn(() => '#000')
@@ -58,7 +87,15 @@ jest.mock('../../../utils/NostrConnectUtils', () => ({
     __esModule: true,
     default: {
         getAvailablePermissions: jest.fn(() => []),
-        getPermissionShortDescription: jest.fn(() => '')
+        getPermissionDetail: jest.fn(
+            (key: string, { hasBudget }: { hasBudget: boolean }) =>
+                `detail:${key}:${hasBudget ? 'budget' : 'none'}`
+        ),
+        getPermissionShortDescription: jest.fn(() => ''),
+        getBudgetRenewalOptions: jest.fn(() => [
+            { key: 'never', title: 'never' },
+            { key: 'monthly', title: 'renewal:monthly' }
+        ])
     }
 }));
 jest.mock('../../../models/NWCConnection', () => ({
@@ -70,12 +107,14 @@ jest.mock('../../../assets/images/SVG/Edit.svg', () => {
     return () => <RNText>edit-icon</RNText>;
 });
 jest.mock('../../../assets/images/SVG/Checkmark.svg', () => () => null);
+jest.mock('@rneui/themed', () => ({ Icon: () => null }));
 jest.mock('../../../assets/images/SVG/Clock.svg', () => {
     const { Text: RNText } = require('react-native');
     return () => <RNText>activity-icon</RNText>;
 });
 
 import { confirmAction } from '../../../utils/ActionUtils';
+import NostrConnectUtils from '../../../utils/NostrConnectUtils';
 import NWCConnectionDetails from './NWCConnectionDetails';
 
 const TOTAL_RECEIVED = 'views.Settings.NostrWalletConnect.totalReceived';
@@ -97,6 +136,8 @@ const buildConnection = (
     hasWarnings: false,
     permissions,
     maxAmountSats: undefined,
+    // as the model works it out
+    hasBudgetLimit: !!overrides.maxAmountSats,
     budgetRenewal: 'never',
     totalSpendSats: 0,
     totalReceivedActivitySats: 2100,
@@ -113,6 +154,7 @@ const renderDetails = async (
     connection: any,
     storeOverrides: Record<string, unknown> = {}
 ) => {
+    const ModalStore = { toggleInfoModal: jest.fn() };
     const NostrWalletConnectStore = {
         loading: false,
         waitingForInFlightHandlers: false,
@@ -136,12 +178,12 @@ const renderDetails = async (
             }
             route={{ params: { connectionId: connection.id } } as any}
             NostrWalletConnectStore={NostrWalletConnectStore as any}
-            ModalStore={{} as any}
+            ModalStore={ModalStore as any}
         />
     );
     // the connection is read from the store after the focus event
     await screen.findByText('general.status');
-    return { NostrWalletConnectStore };
+    return { NostrWalletConnectStore, ModalStore };
 };
 
 describe('NWCConnectionDetails', () => {
@@ -165,11 +207,13 @@ describe('NWCConnectionDetails', () => {
             buildConnection(['pay_invoice', 'make_invoice'], {
                 maxAmountSats: 10_000,
                 totalSpendSats: 500,
-                remainingBudget: 9_500
+                pendingSpendSats: 200,
+                remainingBudget: 9_300
             })
         );
 
         expect(screen.getAllByText(TOTAL_RECEIVED)).toHaveLength(1);
+        expect(screen.getByText('donut:10000/500/200/9300/never')).toBeTruthy();
         expect(screen.getByText(ACTIVITY_BUTTON)).toBeTruthy();
     });
 
@@ -195,16 +239,67 @@ describe('NWCConnectionDetails', () => {
             }
         );
 
-        await fireEvent.press(
-            screen.getByText(
-                'views.Settings.NostrWalletConnect.regenerateConnection'
-            )
-        );
+        await fireEvent.press(screen.getByText('general.regenerate'));
         const [, , regenerate] = (confirmAction as jest.Mock).mock.calls[0];
         await act(async () => regenerate.onPress());
 
         expect(createConnection).toHaveBeenCalledWith(
             expect.objectContaining({ expiryPreset: 'week' })
         );
+    });
+
+    it('keeps the technical details under Advanced, closed at first', async () => {
+        await renderDetails(buildConnection(['get_info']));
+        const ID = 'views.Settings.NostrWalletConnect.connectionId';
+        expect(screen.queryByText(ID)).toBeNull();
+        expect(screen.queryByText('wss://relay.example')).toBeNull();
+
+        await fireEvent.press(screen.getByLabelText('general.advanced'));
+        expect(screen.getByText(ID)).toBeTruthy();
+        expect(screen.getByText('pubkey')).toBeTruthy();
+        expect(screen.getByText('wss://relay.example')).toBeTruthy();
+    });
+
+    it('shows the budget as a chart, with its renewal', async () => {
+        await renderDetails(
+            buildConnection(['pay_invoice'], {
+                maxAmountSats: 10000,
+                budgetRenewal: 'monthly'
+            })
+        );
+        expect(screen.getByText(/^donut:10000\/.*\/monthly$/)).toBeTruthy();
+    });
+
+    it('explains a tapped permission, and whether this connection has it', async () => {
+        (
+            NostrConnectUtils.getAvailablePermissions as jest.Mock
+        ).mockReturnValue([
+            { key: 'get_balance', title: 'Get Balance', description: '' },
+            { key: 'pay_invoice', title: 'Pay Invoice', description: '' }
+        ]);
+        const { ModalStore } = await renderDetails(
+            buildConnection(['get_balance'], { hasBudgetLimit: true })
+        );
+
+        await fireEvent.press(screen.getByLabelText('Pay Invoice'));
+        expect(ModalStore.toggleInfoModal).toHaveBeenLastCalledWith({
+            title: 'Pay Invoice',
+            text: [
+                'views.Settings.NostrWalletConnect.permissions.notAllowed',
+                'detail:pay_invoice:budget'
+            ]
+        });
+
+        await fireEvent.press(screen.getByLabelText('Get Balance'));
+        expect(ModalStore.toggleInfoModal).toHaveBeenLastCalledWith({
+            title: 'Get Balance',
+            text: [
+                'views.Settings.NostrWalletConnect.permissions.allowed',
+                'detail:get_balance:budget'
+            ]
+        });
+        (
+            NostrConnectUtils.getAvailablePermissions as jest.Mock
+        ).mockReturnValue([]);
     });
 });

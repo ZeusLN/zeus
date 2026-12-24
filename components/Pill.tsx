@@ -20,6 +20,8 @@ interface PillProps {
     height?: DimensionValue;
     onPress?: () => void;
     scrollOnOverflow?: boolean;
+    // keeps the title on one line, shrinking it when it is too wide
+    shrinkToFit?: boolean;
 }
 
 function Pill(props: PillProps) {
@@ -32,7 +34,8 @@ function Pill(props: PillProps) {
         width,
         height,
         onPress,
-        scrollOnOverflow
+        scrollOnOverflow,
+        shrinkToFit
     } = props;
 
     const wrapperStyle: ViewStyle = {
@@ -53,8 +56,12 @@ function Pill(props: PillProps) {
 
     const TextElement = (
         <Text
+            numberOfLines={shrinkToFit ? 1 : undefined}
+            adjustsFontSizeToFit={shrinkToFit}
+            minimumFontScale={shrinkToFit ? 0.35 : undefined}
             style={{
                 ...styles.text,
+                ...(shrinkToFit && styles.shrinkToFit),
                 color: textColor || themeColor('highlight')
             }}
         >
@@ -104,6 +111,10 @@ const styles = StyleSheet.create({
     },
     text: {
         fontFamily: 'Roboto-Regular'
+    },
+    // off the rounded ends
+    shrinkToFit: {
+        paddingHorizontal: 8
     }
 });
 

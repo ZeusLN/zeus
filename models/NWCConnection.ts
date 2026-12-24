@@ -113,7 +113,7 @@ export const WARNING_CONFIG: Record<
     }
 };
 
-const BUDGET_RENEWAL_MS = {
+export const BUDGET_RENEWAL_MS = {
     daily: 24 * 60 * 60 * 1000,
     weekly: 7 * 24 * 60 * 60 * 1000,
     monthly: 30 * 24 * 60 * 60 * 1000,
@@ -554,7 +554,8 @@ export default class NWCConnection extends BaseModel {
                 0,
                 Math.floor(Number(availableBalance))
             );
-            const shouldWarn = this.maxAmountSats! >= normalizedAvailable;
+            // a balance equal to the budget still covers all of it
+            const shouldWarn = this.maxAmountSats! > normalizedAvailable;
 
             if (shouldWarn) {
                 if (
