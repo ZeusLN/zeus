@@ -60,9 +60,11 @@ jest.mock('../storage', () => ({
             key,
             typeof value === 'string' ? value : JSON.stringify(value)
         );
+        return true;
     }),
     removeItem: jest.fn(async (key: string) => {
         mockStorage.delete(key);
+        return true;
     }),
     getRawItem: jest.fn().mockResolvedValue(null),
     removeRawItem: jest.fn().mockResolvedValue(undefined),
