@@ -2,7 +2,15 @@ jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
 }));
-jest.mock('../stores/Stores', () => ({}));
+jest.mock('../stores/Stores', () => ({
+    settingsStore: {
+        settings: {
+            privacy: {
+                lurkerMode: false
+            }
+        }
+    }
+}));
 jest.mock('react-native-blob-util', () => ({}));
 jest.mock('react-native-randombytes', () => ({
     randomBytes: (n: number) => jest.requireActual('crypto').randomBytes(n)
@@ -37,7 +45,17 @@ jest.mock('../components/KeyValue', () => {
 });
 jest.mock('../components/Amount', () => {
     const { Text } = require('react-native');
-    return ({ sats }: any) => <Text>{`${sats} sats`}</Text>;
+    const PrivacyUtils = require('../utils/PrivacyUtils').default;
+    return ({ sats, sensitive }: any) => {
+        const display = sensitive
+            ? PrivacyUtils.sensitiveValue({
+                  input: String(sats),
+                  fixedLength: 4,
+                  numberSet: true
+              })
+            : sats;
+        return <Text>{`${display} sats`}</Text>;
+    };
 });
 jest.mock('../components/LoadingIndicator', () => {
     const { Text } = require('react-native');
@@ -78,7 +96,9 @@ import {
 
 import VerifyOnChain from './VerifyOnChain';
 import TransactionsStore from '../stores/TransactionsStore';
+import { settingsStore } from '../stores/Stores';
 import BackendUtils from '../utils/BackendUtils';
+import PrivacyUtils from '../utils/PrivacyUtils';
 
 const sendCoins = BackendUtils.sendCoins as jest.Mock;
 const supportsOnchainFeeEstimation =
@@ -147,6 +167,8 @@ describe('VerifyOnChain', () => {
         navigation.navigate.mockReset();
         focusListeners.length = 0;
         mockSwipeProps.current = null;
+        (settingsStore as any).settings.privacy.lurkerMode = false;
+        (PrivacyUtils as any).memoizedValues.clear();
     });
 
     it('sends once when the first send answers before the second press', async () => {
@@ -423,6 +445,62 @@ describe('VerifyOnChain', () => {
                 screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
             ).toBeNull();
             expect(screen.queryByTestId('kv-general.totalAmount')).toBeNull();
+        });
+
+        it('masks fee estimate and total amount when lurker mode is enabled', async () => {
+            (settingsStore as any).settings.privacy.lurkerMode = true;
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '281',
+                sat_per_vbyte: '2'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            const maskedFee = PrivacyUtils.sensitiveValue({
+                input: '422',
+                fixedLength: 4,
+                numberSet: true
+            });
+            const maskedTotal = PrivacyUtils.sensitiveValue({
+                input: '5422',
+                fixedLength: 4,
+                numberSet: true
+            });
+
+            const feeRow = screen.getByTestId(
+                'kv-views.PaymentRequest.feeEstimate'
+            );
+            const totalRow = screen.getByTestId('kv-general.totalAmount');
+
+            expect(within(feeRow).queryByText('422 sats')).toBeNull();
+            expect(within(feeRow).getByText(`${maskedFee} sats`)).toBeTruthy();
+            expect(within(totalRow).queryByText('5422 sats')).toBeNull();
+            expect(
+                within(totalRow).getByText(`${maskedTotal} sats`)
+            ).toBeTruthy();
+        });
+
+        it('shows unmasked fee estimate and total amount when lurker mode is disabled', async () => {
+            (settingsStore as any).settings.privacy.lurkerMode = false;
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '281',
+                sat_per_vbyte: '2'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('422 sats')
+            ).toBeTruthy();
+            expect(
+                within(screen.getByTestId('kv-general.totalAmount')).getByText(
+                    '5422 sats'
+                )
+            ).toBeTruthy();
         });
     });
 });
