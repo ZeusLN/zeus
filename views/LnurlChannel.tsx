@@ -100,11 +100,18 @@ export class LnurlChannelView extends React.Component<
         if (!isLnurlCallbackAllowed(lnurl.callback).ok) {
             throw new Error(localeString('utils.lnurl.unsafeCallback'));
         }
+        // LUD-02 requires a non-empty string k1 to identify the request
+        const k1 = typeof lnurl.k1 === 'string' ? lnurl.k1.trim() : '';
+        if (!k1) {
+            throw new Error(
+                localeString('utils.handleAnything.invalidLnurlParams')
+            );
+        }
         return {
             domain: getLnurlHost(lnurl.callback),
             node_pubkey_string: pubkey,
             host,
-            k1: lnurl.k1,
+            k1,
             privateChannel: true,
             loading: false,
             peerSuccess: false,
@@ -174,14 +181,17 @@ export class LnurlChannelView extends React.Component<
                 // this.state.errorMsgPeer, which setState does not
                 // update synchronously
                 const errorMsgPeer = error.toString();
-                this.setState({ errorMsgPeer });
 
-                // we're already connected to the peer, so we can proceed
-                if (errorMsgPeer.includes('already')) {
+                // we're already connected to the peer, so we can proceed.
+                // LND reports this as a plain string under generic gRPC
+                // Unknown (CLN and LDK Node resolve cleanly instead), so
+                // match the specific phrase rather than bare "already".
+                if (errorMsgPeer.toLowerCase().includes('already connected')) {
                     this.setState({ peerSuccess: true });
                     return true;
                 }
 
+                this.setState({ errorMsgPeer });
                 return false;
             });
     }

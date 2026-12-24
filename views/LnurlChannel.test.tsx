@@ -230,6 +230,21 @@ describe('LnurlChannel', () => {
             expect(lnurlFetch).toHaveBeenCalledTimes(1);
         });
 
+        it('does not treat an unrelated "already" connect error as connected', async () => {
+            connectPeer.mockRejectedValueOnce(
+                new Error('connection already in progress')
+            );
+            await renderView();
+            await pressConnect();
+
+            expect(lnurlFetch).not.toHaveBeenCalled();
+            expect(connectPeer).toHaveBeenCalledTimes(1);
+            expect(
+                screen.getByText('Error: connection already in progress')
+            ).toBeOnTheScreen();
+            expect(connectButton()).toBeEnabled();
+        });
+
         it('stops on a connect error, shows it and re-enables the button', async () => {
             connectPeer.mockRejectedValueOnce(new Error('connection refused'));
             await renderView();
@@ -491,6 +506,28 @@ describe('LnurlChannel', () => {
             );
             expect(connectButton()).toBeDisabled();
         });
+
+        it.each([
+            ['missing', undefined],
+            ['whitespace-only', '   '],
+            ['numeric', 12345]
+        ])(
+            'rejects a %s k1 and disables Connect before dialing the peer',
+            async (_label, k1) => {
+                await renderView({ ...lnurlParams, k1 });
+
+                expect(Alert.alert).toHaveBeenCalledWith(
+                    'views.LnurlPay.LnurlPay.invalidParams',
+                    'utils.handleAnything.invalidLnurlParams',
+                    expect.anything(),
+                    expect.anything()
+                );
+                expect(connectButton()).toBeDisabled();
+                await pressConnect();
+                expect(connectPeer).not.toHaveBeenCalled();
+                expect(lnurlFetch).not.toHaveBeenCalled();
+            }
+        );
 
         it('disables the announced switch while connecting and after success, and re-enables on error', async () => {
             let connected!: () => void;
