@@ -491,6 +491,7 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                                         <Amount
                                             fixedUnits={bitcoinUnits}
                                             sats={estimatedFee}
+                                            sensitive
                                         />
                                     }
                                     infoModalText={localeString(
@@ -508,6 +509,7 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                                         <Amount
                                             fixedUnits={bitcoinUnits}
                                             sats={totalAmount + estimatedFee}
+                                            sensitive
                                         />
                                     }
                                     disableCopy
