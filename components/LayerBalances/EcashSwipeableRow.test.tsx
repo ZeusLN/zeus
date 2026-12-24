@@ -280,9 +280,10 @@ describe('EcashSwipeableRow LNURL requests', () => {
         );
     });
 
-    it('rejects an LNURL error from an onion host named by the request host', async () => {
-        // Pressing the row alerts the rejection (see LNURL errors), so call
-        // the handler directly to check which host it names
+    it('alerts an LNURL error from an onion host named by the request host', async () => {
+        // An onion host's error takes the same path as any other host's.
+        // Pressing the row would alert a rejection the same way (see LNURL
+        // errors), so call the handler directly to check that it resolves
         const { ref, navigation } = await mountRow();
 
         await expect(
@@ -296,8 +297,14 @@ describe('EcashSwipeableRow LNURL requests', () => {
                 },
                 navigation
             )
-        ).rejects.toThrow('abc.onion says: Claim your refund');
-        expect(alertSpy).not.toHaveBeenCalled();
+        ).resolves.toBeUndefined();
+        expect(alertSpy).toHaveBeenCalledWith(
+            'general.error',
+            'abc.onion says: Claim your refund',
+            expect.any(Array),
+            { cancelable: false }
+        );
+        expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
     // the resolve refuses these callbacks too; params handed to the row
