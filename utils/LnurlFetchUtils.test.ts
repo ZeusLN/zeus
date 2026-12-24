@@ -683,4 +683,33 @@ describe('fetchLnurlParams', () => {
             url: 'https://example.com/p'
         });
     });
+
+    // with a tag next to it, the ERROR still wins, and is named by the host
+    // the request went to, not by the callback's
+    it.each(['payRequest', 'withdrawRequest', 'channelRequest'])(
+        'passes a service ERROR with a %s tag through as an error',
+        async (tag) => {
+            mockBlobFetch.mockResolvedValue(
+                respond(200, {
+                    status: 'ERROR',
+                    reason: 'expired',
+                    tag,
+                    callback: 'https://pay.example/cb',
+                    k1: 'K1',
+                    metadata: '[]'
+                })
+            );
+
+            const params = await fetchLnurlParams(
+                asLnurl('https://example.com/p')
+            );
+
+            expect(params).toEqual({
+                status: 'ERROR',
+                reason: 'expired',
+                domain: 'example.com',
+                url: 'https://example.com/p'
+            });
+        }
+    );
 });

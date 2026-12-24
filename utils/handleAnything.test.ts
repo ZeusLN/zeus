@@ -199,7 +199,9 @@ jest.mock('./LnurlFetchUtils', () => ({
 }));
 jest.mock('js-lnurl/lib/helpers', () => ({
     findlnurl: (...args: any[]) => mockFindLnurl(...args),
-    decodelnurl: (...args: any[]) => mockDecodeLnurl(...args)
+    decodelnurl: (...args: any[]) => mockDecodeLnurl(...args),
+    // for the tests that resolve with the real fetchLnurlParams
+    getDomain: jest.requireActual('js-lnurl/lib/helpers').getDomain
 }));
 jest.mock('nostr-tools', () => ({
     SimplePool: class {
@@ -916,6 +918,53 @@ describe('handleAnything', () => {
             );
             alertSpy.mockRestore();
         });
+
+        // resolved with the real fetchLnurlParams: an ERROR next to a tag is
+        // still an error, named by the host the request went to, whatever
+        // host the callback is on
+        it.each([
+            ['payRequest', 'http://abc.onion/cb'],
+            ['payRequest', 'https://pay.example/cb'],
+            ['withdrawRequest', 'http://abc.onion/cb'],
+            ['withdrawRequest', 'https://pay.example/cb']
+        ])(
+            'shows an LNURL error with a %s tag and the callback %s',
+            async (tag, callback) => {
+                mockProcessBIP21Uri.mockReturnValue({
+                    value: 'lnurlw://other.example/lnurl'
+                });
+                mockDecodeLnurl = () => 'https://other.example/lnurl';
+                mockGetLnurlParamsFn.mockImplementation(
+                    jest.requireActual('./LnurlFetchUtils').fetchLnurlParams
+                );
+                mockBlobUtilFetch.mockResolvedValue({
+                    info: () => ({ status: 200 }),
+                    json: () => ({
+                        status: 'ERROR',
+                        reason: 'Claim your refund',
+                        tag,
+                        callback,
+                        k1: 'k1'
+                    })
+                });
+                const alertSpy = jest
+                    .spyOn(Alert, 'alert')
+                    .mockImplementation(() => void 0);
+
+                const result = await handleAnything(
+                    'lnurlw://other.example/lnurl'
+                );
+
+                expect(result).toBeUndefined();
+                expect(alertSpy).toHaveBeenCalledWith(
+                    'Error',
+                    'other.example says: Claim your refund',
+                    expect.any(Array),
+                    { cancelable: false }
+                );
+                alertSpy.mockRestore();
+            }
+        );
 
         it.each([
             ['withdrawRequest', 'https:///a.example/cb'],

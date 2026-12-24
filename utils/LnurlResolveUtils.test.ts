@@ -113,6 +113,31 @@ describe('getLnurlParams', () => {
         expect(isUnsafeLnurlError(error)).toBe(true);
     });
 
+    // an ERROR answer is an error whatever its tag, and its callback is
+    // never used, so it is reported, not refused
+    it('reports a service ERROR whose callback is on a private host', async () => {
+        mockFetch.mockResolvedValue({
+            info: () => ({ status: 200, headers: {} }),
+            json: () => ({
+                status: 'ERROR',
+                reason: 'expired',
+                tag: 'payRequest',
+                callback: 'https://192.168.1.1/cb'
+            })
+        });
+
+        const params = await getLnurlParams(
+            asLnurl('https://example.com/lnurl')
+        );
+
+        expect(params).toEqual({
+            status: 'ERROR',
+            reason: 'expired',
+            domain: 'example.com',
+            url: 'https://example.com/lnurl'
+        });
+    });
+
     it('resolves an onion service with a cleartext onion callback over Tor', async () => {
         mockTorHttpRequest.mockResolvedValue({
             statusCode: 200,

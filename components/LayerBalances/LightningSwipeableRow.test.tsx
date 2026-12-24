@@ -402,6 +402,38 @@ describe('LightningSwipeableRow LNURL errors', () => {
         expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
+    // an ERROR next to a tag is still an error, named by the host the
+    // request went to, whatever host the callback is on
+    it.each([
+        ['payRequest', `http://${ONION}/cb`],
+        ['payRequest', 'https://pay.example/cb'],
+        ['withdrawRequest', `http://${ONION}/cb`],
+        ['withdrawRequest', 'https://pay.example/cb']
+    ])(
+        'alerts an LNURL error with a %s tag and the callback %s',
+        async (tag, callback) => {
+            mockFetch.mockResolvedValue({
+                info: () => ({ status: 200 }),
+                json: () => ({
+                    status: 'ERROR',
+                    reason: 'Claim your refund',
+                    tag,
+                    callback,
+                    k1: 'k1'
+                })
+            });
+
+            const navigation = await tapRowWith({
+                lightning: 'lnurlw://example.com/lnurl'
+            });
+
+            expect(alertedMessage()).toBe(
+                'example.com says: Claim your refund'
+            );
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
+
     // decode-uri-component's `$\`` / `$'` blowup (#4553). The resolve
     // refuses the query before any request; the row shows the same message
     // handleAnything does, not the raw URIError.
