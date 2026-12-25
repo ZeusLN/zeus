@@ -2643,6 +2643,7 @@
     "views.Swaps.uncooperativeRefundAfterBlocks": "An uncooperative refund will be possible once block {{block}} is mined ({{blocks}} to go, about 10 minutes each).",
     "views.Swaps.uncooperativeRefundAfterBlock": "An uncooperative refund will be possible once block {{block}} is mined.",
     "views.Swaps.turnOnUncooperativeRefund": "Turn on Uncooperative refund and try again then.",
+    "views.Swaps.lockupTransactionUnavailable": "Could not get this swap's lockup transaction. The swap provider can't be reached or did not return it, and it could not be found on your mempool instance. Try again later.",
     "views.Swaps.networkFee": "Network fee",
     "views.Swaps.serviceFee": "Service fee",
     "views.Swaps.missingAmount": "Please enter an amount",
