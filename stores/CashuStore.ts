@@ -5455,6 +5455,19 @@ export default class CashuStore {
                 // Enrich tokens with proofs if missing (migration for old tokens)
                 await this.enrichTokensWithProofs();
 
+                // The wallet changed while the mints were initialized,
+                // synced, or enriched. reset() clears mintUrls and
+                // nostrMintRestorePending, so continuing would write an
+                // empty or next-wallet list under this wallet's key and
+                // mutate the next wallet's state
+                if (this.walletChangedSince(session, lndDir)) {
+                    runInAction(() => {
+                        this.loadingMsg = undefined;
+                        this.initializing = false;
+                    });
+                    return;
+                }
+
                 // Keep the list unset while the restore is still owed: if
                 // the pending key could not be stored, an unset list is
                 // what makes the next start ask the relays again
@@ -5527,6 +5540,13 @@ export default class CashuStore {
                 }
             } catch (e) {
                 console.warn('CDK initialization failed:', e);
+                if (this.walletChangedSince(session, lndDir)) {
+                    runInAction(() => {
+                        this.loadingMsg = undefined;
+                        this.initializing = false;
+                    });
+                    return;
+                }
                 // A failure after the relays answered must not hold back
                 // backups for the rest of the session
                 this.nostrMintRestorePending = restoreOwed;

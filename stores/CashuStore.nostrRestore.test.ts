@@ -100,10 +100,12 @@ const OTHER_MINT = 'https://mint.spending.example';
 // A promise the test settles by hand
 const deferred = <T>() => {
     let resolve!: (value: T) => void;
-    const promise = new Promise<T>((res) => {
+    let reject!: (reason?: any) => void;
+    const promise = new Promise<T>((res, rej) => {
         resolve = res;
+        reject = rej;
     });
-    return { promise, resolve };
+    return { promise, resolve, reject };
 };
 
 // Lets initializeWallets run until the mock has been called
@@ -926,6 +928,71 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
 
         it('keeps the restore of a mint owed when the wallet changes while CDK adds it', async () => {
             await switchWalletDuringMintRestore('addMint');
+        });
+
+        it('stops before writing the mint list when the wallet changes during balance sync', async () => {
+            const NEXT_WALLET_MINT = 'https://mint.next.example';
+            const sync = deferred<void>();
+            failingWrites.set(PENDING_KEY, 1);
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+
+            const store = newStore();
+            (store as any).syncCDKBalances = jest.fn(() => sync.promise);
+            const run = store.initializeWallets();
+            await untilCalled((store as any).syncCDKBalances);
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            store.mintUrls = [NEXT_WALLET_MINT];
+            store.selectedMintUrl = NEXT_WALLET_MINT;
+
+            sync.resolve(undefined);
+            await run;
+
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(storage.has('lnd-cashu-selectedMintUrls')).toBe(false);
+            expect(nextWalletKeys()).toEqual([]);
+            expect(store.mintUrls).toEqual([NEXT_WALLET_MINT]);
+            expect(store.selectedMintUrl).toEqual(NEXT_WALLET_MINT);
+
+            // the unset list makes the wallet's next start ask the relays again
+            (restoreMintsFromNostr as jest.Mock).mockResolvedValueOnce({
+                mints: [SAVED_MINT],
+                timestamp: 1768435200
+            });
+            const next = newStore();
+            await next.initializeWallets();
+            expect(restoreMintsFromNostr).toHaveBeenCalledTimes(2);
+            expect(next.mintUrls).toEqual([SAVED_MINT]);
+        });
+
+        it('does not overwrite the next wallet state when initialization throws after a wallet switch', async () => {
+            const NEXT_WALLET_MINT = 'https://mint.next.example';
+            const sync = deferred<void>();
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+
+            const store = newStore();
+            (store as any).syncCDKBalances = jest.fn(() => sync.promise);
+            const run = store.initializeWallets();
+            await untilCalled((store as any).syncCDKBalances);
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            store.mintUrls = [NEXT_WALLET_MINT];
+            (store as any).nostrMintRestorePending = false;
+
+            sync.reject(new Error('sync failed'));
+            await run;
+
+            expect(store.mintUrls).toEqual([NEXT_WALLET_MINT]);
+            expect((store as any).nostrMintRestorePending).toBe(false);
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(storage.has('lnd-cashu-selectedMintUrls')).toBe(false);
+            expect(nextWalletKeys()).toEqual([]);
         });
 
         it('stops before loading the seed when the pending key cannot be read', async () => {
