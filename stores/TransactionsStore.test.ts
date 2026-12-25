@@ -331,7 +331,7 @@ describe('TransactionsStore.sendPayment fee limit', () => {
     ])('on %s', (implementation, lndBased) => {
         // sent on as NaN, LDK Node and CLN would replace it with their own
         // default cap, and LND would only use zero-fee routes
-        it.each(['1,000', '0,5', '-1', '.', 'abc'])(
+        it.each(['1,000', '0,5', '-1', '.', 'abc', '   '])(
             'refuses a fee limit of %p before anything is dispatched',
             (fee_limit_sat) => {
                 isLNDBased.mockReturnValue(lndBased);
@@ -347,6 +347,7 @@ describe('TransactionsStore.sendPayment fee limit', () => {
                     expect(payLightningInvoice).not.toHaveBeenCalled();
                     expect(sendKeysend).not.toHaveBeenCalled();
                     expect(payOffer).not.toHaveBeenCalled();
+                    expect(store.paymentInFlight).toBe(false);
                     expect(store.loading).toBe(false);
                     expect(store.error).toBe(true);
                     expect(store.error_msg).toBe(
