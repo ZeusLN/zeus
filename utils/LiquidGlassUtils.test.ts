@@ -19,7 +19,11 @@ jest.mock('../stores/Stores', () => ({
     }
 }));
 
-import { isGlassEffectEnabled, isLiquidGlassEnabled } from './LiquidGlassUtils';
+import {
+    getLiquidGlassColorScheme,
+    isGlassEffectEnabled,
+    isLiquidGlassEnabled
+} from './LiquidGlassUtils';
 
 describe('LiquidGlassUtils', () => {
     beforeEach(() => {
@@ -79,6 +83,37 @@ describe('LiquidGlassUtils', () => {
         it('is off on Android', () => {
             (Platform.OS as any) = 'android';
             expect(isGlassEffectEnabled()).toBe(false);
+        });
+    });
+
+    describe('getLiquidGlassColorScheme', () => {
+        it.each(['kyriaki', 'dark', 'blacked-out', 'ember', 'gilded'])(
+            'returns dark for dark theme %s',
+            (theme) => {
+                mockSettingsStore.settings = { display: { theme } };
+                expect(getLiquidGlassColorScheme()).toBe('dark');
+            }
+        );
+
+        it.each(['light', 'purple'])(
+            'returns light for light theme %s',
+            (theme) => {
+                mockSettingsStore.settings = { display: { theme } };
+                expect(getLiquidGlassColorScheme()).toBe('light');
+            }
+        );
+
+        it.each(['popsicle', 'orange-cream-soda'])(
+            'returns dark for bright-background white-text theme %s',
+            (theme) => {
+                mockSettingsStore.settings = { display: { theme } };
+                expect(getLiquidGlassColorScheme()).toBe('dark');
+            }
+        );
+
+        it('defaults to dark when no theme is set', () => {
+            mockSettingsStore.settings = {};
+            expect(getLiquidGlassColorScheme()).toBe('dark');
         });
     });
 });

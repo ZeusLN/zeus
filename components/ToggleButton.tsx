@@ -12,8 +12,11 @@ import { observer } from 'mobx-react';
 
 import { LiquidGlassView } from '@callstack/liquid-glass';
 
-import { isGlassEffectEnabled } from '../utils/LiquidGlassUtils';
-import { isLightTheme, themeColor } from '../utils/ThemeUtils';
+import {
+    getLiquidGlassColorScheme,
+    isGlassEffectEnabled
+} from '../utils/LiquidGlassUtils';
+import { themeColor } from '../utils/ThemeUtils';
 
 interface ToggleOption {
     key: string;
@@ -65,9 +68,7 @@ export default class ToggleButton extends React.Component<ToggleButtonProps> {
         const trackProps = glass
             ? {
                   effect: 'regular' as const,
-                  colorScheme: (isLightTheme() ? 'light' : 'dark') as
-                      | 'light'
-                      | 'dark'
+                  colorScheme: getLiquidGlassColorScheme()
               }
             : {};
 
