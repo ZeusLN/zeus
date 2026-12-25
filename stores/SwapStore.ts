@@ -3,7 +3,7 @@ import ReactNativeBlobUtil from 'react-native-blob-util';
 import BigNumber from 'bignumber.js';
 import { ECPairAPI, ECPairFactory } from 'ecpair';
 import ecc from '@bitcoinerlab/secp256k1';
-import { crypto, initEccLib, Transaction } from 'bitcoinjs-lib';
+import { address, crypto, initEccLib, Transaction } from 'bitcoinjs-lib';
 import { HDKey, HARDENED_OFFSET } from '@scure/bip32';
 import { mnemonicToSeedSync, generateMnemonic } from '@scure/bip39';
 
@@ -718,6 +718,93 @@ export default class SwapStore {
             }
         } catch (error) {
             console.error('Error in getLockupTransaction:', error);
+        }
+    };
+
+    /**
+     * A submarine swap's lockup transaction from the user's mempool
+     * instance, for a refund when the host did not return it (for example
+     * while the host is offline). Looks up the unspent outputs at the
+     * swap's lockup address and takes the one paying the expected amount,
+     * else the largest. undefined when the lockup address is not an address
+     * of the node's network, the instance is not on that network, lists no
+     * such output, or its hex is not that transaction or has no output
+     * paying the listed value to the lockup address. Not stored with the
+     * swap: only the refund uses it.
+     */
+    public getLockupTransactionFromMempool = async (
+        swap: Swap
+    ): Promise<{ id: string; hex: string } | undefined> => {
+        const lockupAddress = swap.effectiveLockupAddress;
+        const { nodeInfo } = this.nodeInfoStore;
+        if (!lockupAddress || !UrlUtils.mempoolServesNetwork(nodeInfo)) return;
+        // decoded before any request: a rescued swap's lockup address comes
+        // from /swap/restore unchecked, and it goes into the URL below
+        let lockupScript: Buffer;
+        try {
+            lockupScript = address.toOutputScript(
+                lockupAddress,
+                AddressUtils.bitcoinNetworkForNode(nodeInfo)
+            );
+        } catch {
+            return;
+        }
+        // a rescued submarine swap has its amount in `amount`
+        const expectedAmount = Number(swap.expectedAmount ?? swap.amount);
+        const apiUrl = UrlUtils.getMempoolApiUrl(nodeInfo);
+        try {
+            const utxoResponse = await ReactNativeBlobUtil.fetch(
+                'GET',
+                `${apiUrl}/address/${lockupAddress}/utxo`
+            );
+            if (utxoResponse.info().status !== 200) return;
+            const listed = utxoResponse.json();
+            // the txid comes from the mempool instance and goes into a URL;
+            // an entry with an unusable output index or value could still be
+            // picked and fail the lookup after the hex request
+            const utxos = Array.isArray(listed)
+                ? listed.filter(
+                      (utxo: any) =>
+                          typeof utxo?.txid === 'string' &&
+                          /^[0-9a-f]{64}$/.test(utxo.txid) &&
+                          Number.isSafeInteger(utxo.vout) &&
+                          utxo.vout >= 0 &&
+                          Number.isSafeInteger(utxo.value) &&
+                          utxo.value > 0
+                  )
+                : [];
+            if (!utxos.length) return;
+            // every listed value is above 0, so an amount of 0 (from null or
+            // '') matches none
+            const utxo =
+                utxos.find((u: any) => u.value === expectedAmount) ??
+                utxos.reduce((a: any, b: any) => (b.value > a.value ? b : a));
+            const { txid } = utxo;
+
+            const hexResponse = await ReactNativeBlobUtil.fetch(
+                'GET',
+                `${apiUrl}/tx/${txid}/hex`
+            );
+            if (hexResponse.info().status !== 200) return;
+            // Transaction.fromHex stops at the first non-hex character, so a
+            // trailing newline from a proxy passes the checks below, while
+            // the native builder's hex decoding refuses it
+            const hex = (await hexResponse.text()).trim();
+            const tx = Transaction.fromHex(hex);
+            if (tx.getId() !== txid) return;
+            // the listed output must be in it and fund the swap
+            const output = tx.outs[utxo.vout];
+            if (
+                !output ||
+                output.value !== utxo.value ||
+                !Buffer.from(output.script).equals(lockupScript)
+            ) {
+                return;
+            }
+            // the hex of the transaction that was checked, nothing more
+            return { id: txid, hex: tx.toHex() };
+        } catch (error) {
+            console.error('Error in getLockupTransactionFromMempool:', error);
         }
     };
 
