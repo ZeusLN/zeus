@@ -43,8 +43,11 @@ import {
     getLeaseExpirationStatus,
     getRenewalInfo
 } from '../../utils/LeaseUtils';
-import { isLightTheme, themeColor } from '../../utils/ThemeUtils';
-import { isGlassEffectEnabled } from '../../utils/LiquidGlassUtils';
+import { themeColor } from '../../utils/ThemeUtils';
+import {
+    getLiquidGlassColorScheme,
+    isGlassEffectEnabled
+} from '../../utils/LiquidGlassUtils';
 
 import Channel from '../../models/Channel';
 import { Status } from '../../models/Status';
@@ -425,9 +428,7 @@ export default class ChannelsPane extends React.PureComponent<
                                   <LiquidGlassView
                                       style={{ flex: 1, borderRadius: 25 }}
                                       effect="regular"
-                                      colorScheme={
-                                          isLightTheme() ? 'light' : 'dark'
-                                      }
+                                      colorScheme={getLiquidGlassColorScheme()}
                                   />
                               ) : null,
                           tabBarStyle: {

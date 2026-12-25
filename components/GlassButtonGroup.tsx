@@ -5,8 +5,11 @@ import { observer } from 'mobx-react';
 
 import { LiquidGlassView } from '@callstack/liquid-glass';
 
-import { isGlassEffectEnabled } from '../utils/LiquidGlassUtils';
-import { isLightTheme, themeColor } from '../utils/ThemeUtils';
+import {
+    getLiquidGlassColorScheme,
+    isGlassEffectEnabled
+} from '../utils/LiquidGlassUtils';
+import { themeColor } from '../utils/ThemeUtils';
 
 export const getGlassSelectedButtonStyle = (
     selectedButtonStyle: StyleProp<ViewStyle>,
@@ -46,7 +49,7 @@ const GlassButtonGroup = observer((props: ButtonGroupProps) => {
     return (
         <LiquidGlassView
             effect="regular"
-            colorScheme={isLightTheme() ? 'light' : 'dark'}
+            colorScheme={getLiquidGlassColorScheme()}
             style={[
                 flattened,
                 {

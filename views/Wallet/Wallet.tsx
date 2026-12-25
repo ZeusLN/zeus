@@ -19,7 +19,6 @@ import {
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeBottomTabNavigator } from '@react-navigation/bottom-tabs/unstable';
 import {
-    DefaultTheme,
     NavigationContainer,
     NavigationContainerRef,
     NavigationIndependentTree
@@ -78,7 +77,10 @@ import { protectedNavigation } from '../../utils/NavigationUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { isLiquidGlassEnabled } from '../../utils/LiquidGlassUtils';
-import { getWalletTabAccessibilityLabel } from '../../utils/WalletTabUtils';
+import {
+    getWalletTabAccessibilityLabel,
+    getWalletTabNavigationTheme
+} from '../../utils/WalletTabUtils';
 import { restartNeeded } from '../../utils/RestartUtils';
 import WalletRefreshRunner from '../../utils/WalletRefreshRunner';
 
@@ -2039,15 +2041,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             );
         };
 
-        const Theme = {
-            ...DefaultTheme,
-            colors: {
-                ...DefaultTheme.colors,
-                background: themeColor('background'),
-                card: error ? themeColor('error') : themeColor('background'),
-                border: error ? themeColor('error') : themeColor('background')
-            }
-        };
+        const Theme = getWalletTabNavigationTheme(Boolean(error));
 
         return (
             <View style={{ flex: 1 }}>
