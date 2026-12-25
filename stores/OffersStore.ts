@@ -32,6 +32,26 @@ export default class OffersStore {
         }
     };
 
+    private handleMutationError = (
+        e: any,
+        loadingSeq: number,
+        isConnectionCurrent: () => boolean
+    ) => {
+        const ownsLoading = loadingSeq === this.loadingSeq;
+        const shouldSetError = isConnectionCurrent() && ownsLoading;
+        if (!shouldSetError && !ownsLoading) return;
+        const errorMsg = shouldSetError ? errorToUserFriendly(e) : '';
+        runInAction(() => {
+            if (shouldSetError) {
+                this.error = true;
+                this.error_msg = errorMsg;
+            }
+            if (ownsLoading) {
+                this.loading = false;
+            }
+        });
+    };
+
     @action
     public listOffers = async () => {
         const seq = ++this.listRequestSeq;
@@ -62,10 +82,11 @@ export default class OffersStore {
             .catch((e: any) => {
                 const current = isCurrent();
                 const ownsLoading = loadingSeq === this.loadingSeq;
-                if (!current && !ownsLoading) return;
-                const errorMsg = current ? errorToUserFriendly(e) : '';
+                const shouldSetError = current && ownsLoading;
+                if (!shouldSetError && !ownsLoading) return;
+                const errorMsg = shouldSetError ? errorToUserFriendly(e) : '';
                 runInAction(() => {
-                    if (current) {
+                    if (shouldSetError) {
                         this.offers = [];
                         this.error = true;
                         this.error_msg = errorMsg;
@@ -80,6 +101,7 @@ export default class OffersStore {
     @action
     public disableOffer = async (offer_id: string) => {
         const loadingSeq = this.beginLoading();
+        const isConnectionCurrent = this.settingsStore.getConnectionGuard();
         this.error = false;
         this.error_msg = '';
 
@@ -89,20 +111,14 @@ export default class OffersStore {
                 return data;
             })
             .catch((e: any) => {
-                const errorMsg = errorToUserFriendly(e);
-                runInAction(() => {
-                    this.error = true;
-                    this.error_msg = errorMsg;
-                    if (loadingSeq === this.loadingSeq) {
-                        this.loading = false;
-                    }
-                });
+                this.handleMutationError(e, loadingSeq, isConnectionCurrent);
             });
     };
 
     @action
     public enableOffer = async (offer_id: string) => {
         const loadingSeq = this.beginLoading();
+        const isConnectionCurrent = this.settingsStore.getConnectionGuard();
         this.error = false;
         this.error_msg = '';
 
@@ -112,20 +128,14 @@ export default class OffersStore {
                 return data;
             })
             .catch((e: any) => {
-                const errorMsg = errorToUserFriendly(e);
-                runInAction(() => {
-                    this.error = true;
-                    this.error_msg = errorMsg;
-                    if (loadingSeq === this.loadingSeq) {
-                        this.loading = false;
-                    }
-                });
+                this.handleMutationError(e, loadingSeq, isConnectionCurrent);
             });
     };
 
     @action
     public createOffer = async (data: any) => {
         const loadingSeq = this.beginLoading();
+        const isConnectionCurrent = this.settingsStore.getConnectionGuard();
         this.error = false;
         this.error_msg = '';
 
@@ -136,14 +146,7 @@ export default class OffersStore {
             })
             .catch((e: any) => {
                 console.error('OffersStore.createOffer error:', e);
-                const errorMsg = errorToUserFriendly(e);
-                runInAction(() => {
-                    this.error = true;
-                    this.error_msg = errorMsg;
-                    if (loadingSeq === this.loadingSeq) {
-                        this.loading = false;
-                    }
-                });
+                this.handleMutationError(e, loadingSeq, isConnectionCurrent);
             });
     };
 }

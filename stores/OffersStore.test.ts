@@ -386,4 +386,133 @@ describe('OffersStore', () => {
         expect(createOfferMock).toHaveBeenCalledWith({ description: 'Coffee' });
         expect(store.loading).toBe(false);
     });
+
+    describe.each([
+        {
+            name: 'createOffer',
+            mock: createOfferMock,
+            invoke: (s: OffersStore) => s.createOffer({ description: 'Coffee' })
+        },
+        {
+            name: 'disableOffer',
+            mock: disableOfferMock,
+            invoke: (s: OffersStore) => s.disableOffer('offer-a')
+        },
+        {
+            name: 'enableOffer',
+            mock: enableOfferMock,
+            invoke: (s: OffersStore) => s.enableOffer('offer-a')
+        }
+    ])('stale $name error guards', ({ mock, invoke }) => {
+        let consoleErrorSpy: jest.SpyInstance;
+
+        beforeEach(() => {
+            consoleErrorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+        });
+
+        afterEach(() => {
+            consoleErrorSpy.mockRestore();
+        });
+
+        it('ignores rejection after wallet switch and wallet B listOffers success', async () => {
+            const mutationDeferred = makeDeferred();
+            mock.mockImplementationOnce(() => mutationDeferred.promise);
+
+            const walletBOffer = {
+                offer_id: 'wallet-b-offer-1',
+                bolt12: 'lno1b1',
+                active: true
+            };
+            listOffersMock.mockResolvedValueOnce({ offers: [walletBOffer] });
+
+            const walletAMutation = invoke(store);
+            expect(store.loading).toBe(true);
+
+            settingsStore.switchWallet();
+            await store.listOffers();
+
+            expect(store.offers).toEqual([walletBOffer]);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+            expect(store.loading).toBe(false);
+
+            mutationDeferred.reject(new Error('wallet A request failed'));
+            expect(await walletAMutation).toBeUndefined();
+
+            expect(store.offers).toEqual([walletBOffer]);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+            expect(store.loading).toBe(false);
+        });
+
+        it('clears loading without setting error when invalidated by wallet switch with no replacement operation', async () => {
+            const mutationDeferred = makeDeferred();
+            mock.mockImplementationOnce(() => mutationDeferred.promise);
+
+            const walletAMutation = invoke(store);
+            expect(store.loading).toBe(true);
+
+            settingsStore.switchWallet();
+
+            mutationDeferred.reject(new Error('connection closed'));
+            expect(await walletAMutation).toBeUndefined();
+
+            expect(store.loading).toBe(false);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+        });
+
+        it('ignores rejection after a newer operation succeeds on the same wallet', async () => {
+            const mutationDeferred = makeDeferred();
+            mock.mockImplementationOnce(() => mutationDeferred.promise);
+
+            const freshOffers = [
+                { offer_id: 'fresh', bolt12: 'lno1fresh', active: true }
+            ];
+            listOffersMock.mockResolvedValueOnce({ offers: freshOffers });
+
+            const olderMutation = invoke(store);
+            await store.listOffers();
+
+            expect(store.offers).toEqual(freshOffers);
+            expect(store.loading).toBe(false);
+
+            mutationDeferred.reject(new Error('stale mutation failure'));
+            expect(await olderMutation).toBeUndefined();
+
+            expect(store.offers).toEqual(freshOffers);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+            expect(store.loading).toBe(false);
+        });
+    });
+
+    it('ignores an older listOffers rejection after a newer createOffer succeeds on the same wallet', async () => {
+        const listDeferred = makeDeferred();
+        const createDeferred = makeDeferred();
+        listOffersMock.mockImplementationOnce(() => listDeferred.promise);
+        createOfferMock.mockImplementationOnce(() => createDeferred.promise);
+
+        const olderList = store.listOffers();
+        const newerCreate = store.createOffer({ description: 'Coffee' });
+
+        const created = {
+            offer_id: 'created',
+            bolt12: 'lno1created',
+            active: true
+        };
+        createDeferred.resolve(created);
+        expect(await newerCreate).toEqual(created);
+        expect(store.error).toBe(false);
+        expect(store.loading).toBe(false);
+
+        listDeferred.reject(new Error('stale listOffers failure'));
+        await olderList;
+
+        expect(store.error).toBe(false);
+        expect(store.error_msg).toBe('');
+        expect(store.loading).toBe(false);
+    });
 });
