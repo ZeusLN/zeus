@@ -47,11 +47,12 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     // The last rate this picker reported, to tell a fee set from outside
     // (new route params on Send) apart from our own
     const reported = useRef(fee);
-    // Latest fee prop, so the mount fetch does not overwrite a rate set
+    // Latest fee prop, so an in-flight fetch does not overwrite a rate set
     // from outside while the request is in flight
     const latestFee = useRef(fee);
     latestFee.current = fee;
     const mounted = useRef(true);
+    const requestId = useRef(0);
 
     const report = (value: string) => {
         reported.current = value;
@@ -65,9 +66,11 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
         if (preset === 'custom') setCustomFee(value);
     };
 
-    useEffect(() => {
-        mounted.current = true;
+    const loadFees = () => {
         if (!enableMempoolRates) return;
+
+        const id = ++requestId.current;
+        const isCurrent = () => mounted.current && id === requestId.current;
 
         const currentGiven = () => {
             const current = latestFee.current;
@@ -75,7 +78,7 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
         };
 
         const fallback = () => {
-            if (!mounted.current) return;
+            if (!isCurrent()) return;
             const current = latestFee.current;
             const given = currentGiven();
             setRecommendedFees({});
@@ -88,11 +91,12 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             if (given !== current) report(given);
         };
 
+        setError(false);
         setLoading(true);
         feeStore
             .getOnchainFeesviaMempool()
             .then((fees: any) => {
-                if (!mounted.current) return;
+                if (!isCurrent()) return;
                 if (!fees || fees.fastestFee === undefined) {
                     fallback();
                     return;
@@ -108,6 +112,11 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 if (rate !== current) report(rate);
             })
             .catch(fallback);
+    };
+
+    useEffect(() => {
+        mounted.current = true;
+        loadFees();
 
         return () => {
             mounted.current = false;
@@ -217,15 +226,23 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 ) : (
                     <>
                         {error ? (
-                            <Text
-                                style={{
-                                    ...styles.text,
-                                    color: themeColor('warning'),
-                                    marginBottom: 10
-                                }}
-                            >
-                                {localeString('views.EditFee.error')}
-                            </Text>
+                            <View style={styles.errorRow}>
+                                <Text
+                                    style={{
+                                        ...styles.text,
+                                        ...styles.errorText,
+                                        color: themeColor('warning')
+                                    }}
+                                >
+                                    {localeString('views.EditFee.error')}
+                                </Text>
+                                <OutlinedButton
+                                    title={localeString('general.retry')}
+                                    icon="refresh"
+                                    onPress={loadFees}
+                                    style={styles.retryButton}
+                                />
+                            </View>
                         ) : (
                             <View style={styles.presets}>
                                 {FEE_PRESET_KEYS.filter(
@@ -296,6 +313,20 @@ const styles = StyleSheet.create({
     },
     preset: {
         marginRight: 10,
+        marginBottom: 10
+    },
+    errorRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        flexWrap: 'wrap'
+    },
+    errorText: {
+        flexShrink: 1,
+        marginRight: 10,
+        marginBottom: 10
+    },
+    retryButton: {
         marginBottom: 10
     }
 });

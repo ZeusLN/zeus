@@ -88,7 +88,7 @@ const renderPicker = async (fee = '', { closed = false } = {}) => {
             />
         );
     }
-    await render(<Host />);
+    const { unmount } = await render(<Host />);
     // let the mempool fetch settle
     await act(async () => {});
     if (!closed && toggle() && !isOpen()) {
@@ -97,7 +97,8 @@ const renderPicker = async (fee = '', { closed = false } = {}) => {
     return {
         onChangeFee,
         // a rate set from outside, like new route params on Send
-        rerender: (value: string) => act(() => setFee(value))
+        rerender: (value: string) => act(() => setFee(value)),
+        unmount
     };
 };
 
@@ -109,6 +110,7 @@ const HALF_HOUR = 'views.EditFee.halfHourFee 4';
 const HOUR = 'views.EditFee.hourFee 1';
 const MINIMUM = 'views.EditFee.minimumFee 1';
 const CUSTOM = 'general.custom';
+const RETRY = 'general.retry';
 const rateInput = () =>
     screen.container.queryAll((n) => n.type === 'TextInput')[0];
 
@@ -218,6 +220,7 @@ describe('OnchainFeePicker presets', () => {
         for (const name of [FASTEST, HALF_HOUR, HOUR, MINIMUM, CUSTOM]) {
             expect(preset(name)).toBeOnTheScreen();
         }
+        expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
         expect(rateInput()).toBeUndefined();
     });
 
@@ -343,6 +346,7 @@ describe('OnchainFeePicker fetch failure', () => {
         const { onChangeFee } = await renderPicker();
 
         expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
+        expect(preset(RETRY)).toBeOnTheScreen();
         expect(screen.queryByRole('button', { name: CUSTOM })).toBeNull();
         expect(rateInput().props.value).toBe('');
         expect(onChangeFee).not.toHaveBeenCalled();
@@ -370,7 +374,102 @@ describe('OnchainFeePicker fetch failure', () => {
         await renderPicker();
 
         expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
+        expect(preset(RETRY)).toBeOnTheScreen();
         expect(rateInput().props.value).toBe('');
+    });
+
+    it('retries the fetch and loads presets on success', async () => {
+        const { onChangeFee } = await renderPicker('', { closed: true });
+        expect(isOpen()).toBe(true);
+
+        let resolve!: (fees: any) => void;
+        feeStore.getOnchainFeesviaMempool = jest.fn(
+            () =>
+                new Promise((res) => {
+                    resolve = res;
+                })
+        );
+
+        await fireEvent.press(preset(RETRY));
+
+        expect(feeStore.getOnchainFeesviaMempool).toHaveBeenCalledTimes(1);
+        expect(
+            screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(1);
+
+        await act(async () => {
+            resolve(FEES);
+        });
+
+        expect(isOpen()).toBe(true);
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(screen.queryByRole('button', { name: RETRY })).toBeNull();
+        expect(isSelected(FASTEST)).toBe(true);
+        expect(onChangeFee).toHaveBeenLastCalledWith('5');
+    });
+
+    it('keeps an entered custom rate when a retry succeeds', async () => {
+        const { onChangeFee } = await renderPicker();
+        await fireEvent.changeText(rateInput(), '17');
+        onChangeFee.mockClear();
+
+        feeStore.getOnchainFeesviaMempool = fetchResult(FEES);
+        await fireEvent.press(preset(RETRY));
+        await act(async () => {});
+
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(preset(FASTEST)).toBeOnTheScreen();
+        expect(isSelected(CUSTOM)).toBe(true);
+        expect(rateInput().props.value).toBe('17');
+        expect(onChangeFee).not.toHaveBeenCalled();
+    });
+
+    it('matches a preset for an entered rate when a retry succeeds', async () => {
+        const { onChangeFee } = await renderPicker();
+        await fireEvent.changeText(rateInput(), '4');
+        onChangeFee.mockClear();
+
+        feeStore.getOnchainFeesviaMempool = fetchResult(FEES);
+        await fireEvent.press(preset(RETRY));
+        await act(async () => {});
+
+        expect(isSelected(HALF_HOUR)).toBe(true);
+        expect(rateInput()).toBeUndefined();
+        expect(onChangeFee).not.toHaveBeenCalled();
+    });
+
+    it('stays in the error state when a retry fails again', async () => {
+        const { onChangeFee } = await renderPicker();
+        await fireEvent.changeText(rateInput(), '12');
+        onChangeFee.mockClear();
+
+        await fireEvent.press(preset(RETRY));
+        await act(async () => {});
+
+        expect(feeStore.getOnchainFeesviaMempool).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('views.EditFee.error')).toBeOnTheScreen();
+        expect(preset(RETRY)).toBeOnTheScreen();
+        expect(rateInput().props.value).toBe('12');
+        expect(onChangeFee).not.toHaveBeenCalled();
+    });
+
+    it('ignores a retry that settles after unmount', async () => {
+        const { onChangeFee, unmount } = await renderPicker();
+        let resolve!: (fees: any) => void;
+        feeStore.getOnchainFeesviaMempool = jest.fn(
+            () =>
+                new Promise((res) => {
+                    resolve = res;
+                })
+        );
+
+        await fireEvent.press(preset(RETRY));
+        await unmount();
+        await act(async () => {
+            resolve(FEES);
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
     });
 });
 
