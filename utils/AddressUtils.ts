@@ -98,7 +98,8 @@ const bitcoinQrParser = (input: string, prefix: string) => {
     let satAmount, lightning, offer, clinkNoffer, creq;
     // The query is everything after the first '?'. Splitting on the prefix
     // or on every '?' would drop params that follow a second one.
-    const btcAddressAndParams = input.slice(prefix.length);
+    // A # starts the fragment, which is not part of the query (RFC 3986)
+    const btcAddressAndParams = input.slice(prefix.length).split('#')[0];
     const queryStart = btcAddressAndParams.indexOf('?');
     const btcAddress =
         queryStart === -1
@@ -107,23 +108,35 @@ const bitcoinQrParser = (input: string, prefix: string) => {
     const params =
         queryStart === -1 ? '' : btcAddressAndParams.slice(queryStart + 1);
 
-    const result: any = {};
-    // Later duplicates overwrite earlier ones in `result`, so count the
-    // amount params separately: a URI that repeats one (in either case)
-    // has no single amount to show the user.
-    let amountParams = 0;
+    // Parse keys the way a URL parser does (percent-decoded, any case) and
+    // keep the first value for each key, so a key that is repeated or written
+    // in another case or encoding (lightning=, LIGHTNING=, %6Cightning=)
+    // picks the same value as a URL parser and stays compliant with BIP 321,
+    // which allows repeated payment instruction params.
+    const result: Record<string, string> = Object.create(null);
+    const counts: Record<string, number> = Object.create(null);
     params &&
         params.split('&').forEach(function (part) {
-            const item = part.split('=');
-            if (decodeURIComponent(item[0]).toLowerCase() === 'amount') {
-                amountParams++;
+            const separator = part.indexOf('=');
+            const rawKey = separator === -1 ? part : part.slice(0, separator);
+            let key = rawKey;
+            try {
+                key = decodeURIComponent(rawKey);
+            } catch (e) {}
+            key = key.toLowerCase();
+            counts[key] = (counts[key] || 0) + 1;
+            if (!(key in result)) {
+                result[key] =
+                    separator === -1
+                        ? ''
+                        : decodeURIComponent(part.slice(separator + 1));
             }
-            result[item[0]] = decodeURIComponent(item[1]);
         });
 
     const value = btcAddress;
-    if (amountParams === 1 && (result.amount || result.AMOUNT)) {
-        let amount = result.amount || result.AMOUNT;
+    // a repeated amount is ignored, so the user enters one
+    if (counts.amount === 1 && result.amount) {
+        let amount = result.amount;
         // BIP21 amounts must be plain decimals, but some wallets (including
         // old ZEUS versions) emit comma group separators (e.g. 1,234.56789).
         // Only de-group unambiguous thousands formatting; anything else
@@ -148,24 +161,24 @@ const bitcoinQrParser = (input: string, prefix: string) => {
         }
     }
 
-    if (result.lightning || result.LIGHTNING) {
-        lightning = result.lightning || result.LIGHTNING;
+    if (result.lightning) {
+        lightning = result.lightning;
     }
 
-    if (result.lno || result.LNO) {
-        offer = result.lno || result.LNO;
+    if (result.lno) {
+        offer = result.lno;
     }
 
-    if (result.noffer || result.NOFFER) {
-        clinkNoffer = result.noffer || result.NOFFER;
+    if (result.noffer) {
+        clinkNoffer = result.noffer;
     }
 
-    if (result.creq || result.CREQ) {
-        creq = result.creq || result.CREQ;
+    if (result.creq) {
+        creq = result.creq;
     }
 
     const amountUnreadable =
-        amountParams >= 1 && satAmount === undefined ? true : undefined;
+        (counts.amount || 0) >= 1 && satAmount === undefined ? true : undefined;
 
     return [
         value,
@@ -188,11 +201,16 @@ class AddressUtils {
 
         // handle BTCPay invoices with amounts embedded
         // the scheme must start the input and is case-insensitive (RFC 3986).
-        // Leading whitespace is skipped, since some QR scanners pass the raw
-        // scan without trimming it. A zeusln: deep link can wrap a whole
-        // URI (zeusln:bitcoin:... or zeusln://bitcoin:...), so that prefix,
-        // in any case, is skipped as well.
-        const trimmed = input.trimStart().replace(/^zeusln:(\/\/)?/i, '');
+        // ASCII tab/LF/CR are stripped anywhere in the input, matching WHATWG
+        // URL parsers so a raw newline inside a key (e.g. light\nning=) does
+        // not split differently. Leading whitespace is skipped, since some QR
+        // scanners pass the raw scan without trimming it. A zeusln: deep link
+        // can wrap a whole URI (zeusln:bitcoin:... or zeusln://bitcoin:...),
+        // so that prefix, in any case, is skipped as well.
+        const trimmed = input
+            .replace(/[\t\n\r]/g, '')
+            .trimStart()
+            .replace(/^zeusln:(\/\/)?/i, '');
         const scheme = trimmed.slice(0, 'bitcoin:'.length);
         if (scheme.toLowerCase() === 'bitcoin:') {
             const [
@@ -221,7 +239,6 @@ class AddressUtils {
             if (parsedClinkNoffer) {
                 clinkNoffer = parsedClinkNoffer;
             }
-
             if (parsedCreq) {
                 creq = parsedCreq;
             }
@@ -229,10 +246,11 @@ class AddressUtils {
             if (parsedAmountUnreadable) {
                 amountUnreadable = true;
             }
-        } else if (input.includes('lightning:')) {
-            value = input.split('lightning:')[1];
-        } else if (input.includes('LIGHTNING:')) {
-            value = input.split('LIGHTNING:')[1];
+        } else if (/^lightning:/i.test(trimmed)) {
+            // anchored like bitcoin:, so a second lightning: inside a
+            // parameter (LIGHTNING:<invoice>?x=lightning:<invoice>) is not
+            // taken as the destination
+            value = trimmed.slice('lightning:'.length);
         } else if (input.includes('zeusln:')) {
             value = input.split('zeusln:')[1];
         } else {
