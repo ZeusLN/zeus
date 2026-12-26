@@ -20,13 +20,13 @@ export default function PaymentErrorView({
 }: PaymentErrorViewProps) {
     const windowSize = Dimensions.get('window');
     const Icon = rejectedByRecipient ? PaymentReturnedIcon : ErrorIcon;
+    const iconSize = rejectedByRecipient
+        ? windowSize.height * 0.13
+        : windowSize.width * 0.4;
 
     return (
         <View style={{ alignItems: 'center' }}>
-            <Icon
-                width={windowSize.height * 0.13}
-                height={windowSize.height * 0.13}
-            />
+            <Icon width={iconSize} height={iconSize} />
             <Text
                 style={{
                     color: rejectedByRecipient

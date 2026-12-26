@@ -62,7 +62,7 @@ jest.mock('../storage', () => ({
     getItem: jest.fn().mockResolvedValue('')
 }));
 jest.mock('../stores/Stores');
-jest.mock('../assets/images/SVG/Clock.svg', () => 'Clock');
+jest.mock('../assets/images/SVG/PendingIcon.svg', () => 'PendingIcon');
 jest.mock('../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 jest.mock('../utils/AmountUtils', () => ({ getFeePercentage: jest.fn() }));
 
@@ -165,14 +165,14 @@ describe('SendingLightning retry', () => {
         ).toBeOnTheScreen();
     });
 
-    it('shows the in-transit clock at 16% of the window height', async () => {
+    it('shows the in-transit pending icon at 40% of the window width', async () => {
         await renderView({ status: 'IN_FLIGHT' });
 
-        const clocks = hosts('Clock');
-        expect(clocks).toHaveLength(1);
-        const size = Dimensions.get('window').height * 0.16;
-        expect(clocks[0].props.width).toBeCloseTo(size);
-        expect(clocks[0].props.height).toBeCloseTo(size);
+        const icons = hosts('PendingIcon');
+        expect(icons).toHaveLength(1);
+        const size = Dimensions.get('window').width * 0.4;
+        expect(icons[0].props.width).toBeCloseTo(size);
+        expect(icons[0].props.height).toBeCloseTo(size);
     });
 
     it('shows the success screen for a completed payment', async () => {

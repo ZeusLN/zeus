@@ -232,8 +232,8 @@ export default class RedeemWithdrawalRequest extends React.Component<
                         {error && (
                             <View style={{ alignItems: 'center' }}>
                                 <ErrorIcon
-                                    width={windowSize.height * 0.13}
-                                    height={windowSize.height * 0.13}
+                                    width={windowSize.width * 0.4}
+                                    height={windowSize.width * 0.4}
                                 />
                                 <Text
                                     style={{

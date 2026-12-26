@@ -633,8 +633,8 @@ export default class MultimintPayment extends React.Component<
                                 }}
                             >
                                 <ErrorIcon
-                                    width={windowSize.height * 0.13}
-                                    height={windowSize.height * 0.13}
+                                    width={windowSize.width * 0.4}
+                                    height={windowSize.width * 0.4}
                                 />
                                 <Text
                                     style={{

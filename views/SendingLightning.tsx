@@ -43,7 +43,7 @@ import { themeColor } from '../utils/ThemeUtils';
 
 import Storage from '../storage';
 
-import Clock from '../assets/images/SVG/Clock.svg';
+import PendingIcon from '../assets/images/SVG/PendingIcon.svg';
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
 import PaymentDetailsSheet from '../components/PaymentDetailsSheet';
 
@@ -579,10 +579,9 @@ export default class SendingLightning extends React.Component<
                                         alignItems: 'center'
                                     }}
                                 >
-                                    <Clock
-                                        color={themeColor('bitcoin')}
-                                        width={windowSize.height * 0.16}
-                                        height={windowSize.height * 0.16}
+                                    <PendingIcon
+                                        width={windowSize.width * 0.4}
+                                        height={windowSize.width * 0.4}
                                     />
                                     <Text
                                         style={{
