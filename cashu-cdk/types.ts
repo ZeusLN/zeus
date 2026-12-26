@@ -277,7 +277,8 @@ export enum CDKErrorType {
     MintNotFound = 'MintNotFound',
     QuoteExpired = 'QuoteExpired',
     QuoteNotPaid = 'QuoteNotPaid',
-    MultiMintQuoteRejected = 'MultiMintQuoteRejected'
+    MultiMintQuoteRejected = 'MultiMintQuoteRejected',
+    InitSuperseded = 'InitSuperseded'
 }
 
 export interface CDKError {
