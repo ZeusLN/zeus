@@ -1,6 +1,9 @@
 jest.mock('react-native', () => ({
     NativeModules: {
         LdkNodeModule: {
+            openChannel: jest.fn(),
+            openChannelFundMax: jest.fn(),
+            openChannelWithUtxos: jest.fn(),
             receiveBolt11WithDescriptionHash: jest.fn(),
             receiveVariableAmountBolt11WithDescriptionHash: jest.fn(),
             spliceIn: jest.fn(),
@@ -128,6 +131,128 @@ describe('LdkNodeInjection splices', () => {
             'tb1qdestination',
             50000,
             2500
+        );
+    });
+});
+
+describe('LdkNodeInjection channel open fee rate', () => {
+    const NODE_ID = `02${'a'.repeat(64)}`;
+    const ADDR = '127.0.0.1:9735';
+    const UTXOS = [{ txid: 'b'.repeat(64), vout: 0 }];
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        LdkNodeModule.openChannel.mockResolvedValue({
+            userChannelId: 'chan-plain'
+        });
+        LdkNodeModule.openChannelFundMax.mockResolvedValue({
+            userChannelId: 'chan-max'
+        });
+        LdkNodeModule.openChannelWithUtxos.mockResolvedValue({
+            userChannelId: 'chan-utxos'
+        });
+    });
+
+    it('passes satPerKwu to openChannel and defaults missing rates to -1', async () => {
+        expect(
+            await LdkNodeInjection.channel.openChannel({
+                nodeId: NODE_ID,
+                address: ADDR,
+                channelAmountSats: 100000,
+                announceChannel: true,
+                satPerKwu: 1250
+            })
+        ).toBe('chan-plain');
+        expect(LdkNodeModule.openChannel).toHaveBeenCalledWith(
+            NODE_ID,
+            ADDR,
+            100000,
+            0,
+            true,
+            1250
+        );
+
+        await LdkNodeInjection.channel.openChannel({
+            nodeId: NODE_ID,
+            address: ADDR,
+            channelAmountSats: 100000
+        });
+        expect(LdkNodeModule.openChannel).toHaveBeenLastCalledWith(
+            NODE_ID,
+            ADDR,
+            100000,
+            0,
+            false,
+            -1
+        );
+    });
+
+    it('passes satPerKwu to openChannelFundMax and defaults missing rates to -1', async () => {
+        expect(
+            await LdkNodeInjection.channel.openChannelFundMax({
+                nodeId: NODE_ID,
+                address: ADDR,
+                utxos: UTXOS,
+                satPerKwu: 500
+            })
+        ).toBe('chan-max');
+        expect(LdkNodeModule.openChannelFundMax).toHaveBeenCalledWith(
+            NODE_ID,
+            ADDR,
+            0,
+            false,
+            UTXOS,
+            500
+        );
+
+        await LdkNodeInjection.channel.openChannelFundMax({
+            nodeId: NODE_ID,
+            address: ADDR
+        });
+        expect(LdkNodeModule.openChannelFundMax).toHaveBeenLastCalledWith(
+            NODE_ID,
+            ADDR,
+            0,
+            false,
+            null,
+            -1
+        );
+    });
+
+    it('passes satPerKwu to openChannelWithUtxos and defaults missing rates to -1', async () => {
+        expect(
+            await LdkNodeInjection.channel.openChannelWithUtxos({
+                nodeId: NODE_ID,
+                address: ADDR,
+                channelAmountSats: 100000,
+                utxos: UTXOS,
+                satPerKwu: 250
+            })
+        ).toBe('chan-utxos');
+        expect(LdkNodeModule.openChannelWithUtxos).toHaveBeenCalledWith(
+            NODE_ID,
+            ADDR,
+            100000,
+            0,
+            false,
+            UTXOS,
+            250
+        );
+
+        await LdkNodeInjection.channel.openChannelWithUtxos({
+            nodeId: NODE_ID,
+            address: ADDR,
+            channelAmountSats: 100000,
+            utxos: UTXOS
+        });
+        expect(LdkNodeModule.openChannelWithUtxos).toHaveBeenLastCalledWith(
+            NODE_ID,
+            ADDR,
+            100000,
+            0,
+            false,
+            UTXOS,
+            -1
         );
     });
 });

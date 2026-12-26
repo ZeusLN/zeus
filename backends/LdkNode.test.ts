@@ -11,18 +11,28 @@ const mockBolt12InitiateRefund = jest.fn();
 const mockBolt12DecodeOffer = jest.fn();
 const mockBolt12RequestRefundPayment = jest.fn();
 const mockListChannels = jest.fn();
+const mockOpenChannel = jest.fn();
+const mockOpenChannelFundMax = jest.fn();
+const mockOpenChannelWithUtxos = jest.fn();
 const mockCloseChannel = jest.fn();
 const mockForceCloseChannel = jest.fn();
 const mockLsps1RequestChannel = jest.fn();
 const mockNewOnchainAddress = jest.fn();
 const mockSpliceOut = jest.fn();
 const mockSpliceIn = jest.fn();
+const mockSendToOnchainAddress = jest.fn();
+const mockSendAllToOnchainAddress = jest.fn();
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
     __esModule: true,
     default: {
         channel: {
             listChannels: (...args: any[]) => mockListChannels(...args),
+            openChannel: (...args: any[]) => mockOpenChannel(...args),
+            openChannelFundMax: (...args: any[]) =>
+                mockOpenChannelFundMax(...args),
+            openChannelWithUtxos: (...args: any[]) =>
+                mockOpenChannelWithUtxos(...args),
             closeChannel: (...args: any[]) => mockCloseChannel(...args),
             forceCloseChannel: (...args: any[]) =>
                 mockForceCloseChannel(...args),
@@ -31,7 +41,11 @@ jest.mock('../ldknode/LdkNodeInjection', () => ({
         },
         onchain: {
             newOnchainAddress: (...args: any[]) =>
-                mockNewOnchainAddress(...args)
+                mockNewOnchainAddress(...args),
+            sendToOnchainAddress: (...args: any[]) =>
+                mockSendToOnchainAddress(...args),
+            sendAllToOnchainAddress: (...args: any[]) =>
+                mockSendAllToOnchainAddress(...args)
         },
         payments: {
             listPayments: (...args: any[]) => mockListPayments(...args)
@@ -1922,4 +1936,171 @@ describe('LdkNode.spliceOut', () => {
         ).rejects.toThrow('Node not initialized');
         expect(mockSpliceOut).not.toHaveBeenCalled();
     });
+});
+
+describe('LdkNode on-chain fee rate', () => {
+    let ldk: LdkNode;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        ldk = new LdkNode();
+        mockSendToOnchainAddress.mockResolvedValue('txid');
+        mockSendAllToOnchainAddress.mockResolvedValue('txid');
+    });
+
+    it('lets the user set a fee rate for on-chain sends', () => {
+        expect(ldk.supportsOnchainSendFeeRate()).toBe(true);
+    });
+
+    it('lets the node pick the fee rate when none is set', () => {
+        expect(ldk.supportsOnchainSendAutoFeeRate()).toBe(true);
+    });
+
+    it('takes fee rates below 1 sat/vB', () => {
+        expect(ldk.supportsOnchainSendSubSatFeeRate()).toBe(true);
+    });
+
+    it('lets the user set a fee rate for channel opens', () => {
+        expect(ldk.supportsChannelOpenFeeRate()).toBe(true);
+    });
+
+    it('passes the user fee rate to sendToOnchainAddress', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            amount: '1000',
+            sat_per_vbyte: '7'
+        });
+        expect(mockSendToOnchainAddress).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 1750 })
+        );
+    });
+
+    it('keeps a fractional fee rate below one sat/vB', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            amount: '1000',
+            sat_per_vbyte: '0.5'
+        });
+        expect(mockSendToOnchainAddress).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 125 })
+        );
+    });
+
+    it.each([undefined, '', '0'])(
+        'passes no fee rate when sat_per_vbyte is %p',
+        async (sat_per_vbyte) => {
+            await ldk.sendCoins({
+                addr: 'bcrt1q...',
+                amount: '1000',
+                sat_per_vbyte
+            });
+            expect(mockSendToOnchainAddress).toHaveBeenCalledWith(
+                expect.objectContaining({ satPerKwu: -1 })
+            );
+        }
+    );
+
+    it('passes the user fee rate to sendAllToOnchainAddress', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            send_all: true,
+            sat_per_vbyte: '3'
+        });
+        expect(mockSendAllToOnchainAddress).toHaveBeenCalledWith(
+            'bcrt1q...',
+            false,
+            750
+        );
+    });
+});
+
+describe('LdkNode channel open fee rate', () => {
+    const USER_CHANNEL_ID = 'user-chan-1';
+    const BASE_REQUEST = {
+        node_pubkey_string: `02${'a'.repeat(64)}`,
+        host: '127.0.0.1:9735',
+        local_funding_amount: '100000',
+        privateChannel: true
+    };
+    let ldk: LdkNode;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        ldk = new LdkNode();
+        ldk.subscribeToEvents = (cb) => {
+            queueMicrotask(() =>
+                cb({
+                    type: 'channelPending',
+                    channelId: 'chan-id',
+                    userChannelId: USER_CHANNEL_ID,
+                    formerTemporaryChannelId: 'temp-chan-id',
+                    counterpartyNodeId: BASE_REQUEST.node_pubkey_string,
+                    fundingTxo_txid: 'funding-txid',
+                    fundingTxo_vout: 0
+                })
+            );
+            return () => {};
+        };
+        mockOpenChannel.mockResolvedValue(USER_CHANNEL_ID);
+        mockOpenChannelFundMax.mockResolvedValue(USER_CHANNEL_ID);
+        mockOpenChannelWithUtxos.mockResolvedValue(USER_CHANNEL_ID);
+    });
+
+    it('passes the user fee rate to openChannel', async () => {
+        await ldk.openChannelSync({
+            ...BASE_REQUEST,
+            sat_per_vbyte: '7'
+        });
+        expect(mockOpenChannel).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 1750 })
+        );
+    });
+
+    it('passes the user fee rate to openChannelWithUtxos', async () => {
+        await ldk.openChannelSync({
+            ...BASE_REQUEST,
+            utxos: [`${'b'.repeat(64)}:1`],
+            sat_per_vbyte: '4'
+        });
+        expect(mockOpenChannelWithUtxos).toHaveBeenCalledWith(
+            expect.objectContaining({
+                utxos: [{ txid: 'b'.repeat(64), vout: 1 }],
+                satPerKwu: 1000
+            })
+        );
+    });
+
+    it('passes the user fee rate to openChannelFundMax', async () => {
+        await ldk.openChannelSync({
+            ...BASE_REQUEST,
+            fundMax: true,
+            sat_per_vbyte: '3'
+        });
+        expect(mockOpenChannelFundMax).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 750 })
+        );
+    });
+
+    it('keeps a fractional fee rate below one sat/vB', async () => {
+        await ldk.openChannelSync({
+            ...BASE_REQUEST,
+            sat_per_vbyte: '0.5'
+        });
+        expect(mockOpenChannel).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 125 })
+        );
+    });
+
+    it.each([undefined, '', '0'])(
+        'passes the no-rate sentinel when sat_per_vbyte is %p',
+        async (sat_per_vbyte) => {
+            await ldk.openChannelSync({
+                ...BASE_REQUEST,
+                sat_per_vbyte
+            });
+            expect(mockOpenChannel).toHaveBeenCalledWith(
+                expect.objectContaining({ satPerKwu: -1 })
+            );
+        }
+    );
 });
