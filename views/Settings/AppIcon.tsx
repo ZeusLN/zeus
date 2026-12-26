@@ -111,7 +111,7 @@ export default class AppIcon extends React.Component<
                         text: localeString('views.Settings.AppIcon.title'),
                         style: {
                             color: themeColor('text'),
-                            fontFamily: 'PPNeueMontreal-Book'
+                            fontFamily: 'Roboto-Regular'
                         }
                     }}
                     navigation={navigation}
@@ -131,7 +131,7 @@ export default class AppIcon extends React.Component<
                                 style={{
                                     color: themeColor('secondaryText'),
                                     fontSize: 14,
-                                    fontFamily: 'PPNeueMontreal-Book',
+                                    fontFamily: 'Roboto-Regular',
                                     textAlign: 'center'
                                 }}
                             >
@@ -153,7 +153,7 @@ export default class AppIcon extends React.Component<
                                 style={{
                                     color: themeColor('secondaryText'),
                                     fontSize: 14,
-                                    fontFamily: 'PPNeueMontreal-Book',
+                                    fontFamily: 'Roboto-Regular',
                                     textAlign: 'center'
                                 }}
                             >
@@ -200,8 +200,7 @@ export default class AppIcon extends React.Component<
                                             style={{
                                                 color: themeColor('text'),
                                                 fontSize: 13,
-                                                fontFamily:
-                                                    'PPNeueMontreal-Book',
+                                                fontFamily: 'Roboto-Regular',
                                                 marginTop: 8,
                                                 textAlign: 'center'
                                             }}
