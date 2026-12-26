@@ -1024,6 +1024,7 @@
     "views.SendingOnChain.txid": "TXID",
     "views.SendingOnChain.goToBlockExplorer": "Go to block explorer",
     "views.VerifyOnChain.title": "Verify Transaction",
+    "views.VerifyOnChain.feeEstimateInfo": "Estimated using your selected fee rate and the wallet's current coin selection. The final fee may be higher or lower if the selected inputs or transaction size change.",
     "views.NostrContacts.nostrContacts": "Nostr Contacts",
     "views.NostrContacts.lookUpContacts": "Look up Contacts",
     "views.NostrContacts.importAllContacts": "Import all Contacts",

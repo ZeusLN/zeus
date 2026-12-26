@@ -805,6 +805,7 @@ describe('LND capability flags', () => {
         ['supportsDescriptionHashOnlyInvoices', true],
         ['supportsSweep', true],
         ['supportsOnchainBatching', true],
+        ['supportsOnchainFeeEstimation', true],
         ['supportsChannelBatching', true],
         ['supportsChannelFundMax', true],
         ['supportsLSPScustomMessage', true],
