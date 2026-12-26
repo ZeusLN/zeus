@@ -470,7 +470,7 @@ export default class ChannelsPane extends React.PureComponent<
                             <View style={{ marginTop: 40 }}>
                                 <LoadingIndicator />
                             </View>
-                        ) : BackendUtils.supportsPendingChannels() &&
+                        ) : BackendUtils.supportsPendingChannels() ||
                           BackendUtils.supportsClosedChannels() ? (
                             <NavigationIndependentTree>
                                 <NavigationContainer
@@ -493,100 +493,32 @@ export default class ChannelsPane extends React.PureComponent<
                                         >
                                             {renderOpenChannels}
                                         </Tab.Screen>
-                                        <Tab.Screen
-                                            name={PENDING_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Pending
-                                                    )
-                                            }}
-                                        >
-                                            {renderPendingChannels}
-                                        </Tab.Screen>
-                                        <Tab.Screen
-                                            name={CLOSED_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Closed
-                                                    )
-                                            }}
-                                        >
-                                            {renderClosedChannels}
-                                        </Tab.Screen>
-                                    </Tab.Navigator>
-                                </NavigationContainer>
-                            </NavigationIndependentTree>
-                        ) : BackendUtils.supportsPendingChannels() ? (
-                            <NavigationIndependentTree>
-                                <NavigationContainer
-                                    theme={Theme}
-                                    ref={this.tabNavigationRef}
-                                >
-                                    <Tab.Navigator
-                                        initialRouteName={initialRoute}
-                                        backBehavior="none"
-                                        screenOptions={getTabScreenOptions}
-                                    >
-                                        <Tab.Screen
-                                            name={OPEN_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Open
-                                                    )
-                                            }}
-                                        >
-                                            {renderOpenChannels}
-                                        </Tab.Screen>
-                                        <Tab.Screen
-                                            name={PENDING_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Pending
-                                                    )
-                                            }}
-                                        >
-                                            {renderPendingChannels}
-                                        </Tab.Screen>
-                                    </Tab.Navigator>
-                                </NavigationContainer>
-                            </NavigationIndependentTree>
-                        ) : BackendUtils.supportsClosedChannels() ? (
-                            <NavigationIndependentTree>
-                                <NavigationContainer
-                                    theme={Theme}
-                                    ref={this.tabNavigationRef}
-                                >
-                                    <Tab.Navigator
-                                        initialRouteName={initialRoute}
-                                        backBehavior="none"
-                                        screenOptions={getTabScreenOptions}
-                                    >
-                                        <Tab.Screen
-                                            name={OPEN_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Open
-                                                    )
-                                            }}
-                                        >
-                                            {renderOpenChannels}
-                                        </Tab.Screen>
-                                        <Tab.Screen
-                                            name={CLOSED_TAB_ROUTE}
-                                            listeners={{
-                                                focus: () =>
-                                                    setChannelsType(
-                                                        ChannelsType.Closed
-                                                    )
-                                            }}
-                                        >
-                                            {renderClosedChannels}
-                                        </Tab.Screen>
+                                        {BackendUtils.supportsPendingChannels() && (
+                                            <Tab.Screen
+                                                name={PENDING_TAB_ROUTE}
+                                                listeners={{
+                                                    focus: () =>
+                                                        setChannelsType(
+                                                            ChannelsType.Pending
+                                                        )
+                                                }}
+                                            >
+                                                {renderPendingChannels}
+                                            </Tab.Screen>
+                                        )}
+                                        {BackendUtils.supportsClosedChannels() && (
+                                            <Tab.Screen
+                                                name={CLOSED_TAB_ROUTE}
+                                                listeners={{
+                                                    focus: () =>
+                                                        setChannelsType(
+                                                            ChannelsType.Closed
+                                                        )
+                                                }}
+                                            >
+                                                {renderClosedChannels}
+                                            </Tab.Screen>
+                                        )}
                                     </Tab.Navigator>
                                 </NavigationContainer>
                             </NavigationIndependentTree>
