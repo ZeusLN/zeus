@@ -26,12 +26,24 @@ interface ShareButtonProps {
     onPress: () => Promise<void>;
     onShareComplete?: () => void;
     onShareGiftLink?: () => void;
+    hideShareQR?: boolean;
     iconContainerStyle?: ViewStyle;
 }
 
 export default class ShareButton extends React.Component<ShareButtonProps> {
     handlePress = async () => {
-        const { onPress, onShareGiftLink } = this.props;
+        const { onPress, onShareGiftLink, hideShareQR } = this.props;
+        if (hideShareQR) {
+            if (onShareGiftLink) {
+                modalStore.toggleShareModal({
+                    onShareText: this.shareText,
+                    onShareGiftLink
+                });
+            } else {
+                await this.shareText();
+            }
+            return;
+        }
         await onPress();
         modalStore.toggleShareModal({
             onShareQR: this.shareQR,

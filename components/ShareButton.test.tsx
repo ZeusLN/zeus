@@ -1,0 +1,115 @@
+import React from 'react';
+
+import { fireEvent, render, screen } from '@testing-library/react-native';
+
+const mockShareOpen = jest.fn((..._args: any[]) => Promise.resolve());
+const mockToggleShareModal = jest.fn();
+
+jest.mock('react-native-qrcode-svg', () => 'QRCode');
+jest.mock('react-native-view-shot', () => ({
+    captureRef: jest.fn(() => Promise.resolve('data:image/png;base64,abc'))
+}));
+jest.mock('react-native-share', () => ({
+    open: (...args: any[]) => mockShareOpen(...args)
+}));
+jest.mock('@rneui/themed', () => {
+    const { Text } = require('react-native');
+    return {
+        Icon: ({ name }: any) => <Text>{name}</Text>
+    };
+});
+jest.mock('./Button', () => {
+    const { Pressable, Text } = require('react-native');
+    return ({ title, onPress }: any) => (
+        <Pressable onPress={onPress}>
+            <Text>{title}</Text>
+        </Pressable>
+    );
+});
+jest.mock('../utils/LocaleUtils', () => ({
+    localeString: (k: string) => k
+}));
+jest.mock('../utils/ThemeUtils', () => ({
+    themeColor: jest.fn(() => '#000')
+}));
+jest.mock('../stores/Stores', () => ({
+    modalStore: {
+        toggleShareModal: (...args: any[]) => mockToggleShareModal(...args)
+    }
+}));
+
+import ShareButton from './ShareButton';
+
+describe('ShareButton', () => {
+    beforeEach(() => {
+        mockShareOpen.mockClear();
+        mockToggleShareModal.mockClear();
+    });
+
+    it('opens ShareModal with QR and Text options by default', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        await render(
+            <ShareButton
+                value="cHNidP8BAOriginalPsbt"
+                qrRef={null}
+                onPress={onPress}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        expect(onPress).toHaveBeenCalledTimes(1);
+        expect(mockToggleShareModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                onShareQR: expect.any(Function),
+                onShareText: expect.any(Function)
+            })
+        );
+    });
+
+    it('shares text directly when hideShareQR is true and there is no gift link', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        await render(
+            <ShareButton
+                value="cHNidP8BAOriginalPsbt"
+                qrRef={null}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        expect(onPress).not.toHaveBeenCalled();
+        expect(mockToggleShareModal).not.toHaveBeenCalled();
+        expect(mockShareOpen).toHaveBeenCalledWith({
+            message: 'cHNidP8BAOriginalPsbt'
+        });
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens ShareModal without QR when hideShareQR is true and gift link is provided', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareGiftLink = jest.fn();
+        await render(
+            <ShareButton
+                value="cashu:tokenPayload"
+                qrRef={null}
+                onPress={onPress}
+                onShareGiftLink={onShareGiftLink}
+                hideShareQR
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        expect(onPress).not.toHaveBeenCalled();
+        expect(mockToggleShareModal).toHaveBeenCalledWith({
+            onShareText: expect.any(Function),
+            onShareGiftLink
+        });
+        expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
+    });
+});
