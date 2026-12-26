@@ -94,6 +94,23 @@ describe('BalanceUtils', () => {
             ).toEqual(25000);
         });
 
+        it('ignores failed transactions such as replaced RBF transactions', () => {
+            const transactions = [
+                {
+                    tx_hash: 'old-replaced-tx',
+                    amount: '50000',
+                    total_fees: '0',
+                    num_confirmations: 0,
+                    status: 'failed'
+                }
+            ];
+            expect(getExternalUnconfirmedBalance(transactions, 50000)).toEqual({
+                amount: 0,
+                txids: [],
+                transactions: []
+            });
+        });
+
         it('handles numeric and Long-like amount fields', () => {
             const longLike = {
                 toString: () => '40000'

@@ -1199,6 +1199,7 @@ export default class LdkNode {
         for (const payment of payments) {
             if (
                 payment.kind.type === 'onchain' &&
+                payment.status !== 'failed' &&
                 payment.kind.txid &&
                 payment.kind.confirmationHeight
             ) {
@@ -1294,9 +1295,12 @@ export default class LdkNode {
         ]);
         const bestBlockHeight = status.currentBestBlock_height;
 
-        // Filter to only on-chain payments
+        // Filter to active/confirmed on-chain payments. Exclude failed entries
+        // (e.g. transactions replaced via RBF or evicted from the mempool) so
+        // they are not shown as pending/unconfirmed or counted as active
+        // deposits.
         const onchainPayments = payments.filter(
-            (p) => p.kind.type === 'onchain'
+            (p) => p.kind.type === 'onchain' && p.status !== 'failed'
         );
 
         return {
