@@ -81,8 +81,10 @@ export default class LND {
                     response.info().status
                 );
             },
-            onError: (_error, reqUrl) => {
-                console.log('Request failed for:', reqUrl);
+            onError: () => {
+                // url carries the node host and route params such as
+                // invoices, so it is not logged
+                console.log('REST request failed:', method);
             }
         });
 
@@ -266,7 +268,7 @@ export default class LND {
         ws.addEventListener('message', (e: any) => {
             // a message was received
             const data = JSON.parse(e.data);
-            console.log('subscribeCustomMessagews message', data);
+            console.log('subscribeCustomMessages ws message');
             if (data.error) {
                 onError(data.error);
             } else {
