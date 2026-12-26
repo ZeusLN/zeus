@@ -3042,12 +3042,14 @@ describe('handleAnything', () => {
             const fetchSpy = jest
                 .spyOn(global, 'fetch')
                 .mockRejectedValue(new Error('DoH'));
+            try {
+                await expect(handleAnything(seedQR)).rejects.toThrow();
 
-            await expect(handleAnything(seedQR)).rejects.toThrow();
-
-            expect(mockBlobUtilFetch).not.toHaveBeenCalled();
-            expect(fetchSpy).not.toHaveBeenCalled();
-            fetchSpy.mockRestore();
+                expect(mockBlobUtilFetch).not.toHaveBeenCalled();
+                expect(fetchSpy).not.toHaveBeenCalled();
+            } finally {
+                fetchSpy.mockRestore();
+            }
         });
     });
 
