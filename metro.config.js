@@ -11,7 +11,13 @@ const defaultConfig = getDefaultConfig(__dirname);
  */
 const config = {
     transformer: {
-        babelTransformerPath: require.resolve('react-native-svg-transformer')
+        babelTransformerPath: require.resolve('react-native-svg-transformer'),
+        getTransformOptions: async () => ({
+            transform: {
+                experimentalImportSupport: false,
+                inlineRequires: true
+            }
+        })
     },
     resolver: {
         assetExts: defaultConfig.resolver.assetExts.filter(
