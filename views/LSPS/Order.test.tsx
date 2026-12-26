@@ -36,6 +36,7 @@ jest.mock('../../stores/NodeInfoStore', () => ({}));
 jest.mock('../../storage', () => ({ getItem: jest.fn() }));
 jest.mock('../../utils/BackendUtils', () => ({
     supportsLSPS1rest: jest.fn(),
+    supportsLSPS7native: jest.fn(),
     supportsLSPScustomMessage: () => true
 }));
 jest.mock('../../utils/ThemeUtils', () => ({ themeColor: () => '#fff' }));
@@ -54,6 +55,7 @@ const orderIn = (order_state: string, order_id = 'order-1') => ({
     result: { order_id, order_state }
 });
 
+// native: an LSPS1 order stored as native, or LSPS7 on LDK Node
 describe.each([
     {
         name: 'LSPS1 native',
@@ -83,23 +85,37 @@ describe.each([
         native: false
     },
     {
-        name: 'LSPS7',
+        name: 'LSPS7 custom message',
         View: LSPS7Order as any,
         slot: 'getExtensionOrderResponse',
         loading: 'loadingLSPS7',
         request: 'lsps7GetOrderCustomMessage',
         rest: false,
         native: false
+    },
+    {
+        name: 'LSPS7 on LDK Node',
+        View: LSPS7Order as any,
+        slot: 'getExtensionOrderResponse',
+        loading: 'loadingLSPS7',
+        request: 'lsps7GetOrderCustomMessage',
+        rest: false,
+        native: true
     }
 ])('$name order screen', ({ View, slot, loading, request, rest, native }) => {
     let store: any;
-    let settle: () => void;
+    let settle: (reply?: any) => void;
     let rejectRequest: (error: Error) => void;
+    // REST and native requests resolve with their reply, custom message
+    // requests with nothing
+    const returnsReply = rest || native;
+    const ownReply = returnsReply ? orderIn('CREATED') : undefined;
 
     beforeEach(() => {
         jest.useFakeTimers();
         jest.spyOn(console, 'log').mockImplementation(() => {});
         (BackendUtils.supportsLSPS1rest as jest.Mock).mockReturnValue(rest);
+        (BackendUtils.supportsLSPS7native as jest.Mock).mockReturnValue(native);
         (Storage.getItem as jest.Mock).mockResolvedValue(
             JSON.stringify([
                 JSON.stringify({ order: orderIn('CREATED'), native })
@@ -114,7 +130,7 @@ describe.each([
         store.updateOrderInStorage = jest.fn();
         store[request] = jest.fn(
             () =>
-                new Promise<void>((resolve, reject) => {
+                new Promise<any>((resolve, reject) => {
                     settle = resolve;
                     rejectRequest = reject;
                 })
@@ -195,6 +211,52 @@ describe.each([
         expect(store.updateOrderInStorage).not.toHaveBeenCalled();
     });
 
+    it('shows and stores the reply the request resolves with when the slot does not get it', async () => {
+        await renderView();
+        await act(async () => settle(orderIn('COMPLETED')));
+
+        expect(screen.getByText('COMPLETED')).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+        expect(store.updateOrderInStorage).toHaveBeenCalledTimes(1);
+        expect(store.updateOrderInStorage).toHaveBeenCalledWith(
+            orderIn('COMPLETED')
+        );
+    });
+
+    it('stores a reply once when the slot and the request both have it', async () => {
+        await renderView();
+        await act(async () => {
+            runInAction(() => (store[slot] = orderIn('COMPLETED')));
+            settle(orderIn('COMPLETED'));
+        });
+
+        expect(screen.getByText('COMPLETED')).toBeTruthy();
+        expect(store.updateOrderInStorage).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows no warning over a resolved reply when a newer request failed', async () => {
+        await renderView();
+        await act(async () => {
+            runInAction(() => {
+                store.error = true;
+                store.error_msg = 'timed out';
+            });
+            settle(orderIn('COMPLETED'));
+        });
+
+        expect(screen.getByText('COMPLETED')).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+    });
+
+    it('ignores a resolved reply for another order', async () => {
+        await renderView();
+        await act(async () => settle(orderIn('COMPLETED', 'order-2')));
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+        expect(store.updateOrderInStorage).not.toHaveBeenCalled();
+    });
+
     it('ignores a reply for another order', async () => {
         await renderView();
         await reply(orderIn('COMPLETED', 'order-2'));
@@ -237,7 +299,7 @@ describe.each([
         await renderView();
         await act(async () => {
             runInAction(() => (store.error_msg = 'timed out'));
-            settle();
+            settle(ownReply);
         });
 
         expect(screen.getByText('CREATED')).toBeTruthy();
@@ -245,6 +307,42 @@ describe.each([
     });
 
     it('shows a generic warning on an error reply without a message', async () => {
+        await renderView();
+        await act(async () => {
+            runInAction(() => (store.error = true));
+            settle();
+        });
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
+    });
+
+    it('shows no warning when an earlier request left an error', async () => {
+        store.error = true;
+        store.error_msg = 'timed out';
+        await renderView();
+        await act(async () => settle(ownReply));
+
+        expect(screen.getByText('CREATED')).toBeTruthy();
+        expect(screen.queryByText(ANY_WARNING)).toBeNull();
+    });
+
+    if (returnsReply) {
+        it('shows a generic warning when a newer request kept the failure out of the store', async () => {
+            store.error = true;
+            store.error_msg = 'timed out';
+            await renderView();
+            // the request resolves with nothing and leaves error unset
+            await act(async () => settle());
+
+            expect(screen.getByText('CREATED')).toBeTruthy();
+            expect(screen.getByText(GENERIC_WARNING)).toBeTruthy();
+        });
+    }
+
+    it("does not show an earlier request's message for this order's error", async () => {
+        store.error = true;
+        store.error_msg = 'timed out';
         await renderView();
         await act(async () => {
             runInAction(() => (store.error = true));
