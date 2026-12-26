@@ -44,7 +44,7 @@ jest.mock('../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
-jest.mock('../../assets/images/SVG/ErrorIcon.svg', () => () => null);
+jest.mock('../../components/ErrorAnimation', () => () => null);
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => () => null);
 
 import { MintPaymentStatus, MultinutPaymentStep } from '../../utils/CashuUtils';

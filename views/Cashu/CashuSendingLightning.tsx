@@ -19,6 +19,7 @@ import Screen from '../../components/Screen';
 import { Row } from '../../components/layout/Row';
 import PaymentSuccessView from '../../components/PaymentSuccessView';
 import PaymentErrorView from '../../components/PaymentErrorView';
+import PendingAnimation from '../../components/PendingAnimation';
 import DonationInfoModal from '../../components/DonationInfoModal';
 import DonationGiftIcon from '../../components/DonationGiftIcon';
 import SendingLoadingView from '../../components/SendingLoadingView';
@@ -36,7 +37,6 @@ import UrlUtils from '../../utils/UrlUtils';
 
 import Storage from '../../storage';
 
-import PendingIcon from '../../assets/images/SVG/PendingIcon.svg';
 import Wordmark from '../../assets/images/SVG/wordmark-black.svg';
 
 import Header from '../../components/Header';
@@ -386,10 +386,7 @@ export default class CashuSendingLightning extends React.Component<
                                         alignItems: 'center'
                                     }}
                                 >
-                                    <PendingIcon
-                                        width={windowSize.width * 0.4}
-                                        height={windowSize.width * 0.4}
-                                    />
+                                    <PendingAnimation />
                                     <Text
                                         style={{
                                             color: themeColor('text'),
