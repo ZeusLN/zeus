@@ -402,6 +402,38 @@ describe('LightningSwipeableRow LNURL errors', () => {
         expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
+    // an ERROR next to a tag is still an error, named by the host the
+    // request went to, whatever host the callback is on
+    it.each([
+        ['payRequest', `http://${ONION}/cb`],
+        ['payRequest', 'https://pay.example/cb'],
+        ['withdrawRequest', `http://${ONION}/cb`],
+        ['withdrawRequest', 'https://pay.example/cb']
+    ])(
+        'alerts an LNURL error with a %s tag and the callback %s',
+        async (tag, callback) => {
+            mockFetch.mockResolvedValue({
+                info: () => ({ status: 200 }),
+                json: () => ({
+                    status: 'ERROR',
+                    reason: 'Claim your refund',
+                    tag,
+                    callback,
+                    k1: 'k1'
+                })
+            });
+
+            const navigation = await tapRowWith({
+                lightning: 'lnurlw://example.com/lnurl'
+            });
+
+            expect(alertedMessage()).toBe(
+                'example.com says: Claim your refund'
+            );
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
+
     // decode-uri-component's `$\`` / `$'` blowup (#4553). The resolve
     // refuses the query before any request; the row shows the same message
     // handleAnything does, not the raw URIError.
@@ -480,9 +512,10 @@ describe('LightningSwipeableRow LNURL requests', () => {
     });
     afterEach(() => alertSpy.mockRestore());
 
-    it('rejects an LNURL error from an onion host named by the request host', async () => {
-        // Pressing the row alerts the rejection (see LNURL errors), so call
-        // the handler directly to check which host it names
+    it('alerts an LNURL error from an onion host named by the request host', async () => {
+        // An onion host's error takes the same path as any other host's.
+        // Pressing the row would alert a rejection the same way (see LNURL
+        // errors), so call the handler directly to check that it resolves
         const { ref, navigation } = await mountRow();
 
         await expect(
@@ -496,8 +529,14 @@ describe('LightningSwipeableRow LNURL requests', () => {
                 },
                 navigation
             )
-        ).rejects.toThrow('abc.onion says: Claim your refund');
-        expect(alertSpy).not.toHaveBeenCalled();
+        ).resolves.toBeUndefined();
+        expect(alertSpy).toHaveBeenCalledWith(
+            'general.error',
+            'abc.onion says: Claim your refund',
+            expect.any(Array),
+            { cancelable: false }
+        );
+        expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
     // the resolve refuses these callbacks too; params handed to the row

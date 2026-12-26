@@ -170,7 +170,8 @@ export const fetchLnurlUrl = async (target: string): Promise<any> => {
  * so the resolve is done here instead. The result has the same shape:
  * decode and network failures resolve to a `status: 'ERROR'` object. It
  * rejects for a refusal by the host policy, and with a URIError for a query
- * string that does not decode.
+ * string that does not decode. Unlike getParams, an answer with
+ * `status: 'ERROR'` is an error whatever its tag.
  */
 export const fetchLnurlParams = async (lnurl: string): Promise<any> => {
     let target: string;
@@ -214,6 +215,18 @@ export const fetchLnurlParams = async (lnurl: string): Promise<any> => {
             throw new Error('(invalid JSON)');
         }
 
+        // An ERROR from the service is an error whatever its tag: with a
+        // payRequest or withdrawRequest tag next to it, the callers would
+        // open that screen. It is named by the host the request went to.
+        if (res?.status === 'ERROR') {
+            return {
+                status: 'ERROR',
+                reason: res.reason,
+                domain: getDomain(target),
+                url: target
+            };
+        }
+
         if (res.callback) {
             res.domain = getDomain(res.callback);
         }
@@ -234,9 +247,6 @@ export const fetchLnurlParams = async (lnurl: string): Promise<any> => {
                         : 0;
                 return res;
             default:
-                if (res.status === 'ERROR') {
-                    return { ...res, domain: getDomain(target), url: target };
-                }
                 throw new Error('unknown tag: ' + res.tag);
         }
     } catch (err: any) {

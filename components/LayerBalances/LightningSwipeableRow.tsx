@@ -154,14 +154,6 @@ export default class LightningSwipeableRow extends Component<
             }
         }
         const lnurlHost = getLnurlHost(params?.url ?? params?.callback);
-        if (
-            params &&
-            params.status === 'ERROR' &&
-            lnurlHost.endsWith('.onion')
-        ) {
-            // TODO handle fetching of params with internal Tor
-            throw new Error(`${lnurlHost} says: ${params.reason}`);
-        }
         switch (params.tag) {
             case 'payRequest':
                 params.lnurlText = lightning;
