@@ -117,6 +117,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },
@@ -139,6 +140,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lndhub',
                     'lightning-node-connect'
                 ]
@@ -149,6 +151,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lndhub',
                     'lightning-node-connect'
                 ]
@@ -159,6 +162,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lndhub',
                     'lightning-node-connect'
                 ]
@@ -173,6 +177,7 @@ const categories: Array<{
                 compatibleImplementations: [
                     'lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },
@@ -182,6 +187,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },
@@ -190,12 +196,13 @@ const categories: Array<{
                 compatibleImplementations: [
                     'lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },
             {
                 name: 'getNewAddress',
-                compatibleImplementations: ['lnd', 'cln-rest']
+                compatibleImplementations: ['lnd', 'cln-rest', 'lnsocket']
             },
             {
                 name: 'listAccounts',
@@ -224,6 +231,7 @@ const categories: Array<{
                     'lnd',
                     'embedded-lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },
@@ -256,6 +264,7 @@ const categories: Array<{
                 compatibleImplementations: [
                     'lnd',
                     'cln-rest',
+                    'lnsocket',
                     'lightning-node-connect'
                 ]
             },

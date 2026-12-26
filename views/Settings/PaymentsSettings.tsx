@@ -299,6 +299,7 @@ export default class PaymentsSettings extends React.Component<
 
                     {(BackendUtils.isLNDBased() ||
                         implementation === 'cln-rest' ||
+                        implementation === 'lnsocket' ||
                         implementation === 'ldk-node') && (
                         <>
                             <Text

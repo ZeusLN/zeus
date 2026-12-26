@@ -227,14 +227,14 @@ export default class CLNRest {
         this.postRequest('/v1/listnodes', { id: data.id }).then((res) => {
             return res;
         });
-    getTransactions = async () => await getChainTransactions();
+    getTransactions = async () => await getChainTransactions(this);
     getChannels = async () => {
         const channels = await this.postRequest('/v1/listpeerchannels');
-        return await listPeerChannels(channels);
+        return await listPeerChannels(channels, this);
     };
     listPeers = async () => {
         const data = await this.postRequest('/v1/listpeers');
-        return (await listPeers(data)).peersWithAliases;
+        return (await listPeers(data, this)).peersWithAliases;
     };
     disconnectPeer = async (pubkey: string) => {
         try {
@@ -810,8 +810,8 @@ export default class CLNRest {
             feebase: data.base_fee_msat,
             feeppm: data.fee_rate
         });
-    getUTXOs = async () => await getChainUTXOs();
-    getSpliceHistory = async () => await getChainSpliceHistory();
+    getUTXOs = async () => await getChainUTXOs(this);
+    getSpliceHistory = async () => await getChainSpliceHistory(this);
     signMessage = (message: string) =>
         this.postRequest('/v1/signmessage', {
             message

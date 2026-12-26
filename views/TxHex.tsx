@@ -93,7 +93,10 @@ export default class TxHex extends React.Component<TxHexProps, TxHexState> {
                 return;
             }
 
-            if (SettingsStore.implementation === 'cln-rest') {
+            if (
+                SettingsStore.implementation === 'cln-rest' ||
+                SettingsStore.implementation === 'lnsocket'
+            ) {
                 const userConfirmed = await new Promise<boolean>((resolve) => {
                     Alert.alert(
                         localeString('views.TxHex.broadcastingViaMempool'),

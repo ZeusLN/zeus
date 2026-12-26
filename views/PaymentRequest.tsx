@@ -413,7 +413,8 @@ export class PaymentRequestView extends React.Component<
             return;
         }
 
-        const isCLightning: boolean = implementation === 'cln-rest';
+        const isCLightning: boolean =
+            implementation === 'cln-rest' || implementation === 'lnsocket';
 
         // handle fee percents that use commas
         const maxFeePercentFormatted = maxFeePercent.replace(/,/g, '.');

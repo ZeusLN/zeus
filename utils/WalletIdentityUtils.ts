@@ -44,6 +44,8 @@ const walletIdentity = (node: any): any[] | null => {
         case 'lnd':
         case 'cln-rest':
             return [node.host, node.port];
+        case 'lnsocket':
+            return [node.pubkey, node.host, node.port];
         case 'embedded-lnd':
             return [node.lndDir || 'lnd'];
         case 'ldk-node':
@@ -97,6 +99,7 @@ const IDENTITY_FIELDS: string[] = [
     'nickname',
     'host',
     'port',
+    'pubkey',
     'url',
     'macaroonHex',
     'rune',

@@ -363,7 +363,10 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                 });
 
                 const currentImplementation = implementation;
-                if (currentImplementation === 'lightning-node-connect') {
+                if (
+                    currentImplementation === 'lightning-node-connect' ||
+                    currentImplementation === 'lnsocket'
+                ) {
                     // Awaited: the outgoing wallet's session must be closed
                     // and its credential writes flushed before the incoming
                     // wallet initializes. A dial still in progress cannot be

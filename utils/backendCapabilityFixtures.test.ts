@@ -30,6 +30,7 @@ jest.mock('../ldknode/LdkNodeInjection', () => ({
 }));
 
 import CLNRest from '../backends/CLNRest';
+import LNSocket from '../backends/LNSocket';
 import EmbeddedLND from '../backends/EmbeddedLND';
 import LdkNode from '../backends/LdkNode';
 import LndHub from '../backends/LndHub';
@@ -59,6 +60,7 @@ const BACKENDS: [string, () => any][] = [
     ['lnd', () => new LND()],
     ['embedded-lnd', () => new EmbeddedLND()],
     ['cln-rest', () => new CLNRest()],
+    ['lnsocket', () => new LNSocket()],
     ['ldk-node', () => new LdkNode()],
     ['lndhub', () => new LndHub()],
     ['nostr-wallet-connect', () => new NostrWalletConnect()]

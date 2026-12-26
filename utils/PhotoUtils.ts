@@ -47,6 +47,7 @@ const IMPLEMENTATION_PRESETS: { [implementation: string]: string[] } = {
     'embedded-lnd': ['lnd'],
     'lightning-node-connect': ['lnd'],
     'cln-rest': ['cln', 'btcpay'],
+    lnsocket: ['cln', 'btcpay'],
     'ldk-node': ['ldk']
 };
 
