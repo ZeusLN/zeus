@@ -152,6 +152,27 @@ export default class RefundSwap extends React.Component<
         ].join(' ');
     };
 
+    // The lockup transaction from the swap host, else from the user's
+    // mempool instance. With Uncooperative refund on, the mempool instance
+    // is asked first: that refund does not need the host, and a request to
+    // a host that is offline has no timeout.
+    findLockupTransaction = async (swapData: Swap): Promise<any> => {
+        const { SwapStore } = this.props;
+        const fromHost = async () => {
+            const lockupTransaction = await SwapStore?.getLockupTransaction(
+                swapData.id,
+                swapData.endpoint
+            );
+            return lockupTransaction?.hex ? lockupTransaction : undefined;
+        };
+        const fromMempool = () =>
+            SwapStore?.getLockupTransactionFromMempool(swapData);
+        if (this.state.uncooperative) {
+            return (await fromMempool()) ?? (await fromHost());
+        }
+        return (await fromHost()) ?? (await fromMempool());
+    };
+
     createRefundTransaction = async (
         swapData: Swap,
         fee: any,
@@ -234,7 +255,7 @@ export default class RefundSwap extends React.Component<
     }
 
     render() {
-        const { navigation, SwapStore, InvoicesStore } = this.props;
+        const { navigation, InvoicesStore } = this.props;
         const {
             fee,
             destinationAddress,
@@ -467,15 +488,25 @@ export default class RefundSwap extends React.Component<
                                 refundStatus: ''
                             });
 
-                            if (!swapData.lockupTransaction) {
-                                swapData.lockupTransaction =
-                                    await SwapStore?.getLockupTransaction(
-                                        swapData.id,
-                                        swapData.endpoint
-                                    );
-                            }
-
                             try {
+                                if (!swapData.lockupTransaction?.hex) {
+                                    swapData.lockupTransaction =
+                                        await this.findLockupTransaction(
+                                            swapData
+                                        );
+                                }
+
+                                // without the lockup hex the native builder
+                                // can only fail, with a raw error (#6190)
+                                if (!swapData.lockupTransaction?.hex) {
+                                    this.setState({
+                                        error: localeString(
+                                            'views.Swaps.lockupTransactionUnavailable'
+                                        )
+                                    });
+                                    return;
+                                }
+
                                 await this.createRefundTransaction(
                                     swapData,
                                     fee,
