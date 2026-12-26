@@ -367,6 +367,7 @@ export default class NostrWalletConnect {
     supportsAddressTypeSelection = () => false;
     supportsNestedSegWit = () => false;
     supportsTaproot = () => false;
+    supportsP2mr = () => false;
     supportsBumpFee = () => false;
     supportsOnchainSendFeeRate = () => false;
     supportsChannelOpenFeeRate = () => false;

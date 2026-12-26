@@ -181,6 +181,8 @@ export default class ChannelsPane extends React.PureComponent<
             return duration(maturity * 10, 'minutes').humanize();
         };
 
+        const supportsP2mr = Boolean(BackendUtils.supportsP2mr?.());
+
         if (channelsType === ChannelsType.Open) {
             return (
                 <TouchableHighlight
@@ -201,6 +203,11 @@ export default class ChannelsPane extends React.PureComponent<
                         sendingCapacity={item.sendingCapacity}
                         largestTotal={largestChannelSats}
                         isBelowReserve={item.isBelowReserve}
+                        channelCryptoType={item.channel_crypto_type}
+                        showSecurityCue={supportsP2mr}
+                        cryptoTypeBadge={item.channelCryptoBadgeLabel}
+                        cryptoTypeColor={item.channelCryptoBadgeColor}
+                        isTruc={item.is_truc}
                     />
                 </TouchableHighlight>
             );
@@ -234,6 +241,11 @@ export default class ChannelsPane extends React.PureComponent<
                                 : undefined
                         }
                         isBelowReserve={closedItem.isBelowReserve}
+                        channelCryptoType={closedItem.channel_crypto_type}
+                        showSecurityCue={supportsP2mr}
+                        cryptoTypeBadge={closedItem.channelCryptoBadgeLabel}
+                        cryptoTypeColor={closedItem.channelCryptoBadgeColor}
+                        isTruc={closedItem.is_truc}
                     />
                 </TouchableHighlight>
             );
@@ -261,6 +273,11 @@ export default class ChannelsPane extends React.PureComponent<
                             : undefined
                     }
                     isBelowReserve={item.isBelowReserve}
+                    channelCryptoType={item.channel_crypto_type}
+                    showSecurityCue={supportsP2mr}
+                    cryptoTypeBadge={item.channelCryptoBadgeLabel}
+                    cryptoTypeColor={item.channelCryptoBadgeColor}
+                    isTruc={item.is_truc}
                     statusSuffix={(() => {
                         // At the required depth the count no longer moves,
                         // so say what the channel waits for instead

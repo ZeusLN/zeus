@@ -37,8 +37,12 @@ import Button from '../../components/Button';
 import LayerBalances from '../../components/LayerBalances';
 import LoadingColumns from '../../components/LoadingColumns';
 import LoadingIndicator from '../../components/LoadingIndicator';
+import P2mrUpgradeModal from '../../components/Modals/P2mrUpgradeModal';
+import QuantumTripwireBanner from '../../components/QuantumTripwireBanner';
+import QuantumTripwireModal from '../../components/Modals/QuantumTripwireModal';
 import Screen from '../../components/Screen';
 import WalletHeader from '../../components/WalletHeader';
+import LdkNode from '../../ldknode/LdkNodeInjection';
 
 import BackendUtils from '../../utils/BackendUtils';
 import {
@@ -73,6 +77,22 @@ import { isBatterySaverEnabled } from '../../utils/BatteryUtils';
 import { fetchLncData } from '../../utils/LncFetchUtils';
 import { IS_BACKED_UP_KEY } from '../../utils/MigrationUtils';
 import { protectedNavigation } from '../../utils/NavigationUtils';
+import {
+    buildP2mrUpgradeTxParams,
+    resolveUpgradeTargetAddressType,
+    shouldShowP2mrUpgradePrompt,
+    summarizeUtxosForP2mrUpgrade
+} from '../../utils/P2mrUpgradeUtils';
+import {
+    fetchQuantumTripwireStatus,
+    getEffectiveTripwireAdvised,
+    getEffectiveTripwireReason,
+    getEffectiveTripwireVersion,
+    getTripwireSettingsDiff,
+    isTripwireEffectiveActive,
+    isTripwireEnabled,
+    mergeTripwireCache
+} from '../../utils/QuantumTripwireUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { restartNeeded } from '../../utils/RestartUtils';
@@ -184,6 +204,11 @@ interface WalletState {
     pendingShareIntent?: ShareIntentPayload;
     isChannelMigrating: boolean;
     embeddedLndPhase?: EmbeddedLndPhase;
+    tripwireModalForceOpen: boolean;
+    tripwireApplying: boolean;
+    p2mrUpgradeLoading: boolean;
+    p2mrUpgradeError: string | null;
+    p2mrUpgradeDismissedSession: boolean;
 }
 
 @inject(
@@ -227,6 +252,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
     // refreshes, and by the second the Lockscreen may be running the wipe,
     // when isWipePending() no longer reports it
     private wipePending = false;
+    private tripwireCheckInFlight = false;
 
     constructor(props: WalletProps) {
         super(props);
@@ -235,7 +261,12 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             initialLoad: true,
             loading: false,
             pendingShareIntent: undefined,
-            isChannelMigrating: false
+            isChannelMigrating: false,
+            tripwireModalForceOpen: false,
+            tripwireApplying: false,
+            p2mrUpgradeLoading: false,
+            p2mrUpgradeError: null,
+            p2mrUpgradeDismissedSession: false
         };
         this.refreshRunner = new WalletRefreshRunner(
             props.SettingsStore,
@@ -880,7 +911,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         ? {
                               nodeId: lspConfig.lsps1Pubkey,
                               address: lspConfig.lsps1Host,
-                              token: lsps1Token || null
+                              token: lsps1Token || null,
+                              ...(lspConfig.lsps1MlkemPubkey
+                                  ? { mlkemPubkey: lspConfig.lsps1MlkemPubkey }
+                                  : {})
                           }
                         : undefined;
 
@@ -898,7 +932,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             | 'mainnet'
                             | 'testnet'
                             | 'signet'
-                            | 'regtest',
+                            | 'regtest'
+                            | 'mutinynet'
+                            | 'shrincsnet',
                         esploraServerUrl: ldkEsploraServer,
                         rgsServerUrl: ldkRgsServer,
                         scorerUrl:
@@ -908,6 +944,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         lsps1Config,
                         trustedPeers0conf: trustedPeers,
                         vssServerUrl: ldkVssServer || DEFAULT_VSS_SERVER,
+                        p2mrDescriptorPolicy:
+                            SettingsStore.ldkP2mrDescriptorPolicy,
+                        p2mrSpendMode:
+                            SettingsStore.settings?.payments?.p2mrSpendMode,
                         skipInit: justCreated,
                         onSyncStart: () => {
                             SettingsStore.ldkNodeSyncing = true;
@@ -937,6 +977,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 console.log('[LDK startup] startLdkNodeWallet returned');
                 SettingsStore.ldkNodeSyncing = false;
                 if (!isCurrent()) return;
+                if (typeof this.checkQuantumTripwire === 'function') {
+                    void this.checkQuantumTripwire();
+                }
                 if (ldkResult?.vssError) {
                     AlertStore.setVssError(ldkResult.vssError);
                 }
@@ -1506,6 +1549,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 console.log('[LDK startup] fetching balance');
                 await BalanceStore.getCombinedBalance();
                 if (!isCurrent()) return;
+                if (BackendUtils.supportsP2mr?.()) {
+                    UTXOsStore.getUTXOs({});
+                }
                 console.log('[LDK startup] polling channels');
                 ChannelsStore.getChannelsWithPolling().then(() => {
                     if (!isCurrent()) return;
@@ -1748,6 +1794,161 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         return this.getSettingsAndNavigate();
     };
 
+    checkQuantumTripwire = async () => {
+        if (this.tripwireCheckInFlight || !BackendUtils.supportsP2mr()) {
+            return;
+        }
+        const { SettingsStore } = this.props;
+        const pq = SettingsStore.settings?.postQuantum;
+        if (!isTripwireEnabled(pq)) {
+            return;
+        }
+        this.tripwireCheckInFlight = true;
+        try {
+            const incoming = await fetchQuantumTripwireStatus({
+                useTor: Boolean(SettingsStore.settings?.embeddedTor)
+            });
+            const merged = mergeTripwireCache(pq?.tripwireLastState, incoming);
+            if (merged) {
+                await SettingsStore.updateSettingsGroup('postQuantum', {
+                    tripwireLastState: merged
+                });
+            }
+        } catch (e) {
+            console.warn('[QuantumTripwire] fetch failed (using cache):', e);
+        } finally {
+            this.tripwireCheckInFlight = false;
+        }
+    };
+
+    handleApplyTripwireRecommended = async () => {
+        const { SettingsStore } = this.props;
+        const advised = getEffectiveTripwireAdvised(
+            SettingsStore.settings?.postQuantum
+        );
+        this.setState({ tripwireApplying: true });
+        try {
+            await SettingsStore.updateSettingsGroup('payments', {
+                p2mrSpendMode: advised.p2mrSpendMode
+            });
+            await SettingsStore.updateSettingsGroup('channels', {
+                pqChannelPolicy: advised.pqChannelPolicy
+            });
+            try {
+                await LdkNode.onchain.setP2mrSpendPath(advised.p2mrSpendMode);
+            } catch (e) {
+                console.warn(
+                    '[QuantumTripwire] failed to update live P2MR spend path:',
+                    e
+                );
+            }
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                addressType: advised.addressType,
+                tripwireDismissedVersion: null
+            });
+            this.setState({ tripwireModalForceOpen: false });
+        } finally {
+            this.setState({ tripwireApplying: false });
+        }
+    };
+
+    handleConfirmKeepTripwireWeakened = async () => {
+        const { SettingsStore } = this.props;
+        const effectiveVersion = getEffectiveTripwireVersion(
+            SettingsStore.settings?.postQuantum
+        );
+        await SettingsStore.updateSettingsGroup('postQuantum', {
+            tripwireDismissedVersion: effectiveVersion
+        });
+        this.setState({ tripwireModalForceOpen: false });
+    };
+
+    handleDismissP2mrUpgradeModal = async () => {
+        const { SettingsStore } = this.props;
+        this.setState({
+            p2mrUpgradeDismissedSession: true,
+            p2mrUpgradeError: null
+        });
+        try {
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                p2mrUpgradePromptDismissed: true
+            });
+        } catch (e) {
+            console.warn('[P2mrUpgrade] failed to persist dismissal:', e);
+        }
+    };
+
+    handleSwitchAddressTypeToP2mr = async () => {
+        const { SettingsStore } = this.props;
+        const pq = SettingsStore.settings?.postQuantum;
+        const targetType = resolveUpgradeTargetAddressType(
+            pq?.addressType,
+            isTripwireEffectiveActive(pq)
+        );
+        this.setState({ p2mrUpgradeLoading: true, p2mrUpgradeError: null });
+        try {
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                addressType: targetType,
+                p2mrUpgradePromptDismissed: true
+            });
+            this.setState({
+                p2mrUpgradeLoading: false,
+                p2mrUpgradeDismissedSession: true
+            });
+        } catch (e: any) {
+            this.setState({
+                p2mrUpgradeLoading: false,
+                p2mrUpgradeError:
+                    e?.message || localeString('views.UTXOs.p2mr.upgradeError')
+            });
+        }
+    };
+
+    handleUpgradeClassicalCoins = async () => {
+        const { SettingsStore, UTXOsStore, navigation } = this.props;
+        const pq = SettingsStore.settings?.postQuantum;
+        const tripwireActive = isTripwireEffectiveActive(pq);
+        const summary = summarizeUtxosForP2mrUpgrade(UTXOsStore.utxos);
+        if (!summary.hasClassicalUtxos) {
+            await this.handleDismissP2mrUpgradeModal();
+            return;
+        }
+        this.setState({ p2mrUpgradeLoading: true, p2mrUpgradeError: null });
+        try {
+            const configured = pq?.addressType;
+            const targetType = resolveUpgradeTargetAddressType(
+                configured,
+                tripwireActive
+            );
+            await SettingsStore.updateSettingsGroup('postQuantum', {
+                ...(configured === '0' ? { addressType: targetType } : {}),
+                p2mrUpgradePromptDismissed: true
+            });
+            const txParams = await buildP2mrUpgradeTxParams({
+                outpoints: summary.classicalOutpoints,
+                amountSats: summary.classicalAmountSats,
+                configuredAddressType: targetType,
+                tripwireActive
+            });
+            this.setState({
+                p2mrUpgradeLoading: false,
+                p2mrUpgradeDismissedSession: true
+            });
+            navigation.navigate('VerifyOnChain', txParams);
+        } catch (e: any) {
+            this.setState({
+                p2mrUpgradeLoading: false,
+                p2mrUpgradeError:
+                    e?.message || localeString('views.UTXOs.p2mr.upgradeError')
+            });
+        }
+    };
+
+    handleReviewCoinsFromUpgradeModal = () => {
+        this.handleDismissP2mrUpgradeModal();
+        this.props.navigation.navigate('CoinControl', { account: 'default' });
+    };
+
     render() {
         const { loading, isChannelMigrating } = this.state;
         const {
@@ -1864,6 +2065,31 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
                     {dataAvailable && !error && !isChannelMigrating && (
                         <>
+                            {BackendUtils.supportsP2mr() &&
+                                isTripwireEffectiveActive(
+                                    settings?.postQuantum
+                                ) &&
+                                getTripwireSettingsDiff({
+                                    addressType:
+                                        settings?.postQuantum?.addressType,
+                                    p2mrSpendMode:
+                                        settings?.payments?.p2mrSpendMode,
+                                    pqChannelPolicy:
+                                        settings?.channels?.pqChannelPolicy,
+                                    advised: getEffectiveTripwireAdvised(
+                                        settings?.postQuantum
+                                    )
+                                }).hasWeakenedSettings && (
+                                    <QuantumTripwireBanner
+                                        testID="wallet-quantum-tripwire-banner"
+                                        hasWeakenedSettings={true}
+                                        onPress={() =>
+                                            this.setState({
+                                                tripwireModalForceOpen: true
+                                            })
+                                        }
+                                    />
+                                )}
                             <LayerBalances
                                 navigation={navigation}
                                 onRefresh={() => this.getSettingsAndNavigate()}
@@ -2231,6 +2457,103 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             )}
                         </Screen>
                     )}
+                {(() => {
+                    if (
+                        !dataAvailable ||
+                        error ||
+                        connecting ||
+                        (loginRequired && !loggedIn) ||
+                        !BackendUtils.supportsP2mr()
+                    ) {
+                        return null;
+                    }
+                    const pqSettings = settings?.postQuantum;
+                    const tripwireActive =
+                        isTripwireEffectiveActive(pqSettings);
+                    let shouldShowTripwireModal = false;
+                    let tripwireDiff: ReturnType<
+                        typeof getTripwireSettingsDiff
+                    > | null = null;
+                    if (tripwireActive) {
+                        const advised = getEffectiveTripwireAdvised(pqSettings);
+                        tripwireDiff = getTripwireSettingsDiff({
+                            addressType: pqSettings?.addressType,
+                            p2mrSpendMode: settings?.payments?.p2mrSpendMode,
+                            pqChannelPolicy:
+                                settings?.channels?.pqChannelPolicy,
+                            advised
+                        });
+                        const effectiveVersion =
+                            getEffectiveTripwireVersion(pqSettings);
+                        const dismissed =
+                            pqSettings?.tripwireDismissedVersion ===
+                            effectiveVersion;
+                        shouldShowTripwireModal =
+                            this.state.tripwireModalForceOpen ||
+                            (tripwireDiff.hasWeakenedSettings && !dismissed);
+                    }
+
+                    if (shouldShowTripwireModal && tripwireDiff) {
+                        return (
+                            <QuantumTripwireModal
+                                isOpen={shouldShowTripwireModal}
+                                reason={getEffectiveTripwireReason(pqSettings)}
+                                rows={tripwireDiff.rows}
+                                applying={this.state.tripwireApplying}
+                                onApplyRecommended={
+                                    this.handleApplyTripwireRecommended
+                                }
+                                onConfirmKeepCurrent={
+                                    this.handleConfirmKeepTripwireWeakened
+                                }
+                                onOpenTripwireSettings={() => {
+                                    this.setState({
+                                        tripwireModalForceOpen: false
+                                    });
+                                    navigation.navigate(
+                                        'QuantumTripwireSettings'
+                                    );
+                                }}
+                            />
+                        );
+                    }
+
+                    const upgradeSummary = summarizeUtxosForP2mrUpgrade(
+                        this.props.UTXOsStore.utxos
+                    );
+                    const shouldShowUpgradeModal = shouldShowP2mrUpgradePrompt({
+                        supportsP2mr: true,
+                        dismissed:
+                            this.state.p2mrUpgradeDismissedSession ||
+                            Boolean(pqSettings?.p2mrUpgradePromptDismissed),
+                        classicalUtxoCount: upgradeSummary.classicalCount,
+                        configuredAddressType: pqSettings?.addressType,
+                        tripwireModalOpen: shouldShowTripwireModal
+                    });
+
+                    if (!shouldShowUpgradeModal) {
+                        return null;
+                    }
+
+                    return (
+                        <P2mrUpgradeModal
+                            isOpen={shouldShowUpgradeModal}
+                            summary={upgradeSummary}
+                            configuredAddressType={pqSettings?.addressType}
+                            tripwireActive={tripwireActive}
+                            loading={this.state.p2mrUpgradeLoading}
+                            errorMessage={this.state.p2mrUpgradeError}
+                            onUpgradeCoins={this.handleUpgradeClassicalCoins}
+                            onSwitchAddressType={
+                                this.handleSwitchAddressTypeToP2mr
+                            }
+                            onReviewCoins={
+                                this.handleReviewCoinsFromUpgradeModal
+                            }
+                            onDismiss={this.handleDismissP2mrUpgradeModal}
+                        />
+                    );
+                })()}
             </View>
         );
     }

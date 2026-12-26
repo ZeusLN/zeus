@@ -24,6 +24,7 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsChannelCoinControl: () => false,
     supportsPendingChannels: () => false,
     supportsSimpleTaprootChannels: () => false,
+    supportsP2mr: jest.fn(() => false),
     isLNDBased: jest.fn(() => true)
 }));
 jest.mock('../utils/handleAnything', () => jest.fn());
@@ -44,6 +45,17 @@ jest.mock('../components/Button', () => 'Button');
 jest.mock('../components/DropdownSetting', () => 'DropdownSetting');
 jest.mock('../components/Accordion', () => 'Accordion');
 jest.mock('../components/Header', () => 'Header');
+jest.mock('../components/ModalBox', () => {
+    const React = require('react');
+    const { View } = require('react-native');
+    return React.forwardRef(({ children }: any, ref: any) => {
+        React.useImperativeHandle(ref, () => ({
+            open: jest.fn(),
+            close: jest.fn()
+        }));
+        return <View>{children}</View>;
+    });
+});
 jest.mock('../components/OnchainFeeInput', () => 'OnchainFeeInput');
 jest.mock('../components/KeyValue', () => 'KeyValue');
 jest.mock('../components/LoadingIndicator', () => 'LoadingIndicator');
@@ -61,6 +73,7 @@ jest.mock('../components/UTXOPicker', () => 'UTXOPicker');
 jest.mock('../components/ToggleButton', () => 'ToggleButton');
 jest.mock('../assets/images/SVG/Scan.svg', () => 'Scan');
 jest.mock('../assets/images/SVG/NFC-alt.svg', () => 'NfcIcon');
+jest.mock('../assets/images/SVG/Caret Right.svg', () => 'CaretRight');
 
 import * as React from 'react';
 import { Alert } from 'react-native';

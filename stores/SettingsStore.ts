@@ -7,6 +7,11 @@ import isEqual from 'lodash/isEqual';
 import omit from 'lodash/omit';
 
 import BackendUtils from '../utils/BackendUtils';
+import {
+    DEFAULT_PQ_CHANNEL_POLICY,
+    PqChannelProtectionTier
+} from '../utils/ChannelCryptoUtils';
+import type { PostQuantumSettingsConfig } from '../utils/QuantumTripwireUtils';
 import { getSupportedBiometryType } from '../utils/BiometricUtils';
 import { keychainSurvivedReinstall } from '../utils/KeychainReinstallUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -21,6 +26,7 @@ import {
     getDefaultRgsServer,
     SupportedNetwork
 } from '../utils/LdkNodeUtils';
+import type { P2mrDescriptorPolicy } from '../ldknode/LdkNode.d';
 
 import Storage, { getRawItem, KEY_PREFIX } from '../storage';
 
@@ -75,6 +81,7 @@ export interface Node {
     ldkRgsServer?: string;
     ldkScorerUrl?: string;
     ldkVssServer?: string;
+    ldkP2mrDescriptorPolicy?: P2mrDescriptorPolicy;
 }
 
 interface PrivacySettings {
@@ -144,6 +151,7 @@ interface PaymentsSettings {
     tapToPayLimit?: number;
     enableDonations?: boolean;
     defaultDonationPercentage?: number;
+    p2mrSpendMode?: 'ecc' | 'p521' | 'shrincs';
 }
 
 interface InvoicesSettings {
@@ -166,6 +174,7 @@ interface ChannelsSettings {
     privateChannel: boolean;
     scidAlias: boolean;
     simpleTaprootChannel: boolean;
+    pqChannelPolicy?: PqChannelProtectionTier;
 }
 
 interface LightningAddressSettings {
@@ -271,18 +280,23 @@ export interface Settings {
     lspMainnet: string;
     lspTestnet: string;
     lspMutinynet: string;
+    lspShrincsnet?: string;
     lspAccessKey: string;
     requestSimpleTaproot: boolean;
     //LSPS1
     lsps1RestMainnet: string;
     lsps1RestTestnet: string;
     lsps1RestMutinynet: string;
+    lsps1RestShrincsnet?: string;
     lsps1PubkeyMainnet: string;
     lsps1PubkeyTestnet: string;
     lsps1PubkeyMutinynet: string;
+    lsps1PubkeyShrincsnet?: string;
     lsps1HostMainnet: string;
     lsps1HostTestnet: string;
     lsps1HostMutinynet: string;
+    lsps1HostShrincsnet?: string;
+    lsps1MlkemPubkeyShrincsnet?: string;
     lsps1Token: string;
     lsps1ShowPurchaseButton?: boolean; // deprecated
     // Swaps
@@ -293,6 +307,7 @@ export interface Settings {
     selectNodeOnStartup: boolean;
     ecash: EcashSettings;
     networking?: NetworkingSettings;
+    postQuantum?: PostQuantumSettingsConfig;
 }
 
 interface NetworkingSettings {
@@ -476,6 +491,11 @@ export const EMBEDDED_NODE_NETWORK_KEYS = [
         key: 'Mutinynet',
         translateKey: 'network.mutinynet',
         value: 'mutinynet'
+    },
+    {
+        key: 'SHRINCSnet (P2MR)',
+        translateKey: 'network.shrincsnet',
+        value: 'shrincsnet'
     }
 ];
 
@@ -1402,11 +1422,21 @@ export const DEFAULT_LSPS1_PUBKEY_MUTINYNET =
     '032ae843e4d7d177f151d021ac8044b0636ec72b1ce3ffcde5c04748db2517ab03';
 export const DEFAULT_LSPS1_HOST_MUTINYNET = '45.79.201.241:9735';
 
+// SHRINCSnet (P2MR + PQ) LSP defaults. Empty until the SHRINCSnet ZLN LSP
+// node is deployed; users can still configure a custom SHRINCSnet LSP without
+// colliding with Mainnet settings.
+export const DEFAULT_LSP_SHRINCSNET = '';
+export const DEFAULT_LSPS1_REST_SHRINCSNET = '';
+export const DEFAULT_LSPS1_PUBKEY_SHRINCSNET = '';
+export const DEFAULT_LSPS1_HOST_SHRINCSNET = '';
+export const DEFAULT_LSPS1_MLKEM_PUBKEY_SHRINCSNET = '';
+
 export type LspNetwork =
     | string
     | {
           isMutinynet: boolean;
           isTestNet: boolean;
+          isShrincsnet?: boolean;
           isRegTest?: boolean;
           isSigNet?: boolean;
       };
@@ -1414,13 +1444,16 @@ export type LspNetwork =
 /**
  * Select LSP config values for a given network.
  * Accepts either a network string
- * ('mainnet'|'testnet'|'signet'|'regtest'|'mutinynet') or NodeInfo-style
- * flags ({ isMutinynet, isTestNet, isRegTest, isSigNet }).
+ * ('mainnet'|'testnet'|'signet'|'regtest'|'mutinynet'|'shrincsnet') or
+ * NodeInfo-style flags ({ isMutinynet, isShrincsnet, isTestNet, isRegTest, isSigNet }).
  *
- * ZEUS runs no LSP on regtest or on a signet other than Mutinynet, so those
- * networks have no defaults: every value is empty unless the user changed
- * the mainnet setting, which these networks share, from its default (for
- * example to a local test LSP). Callers treat an empty value as "no LSP",
+ * SHRINCSnet has dedicated settings keys (isolated from Mainnet) plus an
+ * optional ML-KEM-768 public key for PQNoise connections.
+ *
+ * ZEUS runs no LSP on regtest or on a signet other than Mutinynet/SHRINCSnet,
+ * so those networks have no defaults: every value is empty unless the user
+ * changed the mainnet setting, which these networks share, from its default
+ * (for example to a local test LSP). Callers treat an empty value as "no LSP",
  * so a regtest or signet node is not sent to the mainnet LSP (#5681).
  */
 export function getLspConfigForNetwork(
@@ -1431,6 +1464,7 @@ export function getLspConfigForNetwork(
     lsps1Rest: string;
     lsps1Pubkey: string;
     lsps1Host: string;
+    lsps1MlkemPubkey?: string;
     defaultPubkey: string;
     defaultFlowHost: string;
     defaultLsps1Rest: string;
@@ -1440,9 +1474,14 @@ export function getLspConfigForNetwork(
         typeof network === 'string'
             ? network === 'mutinynet'
             : network.isMutinynet;
+    const isShrincsnet =
+        typeof network === 'string'
+            ? network === 'shrincsnet'
+            : !!network.isShrincsnet;
     const isTestnet =
         typeof network === 'string' ? network === 'testnet' : network.isTestNet;
-    // LDK Node sets isSigNet on Mutinynet too, which is handled first below
+    // LDK Node sets isSigNet on Mutinynet and SHRINCSnet too, which are
+    // handled before hasNoLsp below
     const hasNoLsp =
         typeof network === 'string'
             ? network === 'regtest' || network === 'signet'
@@ -1461,6 +1500,25 @@ export function getLspConfigForNetwork(
             defaultFlowHost: DEFAULT_LSP_MUTINYNET,
             defaultLsps1Rest: DEFAULT_LSPS1_REST_MUTINYNET,
             defaultLsps1Host: DEFAULT_LSPS1_HOST_MUTINYNET
+        };
+    }
+    if (isShrincsnet) {
+        return {
+            flowHost: settings.lspShrincsnet || DEFAULT_LSP_SHRINCSNET,
+            lsps1Rest:
+                settings.lsps1RestShrincsnet || DEFAULT_LSPS1_REST_SHRINCSNET,
+            lsps1Pubkey:
+                settings.lsps1PubkeyShrincsnet ||
+                DEFAULT_LSPS1_PUBKEY_SHRINCSNET,
+            lsps1Host:
+                settings.lsps1HostShrincsnet || DEFAULT_LSPS1_HOST_SHRINCSNET,
+            lsps1MlkemPubkey:
+                settings.lsps1MlkemPubkeyShrincsnet ||
+                DEFAULT_LSPS1_MLKEM_PUBKEY_SHRINCSNET,
+            defaultPubkey: DEFAULT_LSPS1_PUBKEY_SHRINCSNET,
+            defaultFlowHost: DEFAULT_LSP_SHRINCSNET,
+            defaultLsps1Rest: DEFAULT_LSPS1_REST_SHRINCSNET,
+            defaultLsps1Host: DEFAULT_LSPS1_HOST_SHRINCSNET
         };
     }
     if (isTestnet) {
@@ -1710,7 +1768,8 @@ export const DEFAULT_SETTINGS: Settings = {
         slideToPayThreshold: DEFAULT_SLIDE_TO_PAY_THRESHOLD,
         tapToPayLimit: DEFAULT_TAP_TO_PAY_LIMIT,
         enableDonations: false,
-        defaultDonationPercentage: 5
+        defaultDonationPercentage: 5,
+        p2mrSpendMode: 'ecc'
     },
     invoices: {
         addressType: '0',
@@ -1730,7 +1789,8 @@ export const DEFAULT_SETTINGS: Settings = {
         min_confs: 1,
         privateChannel: true,
         scidAlias: true,
-        simpleTaprootChannel: false
+        simpleTaprootChannel: false,
+        pqChannelPolicy: DEFAULT_PQ_CHANNEL_POLICY
     },
     supportedBiometryType: undefined,
     isBiometryEnabled: false,
@@ -1769,18 +1829,23 @@ export const DEFAULT_SETTINGS: Settings = {
     lspMainnet: DEFAULT_LSP_MAINNET,
     lspTestnet: DEFAULT_LSP_TESTNET,
     lspMutinynet: DEFAULT_LSP_MUTINYNET,
+    lspShrincsnet: DEFAULT_LSP_SHRINCSNET,
     lspAccessKey: '',
     requestSimpleTaproot: false,
     //lsps1
     lsps1RestMainnet: DEFAULT_LSPS1_REST_MAINNET,
     lsps1RestTestnet: DEFAULT_LSPS1_REST_TESTNET,
     lsps1RestMutinynet: DEFAULT_LSPS1_REST_MUTINYNET,
+    lsps1RestShrincsnet: DEFAULT_LSPS1_REST_SHRINCSNET,
     lsps1PubkeyMainnet: DEFAULT_LSPS1_PUBKEY_MAINNET,
     lsps1PubkeyTestnet: DEFAULT_LSPS1_PUBKEY_TESTNET,
     lsps1PubkeyMutinynet: DEFAULT_LSPS1_PUBKEY_MUTINYNET,
+    lsps1PubkeyShrincsnet: DEFAULT_LSPS1_PUBKEY_SHRINCSNET,
     lsps1HostMainnet: DEFAULT_LSPS1_HOST_MAINNET,
     lsps1HostTestnet: DEFAULT_LSPS1_HOST_TESTNET,
     lsps1HostMutinynet: DEFAULT_LSPS1_HOST_MUTINYNET,
+    lsps1HostShrincsnet: DEFAULT_LSPS1_HOST_SHRINCSNET,
+    lsps1MlkemPubkeyShrincsnet: DEFAULT_LSPS1_MLKEM_PUBKEY_SHRINCSNET,
     lsps1Token: '',
     //swaps
     swaps: {
@@ -1816,6 +1881,14 @@ export const DEFAULT_SETTINGS: Settings = {
     networking: {
         disableOfflineCheck: false
     },
+    postQuantum: {
+        addressType: '5',
+        p2mrUpgradePromptDismissed: false,
+        tripwireEnabled: true,
+        tripwireSimulatedActive: false,
+        tripwireLastState: null,
+        tripwireDismissedVersion: null
+    },
     selectNodeOnStartup: false
 };
 
@@ -1831,7 +1904,8 @@ const REFRESH_EXEMPT_SETTINGS: Array<keyof Settings> = [
     'resetExpressGraphSyncOnStartup',
     'rescan',
     'recovery',
-    'recoveryWalletDirs'
+    'recoveryWalletDirs',
+    'postQuantum'
 ];
 
 export interface SettingsWriteOptions {
@@ -1935,6 +2009,7 @@ export default class SettingsStore {
     @observable public ldkRgsServer?: string;
     @observable public ldkScorerUrl?: string;
     @observable public ldkVssServer?: string;
+    @observable public ldkP2mrDescriptorPolicy?: P2mrDescriptorPolicy;
     @observable public ldkNodeStarted: boolean = false;
     @observable public ldkNodeSyncing: boolean = false;
     @observable public isChannelMigrating: boolean = false;
@@ -2205,6 +2280,7 @@ export default class SettingsStore {
                 );
             this.ldkScorerUrl = node.ldkScorerUrl ?? DEFAULT_SCORER_URL;
             this.ldkVssServer = node.ldkVssServer || DEFAULT_VSS_SERVER;
+            this.ldkP2mrDescriptorPolicy = node.ldkP2mrDescriptorPolicy;
             // NWC
             this.nostrWalletConnectUrl = node.nostrWalletConnectUrl;
         } else {
@@ -2220,6 +2296,7 @@ export default class SettingsStore {
             this.ldkRgsServer = undefined;
             this.ldkScorerUrl = undefined;
             this.ldkVssServer = undefined;
+            this.ldkP2mrDescriptorPolicy = undefined;
         }
     };
 

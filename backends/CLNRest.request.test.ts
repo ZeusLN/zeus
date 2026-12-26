@@ -1325,6 +1325,7 @@ describe('CLNRest capability flags', () => {
         supportsAddressTypeSelection: true,
         supportsNestedSegWit: false,
         supportsTaproot: true,
+        supportsP2mr: false,
         supportsBumpFee: false,
         supportsOnchainSendFeeRate: true,
         supportsChannelOpenFeeRate: true,

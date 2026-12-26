@@ -11,9 +11,13 @@ import Amount from '../components/Amount';
 import AmountInput from '../components/AmountInput';
 import Text from '../components/Text';
 import Button from '../components/Button';
+import ChannelProtectionSelector, {
+    getChannelProtectionOptionMeta
+} from '../components/Channels/ChannelProtectionSelector';
 import DropdownSetting from '../components/DropdownSetting';
 import Accordion from '../components/Accordion';
 import Header from '../components/Header';
+import ModalBox from '../components/ModalBox';
 import OnchainFeeInput from '../components/OnchainFeeInput';
 import KeyValue from '../components/KeyValue';
 import LoadingIndicator from '../components/LoadingIndicator';
@@ -31,6 +35,11 @@ import showHandleAnythingError from '../utils/showHandleAnythingError';
 import { scanNfcTag } from '../utils/NFCUtils';
 import NodeUriUtils from '../utils/NodeUriUtils';
 import BackendUtils from '../utils/BackendUtils';
+import {
+    DEFAULT_PQ_CHANNEL_POLICY,
+    PqChannelProtectionTier,
+    normalizePqChannelPolicy
+} from '../utils/ChannelCryptoUtils';
 import OpenChannelUtils from '../utils/OpenChannelUtils';
 import ValidationUtils from '../utils/ValidationUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -53,7 +62,13 @@ import { AdditionalChannel } from '../models/OpenChannelRequest';
 
 import Scan from '../assets/images/SVG/Scan.svg';
 import NfcIcon from '../assets/images/SVG/NFC-alt.svg';
+import CaretRight from '../assets/images/SVG/Caret Right.svg';
 import ToggleButton from '../components/ToggleButton';
+import WeakenedSettingConfirmModal from '../components/Modals/WeakenedSettingConfirmModal';
+import {
+    isChannelPolicyWeakened,
+    isTripwireEffectiveActive
+} from '../utils/QuantumTripwireUtils';
 
 interface OpenChannelProps {
     exitSetup: any;
@@ -82,6 +97,8 @@ interface OpenChannelState {
     scidAlias: boolean;
     close_address: string;
     simpleTaprootChannel: boolean;
+    pqChannelPolicy: PqChannelProtectionTier;
+    pendingWeakenedPqPolicy: PqChannelProtectionTier | null;
     host: string;
     suggestImport: string;
     utxos: Array<string>;
@@ -127,6 +144,11 @@ export default class OpenChannel extends React.Component<
             privateChannel: true,
             scidAlias: true,
             simpleTaprootChannel: false,
+            pqChannelPolicy: normalizePqChannelPolicy(
+                props.SettingsStore?.settings?.channels?.pqChannelPolicy ??
+                    DEFAULT_PQ_CHANNEL_POLICY
+            ),
+            pendingWeakenedPqPolicy: null,
             suggestImport: '',
             utxos: [],
             utxoBalance: 0,
@@ -165,7 +187,10 @@ export default class OpenChannel extends React.Component<
             privateChannel: settings?.channels?.privateChannel ?? true,
             scidAlias: settings?.channels?.scidAlias ?? true,
             simpleTaprootChannel:
-                settings?.channels?.simpleTaprootChannel ?? false
+                settings?.channels?.simpleTaprootChannel ?? false,
+            pqChannelPolicy: normalizePqChannelPolicy(
+                settings?.channels?.pqChannelPolicy
+            )
         });
 
         this.initFromProps(this.props);
@@ -315,6 +340,7 @@ export default class OpenChannel extends React.Component<
     };
 
     private scrollViewRef = React.createRef<ScrollView>();
+    private pqProtectionModalRef = React.createRef<ModalBox>();
 
     render() {
         const {
@@ -1208,6 +1234,145 @@ export default class OpenChannel extends React.Component<
                                         </View>
                                     )}
 
+                                    {BackendUtils.supportsP2mr() &&
+                                        (() => {
+                                            const activeMeta =
+                                                getChannelProtectionOptionMeta(
+                                                    this.state.pqChannelPolicy
+                                                );
+                                            return (
+                                                <View
+                                                    style={{
+                                                        marginTop: 16,
+                                                        marginBottom: 8
+                                                    }}
+                                                >
+                                                    <Text
+                                                        style={{
+                                                            ...styles.text,
+                                                            color: themeColor(
+                                                                'secondaryText'
+                                                            ),
+                                                            marginBottom: 8
+                                                        }}
+                                                    >
+                                                        {localeString(
+                                                            'views.Channels.protection.title'
+                                                        )}
+                                                    </Text>
+                                                    <TouchableOpacity
+                                                        testID="open-channel-protection-card"
+                                                        onPress={() =>
+                                                            this.pqProtectionModalRef.current?.open()
+                                                        }
+                                                        style={{
+                                                            ...styles.protectionCard,
+                                                            backgroundColor:
+                                                                themeColor(
+                                                                    'secondary'
+                                                                ),
+                                                            borderColor:
+                                                                themeColor(
+                                                                    'highlight'
+                                                                )
+                                                        }}
+                                                    >
+                                                        <View
+                                                            style={{ flex: 1 }}
+                                                        >
+                                                            <View
+                                                                style={
+                                                                    styles.protectionTitleRow
+                                                                }
+                                                            >
+                                                                <Text
+                                                                    style={{
+                                                                        ...styles.protectionTitle,
+                                                                        color: themeColor(
+                                                                            'text'
+                                                                        )
+                                                                    }}
+                                                                >
+                                                                    {localeString(
+                                                                        activeMeta.titleKey
+                                                                    )}
+                                                                </Text>
+                                                                {activeMeta.recommended && (
+                                                                    <View
+                                                                        style={{
+                                                                            ...styles.recommendedPill,
+                                                                            borderColor:
+                                                                                themeColor(
+                                                                                    'success'
+                                                                                )
+                                                                        }}
+                                                                    >
+                                                                        <Text
+                                                                            style={{
+                                                                                ...styles.recommendedText,
+                                                                                color: themeColor(
+                                                                                    'success'
+                                                                                )
+                                                                            }}
+                                                                        >
+                                                                            {localeString(
+                                                                                'views.Channels.protection.recommended'
+                                                                            )}
+                                                                        </Text>
+                                                                    </View>
+                                                                )}
+                                                                {activeMeta.discouraged && (
+                                                                    <View
+                                                                        style={{
+                                                                            ...styles.recommendedPill,
+                                                                            borderColor:
+                                                                                themeColor(
+                                                                                    'secondaryText'
+                                                                                ),
+                                                                            backgroundColor:
+                                                                                'rgba(158, 158, 158, 0.14)'
+                                                                        }}
+                                                                    >
+                                                                        <Text
+                                                                            style={{
+                                                                                ...styles.recommendedText,
+                                                                                color: themeColor(
+                                                                                    'secondaryText'
+                                                                                )
+                                                                            }}
+                                                                        >
+                                                                            {localeString(
+                                                                                'views.Settings.PostQuantum.discouragedBadge'
+                                                                            )}
+                                                                        </Text>
+                                                                    </View>
+                                                                )}
+                                                            </View>
+                                                            <Text
+                                                                style={{
+                                                                    ...styles.protectionSub,
+                                                                    color: themeColor(
+                                                                        'secondaryText'
+                                                                    )
+                                                                }}
+                                                            >
+                                                                {localeString(
+                                                                    activeMeta.shortKey
+                                                                )}
+                                                            </Text>
+                                                        </View>
+                                                        <CaretRight
+                                                            width={18}
+                                                            height={18}
+                                                            fill={themeColor(
+                                                                'secondaryText'
+                                                            )}
+                                                        />
+                                                    </TouchableOpacity>
+                                                </View>
+                                            );
+                                        })()}
+
                                     <Accordion
                                         headerLayout="form"
                                         id="open-channel-advanced"
@@ -1464,6 +1629,101 @@ export default class OpenChannel extends React.Component<
                         </View>
                     </ScrollView>
                 )}
+                {BackendUtils.supportsP2mr() && (
+                    <ModalBox
+                        style={{
+                            backgroundColor: themeColor('modalBackground'),
+                            borderTopLeftRadius: 20,
+                            borderTopRightRadius: 20,
+                            height: 580,
+                            paddingLeft: 20,
+                            paddingRight: 20
+                        }}
+                        swipeToClose={true}
+                        backButtonClose={true}
+                        position="bottom"
+                        ref={this.pqProtectionModalRef}
+                    >
+                        <ScrollView
+                            showsVerticalScrollIndicator={false}
+                            contentContainerStyle={{ paddingBottom: 24 }}
+                        >
+                            <Text
+                                style={{
+                                    color: themeColor('text'),
+                                    fontSize: 22,
+                                    fontWeight: 'bold',
+                                    paddingTop: 22,
+                                    paddingBottom: 14
+                                }}
+                            >
+                                {localeString(
+                                    'views.Channels.protection.modalTitle'
+                                )}
+                            </Text>
+                            <ChannelProtectionSelector
+                                value={this.state.pqChannelPolicy}
+                                isPublic={!privateChannel}
+                                showHeader={false}
+                                inModal
+                                tripwireActive={isTripwireEffectiveActive(
+                                    this.props.SettingsStore.settings
+                                        ?.postQuantum
+                                )}
+                                onChange={(nextPolicy) => {
+                                    const tripwireActive =
+                                        isTripwireEffectiveActive(
+                                            this.props.SettingsStore.settings
+                                                ?.postQuantum
+                                        );
+                                    if (
+                                        tripwireActive &&
+                                        isChannelPolicyWeakened(nextPolicy) &&
+                                        this.state.pqChannelPolicy !==
+                                            nextPolicy
+                                    ) {
+                                        this.pqProtectionModalRef.current?.close();
+                                        this.setState({
+                                            pendingWeakenedPqPolicy: nextPolicy
+                                        });
+                                        return;
+                                    }
+                                    this.setState({
+                                        pqChannelPolicy: nextPolicy
+                                    });
+                                    this.pqProtectionModalRef.current?.close();
+                                }}
+                            />
+                        </ScrollView>
+                    </ModalBox>
+                )}
+                <WeakenedSettingConfirmModal
+                    isOpen={this.state.pendingWeakenedPqPolicy !== null}
+                    testID="open-channel-weakened-confirm-modal"
+                    message={
+                        this.state.pendingWeakenedPqPolicy === 'classical'
+                            ? localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelClassicalBody'
+                              )
+                            : localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelBody'
+                              )
+                    }
+                    onCancel={() =>
+                        this.setState({ pendingWeakenedPqPolicy: null })
+                    }
+                    onConfirm={() => {
+                        const nextPolicy = this.state.pendingWeakenedPqPolicy;
+                        if (nextPolicy) {
+                            this.setState({
+                                pendingWeakenedPqPolicy: null,
+                                pqChannelPolicy: nextPolicy
+                            });
+                        } else {
+                            this.setState({ pendingWeakenedPqPolicy: null });
+                        }
+                    }}
+                />
             </Screen>
         );
     }
@@ -1532,5 +1792,38 @@ const styles = StyleSheet.create({
         gap: 15,
         paddingBottom: 15,
         paddingHorizontal: 10
+    },
+    protectionCard: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        borderWidth: 1,
+        borderRadius: 8,
+        padding: 14
+    },
+    protectionTitleRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        flexWrap: 'wrap',
+        marginBottom: 4
+    },
+    protectionTitle: {
+        fontFamily: 'Roboto-Bold',
+        fontSize: 16,
+        marginRight: 8
+    },
+    recommendedPill: {
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 8,
+        paddingVertical: 2,
+        backgroundColor: 'rgba(63, 175, 104, 0.14)'
+    },
+    recommendedText: {
+        fontFamily: 'Roboto-Medium',
+        fontSize: 11
+    },
+    protectionSub: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 13
     }
 });

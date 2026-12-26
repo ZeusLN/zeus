@@ -4,6 +4,11 @@ import { observable, computed } from 'mobx';
 import BaseModel from './BaseModel';
 import { lnrpc } from '../proto/lightning';
 import { formatNonZeroScid, formatScid } from '../utils/ScidUtils';
+import type { ChannelCryptoType } from '../ldknode/LdkNode.d';
+import {
+    getChannelCryptoDisplay,
+    isPostQuantumChannelType
+} from '../utils/ChannelCryptoUtils';
 
 interface HTLC {
     hash_lock: string;
@@ -77,9 +82,41 @@ export default class Channel extends BaseModel {
     // LDK: provides direct counts instead of height-based fields
     declare confirmations?: number;
     declare confirmations_required?: number;
+    // LDK PQ / Hashstone channel metadata (M2-M5)
+    declare channel_crypto_type?: ChannelCryptoType;
+    declare is_truc?: boolean;
+    declare funding_gen?: number;
+    declare shrincs_funding_remaining?: number;
 
     // enrichments
     declare displayName?: string;
+
+    @computed
+    public get isPostQuantum(): boolean {
+        return isPostQuantumChannelType(this.channel_crypto_type);
+    }
+
+    @computed
+    public get channelCryptoBadgeLabel(): string | null {
+        return (
+            getChannelCryptoDisplay(this.channel_crypto_type)?.shortBadge ??
+            null
+        );
+    }
+
+    @computed
+    public get channelCryptoBadgeColor(): string | null {
+        const display = getChannelCryptoDisplay(this.channel_crypto_type);
+        return display?.shortBadge ? display.accentColor : null;
+    }
+
+    @computed
+    public get channelCryptoDetailLabel(): string | null {
+        return (
+            getChannelCryptoDisplay(this.channel_crypto_type)?.detailLabel ??
+            null
+        );
+    }
 
     public getConfirmations(currentBlockHeight?: number): {
         current: number;

@@ -76,6 +76,7 @@ import Scan from '../../assets/images/SVG/Scan.svg';
 import AddIcon from '../../assets/images/SVG/Add.svg';
 
 import { getPhoto } from '../../utils/PhotoUtils';
+import type { P2mrDescriptorPolicy } from '../../ldknode/LdkNode.d';
 import { addRecoveryWallet } from '../../utils/WalletRecoveryUtils';
 import {
     isSameStoredConfig,
@@ -176,6 +177,7 @@ interface WalletConfigurationState {
     ldkVssServer?: string;
     ldkVssServerSelected: string;
     ldkVssServerCustom: string;
+    ldkP2mrDescriptorPolicy: P2mrDescriptorPolicy;
     ldkNodeInitialized?: boolean;
     // NWC
     nostrWalletConnectUrl: string;
@@ -273,6 +275,7 @@ export default class WalletConfiguration extends React.Component<
         ldkVssServer: DEFAULT_VSS_SERVER,
         ldkVssServerSelected: DEFAULT_VSS_SERVER,
         ldkVssServerCustom: '',
+        ldkP2mrDescriptorPolicy: 'double_protection',
         ldkNodeInitialized: false,
         // NWC
         nostrWalletConnectUrl: '',
@@ -559,6 +562,7 @@ export default class WalletConfiguration extends React.Component<
                 ldkRgsServer,
                 ldkScorerUrl,
                 ldkVssServer,
+                ldkP2mrDescriptorPolicy,
                 // NWC
                 nostrWalletConnectUrl
             } = node as any;
@@ -605,6 +609,8 @@ export default class WalletConfiguration extends React.Component<
                 ldkRgsServer,
                 ldkScorerUrl,
                 ldkVssServer,
+                ldkP2mrDescriptorPolicy:
+                    ldkP2mrDescriptorPolicy || 'double_protection',
                 ldkNodeInitialized: !!ldkMnemonic,
                 // NWC
                 nostrWalletConnectUrl
@@ -1562,7 +1568,13 @@ export default class WalletConfiguration extends React.Component<
         network: string
     ) => {
         const { SettingsStore, navigation } = this.props;
-        const { nickname, photo, ldkPassphrase, ldkVssServer } = this.state;
+        const {
+            nickname,
+            photo,
+            ldkPassphrase,
+            ldkVssServer,
+            ldkP2mrDescriptorPolicy
+        } = this.state;
         const { setConnectingStatus, updateSettings } = SettingsStore;
 
         const node = {
@@ -1578,7 +1590,8 @@ export default class WalletConfiguration extends React.Component<
             ),
             ldkRgsServer: getDefaultRgsServer(network as SupportedNetwork),
             ldkScorerUrl: DEFAULT_SCORER_URL,
-            ldkVssServer: ldkVssServer || DEFAULT_VSS_SERVER
+            ldkVssServer: ldkVssServer || DEFAULT_VSS_SERVER,
+            ...(network === 'shrincsnet' ? { ldkP2mrDescriptorPolicy } : {})
         };
 
         let nodes: any[] = [];
@@ -1627,12 +1640,7 @@ export default class WalletConfiguration extends React.Component<
             await stopLdkNode();
 
             const ldkNodeDir = uuidv4();
-            const networkType = network as
-                | 'mainnet'
-                | 'testnet'
-                | 'signet'
-                | 'regtest'
-                | 'mutinynet';
+            const networkType = network as SupportedNetwork;
 
             // Get LSPS1 config from settings based on network
             const { SettingsStore } = this.props;
@@ -1667,6 +1675,10 @@ export default class WalletConfiguration extends React.Component<
                 lsps1Config,
                 trustedPeers0conf: trustedPeers,
                 vssServerUrl: ldkVssServer || DEFAULT_VSS_SERVER,
+                p2mrDescriptorPolicy:
+                    networkType === 'shrincsnet'
+                        ? this.state.ldkP2mrDescriptorPolicy
+                        : undefined,
                 // If an existing seed is being imported, this is a restore:
                 // a VSS failure must not silently produce an empty wallet
                 failOnVssError: !!ldkMnemonic
@@ -2239,7 +2251,9 @@ export default class WalletConfiguration extends React.Component<
                                                 }}
                                                 values={EMBEDDED_NODE_NETWORK_KEYS.filter(
                                                     (k) =>
-                                                        k.value !== 'mutinynet'
+                                                        k.value !==
+                                                            'mutinynet' &&
+                                                        k.value !== 'shrincsnet'
                                                 )}
                                             />
                                         )}

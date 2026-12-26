@@ -4,16 +4,26 @@ import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../components/Header';
+import ChannelProtectionSelector from '../../components/Channels/ChannelProtectionSelector';
 import Screen from '../../components/Screen';
 import Switch from '../../components/Switch';
 import Text from '../../components/Text';
 import TextInput from '../../components/TextInput';
+import WeakenedSettingConfirmModal from '../../components/Modals/WeakenedSettingConfirmModal';
 
 import SettingsStore from '../../stores/SettingsStore';
 
 import BackendUtils from '../../utils/BackendUtils';
+import {
+    PqChannelProtectionTier,
+    normalizePqChannelPolicy
+} from '../../utils/ChannelCryptoUtils';
 import OpenChannelUtils from '../../utils/OpenChannelUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    isChannelPolicyWeakened,
+    isTripwireEffectiveActive
+} from '../../utils/QuantumTripwireUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
 interface ChannelsSettingsProps {
@@ -26,6 +36,8 @@ interface ChannelsSettingsState {
     privateChannel: boolean;
     scidAlias: boolean;
     simpleTaprootChannel: boolean;
+    pqChannelPolicy: PqChannelProtectionTier;
+    pendingWeakenedPolicy: PqChannelProtectionTier | null;
 }
 
 const stateFromSettings = (settings: any): ChannelsSettingsState => {
@@ -34,7 +46,9 @@ const stateFromSettings = (settings: any): ChannelsSettingsState => {
         min_confs: channels?.min_confs ?? 1,
         privateChannel: channels?.privateChannel ?? true,
         scidAlias: channels?.scidAlias ?? true,
-        simpleTaprootChannel: channels?.simpleTaprootChannel ?? false
+        simpleTaprootChannel: channels?.simpleTaprootChannel ?? false,
+        pqChannelPolicy: normalizePqChannelPolicy(channels?.pqChannelPolicy),
+        pendingWeakenedPolicy: null
     };
 };
 
@@ -70,8 +84,13 @@ export default class ChannelsSettings extends React.Component<
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const { min_confs, privateChannel, scidAlias, simpleTaprootChannel } =
-            this.state;
+        const {
+            min_confs,
+            privateChannel,
+            scidAlias,
+            simpleTaprootChannel,
+            pqChannelPolicy
+        } = this.state;
         const { updateSettingsGroup } = SettingsStore;
 
         return (
@@ -234,7 +253,68 @@ export default class ChannelsSettings extends React.Component<
                             </View>
                         </View>
                     )}
+                    {BackendUtils.supportsP2mr() && (
+                        <View style={{ marginTop: 24, paddingBottom: 32 }}>
+                            <ChannelProtectionSelector
+                                value={pqChannelPolicy}
+                                isPublic={!privateChannel}
+                                tripwireActive={isTripwireEffectiveActive(
+                                    SettingsStore.settings?.postQuantum
+                                )}
+                                onChange={async (
+                                    nextPolicy: PqChannelProtectionTier
+                                ) => {
+                                    const tripwireActive =
+                                        isTripwireEffectiveActive(
+                                            SettingsStore.settings?.postQuantum
+                                        );
+                                    if (
+                                        tripwireActive &&
+                                        isChannelPolicyWeakened(nextPolicy) &&
+                                        pqChannelPolicy !== nextPolicy
+                                    ) {
+                                        this.setState({
+                                            pendingWeakenedPolicy: nextPolicy
+                                        });
+                                        return;
+                                    }
+                                    this.setState({
+                                        pqChannelPolicy: nextPolicy
+                                    });
+                                    await updateSettingsGroup('channels', {
+                                        pqChannelPolicy: nextPolicy
+                                    });
+                                }}
+                            />
+                        </View>
+                    )}
                 </ScrollView>
+                <WeakenedSettingConfirmModal
+                    isOpen={this.state.pendingWeakenedPolicy !== null}
+                    testID="channel-policy-weakened-confirm-modal"
+                    message={
+                        this.state.pendingWeakenedPolicy === 'classical'
+                            ? localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelClassicalBody'
+                              )
+                            : localeString(
+                                  'views.Settings.PostQuantum.tripwire.weakenedChannelBody'
+                              )
+                    }
+                    onCancel={() =>
+                        this.setState({ pendingWeakenedPolicy: null })
+                    }
+                    onConfirm={async () => {
+                        const nextPolicy = this.state.pendingWeakenedPolicy;
+                        this.setState({ pendingWeakenedPolicy: null });
+                        if (nextPolicy) {
+                            this.setState({ pqChannelPolicy: nextPolicy });
+                            await updateSettingsGroup('channels', {
+                                pqChannelPolicy: nextPolicy
+                            });
+                        }
+                    }}
+                />
             </Screen>
         );
     }

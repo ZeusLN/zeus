@@ -9,6 +9,7 @@ import {
     TouchableOpacity
 } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
+import { Icon } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { reaction } from 'mobx';
 
@@ -17,9 +18,11 @@ import Amount from './Amount';
 import Button from '../components/Button';
 import LoadingIndicator from './LoadingIndicator';
 import ModalBox from './ModalBox';
+import { resolveSecurityCueColor } from './SecurityStrengthIndicator';
 
 import BackendUtils from '../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
+import { getUtxoProtectionStatus } from '../utils/P2mrUpgradeUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import UTXOsStore from '../stores/UTXOsStore';
@@ -240,6 +243,14 @@ export default class UTXOPicker extends React.Component<
         const message = this.state.utxoLabels[key];
 
         const selected = selectedSet.has(key);
+        const supportsP2mr = Boolean(BackendUtils.supportsP2mr?.());
+        const protection =
+            supportsP2mr && item.address
+                ? getUtxoProtectionStatus(item.address, false)
+                : null;
+        const badgeColor = protection
+            ? resolveSecurityCueColor(protection.tone)
+            : undefined;
 
         return (
             <TouchableOpacity
@@ -281,6 +292,31 @@ export default class UTXOPicker extends React.Component<
                         sensitive={true}
                         color={selected ? 'highlight' : 'secondaryText'}
                     />
+                    {protection && (
+                        <View style={styles.protectionTag}>
+                            <Icon
+                                name={protection.iconName}
+                                type="material"
+                                size={13}
+                                color={badgeColor}
+                                containerStyle={styles.protectionTagIcon}
+                            />
+                            <Text
+                                style={[
+                                    styles.protectionTagText,
+                                    { color: badgeColor }
+                                ]}
+                            >
+                                {protection.isP2mr
+                                    ? localeString(protection.badgeLabelKey)
+                                    : `${
+                                          protection.addressTypeLabel
+                                      } · ${localeString(
+                                          protection.badgeLabelKey
+                                      )}`}
+                            </Text>
+                        </View>
+                    )}
                 </View>
                 {message ? (
                     <Text
@@ -689,8 +725,23 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular'
     },
     utxoAmountLine: {
-        alignSelf: 'flex-start',
+        width: '100%',
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
         marginTop: 2
+    },
+    protectionTag: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginLeft: 8
+    },
+    protectionTagIcon: {
+        marginRight: 3
+    },
+    protectionTagText: {
+        fontFamily: 'Roboto-Medium',
+        fontSize: 11
     },
     utxoLabel: {
         fontFamily: 'Roboto-Regular',

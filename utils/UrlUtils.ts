@@ -22,6 +22,7 @@ const withScheme = (host: string): string =>
  */
 const getMempoolApiUrl = (nodeInfo: {
     isMutinynet: boolean;
+    isShrincsnet?: boolean;
     isTestNet: boolean;
     isTestNet4?: boolean;
     isSigNet?: boolean;
@@ -45,8 +46,9 @@ const getMempoolApiUrl = (nodeInfo: {
         );
         return `${host}/api`;
     }
-    // LDK Node sets isSigNet on Mutinynet too, so Mutinynet must be checked first
+    // LDK Node sets isSigNet on Mutinynet and SHRINCSnet too, so check them first
     if (nodeInfo.isMutinynet) return 'https://mutinynet.com/api';
+    if (nodeInfo.isShrincsnet) return 'https://mempool.shrincsnet.com/api';
     // electrs.zeusln.com is mainnet-only; signet, testnet4 and testnet3 use
     // mempool.space
     if (nodeInfo.isSigNet) return 'https://mempool.space/signet/api';
@@ -81,6 +83,7 @@ const mempoolServesNetwork = (nodeInfo: {
  */
 const getMempoolInstanceHost = (nodeInfo: {
     isMutinynet: boolean;
+    isShrincsnet?: boolean;
     isTestNet: boolean;
     isTestNet4?: boolean;
     isSigNet?: boolean;
@@ -100,22 +103,26 @@ const goToBlockExplorer = (
     const { settings } = settingsStore;
     const { privacy } = settings;
     const custom = privacy && privacy.defaultBlockExplorer === 'Custom';
-    const { isMutinynet, isSigNet, isTestNet4 } = nodeInfoStore.nodeInfo;
+    const { isMutinynet, isShrincsnet, isSigNet, isTestNet4 } =
+        nodeInfoStore.nodeInfo;
     const host =
         custom && privacy.customBlockExplorer
             ? privacy.customBlockExplorer
             : isMutinynet
             ? 'mutinynet.com'
+            : isShrincsnet
+            ? 'mempool.shrincsnet.com'
             : (privacy && privacy.defaultBlockExplorer) || 'mempool.space';
-    const network = isMutinynet
-        ? ''
-        : isSigNet
-        ? 'signet/'
-        : isTestNet4
-        ? 'testnet4/'
-        : nodeInfoStore.nodeInfo.isTestNet || testnet
-        ? 'testnet/'
-        : '';
+    const network =
+        isMutinynet || isShrincsnet
+            ? ''
+            : isSigNet
+            ? 'signet/'
+            : isTestNet4
+            ? 'testnet4/'
+            : nodeInfoStore.nodeInfo.isTestNet || testnet
+            ? 'testnet/'
+            : '';
 
     // Read the convention hint off the raw host, before it is stripped below.
     // Currently '...#mempool.space' is the only meaningful hint: it tells us

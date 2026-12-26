@@ -1,4 +1,5 @@
 import BaseModel from './BaseModel';
+import type { PqChannelProtectionTier } from '../utils/ChannelCryptoUtils';
 
 export interface AdditionalChannel {
     node_pubkey_string: string;
@@ -27,6 +28,7 @@ export default class OpenChannelRequest extends BaseModel {
     public declare privateChannel?: boolean;
     public declare scidAlias?: boolean;
     public declare simpleTaprootChannel?: boolean;
+    public declare pqChannelPolicy?: PqChannelProtectionTier;
     public declare fundMax?: boolean;
     public declare close_address?: string;
     // note-to-self lnd stores with the channel (lnd 0.17+)

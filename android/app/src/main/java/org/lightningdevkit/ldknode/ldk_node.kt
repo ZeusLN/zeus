@@ -1499,9 +1499,21 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
+    fun uniffi_ldk_node_fn_method_builder_set_p2mr_wallet(
+        `ptr`: Pointer,
+        `config`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
     fun uniffi_ldk_node_fn_method_builder_set_pathfinding_scores_source(
         `ptr`: Pointer,
         `url`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
+    fun uniffi_ldk_node_fn_method_builder_set_pq_p2p_config(
+        `ptr`: Pointer,
+        `config`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
@@ -1683,6 +1695,15 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
+    fun uniffi_ldk_node_fn_method_node_close_pq_channel(
+        `ptr`: Pointer,
+        `channelId`: RustBuffer.ByValue,
+        `destinationAddress`: RustBuffer.ByValue,
+        `feeSatoshis`: Long,
+        `useEmergencyShrincs`: Byte,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
     fun uniffi_ldk_node_fn_method_node_config(
         `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
@@ -1693,6 +1714,14 @@ internal interface UniffiLib : Library {
         `nodeId`: RustBuffer.ByValue,
         `address`: RustBuffer.ByValue,
         `persist`: Byte,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
+    fun uniffi_ldk_node_fn_method_node_connect_pq(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
+        `mlkemEk`: RustBuffer.ByValue,
+        `address`: RustBuffer.ByValue,
         uniffi_out_err: UniffiRustCallStatus,
     ): Unit
 
@@ -1741,6 +1770,11 @@ internal interface UniffiLib : Library {
     ): RustBuffer.ByValue
 
     fun uniffi_ldk_node_fn_method_node_list_peers(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_list_pq_channels(
         `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
@@ -1849,9 +1883,49 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
+    fun uniffi_ldk_node_fn_method_node_open_pq_channel(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
+        `fundingSatoshis`: Long,
+        `pushMsat`: Long,
+        `preferredType`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
     fun uniffi_ldk_node_fn_method_node_payment(
         `ptr`: Pointer,
         `paymentId`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_peer_uses_pq_transport(
+        `ptr`: Pointer,
+        `nodeId`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_pq_gossip_node_tlv(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_pq_gossip_pubkey(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_pq_mlkem_pubkey(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_pq_node_announcement_tlv(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_node_pq_p2p_config(
+        `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
@@ -2100,6 +2174,17 @@ internal interface UniffiLib : Library {
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
+    fun uniffi_ldk_node_fn_method_onchainpayment_new_address_with_type(
+        `ptr`: Pointer,
+        `addressType`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_onchainpayment_p2mr_spend_path(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
     fun uniffi_ldk_node_fn_method_onchainpayment_send_all_to_address(
         `ptr`: Pointer,
         `address`: RustBuffer.ByValue,
@@ -2131,6 +2216,22 @@ internal interface UniffiLib : Library {
         `amountSats`: Long,
         `utxos`: RustBuffer.ByValue,
         `feeRate`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_onchainpayment_set_p2mr_spend_path(
+        `ptr`: Pointer,
+        `spendPath`: RustBuffer.ByValue,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): Unit
+
+    fun uniffi_ldk_node_fn_method_onchainpayment_shrincs_key_state(
+        `ptr`: Pointer,
+        uniffi_out_err: UniffiRustCallStatus,
+    ): RustBuffer.ByValue
+
+    fun uniffi_ldk_node_fn_method_onchainpayment_shrincs_public_key(
+        `ptr`: Pointer,
         uniffi_out_err: UniffiRustCallStatus,
     ): RustBuffer.ByValue
 
@@ -2720,7 +2821,11 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_builder_set_node_alias(): Short
 
+    fun uniffi_ldk_node_checksum_method_builder_set_p2mr_wallet(): Short
+
     fun uniffi_ldk_node_checksum_method_builder_set_pathfinding_scores_source(): Short
+
+    fun uniffi_ldk_node_checksum_method_builder_set_pq_p2p_config(): Short
 
     fun uniffi_ldk_node_checksum_method_builder_set_storage_dir_path(): Short
 
@@ -2758,9 +2863,13 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_node_close_channel(): Short
 
+    fun uniffi_ldk_node_checksum_method_node_close_pq_channel(): Short
+
     fun uniffi_ldk_node_checksum_method_node_config(): Short
 
     fun uniffi_ldk_node_checksum_method_node_connect(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_connect_pq(): Short
 
     fun uniffi_ldk_node_checksum_method_node_disconnect(): Short
 
@@ -2779,6 +2888,8 @@ internal interface UniffiLib : Library {
     fun uniffi_ldk_node_checksum_method_node_list_payments(): Short
 
     fun uniffi_ldk_node_checksum_method_node_list_peers(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_list_pq_channels(): Short
 
     fun uniffi_ldk_node_checksum_method_node_listening_addresses(): Short
 
@@ -2810,7 +2921,21 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_node_open_channel_with_utxos(): Short
 
+    fun uniffi_ldk_node_checksum_method_node_open_pq_channel(): Short
+
     fun uniffi_ldk_node_checksum_method_node_payment(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_peer_uses_pq_transport(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_pq_gossip_node_tlv(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_pq_gossip_pubkey(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_pq_mlkem_pubkey(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_pq_node_announcement_tlv(): Short
+
+    fun uniffi_ldk_node_checksum_method_node_pq_p2p_config(): Short
 
     fun uniffi_ldk_node_checksum_method_node_remove_payment(): Short
 
@@ -2872,6 +2997,10 @@ internal interface UniffiLib : Library {
 
     fun uniffi_ldk_node_checksum_method_onchainpayment_new_address(): Short
 
+    fun uniffi_ldk_node_checksum_method_onchainpayment_new_address_with_type(): Short
+
+    fun uniffi_ldk_node_checksum_method_onchainpayment_p2mr_spend_path(): Short
+
     fun uniffi_ldk_node_checksum_method_onchainpayment_send_all_to_address(): Short
 
     fun uniffi_ldk_node_checksum_method_onchainpayment_send_all_to_address_with_utxos(): Short
@@ -2879,6 +3008,12 @@ internal interface UniffiLib : Library {
     fun uniffi_ldk_node_checksum_method_onchainpayment_send_to_address(): Short
 
     fun uniffi_ldk_node_checksum_method_onchainpayment_send_to_address_with_utxos(): Short
+
+    fun uniffi_ldk_node_checksum_method_onchainpayment_set_p2mr_spend_path(): Short
+
+    fun uniffi_ldk_node_checksum_method_onchainpayment_shrincs_key_state(): Short
+
+    fun uniffi_ldk_node_checksum_method_onchainpayment_shrincs_public_key(): Short
 
     fun uniffi_ldk_node_checksum_method_refund_absolute_expiry_seconds(): Short
 
@@ -3220,7 +3355,13 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_builder_set_node_alias() != 18342.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_builder_set_p2mr_wallet() != 42096.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_builder_set_pathfinding_scores_source() != 63501.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_builder_set_pq_p2p_config() != 15689.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_builder_set_storage_dir_path() != 59019.toShort()) {
@@ -3277,10 +3418,16 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_close_channel() != 62479.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_node_close_pq_channel() != 48077.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_node_config() != 7511.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_connect() != 34120.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_connect_pq() != 8868.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_disconnect() != 43538.toShort()) {
@@ -3308,6 +3455,9 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_list_peers() != 14889.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_list_pq_channels() != 49830.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_listening_addresses() != 2665.toShort()) {
@@ -3355,7 +3505,28 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_open_channel_with_utxos() != 63529.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_node_open_pq_channel() != 38552.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_node_payment() != 60296.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_peer_uses_pq_transport() != 28186.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_pq_gossip_node_tlv() != 5595.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_pq_gossip_pubkey() != 40495.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_pq_mlkem_pubkey() != 28463.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_pq_node_announcement_tlv() != 14580.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_node_pq_p2p_config() != 8064.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_remove_payment() != 47952.toShort()) {
@@ -3364,7 +3535,7 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_node_reset_network_graph() != 24091.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
-    if (lib.uniffi_ldk_node_checksum_method_node_sign_message() != 49319.toShort()) {
+    if (lib.uniffi_ldk_node_checksum_method_node_sign_message() != 51392.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_node_splice_in() != 40770.toShort()) {
@@ -3448,6 +3619,12 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
     if (lib.uniffi_ldk_node_checksum_method_onchainpayment_new_address() != 37251.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
+    if (lib.uniffi_ldk_node_checksum_method_onchainpayment_new_address_with_type() != 38733.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_onchainpayment_p2mr_spend_path() != 42500.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
     if (lib.uniffi_ldk_node_checksum_method_onchainpayment_send_all_to_address() != 37748.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
@@ -3458,6 +3635,15 @@ private fun uniffiCheckApiChecksums(lib: UniffiLib) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_onchainpayment_send_to_address_with_utxos() != 58332.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_onchainpayment_set_p2mr_spend_path() != 10232.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_onchainpayment_shrincs_key_state() != 13370.toShort()) {
+        throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
+    }
+    if (lib.uniffi_ldk_node_checksum_method_onchainpayment_shrincs_public_key() != 53168.toShort()) {
         throw RuntimeException("UniFFI API checksum mismatch: try cleaning and rebuilding your project")
     }
     if (lib.uniffi_ldk_node_checksum_method_refund_absolute_expiry_seconds() != 43722.toShort()) {
@@ -6195,7 +6381,11 @@ public interface BuilderInterface {
 
     fun `setNodeAlias`(`nodeAlias`: kotlin.String)
 
+    fun `setP2mrWallet`(`config`: P2mrWalletConfig)
+
     fun `setPathfindingScoresSource`(`url`: kotlin.String)
+
+    fun `setPqP2pConfig`(`config`: PqP2pConfig)
 
     fun `setStorageDirPath`(`storageDirPath`: kotlin.String)
 
@@ -6665,12 +6855,34 @@ open class Builder :
             }
         }
 
+    override fun `setP2mrWallet`(`config`: P2mrWalletConfig) =
+        callWithPointer {
+            uniffiRustCall { _status ->
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_p2mr_wallet(
+                    it,
+                    FfiConverterTypeP2mrWalletConfig.lower(`config`),
+                    _status,
+                )
+            }
+        }
+
     override fun `setPathfindingScoresSource`(`url`: kotlin.String) =
         callWithPointer {
             uniffiRustCall { _status ->
                 UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_pathfinding_scores_source(
                     it,
                     FfiConverterString.lower(`url`),
+                    _status,
+                )
+            }
+        }
+
+    override fun `setPqP2pConfig`(`config`: PqP2pConfig) =
+        callWithPointer {
+            uniffiRustCall { _status ->
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_builder_set_pq_p2p_config(
+                    it,
+                    FfiConverterTypePqP2pConfig.lower(`config`),
                     _status,
                 )
             }
@@ -8219,12 +8431,25 @@ public interface NodeInterface {
         `counterpartyNodeId`: PublicKey,
     )
 
+    fun `closePqChannel`(
+        `channelId`: ChannelId,
+        `destinationAddress`: Address,
+        `feeSatoshis`: kotlin.ULong,
+        `useEmergencyShrincs`: kotlin.Boolean,
+    )
+
     fun `config`(): Config
 
     fun `connect`(
         `nodeId`: PublicKey,
         `address`: SocketAddress,
         `persist`: kotlin.Boolean,
+    )
+
+    fun `connectPq`(
+        `nodeId`: PublicKey,
+        `mlkemEk`: kotlin.ByteArray,
+        `address`: SocketAddress,
     )
 
     fun `disconnect`(`nodeId`: PublicKey)
@@ -8248,6 +8473,8 @@ public interface NodeInterface {
     fun `listPayments`(): List<PaymentDetails>
 
     fun `listPeers`(): List<PeerDetails>
+
+    fun `listPqChannels`(): List<PqChannelSummary>
 
     fun `listeningAddresses`(): List<SocketAddress>?
 
@@ -8317,7 +8544,26 @@ public interface NodeInterface {
         `utxos`: List<OutPoint>,
     ): UserChannelId
 
+    fun `openPqChannel`(
+        `nodeId`: PublicKey,
+        `fundingSatoshis`: kotlin.ULong,
+        `pushMsat`: kotlin.ULong,
+        `preferredType`: ChannelCryptoType?,
+    ): ChannelId
+
     fun `payment`(`paymentId`: PaymentId): PaymentDetails?
+
+    fun `peerUsesPqTransport`(`nodeId`: PublicKey): kotlin.Boolean?
+
+    fun `pqGossipNodeTlv`(): kotlin.ByteArray?
+
+    fun `pqGossipPubkey`(): kotlin.ByteArray?
+
+    fun `pqMlkemPubkey`(): kotlin.ByteArray?
+
+    fun `pqNodeAnnouncementTlv`(): kotlin.ByteArray?
+
+    fun `pqP2pConfig`(): PqP2pConfig
 
     fun `removePayment`(`paymentId`: PaymentId)
 
@@ -8512,6 +8758,25 @@ open class Node :
         }
     }
 
+    @Throws(NodeException::class)
+    override fun `closePqChannel`(
+        `channelId`: ChannelId,
+        `destinationAddress`: Address,
+        `feeSatoshis`: kotlin.ULong,
+        `useEmergencyShrincs`: kotlin.Boolean,
+    ) = callWithPointer {
+        uniffiRustCallWithError(NodeException) { _status ->
+            UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_close_pq_channel(
+                it,
+                FfiConverterTypeChannelId.lower(`channelId`),
+                FfiConverterTypeAddress.lower(`destinationAddress`),
+                FfiConverterULong.lower(`feeSatoshis`),
+                FfiConverterBoolean.lower(`useEmergencyShrincs`),
+                _status,
+            )
+        }
+    }
+
     override fun `config`(): Config =
         FfiConverterTypeConfig.lift(
             callWithPointer {
@@ -8536,6 +8801,23 @@ open class Node :
                 FfiConverterTypePublicKey.lower(`nodeId`),
                 FfiConverterTypeSocketAddress.lower(`address`),
                 FfiConverterBoolean.lower(`persist`),
+                _status,
+            )
+        }
+    }
+
+    @Throws(NodeException::class)
+    override fun `connectPq`(
+        `nodeId`: PublicKey,
+        `mlkemEk`: kotlin.ByteArray,
+        `address`: SocketAddress,
+    ) = callWithPointer {
+        uniffiRustCallWithError(NodeException) { _status ->
+            UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_connect_pq(
+                it,
+                FfiConverterTypePublicKey.lower(`nodeId`),
+                FfiConverterByteArray.lower(`mlkemEk`),
+                FfiConverterTypeSocketAddress.lower(`address`),
                 _status,
             )
         }
@@ -8647,6 +8929,18 @@ open class Node :
             callWithPointer {
                 uniffiRustCall { _status ->
                     UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_peers(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `listPqChannels`(): List<PqChannelSummary> =
+        FfiConverterSequenceTypePqChannelSummary.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_list_pq_channels(
                         it,
                         _status,
                     )
@@ -8917,6 +9211,28 @@ open class Node :
             },
         )
 
+    @Throws(NodeException::class)
+    override fun `openPqChannel`(
+        `nodeId`: PublicKey,
+        `fundingSatoshis`: kotlin.ULong,
+        `pushMsat`: kotlin.ULong,
+        `preferredType`: ChannelCryptoType?,
+    ): ChannelId =
+        FfiConverterTypeChannelId.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_open_pq_channel(
+                        it,
+                        FfiConverterTypePublicKey.lower(`nodeId`),
+                        FfiConverterULong.lower(`fundingSatoshis`),
+                        FfiConverterULong.lower(`pushMsat`),
+                        FfiConverterOptionalTypeChannelCryptoType.lower(`preferredType`),
+                        _status,
+                    )
+                }
+            },
+        )
+
     override fun `payment`(`paymentId`: PaymentId): PaymentDetails? =
         FfiConverterOptionalTypePaymentDetails.lift(
             callWithPointer {
@@ -8924,6 +9240,79 @@ open class Node :
                     UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_payment(
                         it,
                         FfiConverterTypePaymentId.lower(`paymentId`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `peerUsesPqTransport`(`nodeId`: PublicKey): kotlin.Boolean? =
+        FfiConverterOptionalBoolean.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_peer_uses_pq_transport(
+                        it,
+                        FfiConverterTypePublicKey.lower(`nodeId`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `pqGossipNodeTlv`(): kotlin.ByteArray? =
+        FfiConverterOptionalByteArray.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_pq_gossip_node_tlv(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `pqGossipPubkey`(): kotlin.ByteArray? =
+        FfiConverterOptionalByteArray.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_pq_gossip_pubkey(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `pqMlkemPubkey`(): kotlin.ByteArray? =
+        FfiConverterOptionalByteArray.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_pq_mlkem_pubkey(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `pqNodeAnnouncementTlv`(): kotlin.ByteArray? =
+        FfiConverterOptionalByteArray.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_pq_node_announcement_tlv(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `pqP2pConfig`(): PqP2pConfig =
+        FfiConverterTypePqP2pConfig.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_pq_p2p_config(
+                        it,
                         _status,
                     )
                 }
@@ -8953,10 +9342,11 @@ open class Node :
             }
         }
 
+    @Throws(NodeException::class)
     override fun `signMessage`(`msg`: List<kotlin.UByte>): kotlin.String =
         FfiConverterString.lift(
             callWithPointer {
-                uniffiRustCall { _status ->
+                uniffiRustCallWithError(NodeException) { _status ->
                     UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_node_sign_message(
                         it,
                         FfiConverterSequenceUByte.lower(`msg`),
@@ -9960,6 +10350,10 @@ public interface OnchainPaymentInterface {
 
     fun `newAddress`(): Address
 
+    fun `newAddressWithType`(`addressType`: OnchainAddressType): Address
+
+    fun `p2mrSpendPath`(): P2mrSpendPath?
+
     fun `sendAllToAddress`(
         `address`: Address,
         `retainReserve`: kotlin.Boolean,
@@ -9985,6 +10379,12 @@ public interface OnchainPaymentInterface {
         `utxos`: List<OutPoint>,
         `feeRate`: FeeRate?,
     ): Txid
+
+    fun `setP2mrSpendPath`(`spendPath`: P2mrSpendPath)
+
+    fun `shrincsKeyState`(): ShrincsKeyState?
+
+    fun `shrincsPublicKey`(): kotlin.String?
 
     companion object
 }
@@ -10100,6 +10500,32 @@ open class OnchainPayment :
         )
 
     @Throws(NodeException::class)
+    override fun `newAddressWithType`(`addressType`: OnchainAddressType): Address =
+        FfiConverterTypeAddress.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_new_address_with_type(
+                        it,
+                        FfiConverterTypeOnchainAddressType.lower(`addressType`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `p2mrSpendPath`(): P2mrSpendPath? =
+        FfiConverterOptionalTypeP2mrSpendPath.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_p2mr_spend_path(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
     override fun `sendAllToAddress`(
         `address`: Address,
         `retainReserve`: kotlin.Boolean,
@@ -10177,6 +10603,43 @@ open class OnchainPayment :
                         FfiConverterULong.lower(`amountSats`),
                         FfiConverterSequenceTypeOutPoint.lower(`utxos`),
                         FfiConverterOptionalTypeFeeRate.lower(`feeRate`),
+                        _status,
+                    )
+                }
+            },
+        )
+
+    @Throws(NodeException::class)
+    override fun `setP2mrSpendPath`(`spendPath`: P2mrSpendPath) =
+        callWithPointer {
+            uniffiRustCallWithError(NodeException) { _status ->
+                UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_set_p2mr_spend_path(
+                    it,
+                    FfiConverterTypeP2mrSpendPath.lower(`spendPath`),
+                    _status,
+                )
+            }
+        }
+
+    @Throws(NodeException::class)
+    override fun `shrincsKeyState`(): ShrincsKeyState? =
+        FfiConverterOptionalTypeShrincsKeyState.lift(
+            callWithPointer {
+                uniffiRustCallWithError(NodeException) { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_shrincs_key_state(
+                        it,
+                        _status,
+                    )
+                }
+            },
+        )
+
+    override fun `shrincsPublicKey`(): kotlin.String? =
+        FfiConverterOptionalString.lift(
+            callWithPointer {
+                uniffiRustCall { _status ->
+                    UniffiLib.INSTANCE.uniffi_ldk_node_fn_method_onchainpayment_shrincs_public_key(
+                        it,
                         _status,
                     )
                 }
@@ -11699,6 +12162,10 @@ data class ChannelDetails(
     var `inboundHtlcMinimumMsat`: kotlin.ULong,
     var `inboundHtlcMaximumMsat`: kotlin.ULong?,
     var `config`: ChannelConfig,
+    var `channelCryptoType`: ChannelCryptoType,
+    var `isTruc`: kotlin.Boolean,
+    var `fundingGen`: kotlin.UInt,
+    var `shrincsFundingRemaining`: kotlin.ULong?,
 ) {
     companion object
 }
@@ -11741,6 +12208,10 @@ public object FfiConverterTypeChannelDetails : FfiConverterRustBuffer<ChannelDet
             FfiConverterULong.read(buf),
             FfiConverterOptionalULong.read(buf),
             FfiConverterTypeChannelConfig.read(buf),
+            FfiConverterTypeChannelCryptoType.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
         )
 
     override fun allocationSize(value: ChannelDetails) =
@@ -11776,7 +12247,11 @@ public object FfiConverterTypeChannelDetails : FfiConverterRustBuffer<ChannelDet
                 FfiConverterOptionalUShort.allocationSize(value.`forceCloseSpendDelay`) +
                 FfiConverterULong.allocationSize(value.`inboundHtlcMinimumMsat`) +
                 FfiConverterOptionalULong.allocationSize(value.`inboundHtlcMaximumMsat`) +
-                FfiConverterTypeChannelConfig.allocationSize(value.`config`)
+                FfiConverterTypeChannelConfig.allocationSize(value.`config`) +
+                FfiConverterTypeChannelCryptoType.allocationSize(value.`channelCryptoType`) +
+                FfiConverterBoolean.allocationSize(value.`isTruc`) +
+                FfiConverterUInt.allocationSize(value.`fundingGen`) +
+                FfiConverterOptionalULong.allocationSize(value.`shrincsFundingRemaining`)
         )
 
     override fun write(
@@ -11815,6 +12290,10 @@ public object FfiConverterTypeChannelDetails : FfiConverterRustBuffer<ChannelDet
         FfiConverterULong.write(value.`inboundHtlcMinimumMsat`, buf)
         FfiConverterOptionalULong.write(value.`inboundHtlcMaximumMsat`, buf)
         FfiConverterTypeChannelConfig.write(value.`config`, buf)
+        FfiConverterTypeChannelCryptoType.write(value.`channelCryptoType`, buf)
+        FfiConverterBoolean.write(value.`isTruc`, buf)
+        FfiConverterUInt.write(value.`fundingGen`, buf)
+        FfiConverterOptionalULong.write(value.`shrincsFundingRemaining`, buf)
     }
 }
 
@@ -12859,6 +13338,46 @@ public object FfiConverterTypeOutPoint : FfiConverterRustBuffer<OutPoint> {
     }
 }
 
+data class P2mrWalletConfig(
+    var `descriptorPolicy`: P2mrDescriptorPolicy,
+    var `defaultSpendPath`: P2mrSpendPath,
+    var `shrincsTreeDepth`: kotlin.UByte,
+    var `registerFreshShrincsState`: kotlin.Boolean,
+) {
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeP2mrWalletConfig : FfiConverterRustBuffer<P2mrWalletConfig> {
+    override fun read(buf: ByteBuffer): P2mrWalletConfig =
+        P2mrWalletConfig(
+            FfiConverterTypeP2mrDescriptorPolicy.read(buf),
+            FfiConverterTypeP2mrSpendPath.read(buf),
+            FfiConverterUByte.read(buf),
+            FfiConverterBoolean.read(buf),
+        )
+
+    override fun allocationSize(value: P2mrWalletConfig) =
+        (
+            FfiConverterTypeP2mrDescriptorPolicy.allocationSize(value.`descriptorPolicy`) +
+                FfiConverterTypeP2mrSpendPath.allocationSize(value.`defaultSpendPath`) +
+                FfiConverterUByte.allocationSize(value.`shrincsTreeDepth`) +
+                FfiConverterBoolean.allocationSize(value.`registerFreshShrincsState`)
+        )
+
+    override fun write(
+        value: P2mrWalletConfig,
+        buf: ByteBuffer,
+    ) {
+        FfiConverterTypeP2mrDescriptorPolicy.write(value.`descriptorPolicy`, buf)
+        FfiConverterTypeP2mrSpendPath.write(value.`defaultSpendPath`, buf)
+        FfiConverterUByte.write(value.`shrincsTreeDepth`, buf)
+        FfiConverterBoolean.write(value.`registerFreshShrincsState`, buf)
+    }
+}
+
 data class PaymentDetails(
     var `id`: PaymentId,
     var `kind`: PaymentKind,
@@ -12948,6 +13467,110 @@ public object FfiConverterTypePeerDetails : FfiConverterRustBuffer<PeerDetails> 
         FfiConverterTypeSocketAddress.write(value.`address`, buf)
         FfiConverterBoolean.write(value.`isPersisted`, buf)
         FfiConverterBoolean.write(value.`isConnected`, buf)
+    }
+}
+
+data class PqChannelSummary(
+    var `channelId`: ChannelId,
+    var `counterpartyNodeId`: PublicKey,
+    var `channelCryptoType`: ChannelCryptoType,
+    var `phase`: PqChannelLifecyclePhase,
+    var `isOpener`: kotlin.Boolean,
+    var `fundingSatoshis`: kotlin.ULong,
+    var `fundingOutpoint`: OutPoint?,
+    var `localBalanceMsat`: kotlin.ULong,
+    var `remoteBalanceMsat`: kotlin.ULong,
+    var `activeHtlcs`: kotlin.UInt,
+    var `fundingGen`: kotlin.UInt,
+    var `shrincsFundingRemaining`: kotlin.ULong?,
+) {
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqChannelSummary : FfiConverterRustBuffer<PqChannelSummary> {
+    override fun read(buf: ByteBuffer): PqChannelSummary =
+        PqChannelSummary(
+            FfiConverterTypeChannelId.read(buf),
+            FfiConverterTypePublicKey.read(buf),
+            FfiConverterTypeChannelCryptoType.read(buf),
+            FfiConverterTypePqChannelLifecyclePhase.read(buf),
+            FfiConverterBoolean.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterOptionalTypeOutPoint.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterULong.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterUInt.read(buf),
+            FfiConverterOptionalULong.read(buf),
+        )
+
+    override fun allocationSize(value: PqChannelSummary) =
+        (
+            FfiConverterTypeChannelId.allocationSize(value.`channelId`) +
+                FfiConverterTypePublicKey.allocationSize(value.`counterpartyNodeId`) +
+                FfiConverterTypeChannelCryptoType.allocationSize(value.`channelCryptoType`) +
+                FfiConverterTypePqChannelLifecyclePhase.allocationSize(value.`phase`) +
+                FfiConverterBoolean.allocationSize(value.`isOpener`) +
+                FfiConverterULong.allocationSize(value.`fundingSatoshis`) +
+                FfiConverterOptionalTypeOutPoint.allocationSize(value.`fundingOutpoint`) +
+                FfiConverterULong.allocationSize(value.`localBalanceMsat`) +
+                FfiConverterULong.allocationSize(value.`remoteBalanceMsat`) +
+                FfiConverterUInt.allocationSize(value.`activeHtlcs`) +
+                FfiConverterUInt.allocationSize(value.`fundingGen`) +
+                FfiConverterOptionalULong.allocationSize(value.`shrincsFundingRemaining`)
+        )
+
+    override fun write(
+        value: PqChannelSummary,
+        buf: ByteBuffer,
+    ) {
+        FfiConverterTypeChannelId.write(value.`channelId`, buf)
+        FfiConverterTypePublicKey.write(value.`counterpartyNodeId`, buf)
+        FfiConverterTypeChannelCryptoType.write(value.`channelCryptoType`, buf)
+        FfiConverterTypePqChannelLifecyclePhase.write(value.`phase`, buf)
+        FfiConverterBoolean.write(value.`isOpener`, buf)
+        FfiConverterULong.write(value.`fundingSatoshis`, buf)
+        FfiConverterOptionalTypeOutPoint.write(value.`fundingOutpoint`, buf)
+        FfiConverterULong.write(value.`localBalanceMsat`, buf)
+        FfiConverterULong.write(value.`remoteBalanceMsat`, buf)
+        FfiConverterUInt.write(value.`activeHtlcs`, buf)
+        FfiConverterUInt.write(value.`fundingGen`, buf)
+        FfiConverterOptionalULong.write(value.`shrincsFundingRemaining`, buf)
+    }
+}
+
+data class PqP2pConfig(
+    var `transportMode`: PqTransportMode,
+    var `onionMode`: PqOnionMode,
+) {
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqP2pConfig : FfiConverterRustBuffer<PqP2pConfig> {
+    override fun read(buf: ByteBuffer): PqP2pConfig =
+        PqP2pConfig(
+            FfiConverterTypePqTransportMode.read(buf),
+            FfiConverterTypePqOnionMode.read(buf),
+        )
+
+    override fun allocationSize(value: PqP2pConfig) =
+        (
+            FfiConverterTypePqTransportMode.allocationSize(value.`transportMode`) +
+                FfiConverterTypePqOnionMode.allocationSize(value.`onionMode`)
+        )
+
+    override fun write(
+        value: PqP2pConfig,
+        buf: ByteBuffer,
+    ) {
+        FfiConverterTypePqTransportMode.write(value.`transportMode`, buf)
+        FfiConverterTypePqOnionMode.write(value.`onionMode`, buf)
     }
 }
 
@@ -13312,6 +13935,10 @@ sealed class BuildException(
         message: String,
     ) : BuildException(message)
 
+    class InvalidPqP2pConfig(
+        message: String,
+    ) : BuildException(message)
+
     companion object ErrorHandler : UniffiRustCallStatusErrorHandler<BuildException> {
         override fun lift(error_buf: RustBuffer.ByValue): BuildException = FfiConverterTypeBuildError.lift(error_buf)
     }
@@ -13338,6 +13965,7 @@ public object FfiConverterTypeBuildError : FfiConverterRustBuffer<BuildException
             12 -> BuildException.LoggerSetupFailed(FfiConverterString.read(buf))
             13 -> BuildException.NetworkMismatch(FfiConverterString.read(buf))
             14 -> BuildException.AsyncPaymentsConfigMismatch(FfiConverterString.read(buf))
+            15 -> BuildException.InvalidPqP2pConfig(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
 
@@ -13417,7 +14045,43 @@ public object FfiConverterTypeBuildError : FfiConverterRustBuffer<BuildException
                 buf.putInt(14)
                 Unit
             }
+
+            is BuildException.InvalidPqP2pConfig -> {
+                buf.putInt(15)
+                Unit
+            }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+enum class ChannelCryptoType {
+    P2WSH,
+    P2TR,
+    P2MR_HASHSTONE_TREE,
+    P2MR_P521_TREE,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeChannelCryptoType : FfiConverterRustBuffer<ChannelCryptoType> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            ChannelCryptoType.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: ChannelCryptoType) = 4UL
+
+    override fun write(
+        value: ChannelCryptoType,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -14359,6 +15023,7 @@ public object FfiConverterTypeEvent : FfiConverterRustBuffer<Event> {
 
 enum class Lsps1PaymentState {
     EXPECT_PAYMENT,
+    HOLD,
     PAID,
     REFUNDED,
     ;
@@ -14936,6 +15601,10 @@ sealed class NodeException(
         message: String,
     ) : NodeException(message)
 
+    class MessageSigningFailed(
+        message: String,
+    ) : NodeException(message)
+
     class TxSyncFailed(
         message: String,
     ) : NodeException(message)
@@ -15109,41 +15778,42 @@ public object FfiConverterTypeNodeError : FfiConverterRustBuffer<NodeException> 
             19 -> NodeException.WalletOperationFailed(FfiConverterString.read(buf))
             20 -> NodeException.WalletOperationTimeout(FfiConverterString.read(buf))
             21 -> NodeException.OnchainTxSigningFailed(FfiConverterString.read(buf))
-            22 -> NodeException.TxSyncFailed(FfiConverterString.read(buf))
-            23 -> NodeException.TxSyncTimeout(FfiConverterString.read(buf))
-            24 -> NodeException.GossipUpdateFailed(FfiConverterString.read(buf))
-            25 -> NodeException.GossipUpdateTimeout(FfiConverterString.read(buf))
-            26 -> NodeException.LiquidityRequestFailed(FfiConverterString.read(buf))
-            27 -> NodeException.UriParameterParsingFailed(FfiConverterString.read(buf))
-            28 -> NodeException.InvalidAddress(FfiConverterString.read(buf))
-            29 -> NodeException.InvalidSocketAddress(FfiConverterString.read(buf))
-            30 -> NodeException.InvalidPublicKey(FfiConverterString.read(buf))
-            31 -> NodeException.InvalidSecretKey(FfiConverterString.read(buf))
-            32 -> NodeException.InvalidOfferId(FfiConverterString.read(buf))
-            33 -> NodeException.InvalidNodeId(FfiConverterString.read(buf))
-            34 -> NodeException.InvalidPaymentId(FfiConverterString.read(buf))
-            35 -> NodeException.InvalidPaymentHash(FfiConverterString.read(buf))
-            36 -> NodeException.InvalidPaymentPreimage(FfiConverterString.read(buf))
-            37 -> NodeException.InvalidPaymentSecret(FfiConverterString.read(buf))
-            38 -> NodeException.InvalidAmount(FfiConverterString.read(buf))
-            39 -> NodeException.InvalidInvoice(FfiConverterString.read(buf))
-            40 -> NodeException.InvalidOffer(FfiConverterString.read(buf))
-            41 -> NodeException.InvalidRefund(FfiConverterString.read(buf))
-            42 -> NodeException.InvalidChannelId(FfiConverterString.read(buf))
-            43 -> NodeException.InvalidNetwork(FfiConverterString.read(buf))
-            44 -> NodeException.InvalidUri(FfiConverterString.read(buf))
-            45 -> NodeException.InvalidQuantity(FfiConverterString.read(buf))
-            46 -> NodeException.InvalidNodeAlias(FfiConverterString.read(buf))
-            47 -> NodeException.InvalidDateTime(FfiConverterString.read(buf))
-            48 -> NodeException.InvalidFeeRate(FfiConverterString.read(buf))
-            49 -> NodeException.InvalidScriptPubKey(FfiConverterString.read(buf))
-            50 -> NodeException.DuplicatePayment(FfiConverterString.read(buf))
-            51 -> NodeException.UnsupportedCurrency(FfiConverterString.read(buf))
-            52 -> NodeException.InsufficientFunds(FfiConverterString.read(buf))
-            53 -> NodeException.LiquiditySourceUnavailable(FfiConverterString.read(buf))
-            54 -> NodeException.LiquidityFeeTooHigh(FfiConverterString.read(buf))
-            55 -> NodeException.InvalidBlindedPaths(FfiConverterString.read(buf))
-            56 -> NodeException.AsyncPaymentServicesDisabled(FfiConverterString.read(buf))
+            22 -> NodeException.MessageSigningFailed(FfiConverterString.read(buf))
+            23 -> NodeException.TxSyncFailed(FfiConverterString.read(buf))
+            24 -> NodeException.TxSyncTimeout(FfiConverterString.read(buf))
+            25 -> NodeException.GossipUpdateFailed(FfiConverterString.read(buf))
+            26 -> NodeException.GossipUpdateTimeout(FfiConverterString.read(buf))
+            27 -> NodeException.LiquidityRequestFailed(FfiConverterString.read(buf))
+            28 -> NodeException.UriParameterParsingFailed(FfiConverterString.read(buf))
+            29 -> NodeException.InvalidAddress(FfiConverterString.read(buf))
+            30 -> NodeException.InvalidSocketAddress(FfiConverterString.read(buf))
+            31 -> NodeException.InvalidPublicKey(FfiConverterString.read(buf))
+            32 -> NodeException.InvalidSecretKey(FfiConverterString.read(buf))
+            33 -> NodeException.InvalidOfferId(FfiConverterString.read(buf))
+            34 -> NodeException.InvalidNodeId(FfiConverterString.read(buf))
+            35 -> NodeException.InvalidPaymentId(FfiConverterString.read(buf))
+            36 -> NodeException.InvalidPaymentHash(FfiConverterString.read(buf))
+            37 -> NodeException.InvalidPaymentPreimage(FfiConverterString.read(buf))
+            38 -> NodeException.InvalidPaymentSecret(FfiConverterString.read(buf))
+            39 -> NodeException.InvalidAmount(FfiConverterString.read(buf))
+            40 -> NodeException.InvalidInvoice(FfiConverterString.read(buf))
+            41 -> NodeException.InvalidOffer(FfiConverterString.read(buf))
+            42 -> NodeException.InvalidRefund(FfiConverterString.read(buf))
+            43 -> NodeException.InvalidChannelId(FfiConverterString.read(buf))
+            44 -> NodeException.InvalidNetwork(FfiConverterString.read(buf))
+            45 -> NodeException.InvalidUri(FfiConverterString.read(buf))
+            46 -> NodeException.InvalidQuantity(FfiConverterString.read(buf))
+            47 -> NodeException.InvalidNodeAlias(FfiConverterString.read(buf))
+            48 -> NodeException.InvalidDateTime(FfiConverterString.read(buf))
+            49 -> NodeException.InvalidFeeRate(FfiConverterString.read(buf))
+            50 -> NodeException.InvalidScriptPubKey(FfiConverterString.read(buf))
+            51 -> NodeException.DuplicatePayment(FfiConverterString.read(buf))
+            52 -> NodeException.UnsupportedCurrency(FfiConverterString.read(buf))
+            53 -> NodeException.InsufficientFunds(FfiConverterString.read(buf))
+            54 -> NodeException.LiquiditySourceUnavailable(FfiConverterString.read(buf))
+            55 -> NodeException.LiquidityFeeTooHigh(FfiConverterString.read(buf))
+            56 -> NodeException.InvalidBlindedPaths(FfiConverterString.read(buf))
+            57 -> NodeException.AsyncPaymentServicesDisabled(FfiConverterString.read(buf))
             else -> throw RuntimeException("invalid error enum value, something is very wrong!!")
         }
 
@@ -15259,178 +15929,183 @@ public object FfiConverterTypeNodeError : FfiConverterRustBuffer<NodeException> 
                 Unit
             }
 
-            is NodeException.TxSyncFailed -> {
+            is NodeException.MessageSigningFailed -> {
                 buf.putInt(22)
                 Unit
             }
 
-            is NodeException.TxSyncTimeout -> {
+            is NodeException.TxSyncFailed -> {
                 buf.putInt(23)
                 Unit
             }
 
-            is NodeException.GossipUpdateFailed -> {
+            is NodeException.TxSyncTimeout -> {
                 buf.putInt(24)
                 Unit
             }
 
-            is NodeException.GossipUpdateTimeout -> {
+            is NodeException.GossipUpdateFailed -> {
                 buf.putInt(25)
                 Unit
             }
 
-            is NodeException.LiquidityRequestFailed -> {
+            is NodeException.GossipUpdateTimeout -> {
                 buf.putInt(26)
                 Unit
             }
 
-            is NodeException.UriParameterParsingFailed -> {
+            is NodeException.LiquidityRequestFailed -> {
                 buf.putInt(27)
                 Unit
             }
 
-            is NodeException.InvalidAddress -> {
+            is NodeException.UriParameterParsingFailed -> {
                 buf.putInt(28)
                 Unit
             }
 
-            is NodeException.InvalidSocketAddress -> {
+            is NodeException.InvalidAddress -> {
                 buf.putInt(29)
                 Unit
             }
 
-            is NodeException.InvalidPublicKey -> {
+            is NodeException.InvalidSocketAddress -> {
                 buf.putInt(30)
                 Unit
             }
 
-            is NodeException.InvalidSecretKey -> {
+            is NodeException.InvalidPublicKey -> {
                 buf.putInt(31)
                 Unit
             }
 
-            is NodeException.InvalidOfferId -> {
+            is NodeException.InvalidSecretKey -> {
                 buf.putInt(32)
                 Unit
             }
 
-            is NodeException.InvalidNodeId -> {
+            is NodeException.InvalidOfferId -> {
                 buf.putInt(33)
                 Unit
             }
 
-            is NodeException.InvalidPaymentId -> {
+            is NodeException.InvalidNodeId -> {
                 buf.putInt(34)
                 Unit
             }
 
-            is NodeException.InvalidPaymentHash -> {
+            is NodeException.InvalidPaymentId -> {
                 buf.putInt(35)
                 Unit
             }
 
-            is NodeException.InvalidPaymentPreimage -> {
+            is NodeException.InvalidPaymentHash -> {
                 buf.putInt(36)
                 Unit
             }
 
-            is NodeException.InvalidPaymentSecret -> {
+            is NodeException.InvalidPaymentPreimage -> {
                 buf.putInt(37)
                 Unit
             }
 
-            is NodeException.InvalidAmount -> {
+            is NodeException.InvalidPaymentSecret -> {
                 buf.putInt(38)
                 Unit
             }
 
-            is NodeException.InvalidInvoice -> {
+            is NodeException.InvalidAmount -> {
                 buf.putInt(39)
                 Unit
             }
 
-            is NodeException.InvalidOffer -> {
+            is NodeException.InvalidInvoice -> {
                 buf.putInt(40)
                 Unit
             }
 
-            is NodeException.InvalidRefund -> {
+            is NodeException.InvalidOffer -> {
                 buf.putInt(41)
                 Unit
             }
 
-            is NodeException.InvalidChannelId -> {
+            is NodeException.InvalidRefund -> {
                 buf.putInt(42)
                 Unit
             }
 
-            is NodeException.InvalidNetwork -> {
+            is NodeException.InvalidChannelId -> {
                 buf.putInt(43)
                 Unit
             }
 
-            is NodeException.InvalidUri -> {
+            is NodeException.InvalidNetwork -> {
                 buf.putInt(44)
                 Unit
             }
 
-            is NodeException.InvalidQuantity -> {
+            is NodeException.InvalidUri -> {
                 buf.putInt(45)
                 Unit
             }
 
-            is NodeException.InvalidNodeAlias -> {
+            is NodeException.InvalidQuantity -> {
                 buf.putInt(46)
                 Unit
             }
 
-            is NodeException.InvalidDateTime -> {
+            is NodeException.InvalidNodeAlias -> {
                 buf.putInt(47)
                 Unit
             }
 
-            is NodeException.InvalidFeeRate -> {
+            is NodeException.InvalidDateTime -> {
                 buf.putInt(48)
                 Unit
             }
 
-            is NodeException.InvalidScriptPubKey -> {
+            is NodeException.InvalidFeeRate -> {
                 buf.putInt(49)
                 Unit
             }
 
-            is NodeException.DuplicatePayment -> {
+            is NodeException.InvalidScriptPubKey -> {
                 buf.putInt(50)
                 Unit
             }
 
-            is NodeException.UnsupportedCurrency -> {
+            is NodeException.DuplicatePayment -> {
                 buf.putInt(51)
                 Unit
             }
 
-            is NodeException.InsufficientFunds -> {
+            is NodeException.UnsupportedCurrency -> {
                 buf.putInt(52)
                 Unit
             }
 
-            is NodeException.LiquiditySourceUnavailable -> {
+            is NodeException.InsufficientFunds -> {
                 buf.putInt(53)
                 Unit
             }
 
-            is NodeException.LiquidityFeeTooHigh -> {
+            is NodeException.LiquiditySourceUnavailable -> {
                 buf.putInt(54)
                 Unit
             }
 
-            is NodeException.InvalidBlindedPaths -> {
+            is NodeException.LiquidityFeeTooHigh -> {
                 buf.putInt(55)
                 Unit
             }
 
-            is NodeException.AsyncPaymentServicesDisabled -> {
+            is NodeException.InvalidBlindedPaths -> {
                 buf.putInt(56)
+                Unit
+            }
+
+            is NodeException.AsyncPaymentServicesDisabled -> {
+                buf.putInt(57)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -15516,6 +16191,103 @@ public object FfiConverterTypeOfferAmount : FfiConverterRustBuffer<OfferAmount> 
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+enum class OnchainAddressType {
+    P2WPKH,
+    P2MR,
+    P2MR_TRIPLE_BAGGED,
+    P2MR_DOUBLE_PROTECTION,
+    P2MR_LOWEST_FEE,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeOnchainAddressType : FfiConverterRustBuffer<OnchainAddressType> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            OnchainAddressType.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: OnchainAddressType) = 4UL
+
+    override fun write(
+        value: OnchainAddressType,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+enum class P2mrDescriptorPolicy {
+    HYBRID,
+    DUAL_LEAF,
+    HASHSTONE_THREE_LEAF,
+    TRIPLE_BAGGED,
+    DOUBLE_PROTECTION,
+    SINGLE_PROTECTION,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeP2mrDescriptorPolicy : FfiConverterRustBuffer<P2mrDescriptorPolicy> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            P2mrDescriptorPolicy.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: P2mrDescriptorPolicy) = 4UL
+
+    override fun write(
+        value: P2mrDescriptorPolicy,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+enum class P2mrSpendPath {
+    HYBRID,
+    SHRINCS,
+    ECC,
+    P521,
+    TRIPLE_BAGGED,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeP2mrSpendPath : FfiConverterRustBuffer<P2mrSpendPath> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            P2mrSpendPath.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: P2mrSpendPath) = 4UL
+
+    override fun write(
+        value: P2mrSpendPath,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
     }
 }
 
@@ -16017,6 +16789,99 @@ public object FfiConverterTypePendingSweepBalance : FfiConverterRustBuffer<Pendi
     }
 }
 
+enum class PqChannelLifecyclePhase {
+    AWAITING_ACCEPT,
+    AWAITING_FUNDING,
+    AWAITING_READY,
+    NORMAL,
+    CLOSED,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqChannelLifecyclePhase : FfiConverterRustBuffer<PqChannelLifecyclePhase> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            PqChannelLifecyclePhase.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: PqChannelLifecyclePhase) = 4UL
+
+    override fun write(
+        value: PqChannelLifecyclePhase,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+enum class PqOnionMode {
+    CLASSICAL_ONLY,
+    PQ_PREFERRED,
+    PQ_STRICT,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqOnionMode : FfiConverterRustBuffer<PqOnionMode> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            PqOnionMode.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: PqOnionMode) = 4UL
+
+    override fun write(
+        value: PqOnionMode,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
+enum class PqTransportMode {
+    CLASSICAL_ONLY,
+    PQ_PREFERRED_WITH_FALLBACK,
+    PQ_PREFERRED_NO_FALLBACK,
+    PQ_STRICT,
+    ;
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypePqTransportMode : FfiConverterRustBuffer<PqTransportMode> {
+    override fun read(buf: ByteBuffer) =
+        try {
+            PqTransportMode.values()[buf.getInt() - 1]
+        } catch (e: IndexOutOfBoundsException) {
+            throw RuntimeException("invalid enum value, something is very wrong!!", e)
+        }
+
+    override fun allocationSize(value: PqTransportMode) = 4UL
+
+    override fun write(
+        value: PqTransportMode,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.ordinal + 1)
+    }
+}
+
 sealed class QrPaymentResult {
     data class Onchain(
         val `txid`: Txid,
@@ -16203,6 +17068,98 @@ public object FfiConverterTypeRouteHints : FfiConverterRustBuffer<RouteHints> {
             is RouteHints.Custom -> {
                 buf.putInt(3)
                 FfiConverterSequenceTypeUserChannelId.write(value.`userChannelIds`, buf)
+                Unit
+            }
+        }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
+    }
+}
+
+sealed class ShrincsKeyState {
+    data class Stateful(
+        val `nextCounter`: kotlin.ULong,
+        val `remaining`: kotlin.ULong,
+    ) : ShrincsKeyState() {
+        companion object
+    }
+
+    object Stateless : ShrincsKeyState()
+
+    object Exhausted : ShrincsKeyState()
+
+    companion object
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterTypeShrincsKeyState : FfiConverterRustBuffer<ShrincsKeyState> {
+    override fun read(buf: ByteBuffer): ShrincsKeyState =
+        when (buf.getInt()) {
+            1 -> {
+                ShrincsKeyState.Stateful(
+                    FfiConverterULong.read(buf),
+                    FfiConverterULong.read(buf),
+                )
+            }
+
+            2 -> {
+                ShrincsKeyState.Stateless
+            }
+
+            3 -> {
+                ShrincsKeyState.Exhausted
+            }
+
+            else -> {
+                throw RuntimeException("invalid enum value, something is very wrong!!")
+            }
+        }
+
+    override fun allocationSize(value: ShrincsKeyState) =
+        when (value) {
+            is ShrincsKeyState.Stateful -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL +
+                        FfiConverterULong.allocationSize(value.`nextCounter`) +
+                        FfiConverterULong.allocationSize(value.`remaining`)
+                )
+            }
+
+            is ShrincsKeyState.Stateless -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL
+                )
+            }
+
+            is ShrincsKeyState.Exhausted -> {
+                // Add the size for the Int that specifies the variant plus the size needed for all fields
+                (
+                    4UL
+                )
+            }
+        }
+
+    override fun write(
+        value: ShrincsKeyState,
+        buf: ByteBuffer,
+    ) {
+        when (value) {
+            is ShrincsKeyState.Stateful -> {
+                buf.putInt(1)
+                FfiConverterULong.write(value.`nextCounter`, buf)
+                FfiConverterULong.write(value.`remaining`, buf)
+                Unit
+            }
+
+            is ShrincsKeyState.Stateless -> {
+                buf.putInt(2)
+                Unit
+            }
+
+            is ShrincsKeyState.Exhausted -> {
+                buf.putInt(3)
                 Unit
             }
         }.let { /* this makes the `when` an expression, which ensures it is exhaustive */ }
@@ -16466,6 +17423,38 @@ public object FfiConverterOptionalString : FfiConverterRustBuffer<kotlin.String?
         } else {
             buf.put(1)
             FfiConverterString.write(value, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalByteArray : FfiConverterRustBuffer<kotlin.ByteArray?> {
+    override fun read(buf: ByteBuffer): kotlin.ByteArray? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterByteArray.read(buf)
+    }
+
+    override fun allocationSize(value: kotlin.ByteArray?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterByteArray.allocationSize(value)
+        }
+    }
+
+    override fun write(
+        value: kotlin.ByteArray?,
+        buf: ByteBuffer,
+    ) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterByteArray.write(value, buf)
         }
     }
 }
@@ -17049,6 +18038,38 @@ public object FfiConverterOptionalTypeAsyncPaymentsRole : FfiConverterRustBuffer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeChannelCryptoType : FfiConverterRustBuffer<ChannelCryptoType?> {
+    override fun read(buf: ByteBuffer): ChannelCryptoType? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeChannelCryptoType.read(buf)
+    }
+
+    override fun allocationSize(value: ChannelCryptoType?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeChannelCryptoType.allocationSize(value)
+        }
+    }
+
+    override fun write(
+        value: ChannelCryptoType?,
+        buf: ByteBuffer,
+    ) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeChannelCryptoType.write(value, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypeClosureReason : FfiConverterRustBuffer<ClosureReason?> {
     override fun read(buf: ByteBuffer): ClosureReason? {
         if (buf.get().toInt() == 0) {
@@ -17209,6 +18230,38 @@ public object FfiConverterOptionalTypeOfferAmount : FfiConverterRustBuffer<Offer
 /**
  * @suppress
  */
+public object FfiConverterOptionalTypeP2mrSpendPath : FfiConverterRustBuffer<P2mrSpendPath?> {
+    override fun read(buf: ByteBuffer): P2mrSpendPath? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeP2mrSpendPath.read(buf)
+    }
+
+    override fun allocationSize(value: P2mrSpendPath?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeP2mrSpendPath.allocationSize(value)
+        }
+    }
+
+    override fun write(
+        value: P2mrSpendPath?,
+        buf: ByteBuffer,
+    ) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeP2mrSpendPath.write(value, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
 public object FfiConverterOptionalTypePaymentFailureReason : FfiConverterRustBuffer<PaymentFailureReason?> {
     override fun read(buf: ByteBuffer): PaymentFailureReason? {
         if (buf.get().toInt() == 0) {
@@ -17234,6 +18287,38 @@ public object FfiConverterOptionalTypePaymentFailureReason : FfiConverterRustBuf
         } else {
             buf.put(1)
             FfiConverterTypePaymentFailureReason.write(value, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterOptionalTypeShrincsKeyState : FfiConverterRustBuffer<ShrincsKeyState?> {
+    override fun read(buf: ByteBuffer): ShrincsKeyState? {
+        if (buf.get().toInt() == 0) {
+            return null
+        }
+        return FfiConverterTypeShrincsKeyState.read(buf)
+    }
+
+    override fun allocationSize(value: ShrincsKeyState?): ULong {
+        if (value == null) {
+            return 1UL
+        } else {
+            return 1UL + FfiConverterTypeShrincsKeyState.allocationSize(value)
+        }
+    }
+
+    override fun write(
+        value: ShrincsKeyState?,
+        buf: ByteBuffer,
+    ) {
+        if (value == null) {
+            buf.put(0)
+        } else {
+            buf.put(1)
+            FfiConverterTypeShrincsKeyState.write(value, buf)
         }
     }
 }
@@ -18058,6 +19143,34 @@ public object FfiConverterSequenceTypePeerDetails : FfiConverterRustBuffer<List<
         buf.putInt(value.size)
         value.iterator().forEach {
             FfiConverterTypePeerDetails.write(it, buf)
+        }
+    }
+}
+
+/**
+ * @suppress
+ */
+public object FfiConverterSequenceTypePqChannelSummary : FfiConverterRustBuffer<List<PqChannelSummary>> {
+    override fun read(buf: ByteBuffer): List<PqChannelSummary> {
+        val len = buf.getInt()
+        return List<PqChannelSummary>(len) {
+            FfiConverterTypePqChannelSummary.read(buf)
+        }
+    }
+
+    override fun allocationSize(value: List<PqChannelSummary>): ULong {
+        val sizeForLength = 4UL
+        val sizeForItems = value.map { FfiConverterTypePqChannelSummary.allocationSize(it) }.sum()
+        return sizeForLength + sizeForItems
+    }
+
+    override fun write(
+        value: List<PqChannelSummary>,
+        buf: ByteBuffer,
+    ) {
+        buf.putInt(value.size)
+        value.iterator().forEach {
+            FfiConverterTypePqChannelSummary.write(it, buf)
         }
     }
 }

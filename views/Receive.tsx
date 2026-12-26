@@ -12,7 +12,6 @@ import BigNumber from 'bignumber.js';
 import { LNURLWithdrawParams } from 'js-lnurl';
 import { ButtonGroup, Icon } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
-import _map from 'lodash/map';
 import NfcManager from 'react-native-nfc-manager';
 import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -42,9 +41,11 @@ import HopPicker from '../components/HopPicker';
 import KeyValue from '../components/KeyValue';
 import LoadingIndicator from '../components/LoadingIndicator';
 import PaidIndicator from '../components/PaidIndicator';
-import ModalBox from '../components/ModalBox';
 import { Row } from '../components/layout/Row';
 import Screen from '../components/Screen';
+import SecurityStrengthIndicator, {
+    resolveSecurityCueColor
+} from '../components/SecurityStrengthIndicator';
 import SuccessAnimation from '../components/SuccessAnimation';
 import {
     SuccessMessage,
@@ -79,6 +80,10 @@ import { localeString } from '../utils/LocaleUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { toWalletrpcAddressTypeName } from '../utils/LndUtils';
 import { isNfcWithdraw, scanNfcTag } from '../utils/NFCUtils';
+import {
+    getAddressSecurityCue,
+    isTripwireEffectiveActive
+} from '../utils/QuantumTripwireUtils';
 import { themeColor } from '../utils/ThemeUtils';
 import { numberWithCommas, roundUpToWholeSats } from '../utils/UnitsUtils';
 import { buildOnChainUri, buildUnifiedUri } from '../utils/Bip21Utils';
@@ -128,6 +133,7 @@ interface ReceiveProps {
             forceLsp?: boolean; // when coming from Create a wrapped invoice in LSP settings
             account: string;
             addressType?: string;
+            selectedAddressType?: string;
             selectedIndex: number;
             memo: string;
             order: any; // Full order, required for receipt printing
@@ -316,9 +322,22 @@ export default class Receive extends React.Component<
     private getAddressType = (): string => {
         const { route, SettingsStore } = this.props;
         const { settings } = SettingsStore;
-        return (
-            route.params?.addressType || settings?.invoices?.addressType || '0'
-        );
+        if (BackendUtils.supportsP2mr()) {
+            const configured =
+                route.params?.addressType || settings?.postQuantum?.addressType;
+            return configured === '5' ||
+                configured === '7' ||
+                configured === '6' ||
+                configured === '0'
+                ? configured
+                : '5';
+        }
+        const configured =
+            route.params?.addressType || settings?.invoices?.addressType;
+        if (configured === '5' || configured === '7' || configured === '6') {
+            return '0';
+        }
+        return configured || '0';
     };
 
     async componentDidMount() {
@@ -549,6 +568,29 @@ export default class Receive extends React.Component<
     async componentDidUpdate(prevProps: ReceiveProps) {
         const { route, InvoicesStore } = this.props;
         const { route: prevRoute } = prevProps;
+
+        if (
+            route.params?.selectedAddressType &&
+            route.params.selectedAddressType !==
+                prevRoute.params?.selectedAddressType
+        ) {
+            const nextAddressType = route.params.selectedAddressType;
+            if (nextAddressType !== this.state.addressType) {
+                InvoicesStore.clearAddress();
+                this.setState({ addressType: nextAddressType });
+
+                // Only auto-generate if we're in on-chain mode
+                if (this.state.selectedIndex === 2) {
+                    this.autoGenerateOnChainAddress(
+                        this.state.account,
+                        nextAddressType
+                    );
+                }
+            }
+            this.props.navigation.setParams({
+                selectedAddressType: undefined
+            });
+        }
 
         // a new amount or a new LNURL-withdraw (Receive navigating to itself
         // after an NFC tap) replaces the invoice flow; the withdraw alone
@@ -1130,8 +1172,6 @@ export default class Receive extends React.Component<
         }
     };
 
-    private modalBoxRef = React.createRef<ModalBox>();
-
     getFormattedDuration = () => {
         const { expiry, timePeriod, lspIsActive } = this.state;
 
@@ -1264,39 +1304,21 @@ export default class Receive extends React.Component<
         );
 
         const SettingsButton = () => (
-            <TouchableOpacity onPress={() => this.modalBoxRef.current?.open()}>
+            <TouchableOpacity
+                onPress={() =>
+                    navigation.navigate('AddressTypeSettings', {
+                        selectedAddressType: addressType,
+                        persistToSettings: false,
+                        returnTo: 'Receive'
+                    })
+                }
+            >
                 <Gear
                     style={{ alignSelf: 'center' }}
                     fill={themeColor('text')}
                 />
             </TouchableOpacity>
         );
-
-        const ADDRESS_TYPES = [];
-
-        if (BackendUtils.supportsNestedSegWit()) {
-            ADDRESS_TYPES.push({
-                key: localeString('views.Receive.np2wkhKey'),
-                value: '1',
-                description: BackendUtils.supportsTaproot()
-                    ? localeString('views.Receive.np2wkhDescription')
-                    : localeString('views.Receive.np2wkhDescriptionAlt')
-            });
-        }
-
-        ADDRESS_TYPES.push({
-            key: localeString('views.Receive.p2wkhKey'),
-            value: '0',
-            description: localeString('views.Receive.p2wkhDescription')
-        });
-
-        if (BackendUtils.supportsTaproot()) {
-            ADDRESS_TYPES.push({
-                key: localeString('views.Receive.p2trKey'),
-                value: '4',
-                description: localeString('views.Receive.p2trDescription')
-            });
-        }
 
         const unifiedButton = () => (
             <React.Fragment>
@@ -1553,10 +1575,6 @@ export default class Receive extends React.Component<
                 (BackendUtils.isLNDBased() && !lspIsActive) ||
                 (BackendUtils.supportsAMP() && !lspIsActive) ||
                 (BackendUtils.supportsBolt11BlindedRoutes() && !lspIsActive));
-
-        const baseModalHeight = 300;
-        const itemHeight = ADDRESS_TYPES.length <= 2 ? 25 : 50;
-        const modalHeight = baseModalHeight + ADDRESS_TYPES.length * itemHeight;
 
         const showButtonGroup =
             !belowDustLimit &&
@@ -2037,31 +2055,96 @@ export default class Receive extends React.Component<
                                             !belowDustLimit &&
                                             btcAddress &&
                                             !creatingInvoice && (
-                                                <CollapsedQR
-                                                    value={btcAddress}
-                                                    copyValue={
-                                                        btcAddressCopyValue
-                                                    }
-                                                    expanded
-                                                    textBottom
-                                                    truncateLongValue
-                                                    logo={
-                                                        themeColor(
-                                                            'invertQrIcons'
-                                                        )
-                                                            ? OnChainIconWhite
-                                                            : OnChainIcon
-                                                    }
-                                                    nfcSupported={nfcSupported}
-                                                    satAmount={
-                                                        Number(satAmount) > 0
-                                                            ? roundUpToWholeSats(
-                                                                  satAmount
-                                                              )
-                                                            : undefined
-                                                    }
-                                                    displayAmount
-                                                />
+                                                <>
+                                                    {BackendUtils.supportsP2mr() &&
+                                                        (() => {
+                                                            const cue =
+                                                                getAddressSecurityCue(
+                                                                    addressType,
+                                                                    isTripwireEffectiveActive(
+                                                                        settings?.postQuantum
+                                                                    )
+                                                                );
+                                                            const cueColor =
+                                                                resolveSecurityCueColor(
+                                                                    cue.tone
+                                                                );
+                                                            const canSwitch =
+                                                                BackendUtils.supportsAddressTypeSelection() &&
+                                                                account ===
+                                                                    'default';
+                                                            return (
+                                                                <TouchableOpacity
+                                                                    testID="receive-onchain-security-badge"
+                                                                    disabled={
+                                                                        !canSwitch
+                                                                    }
+                                                                    activeOpacity={
+                                                                        0.75
+                                                                    }
+                                                                    onPress={() =>
+                                                                        navigation.navigate(
+                                                                            'AddressTypeSettings',
+                                                                            {
+                                                                                selectedAddressType:
+                                                                                    addressType,
+                                                                                persistToSettings:
+                                                                                    false,
+                                                                                returnTo:
+                                                                                    'Receive'
+                                                                            }
+                                                                        )
+                                                                    }
+                                                                    style={[
+                                                                        styles.securityBadge,
+                                                                        {
+                                                                            backgroundColor:
+                                                                                themeColor(
+                                                                                    'secondary'
+                                                                                ),
+                                                                            borderColor:
+                                                                                cueColor
+                                                                        }
+                                                                    ]}
+                                                                >
+                                                                    <SecurityStrengthIndicator
+                                                                        cue={
+                                                                            cue
+                                                                        }
+                                                                        compact
+                                                                    />
+                                                                </TouchableOpacity>
+                                                            );
+                                                        })()}
+                                                    <CollapsedQR
+                                                        value={btcAddress}
+                                                        copyValue={
+                                                            btcAddressCopyValue
+                                                        }
+                                                        expanded
+                                                        textBottom
+                                                        truncateLongValue
+                                                        logo={
+                                                            themeColor(
+                                                                'invertQrIcons'
+                                                            )
+                                                                ? OnChainIconWhite
+                                                                : OnChainIcon
+                                                        }
+                                                        nfcSupported={
+                                                            nfcSupported
+                                                        }
+                                                        satAmount={
+                                                            Number(satAmount) >
+                                                            0
+                                                                ? roundUpToWholeSats(
+                                                                      satAmount
+                                                                  )
+                                                                : undefined
+                                                        }
+                                                        displayAmount
+                                                    />
+                                                </>
                                             )}
 
                                         {selectedIndex == 3 &&
@@ -3229,89 +3312,6 @@ export default class Receive extends React.Component<
                             )}
                     </View>
                 )}
-                <ModalBox
-                    style={{
-                        backgroundColor: themeColor('modalBackground'),
-                        borderTopLeftRadius: 20,
-                        borderTopRightRadius: 20,
-                        height: modalHeight,
-                        paddingLeft: 24,
-                        paddingRight: 24
-                    }}
-                    swipeToClose={true}
-                    backButtonClose={true}
-                    position="bottom"
-                    ref={this.modalBoxRef}
-                >
-                    <ScrollView>
-                        <Text
-                            style={{
-                                color: themeColor('text'),
-                                fontSize: 24,
-                                fontWeight: 'bold',
-                                paddingTop: 24,
-                                paddingBottom: 24
-                            }}
-                        >
-                            {localeString('views.Receive.addressType')}
-                        </Text>
-                        {_map(ADDRESS_TYPES, (d, index) => (
-                            <TouchableOpacity
-                                key={index}
-                                onPress={() => {
-                                    // If same address type is selected, close modal
-                                    if (d.value === addressType) {
-                                        this.modalBoxRef.current?.close();
-                                        return;
-                                    }
-                                    InvoicesStore.clearAddress();
-                                    this.setState({ addressType: d.value });
-
-                                    // Only auto-generate if we're in on-chain mode
-                                    if (selectedIndex === 2) {
-                                        this.autoGenerateOnChainAddress(
-                                            account,
-                                            d.value
-                                        );
-                                    }
-                                    this.modalBoxRef.current?.close();
-                                }}
-                                style={{
-                                    backgroundColor: themeColor('secondary'),
-                                    borderColor:
-                                        d.value === addressType
-                                            ? themeColor('highlight')
-                                            : themeColor('secondaryText'),
-                                    borderRadius: 4,
-                                    borderWidth:
-                                        d.value === addressType ? 2 : 1,
-                                    padding: 16,
-                                    marginBottom: 24
-                                }}
-                            >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontSize: 16,
-                                        fontWeight: 'bold',
-                                        marginBottom: 4
-                                    }}
-                                >
-                                    {d.key}
-                                </Text>
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontSize: 16,
-                                        fontWeight: 'normal'
-                                    }}
-                                >
-                                    {d.description}
-                                </Text>
-                            </TouchableOpacity>
-                        ))}
-                    </ScrollView>
-                </ModalBox>
             </Screen>
         );
     }
@@ -3331,5 +3331,14 @@ const styles = StyleSheet.create({
     },
     secondaryText: {
         fontFamily: 'Roboto-Regular'
+    },
+    securityBadge: {
+        alignSelf: 'center',
+        borderWidth: 1,
+        borderRadius: 999,
+        paddingHorizontal: 14,
+        paddingVertical: 6,
+        marginTop: 8,
+        marginBottom: 4
     }
 });

@@ -249,3 +249,34 @@ describe('Channel isWaitingForPeer', () => {
         expect(channel.isWaitingForPeer).toBe(false);
     });
 });
+
+describe('Channel PQ / Hashstone crypto type helpers', () => {
+    it('exposes badge and detail labels for PQ channels and stays silent for p2wsh', () => {
+        const classical = new Channel({ channel_crypto_type: 'p2wsh' });
+        expect(classical.isPostQuantum).toBe(false);
+        expect(classical.channelCryptoBadgeLabel).toBeNull();
+        expect(classical.channelCryptoDetailLabel).toBe('P2WSH (SegWit v0)');
+
+        const hashstone = new Channel({
+            channel_crypto_type: 'p2mr_hashstone_tree',
+            is_truc: true,
+            funding_gen: 1,
+            shrincs_funding_remaining: 240
+        });
+        expect(hashstone.isPostQuantum).toBe(true);
+        expect(hashstone.channelCryptoBadgeLabel).toBe('Hashstone Tree');
+        expect(hashstone.channelCryptoBadgeColor).toBe('#10b981');
+        expect(hashstone.channelCryptoDetailLabel).toContain('SHRINCS');
+
+        const p521Tree = new Channel({
+            channel_crypto_type: 'p2mr_p521_tree',
+            is_truc: true,
+            funding_gen: 2,
+            shrincs_funding_remaining: 12
+        });
+        expect(p521Tree.isPostQuantum).toBe(true);
+        expect(p521Tree.channelCryptoBadgeLabel).toBe('P-521 Tree');
+        expect(p521Tree.channelCryptoBadgeColor).toBe('#7c3aed');
+        expect(p521Tree.channelCryptoDetailLabel).toContain('P-521');
+    });
+});

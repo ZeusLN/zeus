@@ -216,6 +216,14 @@ jest.mock('../stores/SettingsStore', () => ({
         networking: {
             disableOfflineCheck: false
         },
+        postQuantum: {
+            addressType: '5',
+            p2mrUpgradePromptDismissed: false,
+            tripwireEnabled: true,
+            tripwireSimulatedActive: false,
+            tripwireLastState: null,
+            tripwireDismissedVersion: null
+        },
         selectNodeOnStartup: false
     }
 }));
@@ -388,6 +396,14 @@ describe('MigrationUtils', () => {
         },
         networking: {
             disableOfflineCheck: false
+        },
+        postQuantum: {
+            addressType: '5',
+            p2mrUpgradePromptDismissed: false,
+            tripwireEnabled: true,
+            tripwireSimulatedActive: false,
+            tripwireLastState: null,
+            tripwireDismissedVersion: null
         }
     };
 
