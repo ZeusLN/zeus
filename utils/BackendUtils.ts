@@ -81,6 +81,7 @@ class BackendUtils {
     };
 
     getTransactions = (...args: any[]) => this.call('getTransactions', args);
+    getSpendTransactions = () => this.call('getSpendTransactions');
     getChannels = (...args: any[]) => this.call('getChannels', args);
     getPendingChannels = (...args: any[]) =>
         this.call('getPendingChannels', args);

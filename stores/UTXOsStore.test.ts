@@ -11,6 +11,8 @@ jest.mock('../storage', () => ({
 jest.mock('../utils/BackendUtils', () => ({
     __esModule: true,
     default: {
+        getUTXOs: jest.fn(),
+        getSpendTransactions: jest.fn(),
         importAccount: jest.fn(),
         listAccounts: jest.fn(),
         getBlockchainBalance: jest.fn(),
@@ -22,8 +24,11 @@ jest.mock('../utils/BackendUtils', () => ({
     }
 }));
 
+import { autorun } from 'mobx';
+
 import UTXOsStore from './UTXOsStore';
 import BackendUtils from '../utils/BackendUtils';
+import * as QuantumExposureUtils from '../utils/QuantumExposureUtils';
 
 const newStore = () => new UTXOsStore({} as any, {} as any);
 
@@ -266,5 +271,173 @@ describe('UTXOsStore.importAccount', () => {
             expect('birthday_height' in request).toBe(false);
             expect(BackendUtils.getMyNodeInfo).not.toHaveBeenCalled();
         });
+    });
+});
+
+describe('UTXOsStore key exposure', () => {
+    const TAPROOT = {
+        txid: 't',
+        output: 0,
+        pk_script: `5120${'01'.repeat(32)}`
+    } as any;
+    const SEGWIT = {
+        txid: 's',
+        output: 0,
+        pk_script: `0014${'02'.repeat(20)}`
+    } as any;
+    const OTHER = {
+        txid: 'o',
+        output: 0,
+        pk_script: `0014${'03'.repeat(20)}`
+    } as any;
+    // spends SEGWIT, which the first transaction funded
+    const SPENT = [
+        { tx_hash: 'a', output_details: [{ ...SEGWIT, output_index: 0 }] },
+        { tx_hash: 'b', previous_outpoints: [{ outpoint: 'a:0' }] }
+    ];
+    const getSpendTransactions = BackendUtils.getSpendTransactions as jest.Mock;
+    const getUTXOs = BackendUtils.getUTXOs as jest.Mock;
+
+    // the store judges the coins in its list
+    const exposureOf = (store: UTXOsStore, { pk_script }: any) =>
+        store.getKeyExposure(
+            store.utxos.find((utxo) => utxo.pk_script === pk_script)!
+        );
+
+    const loaded = async (account?: string, data?: any) => {
+        getUTXOs.mockResolvedValue({ utxos: [TAPROOT, SEGWIT, OTHER] });
+        getSpendTransactions.mockResolvedValue(
+            data ?? { transactions: [], complete: true }
+        );
+        const store = newStore();
+        await store.loadCoins(account!);
+        return store;
+    };
+
+    it.each([
+        ['the default account', 'default', [], 'none'],
+        ['all accounts with none imported', '', [], 'none'],
+        ['all accounts with one imported', '', [{ name: 'cold' }], 'unknown'],
+        ['an imported account', 'cold', [{ name: 'cold' }], 'unknown']
+    ])('judges an unspent address in %s', async (_, account, accounts, is) => {
+        const store = await loaded(account);
+        store.accounts = accounts;
+        expect(exposureOf(store, SEGWIT)).toBe(is);
+        expect(exposureOf(store, TAPROOT)).toBe('visible');
+    });
+
+    it('cannot tell on a backend without a spend history', async () => {
+        const store = await loaded('default', false);
+        expect(store.loadingSpendHistory).toBe(false);
+        expect(exposureOf(store, SEGWIT)).toBe('unknown');
+        expect(exposureOf(store, TAPROOT)).toBe('visible');
+    });
+
+    it('keeps known spends, but trusts nothing else, after a failed refresh', async () => {
+        const store = await loaded('default', {
+            transactions: SPENT,
+            complete: true
+        });
+        getSpendTransactions.mockRejectedValue(new Error('offline'));
+        await store.loadSpendHistory();
+        expect(exposureOf(store, SEGWIT)).toBe('spent');
+        expect(exposureOf(store, OTHER)).toBe('unknown');
+    });
+
+    it('keeps known spends when a later history no longer lists them', async () => {
+        const store = await loaded('default', {
+            transactions: SPENT,
+            complete: true
+        });
+        // newer transactions pushed the spend past the cap
+        getSpendTransactions.mockResolvedValue({
+            transactions: [],
+            complete: false
+        });
+        await store.loadSpendHistory();
+        expect(exposureOf(store, SEGWIT)).toBe('spent');
+        expect(exposureOf(store, OTHER)).toBe('unknown');
+    });
+
+    it('does not call a coin unexposed while a newer history loads', async () => {
+        const store = await loaded('default');
+        expect(exposureOf(store, SEGWIT)).toBe('none');
+        await store.loadCoins('default');
+        expect(exposureOf(store, SEGWIT)).toBe('none');
+        let answer: any;
+        getSpendTransactions.mockReturnValue(
+            new Promise((resolve) => (answer = resolve))
+        );
+        const load = store.loadCoins('default');
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(exposureOf(store, SEGWIT)).toBe('unknown');
+        expect(exposureOf(store, TAPROOT)).toBe('visible');
+        answer({ transactions: SPENT, complete: true });
+        await load;
+        expect(exposureOf(store, SEGWIT)).toBe('spent');
+    });
+
+    it('judges the old coins by their own account until the new ones arrive', async () => {
+        const store = await loaded('cold');
+        getUTXOs.mockReturnValue(new Promise(() => {}));
+        await store.loadCoins('default');
+        expect(exposureOf(store, SEGWIT)).toBe('unknown');
+    });
+
+    it('judges the coins once, not on every render', async () => {
+        const store = await loaded('default');
+        const judged = jest.spyOn(QuantumExposureUtils, 'getKeyExposure');
+        // an observer screen that redraws
+        const stop = autorun(() => store.utxos.map(store.getKeyExposure));
+        store.utxos.forEach(store.getKeyExposure);
+        store.utxos.forEach(store.getKeyExposure);
+        expect(judged).toHaveBeenCalledTimes(3);
+        stop();
+        judged.mockRestore();
+    });
+
+    it('still knows a coin after a refresh replaced it', async () => {
+        const store = await loaded('default');
+        const [held] = store.utxos;
+        store.getUTXOs({ account: 'default' });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.utxos[0]).not.toBe(held);
+        expect(store.getKeyExposure(held)).toBe('visible');
+    });
+
+    it('drops answers that arrive after a wallet switch', async () => {
+        let answerHistory: any;
+        let answerUtxos: any;
+        getSpendTransactions.mockReturnValue(
+            new Promise((resolve) => (answerHistory = resolve))
+        );
+        getUTXOs.mockReturnValue(
+            new Promise((resolve) => (answerUtxos = resolve))
+        );
+        const store = newStore();
+        store.getUTXOs({ account: 'default' });
+        const load = store.loadSpendHistory();
+        store.reset();
+        answerHistory({ transactions: SPENT, complete: true });
+        answerUtxos({ utxos: [SEGWIT] });
+        await load;
+        await Promise.resolve();
+        expect(store.spendHistory).toBeUndefined();
+        expect(store.utxos).toHaveLength(0);
+    });
+
+    it('keeps the coins of the account picked last', async () => {
+        const answers: any[] = [];
+        getUTXOs.mockImplementation(
+            () => new Promise((resolve) => answers.push(resolve))
+        );
+        const store = newStore();
+        store.getUTXOs({ account: 'default' });
+        store.getUTXOs({ account: 'cold' });
+        answers[1]({ utxos: [TAPROOT] });
+        answers[0]({ utxos: [SEGWIT, SEGWIT] });
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.utxos).toHaveLength(1);
+        expect(store.utxosAccount).toBe('cold');
     });
 });

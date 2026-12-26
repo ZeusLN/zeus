@@ -19,6 +19,7 @@ import {
 import {
     DEFAULT_MAX_TRANSACTIONS,
     getNewestTransactions,
+    isWholeHistory,
     TransactionPageRequest
 } from './../utils/OnchainTransactionUtils';
 import { sha256Bytes } from './../utils/HashingUtils';
@@ -218,6 +219,12 @@ export default class LND {
             limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
         });
         return { transactions };
+    };
+    // the transactions that show which addresses the wallet has spent from,
+    // and whether they are its whole history
+    getSpendTransactions = async () => {
+        const { transactions } = await this.getTransactions();
+        return { transactions, complete: isWholeHistory(transactions) };
     };
     getChannels = () => this.getRequest('/v1/channels');
     getPendingChannels = () => this.getRequest('/v1/channels/pending');

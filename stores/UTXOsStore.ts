@@ -1,4 +1,4 @@
-import { action, observable, runInAction } from 'mobx';
+import { action, computed, observable, runInAction } from 'mobx';
 import Storage from '../storage';
 
 import SettingsStore from './SettingsStore';
@@ -6,6 +6,13 @@ import SyncStore from './SyncStore';
 
 import BackendUtils from '../utils/BackendUtils';
 import { toWalletrpcAddressTypeName } from '../utils/LndUtils';
+import {
+    buildSpendHistory,
+    getKeyExposure,
+    KeyExposure,
+    SpendCache,
+    SpendHistory
+} from '../utils/QuantumExposureUtils';
 
 import Account from '../models/Account';
 import Utxo from '../models/Utxo';
@@ -20,6 +27,15 @@ export default class UTXOsStore {
     @observable public error = false;
     @observable public errorMsg: string;
     @observable public utxos: Array<Utxo> = [];
+    @observable public utxosAccount?: string;
+    // where the wallet has spent from, for telling exposed public keys
+    @observable public loadingSpendHistory = false;
+    @observable.ref public spendHistory?: SpendHistory;
+    // the latest request of each kind; an answer to an older one, or to one
+    // sent before a wallet switch, is dropped
+    private utxosSeq = 0;
+    private spendHistorySeq = 0;
+    private spendCache: SpendCache = new Map();
     // accounts
     @observable public loadingAccounts = false;
     @observable public importingAccount = false;
@@ -55,6 +71,12 @@ export default class UTXOsStore {
         this.accounts = [];
         this.accountToImport = null;
         this.utxos = [];
+        this.utxosAccount = undefined;
+        this.utxosSeq++;
+        this.loadingSpendHistory = false;
+        this.spendHistory = undefined;
+        this.spendHistorySeq++;
+        this.spendCache = new Map();
         // addresses
         this.loadingAddresses = false;
         this.accountsWithAddresses = [];
@@ -70,6 +92,7 @@ export default class UTXOsStore {
 
     @action
     public getUTXOs = (data: any) => {
+        const seq = ++this.utxosSeq;
         this.errorMsg = '';
         this.loading = true;
 
@@ -83,21 +106,107 @@ export default class UTXOsStore {
         }
 
         BackendUtils.getUTXOs(data)
-            .then((data: any) => {
+            .then((response: any) => {
+                if (seq !== this.utxosSeq) return;
                 runInAction(() => {
                     this.loading = false;
-                    const utxos = data.utxos || data.outputs;
+                    const utxos = response.utxos || response.outputs;
                     this.utxos = utxos.map((utxo: any) => new Utxo(utxo));
+                    // with the coins, so the old ones aren't judged by the
+                    // rules of the account that was just picked
+                    this.utxosAccount = data?.account;
                     this.error = false;
                 });
             })
             .catch((error: any) => {
+                if (seq !== this.utxosSeq) return;
                 runInAction(() => {
                     this.errorMsg = error.toString();
                     this.getUtxosError();
                 });
             });
     };
+
+    @action
+    public loadSpendHistory = async () => {
+        const seq = ++this.spendHistorySeq;
+        this.loadingSpendHistory = true;
+        const cache = this.spendCache;
+
+        let history: SpendHistory | undefined;
+        try {
+            // false on backends that can't list what they spent
+            const data = await BackendUtils.getSpendTransactions();
+            if (data) {
+                history = await buildSpendHistory(
+                    data.transactions,
+                    data.complete,
+                    cache
+                );
+            }
+        } catch (error) {
+            console.log('Error loading spend history:', error);
+        }
+
+        if (seq !== this.spendHistorySeq) return;
+        runInAction(() => {
+            // a published key stays published, so keep what an earlier load
+            // found when this one failed or was cut short, but don't call
+            // other coins unexposed on old data
+            const known = this.spendHistory;
+            this.spendHistory =
+                history && known
+                    ? {
+                          exposedScripts: new Set([
+                              ...known.exposedScripts,
+                              ...history.exposedScripts
+                          ]),
+                          revealedScripts: new Set([
+                              ...known.revealedScripts,
+                              ...history.revealedScripts
+                          ]),
+                          complete: history.complete
+                      }
+                    : history || (known && { ...known, complete: false });
+            this.loadingSpendHistory = false;
+        });
+    };
+
+    // Loads the coins together with the history that tells which keys are
+    // exposed, for screens that show both
+    public loadCoins = (account: string) => {
+        this.getUTXOs({ account });
+        return this.loadSpendHistory();
+    };
+
+    // Worked out once per coin list and history, not on every render: a
+    // screen redraws on each tap. Keyed by outpoint, since a refresh replaces
+    // the coin a detail screen holds.
+    @computed private get keyExposures(): Map<string, KeyExposure> {
+        const history = this.spendHistory;
+        // lnd may know an imported account only from its import onwards, so
+        // finding no spend there proves nothing. An empty account means all.
+        const hasFullHistory =
+            this.utxosAccount === 'default' ||
+            (!this.utxosAccount && this.accounts.length === 0);
+        const accountHistory = history && {
+            ...history,
+            // while a newer history loads, this one may miss the spend that
+            // exposed a coin which just arrived
+            complete:
+                history.complete && hasFullHistory && !this.loadingSpendHistory
+        };
+        return new Map(
+            this.utxos.map((utxo): [string, KeyExposure] => [
+                utxo.getOutpoint,
+                getKeyExposure(utxo, accountHistory)
+            ])
+        );
+    }
+
+    // 'unknown' for a coin that is no longer in the list
+    public getKeyExposure = (utxo: Utxo): KeyExposure =>
+        this.keyExposures.get(utxo.getOutpoint) ?? 'unknown';
 
     @action
     public hideAccount = async (name: string) => {

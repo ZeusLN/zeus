@@ -18,13 +18,16 @@ import Button from '../../components/Button';
 import Utxo from './../../models/Utxo';
 import { localeString } from './../../utils/LocaleUtils';
 import { themeColor } from './../../utils/ThemeUtils';
+import { isKeyExposed } from './../../utils/QuantumExposureUtils';
 import UrlUtils from './../../utils/UrlUtils';
 import NodeInfoStore from './../../stores/NodeInfoStore';
+import UTXOsStore from './../../stores/UTXOsStore';
 import storage from '../../storage';
 
 interface UTXOProps {
     navigation: NativeStackNavigationProp<any, any>;
     NodeInfoStore: NodeInfoStore;
+    UTXOsStore: UTXOsStore;
     route: Route<'UTXO', { utxo: Utxo; onLabelUpdate?: () => void }>;
 }
 
@@ -32,7 +35,7 @@ interface UTXOState {
     storedLabel: string;
 }
 
-@inject('NodeInfoStore')
+@inject('NodeInfoStore', 'UTXOsStore')
 @observer
 export default class UTXO extends React.Component<UTXOProps, UTXOState> {
     state = {
@@ -54,7 +57,7 @@ export default class UTXO extends React.Component<UTXOProps, UTXOState> {
     }
 
     render() {
-        const { NodeInfoStore, navigation, route } = this.props;
+        const { NodeInfoStore, UTXOsStore, navigation, route } = this.props;
         const utxo = route.params?.utxo;
         const { testnet } = NodeInfoStore;
 
@@ -67,6 +70,8 @@ export default class UTXO extends React.Component<UTXOProps, UTXOState> {
             blockheight
         } = utxo;
         const amount = utxo.getAmount;
+        const exposure = UTXOsStore.getKeyExposure(utxo);
+        const exposed = isKeyExposed(exposure);
         const tx = utxo.txid || utxo.outpoint.txid_str;
 
         return (
@@ -180,6 +185,31 @@ export default class UTXO extends React.Component<UTXOProps, UTXOState> {
                             />
                         )}
 
+                        <KeyValue
+                            keyValue={localeString('views.UTXOs.keyExposure')}
+                            value={localeString(
+                                exposed
+                                    ? 'views.UTXOs.keyExposure.exposed'
+                                    : `views.UTXOs.keyExposure.${exposure}`
+                            )}
+                            color={exposed ? themeColor('bitcoin') : undefined}
+                            disableCopy
+                        />
+                        <Text
+                            style={[
+                                styles.exposureInfo,
+                                { color: themeColor('secondaryText') }
+                            ]}
+                        >
+                            {localeString(
+                                `views.UTXOs.keyExposure.${exposure}.info`
+                            )}
+                            {exposed &&
+                                `\n\n${localeString(
+                                    'views.UTXOs.keyExposure.exposed.advice'
+                                )}`}
+                        </Text>
+
                         {this.state.storedLabel && (
                             <KeyValue
                                 keyValue={localeString('views.UTXOs.label')}
@@ -245,6 +275,11 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         paddingTop: 15,
         paddingBottom: 15
+    },
+    exposureInfo: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 14,
+        paddingBottom: 10
     },
     valueWithLink: {
         paddingBottom: 5,
