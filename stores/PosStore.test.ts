@@ -431,6 +431,49 @@ describe('PosStore.recordInvoice', () => {
     });
 });
 
+describe('PosStore.canReuseInvoice', () => {
+    // created now with an hour of expiry, so isInvoiceValid passes
+    const storedInvoice = (overrides = {}) => ({
+        orderId: 'A',
+        payment_request: 'lnbc-a',
+        rHash: 'hash-a',
+        exchangeRate: '$80,744.13',
+        amount: '1000',
+        tip: '0',
+        createdAt: Date.now() / 1000,
+        expirySeconds: '3600',
+        ...overrides
+    });
+
+    it('reuses the invoice after the fiat rate string changed', () => {
+        expect(
+            makeStore('0').canReuseInvoice(storedInvoice(), '1000', '0')
+        ).toBe(true);
+    });
+
+    it('does not reuse the invoice for a different amount', () => {
+        expect(
+            makeStore('0').canReuseInvoice(storedInvoice(), '1001', '0')
+        ).toBe(false);
+    });
+
+    it('does not reuse the invoice for a different tip', () => {
+        expect(
+            makeStore('0').canReuseInvoice(storedInvoice(), '1000', '50')
+        ).toBe(false);
+    });
+
+    it('does not reuse an invoice about to expire', () => {
+        expect(
+            makeStore('0').canReuseInvoice(
+                storedInvoice({ createdAt: Date.now() / 1000 - 3570 }),
+                '1000',
+                '0'
+            )
+        ).toBe(false);
+    });
+});
+
 describe('PosStore.getOrdersHistorical', () => {
     // a $10 order with 8% tax, as the Square Orders API returns it
     const squareOrder = (overrides: any = {}) => ({

@@ -740,17 +740,18 @@ export default class PosStore {
         return expiryTime > now + 60;
     };
 
+    // The recorded exchangeRate is not a reuse key: it is the live
+    // formatted rate, so it changes on every rate refresh, and the sat
+    // amount already changes when a new rate reprices a fiat order.
     public canReuseInvoice = (
         invoiceInfo: orderInvoiceInfo,
         currentAmount: string,
-        currentTip: string,
-        currentExchangeRate: string
+        currentTip: string
     ): boolean => {
         return (
             this.isInvoiceValid(invoiceInfo) &&
             invoiceInfo.amount === currentAmount &&
-            invoiceInfo.tip === currentTip &&
-            invoiceInfo.exchangeRate === currentExchangeRate
+            invoiceInfo.tip === currentTip
         );
     };
 
