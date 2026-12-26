@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { FlatList, TouchableOpacity, View } from 'react-native';
+import { FlatList, Text, TouchableOpacity, View } from 'react-native';
 import { Button, Icon } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import BigNumber from 'bignumber.js';
@@ -13,6 +13,10 @@ import Screen from '../../components/Screen';
 import { Row } from '../../components/layout/Row';
 import ActivityListItem from './ActivityListItem';
 import ActivityToCsv from './ActivityToCsv';
+import ActivitySummaryListItem from './ActivitySummaryListItem';
+import ActivitySummaryModal, {
+    ActivitySummaryGenerationResult
+} from './ActivitySummaryModal';
 
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
@@ -20,6 +24,13 @@ import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
 import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
 import { numberWithCommas, numberWithDecimals } from '../../utils/UnitsUtils';
+import {
+    ActivityListRow,
+    ActivitySummaryConfig,
+    ActivitySummaryIncompleteReason,
+    isActivitySummaryItem,
+    mergeSummariesWithActivity
+} from '../../utils/ActivitySummaryUtils';
 
 import ActivityStore, { DEFAULT_FILTERS } from '../../stores/ActivityStore';
 import ChannelsStore from '../../stores/ChannelsStore';
@@ -52,6 +63,9 @@ interface ActivityState {
     loading: boolean;
     selectedPaymentForOrder: any;
     isCsvModalVisible: boolean;
+    isSummaryModalVisible: boolean;
+    summaryReport: ActivitySummaryGenerationResult | null;
+    expandedSummaryIds: Record<string, boolean>;
 }
 
 @inject(
@@ -73,10 +87,13 @@ export default class Activity extends React.PureComponent<
     private unsubscribeActivityUpdates?: () => void;
     private focusListener?: () => void;
 
-    state = {
+    state: ActivityState = {
         loading: false,
         selectedPaymentForOrder: null,
-        isCsvModalVisible: false
+        isCsvModalVisible: false,
+        isSummaryModalVisible: false,
+        summaryReport: null,
+        expandedSummaryIds: {}
     };
 
     async componentDidMount() {
@@ -224,10 +241,54 @@ export default class Activity extends React.PureComponent<
         }
     };
 
+    handleApplySummary = (report: ActivitySummaryGenerationResult) => {
+        this.setState({
+            summaryReport: report,
+            expandedSummaryIds: {}
+        });
+    };
+
+    handleClearSummary = () => {
+        this.setState({
+            summaryReport: null,
+            expandedSummaryIds: {}
+        });
+    };
+
+    handleToggleSummaryExpand = (id: string) => {
+        this.setState((prev) => ({
+            expandedSummaryIds: {
+                ...prev.expandedSummaryIds,
+                [id]: !prev.expandedSummaryIds[id]
+            }
+        }));
+    };
+
+    getIncompleteReasonLabel = (
+        reason?: ActivitySummaryIncompleteReason
+    ): string | null => {
+        if (reason === 'cancelled') {
+            return localeString('views.ActivitySummary.incompleteCancelled');
+        }
+        if (reason === 'page_limit') {
+            return localeString('views.ActivitySummary.incompletePageLimit');
+        }
+        if (reason === 'partial_backend') {
+            return localeString(
+                'views.ActivitySummary.incompletePartialBackend'
+            );
+        }
+        if (reason === 'error') {
+            return localeString('views.ActivitySummary.incompleteError');
+        }
+        return null;
+    };
+
     render() {
         const {
             navigation,
             ActivityStore,
+            ChannelsStore,
             FiatStore,
             PosStore,
             SettingsStore,
@@ -235,8 +296,14 @@ export default class Activity extends React.PureComponent<
             SpliceStore,
             route
         } = this.props;
-        const { loading, selectedPaymentForOrder, isCsvModalVisible } =
-            this.state;
+        const {
+            loading,
+            selectedPaymentForOrder,
+            isCsvModalVisible,
+            isSummaryModalVisible,
+            summaryReport,
+            expandedSummaryIds
+        } = this.state;
 
         const { filteredActivity, displayedActivity, getActivityAndFilter } =
             ActivityStore;
@@ -367,6 +434,59 @@ export default class Activity extends React.PureComponent<
             </View>
         );
 
+        const SummaryButton = () => (
+            <View style={{ marginRight: 15 }}>
+                <TouchableOpacity
+                    onPress={() =>
+                        this.setState({
+                            isSummaryModalVisible: true
+                        })
+                    }
+                    accessibilityLabel={localeString(
+                        'views.ActivitySummary.title'
+                    )}
+                >
+                    <Icon
+                        name="layers"
+                        type="feather"
+                        color={
+                            summaryReport
+                                ? themeColor('highlight')
+                                : themeColor('text')
+                        }
+                        underlayColor="transparent"
+                        size={30}
+                    />
+                </TouchableOpacity>
+            </View>
+        );
+
+        const activeFilters = ActivityStore.getEffectiveFilters();
+        const initialSummaryConfig: ActivitySummaryConfig =
+            summaryReport?.config ?? {
+                interval: 'day',
+                groupBy: 'memo',
+                minimumAmount:
+                    activeFilters.minimumAmount > 0
+                        ? activeFilters.minimumAmount
+                        : undefined,
+                maximumAmount: activeFilters.maximumAmount,
+                showAlongsideNormal: true
+            };
+
+        const mergedSummary = summaryReport
+            ? mergeSummariesWithActivity(
+                  summaryReport.items,
+                  summaryReport.config
+              )
+            : null;
+        const listData: ActivityListRow[] = mergedSummary
+            ? mergedSummary.rows
+            : displayedActivity;
+        const incompleteBannerText = summaryReport?.isIncomplete
+            ? this.getIncompleteReasonLabel(summaryReport.incompleteReason)
+            : null;
+
         return (
             <Screen>
                 <Header
@@ -381,6 +501,7 @@ export default class Activity extends React.PureComponent<
                     rightComponent={
                         !loading ? (
                             <Row>
+                                {!order && <SummaryButton />}
                                 {filteredActivity?.length > 0 && (
                                     <DownloadButton />
                                 )}
@@ -405,26 +526,142 @@ export default class Activity extends React.PureComponent<
                     isVisible={isCsvModalVisible}
                 />
 
+                <ActivitySummaryModal
+                    isVisible={isSummaryModalVisible}
+                    closeModal={() =>
+                        this.setState({ isSummaryModalVisible: false })
+                    }
+                    activityStore={ActivityStore}
+                    channelsStore={ChannelsStore}
+                    initialConfig={initialSummaryConfig}
+                    hasActiveSummary={!!summaryReport}
+                    onApplySummary={this.handleApplySummary}
+                    onClearSummary={this.handleClearSummary}
+                />
+
+                {mergedSummary && !loading && (
+                    <View
+                        style={{
+                            paddingHorizontal: 16,
+                            paddingVertical: 10,
+                            borderBottomWidth: 0.4,
+                            borderBottomColor: themeColor('separator'),
+                            backgroundColor: themeColor('overlay')
+                        }}
+                    >
+                        <View
+                            style={{
+                                flexDirection: 'row',
+                                alignItems: 'center',
+                                justifyContent: 'space-between'
+                            }}
+                        >
+                            <Text
+                                style={{
+                                    color: themeColor('text'),
+                                    fontFamily: 'Roboto-Regular',
+                                    fontSize: 13,
+                                    flex: 1
+                                }}
+                            >
+                                {localeString('views.ActivitySummary.banner', {
+                                    summaries: mergedSummary.summaries.length,
+                                    payments: mergedSummary.summarizedCount
+                                })}
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 12 }}>
+                                <TouchableOpacity
+                                    onPress={() =>
+                                        this.setState({
+                                            isSummaryModalVisible: true
+                                        })
+                                    }
+                                >
+                                    <Text
+                                        style={{
+                                            color: themeColor('highlight'),
+                                            fontFamily: 'Roboto-Regular',
+                                            fontSize: 13
+                                        }}
+                                    >
+                                        {localeString(
+                                            'views.ActivitySummary.edit'
+                                        )}
+                                    </Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity
+                                    onPress={this.handleClearSummary}
+                                >
+                                    <Text
+                                        style={{
+                                            color: themeColor('warning'),
+                                            fontFamily: 'Roboto-Regular',
+                                            fontSize: 13
+                                        }}
+                                    >
+                                        {localeString(
+                                            'views.ActivitySummary.clear'
+                                        )}
+                                    </Text>
+                                </TouchableOpacity>
+                            </View>
+                        </View>
+                        {incompleteBannerText && (
+                            <Text
+                                style={{
+                                    color: themeColor('warning'),
+                                    fontFamily: 'Roboto-Regular',
+                                    fontSize: 12,
+                                    marginTop: 4
+                                }}
+                            >
+                                {incompleteBannerText}
+                            </Text>
+                        )}
+                    </View>
+                )}
+
                 {loading ? (
                     <View style={{ padding: 50 }}>
                         <LoadingIndicator />
                     </View>
-                ) : displayedActivity?.length > 0 ? (
+                ) : listData?.length > 0 ? (
                     <FlatList
-                        data={displayedActivity}
-                        renderItem={({ item }: { item: any }) => (
-                            <ActivityListItem
-                                item={item}
-                                selectedPaymentForOrder={
-                                    selectedPaymentForOrder
-                                }
-                                onItemPress={this.handleItemPress}
-                                order={route.params?.order}
-                                swapStore={SwapStore}
-                                spliceStore={SpliceStore}
-                            />
-                        )}
-                        keyExtractor={(item, index) => `${item.model}-${index}`}
+                        data={listData}
+                        renderItem={({ item }: { item: ActivityListRow }) =>
+                            isActivitySummaryItem(item) ? (
+                                <ActivitySummaryListItem
+                                    item={item}
+                                    expanded={!!expandedSummaryIds[item.id]}
+                                    onToggleExpand={
+                                        this.handleToggleSummaryExpand
+                                    }
+                                    onItemPress={this.handleItemPress}
+                                    selectedPaymentForOrder={
+                                        selectedPaymentForOrder
+                                    }
+                                    order={route.params?.order}
+                                    swapStore={SwapStore}
+                                    spliceStore={SpliceStore}
+                                />
+                            ) : (
+                                <ActivityListItem
+                                    item={item}
+                                    selectedPaymentForOrder={
+                                        selectedPaymentForOrder
+                                    }
+                                    onItemPress={this.handleItemPress}
+                                    order={route.params?.order}
+                                    swapStore={SwapStore}
+                                    spliceStore={SpliceStore}
+                                />
+                            )
+                        }
+                        keyExtractor={(item, index) =>
+                            isActivitySummaryItem(item)
+                                ? item.id
+                                : `${item.model}-${index}`
+                        }
                         ItemSeparatorComponent={this.renderSeparator}
                         onEndReachedThreshold={50}
                         refreshing={loading}
