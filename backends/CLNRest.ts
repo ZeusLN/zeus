@@ -177,7 +177,11 @@ export default class CLNRest {
         ws?: boolean
     ) => {
         const hostPath = host.includes('://') ? host : `https://${host}`;
-        let baseUrl = `${hostPath}${port ? ':' + port : ''}`;
+        // the port goes on the host, before any path in the server address
+        const match = hostPath.match(/^([^:/]+:\/\/[^/]*)(.*)$/);
+        const origin = match ? match[1] : hostPath;
+        const path = match ? match[2] : '';
+        let baseUrl = `${origin}${port ? ':' + port : ''}${path}`;
 
         if (ws) {
             // see LND.getURL: anchored so a host containing "http" is not
