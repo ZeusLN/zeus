@@ -23,6 +23,7 @@ import {
     ErrorMessage
 } from '../../../../components/SuccessErrorMessage';
 import LoadingIndicator from '../../../../components/LoadingIndicator';
+import ValidationUtils from '../../../../utils/ValidationUtils';
 
 import SettingsStore, {
     DEFAULT_NEUTRINO_PEERS_MAINNET,
@@ -129,6 +130,23 @@ export default class NeutrinoPeers extends React.Component<
                 JSON.stringify(DEFAULT_NEUTRINO_PEERS_TESTNET);
 
         const pingTimeMsg = `${pingHost}: ${pingTime}ms`;
+
+        const newPeer = addPeer.trim();
+        const isPeerValid = ValidationUtils.validateNeutrinoPeer(newPeer);
+        const peerError = !newPeer
+            ? ''
+            : !isPeerValid
+            ? localeString(
+                  'views.Settings.EmbeddedNode.NeutrinoPeers.invalidPeer'
+              )
+            : (neutrinoPeers || []).some(
+                  (peer) => peer.toLowerCase() === newPeer.toLowerCase()
+              )
+            ? localeString(
+                  'views.Settings.EmbeddedNode.NeutrinoPeers.peerExists'
+              )
+            : '';
+        const canAddPeer = !!newPeer && !peerError;
 
         return (
             <Screen>
@@ -284,6 +302,12 @@ export default class NeutrinoPeers extends React.Component<
                                 <Row align="flex-end">
                                     <TextInput
                                         placeholder="btcd.lnolymp.us"
+                                        error={!!peerError}
+                                        textColor={
+                                            peerError
+                                                ? themeColor('error')
+                                                : themeColor('text')
+                                        }
                                         onChangeText={(text: string) =>
                                             this.setState({ addPeer: text })
                                         }
@@ -302,22 +326,26 @@ export default class NeutrinoPeers extends React.Component<
                                             }}
                                         >
                                             <TouchableOpacity
-                                                disabled={loading}
+                                                disabled={
+                                                    loading || !isPeerValid
+                                                }
                                                 onPress={async () => {
-                                                    if (!addPeer) return;
+                                                    // A peer already in the list
+                                                    // can still be pinged
+                                                    if (!isPeerValid) return;
                                                     try {
                                                         this.setState({
                                                             pingTime: 0,
                                                             pingTimeout: false,
                                                             pingUnreachable:
                                                                 false,
-                                                            pingHost: addPeer,
+                                                            pingHost: newPeer,
                                                             loading: true
                                                         });
 
                                                         const result =
                                                             await pingPeer(
-                                                                addPeer,
+                                                                newPeer,
                                                                 undefined,
                                                                 p2pPort
                                                             );
@@ -343,7 +371,13 @@ export default class NeutrinoPeers extends React.Component<
                                                 }}
                                             >
                                                 <Stopwatch
-                                                    fill={themeColor('text')}
+                                                    fill={
+                                                        isPeerValid
+                                                            ? themeColor('text')
+                                                            : themeColor(
+                                                                  'secondaryText'
+                                                              )
+                                                    }
                                                     width="35"
                                                     height="35"
                                                 />
@@ -356,19 +390,21 @@ export default class NeutrinoPeers extends React.Component<
                                                     name: 'plus',
                                                     type: 'font-awesome',
                                                     size: 25,
-                                                    color: !addPeer
+                                                    color: !canAddPeer
                                                         ? themeColor(
                                                               'secondaryText'
                                                           )
                                                         : themeColor('text')
                                                 }}
                                                 iconOnly
-                                                disabled={loading}
+                                                disabled={
+                                                    loading || !canAddPeer
+                                                }
                                                 onPress={async () => {
-                                                    if (!addPeer) return;
+                                                    if (!canAddPeer) return;
                                                     const newNeutrinoPeers = [
                                                         ...neutrinoPeers,
-                                                        addPeer
+                                                        newPeer
                                                     ];
                                                     this.setState({
                                                         neutrinoPeers:
@@ -399,6 +435,25 @@ export default class NeutrinoPeers extends React.Component<
                                         </View>
                                     </Row>
                                 </Row>
+                                {!!peerError && (
+                                    <View
+                                        accessibilityRole="alert"
+                                        accessibilityLiveRegion="polite"
+                                        style={{
+                                            marginTop: 8,
+                                            marginBottom: 20
+                                        }}
+                                    >
+                                        <Text
+                                            style={{
+                                                color: themeColor('error'),
+                                                fontSize: 14
+                                            }}
+                                        >
+                                            {peerError}
+                                        </Text>
+                                    </View>
+                                )}
                                 <Text>
                                     {localeString(
                                         'views.Settings.EmbeddedNode.Peers.peersList'
