@@ -915,6 +915,310 @@ describe('subscribeUpdatesCashu', () => {
             jest.useRealTimers();
         }
     });
+
+    it('refreshes open payments via status and redeems on reconnect', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        const payment = {
+            quote_id: 'q9',
+            mint_url: 'https://mint.test',
+            amount_msat: 5000
+        };
+        store.paid = [];
+
+        const status = jest
+            .spyOn(store, 'status')
+            .mockImplementation(async () => {
+                store.paid = [payment];
+            });
+        const redeemCashu = jest
+            .spyOn(store, 'redeemCashu')
+            .mockResolvedValue(true);
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        // first connect: no status, no redeem — startup already handles
+        // the initial refresh/redeem in the real flow
+        await socket.fire('connect');
+        expect(status).not.toHaveBeenCalled();
+        expect(redeemCashu).not.toHaveBeenCalled();
+
+        // reconnect: status refreshes this.paid, then redeemAll runs
+        await socket.fire('connect');
+        await flushPromises();
+
+        expect(status).toHaveBeenCalledWith(true);
+        expect(redeemCashu).toHaveBeenCalledTimes(1);
+        expect(redeemCashu.mock.calls[0][0]).toBe('q9');
+    });
+
+    it('does not redeem when status returns no open payments', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        store.paid = [];
+
+        const status = jest.spyOn(store, 'status').mockResolvedValue(undefined);
+        const redeemAll = jest
+            .spyOn(store, 'redeemAllOpenPaymentsCashu')
+            .mockResolvedValue(undefined);
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        await socket.fire('connect');
+        await socket.fire('connect');
+        await flushPromises();
+
+        // one status call on the reconnect; paid is empty, redeemAll skipped
+        expect(status).toHaveBeenCalledTimes(1);
+        expect(redeemAll).not.toHaveBeenCalled();
+    });
+
+    it('does not redeem when the wallet generation changes during the status refresh', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        const payment = {
+            quote_id: 'q9',
+            mint_url: 'https://mint.test',
+            amount_msat: 5000
+        };
+        store.paid = [];
+
+        jest.spyOn(store, 'status').mockImplementation(async () => {
+            // reset() lands while /status is in flight
+            (store as any).generation += 1;
+            store.paid = [payment];
+        });
+        const redeemAll = jest
+            .spyOn(store, 'redeemAllOpenPaymentsCashu')
+            .mockResolvedValue(undefined);
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        await socket.fire('connect');
+        await socket.fire('connect');
+        await flushPromises();
+
+        expect(redeemAll).not.toHaveBeenCalled();
+    });
+
+    it('a status failure on reconnect does not trigger an auth retry', async () => {
+        jest.useFakeTimers();
+        try {
+            const socket = new FakeSocket();
+            (io as jest.Mock).mockReturnValue(socket);
+
+            const store = newStore();
+            store.paid = [];
+
+            jest.spyOn(store, 'status').mockRejectedValue(
+                new Error('status offline')
+            );
+            jest.spyOn(console, 'log').mockImplementation(() => {});
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+            const authSpy = jest
+                .spyOn(store as any, 'getAuthData')
+                .mockResolvedValue({ verification: 'c', signature: 's' });
+
+            await (store as any).subscribeUpdatesCashu();
+
+            await socket.fire('connect');
+            const afterFirst = authSpy.mock.calls.length;
+
+            // reconnect: auth succeeds, status fails
+            await socket.fire('connect');
+            await Promise.resolve();
+
+            // no auth retry should fire; advance past all backoff windows
+            await jest.advanceTimersByTimeAsync(20000);
+            await Promise.resolve();
+
+            expect(authSpy.mock.calls.length).toBe(afterFirst + 1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not redeem open payments when the reconnect auth fetch fails', async () => {
+        jest.useFakeTimers();
+        try {
+            const socket = new FakeSocket();
+            (io as jest.Mock).mockReturnValue(socket);
+
+            const store = newStore();
+            store.paid = [];
+
+            const status = jest
+                .spyOn(store, 'status')
+                .mockResolvedValue(undefined);
+            let calls = 0;
+            jest.spyOn(store as any, 'getAuthData').mockImplementation(
+                async () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        return { verification: 'init', signature: 'init' };
+                    }
+                    if (calls === 2) {
+                        return { verification: 'first', signature: 'first' };
+                    }
+                    throw new Error('offline');
+                }
+            );
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            await (store as any).subscribeUpdatesCashu();
+
+            await socket.fire('connect');
+            expect(status).not.toHaveBeenCalled();
+
+            await socket.fire('connect');
+            await Promise.resolve();
+
+            expect(status).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('redeems open payments after a reconnect auth that succeeds on retry', async () => {
+        jest.useFakeTimers();
+        try {
+            const socket = new FakeSocket();
+            (io as jest.Mock).mockReturnValue(socket);
+
+            const store = newStore();
+            const payment = {
+                quote_id: 'q9',
+                mint_url: 'https://mint.test',
+                amount_msat: 5000
+            };
+            store.paid = [];
+
+            const status = jest
+                .spyOn(store, 'status')
+                .mockImplementation(async () => {
+                    store.paid = [payment];
+                });
+            const redeemCashu = jest
+                .spyOn(store, 'redeemCashu')
+                .mockResolvedValue(true);
+
+            let calls = 0;
+            jest.spyOn(store as any, 'getAuthData').mockImplementation(
+                async () => {
+                    calls += 1;
+                    if (calls === 1) {
+                        return { verification: 'init', signature: 'init' };
+                    }
+                    if (calls === 2) {
+                        return { verification: 'first', signature: 'first' };
+                    }
+                    if (calls === 3) {
+                        // reconnect auth fails once
+                        throw new Error('offline');
+                    }
+                    // retry succeeds
+                    return { verification: 'retry', signature: 'retry' };
+                }
+            );
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+
+            await (store as any).subscribeUpdatesCashu();
+
+            await socket.fire('connect');
+            expect(status).not.toHaveBeenCalled();
+
+            await socket.fire('connect');
+            await Promise.resolve();
+            expect(status).not.toHaveBeenCalled();
+
+            // advance past the first retry delay (2 s)
+            await jest.advanceTimersByTimeAsync(2000);
+            await Promise.resolve();
+            await Promise.resolve();
+            await Promise.resolve();
+
+            expect(status).toHaveBeenCalledWith(true);
+            expect(redeemCashu).toHaveBeenCalledTimes(1);
+            expect(redeemCashu.mock.calls[0][0]).toBe('q9');
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('a superseded reconnect does not redeem when its status resolves after a newer connect', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        const payment = {
+            quote_id: 'q9',
+            mint_url: 'https://mint.test',
+            amount_msat: 5000
+        };
+        store.paid = [];
+
+        let resolveStatus1!: () => void;
+        let resolveStatus2!: () => void;
+        const status1 = new Promise<void>((r) => (resolveStatus1 = r));
+        const status2 = new Promise<void>((r) => (resolveStatus2 = r));
+        let statusCalls = 0;
+        jest.spyOn(store, 'status').mockImplementation(async () => {
+            statusCalls += 1;
+            if (statusCalls === 1) {
+                await status1;
+            } else {
+                await status2;
+            }
+            store.paid = [payment];
+        });
+        const redeemCashu = jest
+            .spyOn(store, 'redeemCashu')
+            .mockResolvedValue(true);
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+
+        // connect 1 (initial): no catch-up
+        await socket.fire('connect');
+        // connect 2: catch-up awaits status1
+        await socket.fire('connect');
+        // connect 3: supersedes connect 2, catch-up awaits status2
+        await socket.fire('connect');
+
+        // connect 2's /status resolves after connect 3 started — its catch-up
+        // must bail at connect !== latestConnect and not redeem
+        resolveStatus1();
+        await flushPromises();
+        expect(redeemCashu).not.toHaveBeenCalled();
+
+        // connect 3's /status resolves — its catch-up redeems once
+        resolveStatus2();
+        await flushPromises();
+
+        expect(redeemCashu).toHaveBeenCalledTimes(1);
+        expect(redeemCashu.mock.calls[0][0]).toBe('q9');
+    });
 });
 
 describe('LightningAddressStore.redeemCashu mint binding', () => {
