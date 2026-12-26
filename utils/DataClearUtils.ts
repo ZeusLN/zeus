@@ -67,6 +67,7 @@ import {
     purgeChannelExportStaging,
     purgeLegacyChannelExports
 } from '../utils/ChannelExportStagingUtils';
+import { purgeDiagnosticsReports } from '../utils/DiagnosticsStagingUtils';
 import {
     NWC_CONNECTIONS_KEY,
     NWC_CLIENT_KEYS,
@@ -511,7 +512,8 @@ export async function clearCDKDatabase(): Promise<void> {
         const dbDir = cdkDatabaseDir();
         const entries: string[] = await ReactNativeBlobUtil.fs.ls(dbDir);
         for (const entry of entries) {
-            if (!entry.startsWith('cashu_wallet')) continue;
+            if (!entry.startsWith('cashu_wallet') && entry !== 'cashu.log')
+                continue;
             try {
                 await ReactNativeBlobUtil.fs.unlink(`${dbDir}/${entry}`);
                 if (__DEV__) {
@@ -1180,6 +1182,10 @@ export async function clearAllData(): Promise<void> {
     // database - which names every peer and balance - sitting on the device.
     await purgeChannelExportStaging();
     await purgeLegacyChannelExports();
+
+    // 2h. Delete any diagnostics reports left in app cache (they can hold
+    // redacted settings, node logs, and unredacted activity).
+    await purgeDiagnosticsReports();
 
     // 3. Clear all known storage keys. The legacy settings blob goes first:
     // getSettings() loads it whenever the keychain blob is missing, and it

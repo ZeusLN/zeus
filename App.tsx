@@ -321,6 +321,10 @@ import { isLightTheme, themeColor } from './utils/ThemeUtils';
 import LinkingUtils from './utils/LinkingUtils';
 import { lockRouteGuard } from './utils/NavigationUtils';
 import { shouldSkipBackgroundLock } from './utils/BackgroundLockUtils';
+import {
+    DIAGNOSTICS_LAUNCH_GRACE_MS,
+    purgeDiagnosticsReports
+} from './utils/DiagnosticsStagingUtils';
 import CreateWithdrawalRequest from './views/Tools/CreateWithdrawalRequest';
 import WithdrawalRequestInfo from './views/WithdrawalRequestInfo';
 import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
@@ -396,6 +400,9 @@ export default class App extends React.PureComponent {
 
         // Ensure stealth mode is in a valid state (safety check)
         StealthModeUtils.fixStealthModeIfNeeded();
+
+        // Sweep diagnostics reports left in cache from earlier sessions
+        purgeDiagnosticsReports(DIAGNOSTICS_LAUNCH_GRACE_MS);
     }
 
     componentWillUnmount() {
