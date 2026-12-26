@@ -1,8 +1,7 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Animated, StyleProp, TextStyle } from 'react-native';
 
-const TRANSITION_OPACITY_MS = 140;
-const TRANSITION_TRANSLATE_MS = 180;
+const TRANSITION_MS = 180;
 const TRANSLATE_OFFSET_RATIO = 0.125;
 
 interface AnimatedDigitProps {
@@ -14,10 +13,6 @@ interface AnimatedDigitProps {
     onExitComplete?: () => void;
 }
 
-function translateOffset(lineHeight: number): number {
-    return lineHeight * TRANSLATE_OFFSET_RATIO;
-}
-
 export default function AnimatedDigit({
     value,
     style,
@@ -26,114 +21,35 @@ export default function AnimatedDigit({
     variant = 'enter',
     onExitComplete
 }: AnimatedDigitProps) {
-    const opacity = useRef(
-        new Animated.Value(variant === 'exit' ? 1 : 0)
-    ).current;
-    const translateY = useRef(
-        new Animated.Value(variant === 'exit' ? 0 : translateOffset(lineHeight))
-    ).current;
-    const animationRef = useRef<Animated.CompositeAnimation | null>(null);
-    const hasAnimatedEnterRef = useRef(false);
-    const prevLineHeightRef = useRef(lineHeight);
+    const isExit = variant === 'exit';
     const onExitCompleteRef = useRef(onExitComplete);
     onExitCompleteRef.current = onExitComplete;
 
-    useEffect(() => {
-        return () => {
-            animationRef.current?.stop();
+    const [{ progress, translateY }] = useState(() => {
+        const visibility = new Animated.Value(isExit ? 1 : 0);
+        return {
+            progress: visibility,
+            translateY: visibility.interpolate({
+                inputRange: [0, 1],
+                outputRange: [lineHeight * TRANSLATE_OFFSET_RATIO, 0]
+            })
         };
-    }, []);
+    });
 
     useEffect(() => {
-        if (prevLineHeightRef.current === lineHeight) {
-            return;
-        }
-        prevLineHeightRef.current = lineHeight;
-        animationRef.current?.stop();
-        animationRef.current = null;
-
-        if (variant === 'enter') {
-            opacity.setValue(1);
-            translateY.setValue(0);
-            return;
-        }
-
-        opacity.setValue(0);
-        translateY.setValue(translateOffset(lineHeight));
-        onExitCompleteRef.current?.();
-    }, [lineHeight, variant, opacity, translateY]);
-
-    useEffect(() => {
-        if (variant !== 'enter') {
-            return;
-        }
-
-        animationRef.current?.stop();
-        animationRef.current = null;
-
-        if (hasAnimatedEnterRef.current) {
-            opacity.setValue(1);
-            translateY.setValue(0);
-            return;
-        }
-
-        hasAnimatedEnterRef.current = true;
-        const offset = translateOffset(lineHeight);
-        opacity.setValue(0);
-        translateY.setValue(offset);
-        animationRef.current = Animated.parallel([
-            Animated.timing(opacity, {
-                toValue: 1,
-                duration: TRANSITION_OPACITY_MS,
-                useNativeDriver: true
-            }),
-            Animated.timing(translateY, {
-                toValue: 0,
-                duration: TRANSITION_TRANSLATE_MS,
-                useNativeDriver: true
-            })
-        ]);
-        animationRef.current.start(({ finished }) => {
-            animationRef.current = null;
-            if (finished) {
-                opacity.setValue(1);
-                translateY.setValue(0);
-            }
+        // Every key press re-renders all digits, often mid-animation. The JS
+        // driver keeps React the only writer of these styles; since RN 0.89
+        // natively driven values can be left out of sync with React's.
+        const animation = Animated.timing(progress, {
+            toValue: isExit ? 0 : 1,
+            duration: TRANSITION_MS,
+            useNativeDriver: false
         });
-    }, [variant, value, lineHeight, opacity, translateY]);
-
-    useEffect(() => {
-        if (variant !== 'exit') {
-            return;
-        }
-
-        animationRef.current?.stop();
-        animationRef.current = null;
-
-        const offset = translateOffset(lineHeight);
-        opacity.setValue(1);
-        translateY.setValue(0);
-        animationRef.current = Animated.parallel([
-            Animated.timing(opacity, {
-                toValue: 0,
-                duration: TRANSITION_OPACITY_MS,
-                useNativeDriver: true
-            }),
-            Animated.timing(translateY, {
-                toValue: offset,
-                duration: TRANSITION_TRANSLATE_MS,
-                useNativeDriver: true
-            })
-        ]);
-        animationRef.current.start(({ finished }) => {
-            animationRef.current = null;
-            if (finished) {
-                opacity.setValue(0);
-                translateY.setValue(offset);
-                onExitCompleteRef.current?.();
-            }
+        animation.start(({ finished }) => {
+            if (finished && isExit) onExitCompleteRef.current?.();
         });
-    }, [variant, lineHeight, opacity, translateY]);
+        return () => animation.stop();
+    }, [isExit, progress]);
 
     return (
         <Animated.View
@@ -141,7 +57,7 @@ export default function AnimatedDigit({
                 height: lineHeight,
                 overflow: 'hidden',
                 justifyContent: 'flex-end',
-                opacity,
+                opacity: progress,
                 transform: [{ translateY }]
             }}
         >
