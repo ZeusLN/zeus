@@ -2458,10 +2458,19 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun tailCashuLog(numLines: Int, promise: Promise) {
+        // Run on logExecutor so the read serializes against pending writes and
+        // the one-shot trim (which rewrites the file) and stays off the
+        // native-modules thread.
         try {
-            promise.resolve(
-                LogFileObserver.tailFile(getCashuLogPath(), numLines)
-            )
+            logExecutor.execute {
+                try {
+                    promise.resolve(
+                        LogFileObserver.tailFile(getCashuLogPath(), numLines)
+                    )
+                } catch (e: Exception) {
+                    promise.reject("TAIL_LOG_ERROR", e.message, e)
+                }
+            }
         } catch (e: Exception) {
             promise.reject("TAIL_LOG_ERROR", e.message, e)
         }

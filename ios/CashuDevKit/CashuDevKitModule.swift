@@ -469,8 +469,9 @@ class CashuDevKitModule: RCTEventEmitter {
     }
 
     private func logToFile(_ message: String) {
+        let timestamp = Date()
         logQueue.async {
-            let line = "\(self.logDateFormatter.string(from: Date())) \(message)\n"
+            let line = "\(self.logDateFormatter.string(from: timestamp)) \(message)\n"
             guard let data = line.data(using: .utf8) else { return }
             let path = self.getCashuLogPath()
             let fm = FileManager.default
@@ -2087,9 +2088,14 @@ class CashuDevKitModule: RCTEventEmitter {
     func tailCashuLog(_ numLines: NSNumber,
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
-        let content = LogFileObserver.tailFile(
-            path: getCashuLogPath(), numLines: numLines.intValue)
-        resolve(content)
+        // Run on logQueue so the read serializes against pending writes and
+        // the one-shot in-place trim, keeping disk I/O off the module queue.
+        let lines = numLines.intValue
+        logQueue.async {
+            let content = LogFileObserver.tailFile(
+                path: self.getCashuLogPath(), numLines: lines)
+            resolve(content)
+        }
     }
 
     // MARK: - Cleanup

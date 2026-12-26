@@ -19,6 +19,7 @@ import {
     getFormattedDateTime
 } from './ActivityCsvUtils';
 import { redactSettings } from './DiagnosticsRedaction';
+import { purgeDiagnosticsReports } from './DiagnosticsStagingUtils';
 import { localeString } from './LocaleUtils';
 
 const SUPPORT_EMAIL = 'support@zeusln.com';
@@ -168,35 +169,18 @@ export const collectDiagnostics = async (
     return parts.join('\n');
 };
 
-// Remove any diagnostics files left over from previous runs so they do not
-// accumulate. We intentionally do NOT unlink the freshly-written file after
-// sharing: on Android the mail app reads the attachment asynchronously and
-// deleting it too early can drop the attachment.
-const cleanupOldReports = async (directory: string): Promise<void> => {
-    try {
-        const files = await RNFS.readDir(directory);
-        await Promise.all(
-            files
-                .filter(
-                    (f) =>
-                        f.name.startsWith('zeus-diagnostics-') &&
-                        f.name.endsWith('.txt')
-                )
-                .map((f) => RNFS.unlink(f.path).catch(() => {}))
-        );
-    } catch (e) {
-        // ignore
-    }
-};
-
 /**
- * Write the report to a temp file and hand it to the OS email flow with a
- * prefilled body inviting the user to describe their issue at the top.
- * Falls back to the generic share sheet when no email app is available.
+ * Write the report to a temp file and hand it to the OS email/share flow with
+ * a prefilled body inviting the user to describe their issue at the top.
+ *
+ * We intentionally do NOT unlink the freshly-written file after sharing: on
+ * Android the mail app reads the attachment asynchronously and deleting it too
+ * early can drop the attachment. Instead, old reports are swept before the
+ * next share, on app launch (after a grace window), and on Clear All Data.
  */
 export const shareDiagnostics = async (report: string): Promise<void> => {
     const directory = RNFS.CachesDirectoryPath;
-    await cleanupOldReports(directory);
+    await purgeDiagnosticsReports(0, directory);
 
     const fileName = `zeus-diagnostics-${getFormattedDateTime()}.txt`;
     const filePath = `${directory}/${fileName}`;
@@ -210,33 +194,43 @@ export const shareDiagnostics = async (report: string): Promise<void> => {
     )}`;
     const url = `file://${filePath}`;
 
-    try {
-        // No filename here on purpose: the iOS email composer appends the
-        // URL's extension to a provided filename (yielding .txt.txt), and
-        // without one it falls back to the URL's own last path component.
-        await Share.shareSingle({
-            social: Social.Email,
-            email: SUPPORT_EMAIL,
-            subject,
-            message: body,
-            urls: [url],
-            type: 'text/plain'
-        });
-    } catch (e) {
-        // No email app or the share failed: fall back to the share sheet.
+    // On iOS, Share.shareSingle(Social.Email) opens MFMailComposeViewController
+    // with the recipient, subject, body and attachment prefilled; fall back to
+    // the share sheet if Apple Mail is not configured.
+    // On Android, react-native-share's EmailShare hardcodes Gmail
+    // (com.google.android.gm) and skips Intent.createChooser when it is absent,
+    // so go straight to Share.open (ACTION_SEND chooser with EXTRA_EMAIL,
+    // EXTRA_SUBJECT, EXTRA_TEXT and EXTRA_STREAM) so any mail app works.
+    if (Platform.OS === 'ios') {
         try {
-            await Share.open({
-                title: subject,
-                subject,
+            // No filename here on purpose: the iOS email composer appends the
+            // URL's extension to a provided filename (yielding .txt.txt), and
+            // without one it falls back to the URL's own last path component.
+            await Share.shareSingle({
+                social: Social.Email,
                 email: SUPPORT_EMAIL,
+                subject,
                 message: body,
-                url,
-                filename: fileName,
-                type: 'text/plain',
-                failOnCancel: false
+                urls: [url],
+                type: 'text/plain'
             });
-        } catch (err) {
-            // user cancelled or share unavailable; nothing to do
+            return;
+        } catch (e) {
+            // Apple Mail unavailable or share failed: fall back to share sheet.
         }
+    }
+
+    try {
+        await Share.open({
+            title: subject,
+            subject,
+            email: SUPPORT_EMAIL,
+            message: body,
+            url,
+            type: 'text/plain',
+            failOnCancel: false
+        });
+    } catch (err) {
+        // user cancelled or share unavailable; nothing to do
     }
 };

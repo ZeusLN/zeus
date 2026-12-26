@@ -191,6 +191,85 @@ describe('redactSettings', () => {
         expect(out.privacy.stealthMode).toBe(true);
     });
 
+    it('redacts BOLT12, POS merchant, and invoice receiver identifiers when set', () => {
+        const out = redactSettings({
+            bolt12Address: {
+                localPart: 'alice',
+                offer: 'lno1qgsqvgnwgcg35z6ee2h3yczraddm72xrfua9uve2rlrm9deu7xyfzrcgqgn3qzsyvnmxcpltra'
+            },
+            pos: {
+                squareLocationId: 'LOC123',
+                merchantName: 'Alice Coffee',
+                enablePrinter: true
+            },
+            invoices: {
+                receiverName: 'Alice',
+                blindedPaths: true
+            }
+        });
+
+        expect(out.bolt12Address.localPart).toBe(REDACTED);
+        expect(out.bolt12Address.offer).toBe(REDACTED);
+        expect(out.pos.squareLocationId).toBe(REDACTED);
+        expect(out.pos.merchantName).toBe(REDACTED);
+        expect(out.pos.enablePrinter).toBe(true);
+        expect(out.invoices.receiverName).toBe(REDACTED);
+        expect(out.invoices.blindedPaths).toBe(true);
+    });
+
+    it('leaves unset identity fields empty so defaults stay distinguishable', () => {
+        const out = redactSettings({
+            bolt12Address: { localPart: '', offer: '' },
+            pos: { squareLocationId: '', merchantName: '' },
+            invoices: { receiverName: '' }
+        });
+
+        expect(out.bolt12Address.localPart).toBe('');
+        expect(out.bolt12Address.offer).toBe('');
+        expect(out.pos.squareLocationId).toBe('');
+        expect(out.pos.merchantName).toBe('');
+        expect(out.invoices.receiverName).toBe('');
+    });
+
+    it('masks zero-conf peers and nostr relays while keeping counts', () => {
+        const out = redactSettings({
+            zeroConfPeers: ['02abc...', '03def...'],
+            lightningAddress: {
+                enabled: true,
+                nostrRelays: ['wss://relay.example.com']
+            }
+        });
+
+        expect(out.zeroConfPeers).toEqual([REDACTED_HOST, REDACTED_HOST]);
+        expect(out.lightningAddress.nostrRelays).toEqual([REDACTED_HOST]);
+    });
+
+    it('keeps default ZEUS LSP/LSPS1 endpoints but masks custom ones', () => {
+        const out = redactSettings({
+            lspMainnet: 'https://flow.zeuslsp.com',
+            lspTestnet: 'https://custom-lsp.example.com',
+            lsps1RestMainnet: 'https://lsps1.zeuslsp.com',
+            lsps1RestTestnet: 'https://custom-lsps1.example.com',
+            lsps1HostMainnet: '45.79.192.236:9735',
+            lsps1HostTestnet: '10.0.0.1:9735',
+            lsps1PubkeyMainnet:
+                '031b301307574bbe9b9ac7b79cbe1700e31e544513eae0b5d7497483083f99e581',
+            lsps1PubkeyTestnet:
+                '02aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa'
+        });
+
+        expect(out.lspMainnet).toBe('https://flow.zeuslsp.com');
+        expect(out.lspTestnet).toBe(REDACTED_HOST);
+        expect(out.lsps1RestMainnet).toBe('https://lsps1.zeuslsp.com');
+        expect(out.lsps1RestTestnet).toBe(REDACTED_HOST);
+        expect(out.lsps1HostMainnet).toBe('45.79.192.236:9735');
+        expect(out.lsps1HostTestnet).toBe(REDACTED_HOST);
+        expect(out.lsps1PubkeyMainnet).toBe(
+            '031b301307574bbe9b9ac7b79cbe1700e31e544513eae0b5d7497483083f99e581'
+        );
+        expect(out.lsps1PubkeyTestnet).toBe(REDACTED_HOST);
+    });
+
     it('does not mutate the original settings object', () => {
         const original = buildSettings();
         redactSettings(original);

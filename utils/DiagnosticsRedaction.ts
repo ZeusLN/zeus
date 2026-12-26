@@ -47,6 +47,17 @@ export const SENSITIVE_KEYS: string[] = [
     'stealthVpnServer'
 ].map((k) => k.toLowerCase());
 
+// User-identifying fields that are not secrets but identify the user, node,
+// or merchant (BOLT12 offer/handle, POS merchant details, invoice receiver
+// name). Redacted only when non-empty so unset defaults stay visibly empty.
+export const IDENTITY_KEYS: string[] = [
+    'localPart', // settings.bolt12Address
+    'offer', // settings.bolt12Address (embeds node pubkey / blinded path)
+    'squareLocationId', // settings.pos
+    'merchantName', // settings.pos
+    'receiverName' // settings.invoices
+].map((k) => k.toLowerCase());
+
 // User-configured endpoints that live OUTSIDE the nodes array. These identify
 // user-run infrastructure just like a node host does, so they get the same
 // treatment: masked wherever they appear. Values chosen from ZEUS's built-in
@@ -59,8 +70,31 @@ export const CUSTOM_ENDPOINT_KEYS: string[] = [
     'customSpeedloader',
     'customHost', // settings.swaps
     'neutrinoPeersMainnet', // may contain the user's own node IPs
-    'neutrinoPeersTestnet'
+    'neutrinoPeersTestnet',
+    'zeroConfPeers', // trusted peer pubkeys
+    'nostrRelays' // settings.lightningAddress
 ].map((k) => k.toLowerCase());
+
+// Built-in ZEUS LSP / LSPS1 defaults. Kept intact when equal to the default
+// (useful diagnostic signal, identifies nothing) and masked as REDACTED_HOST
+// when customized to a user-chosen server or pubkey.
+const DEFAULT_LSP_VALUES: Record<string, string> = {
+    lspmainnet: 'https://flow.zeuslsp.com',
+    lsptestnet: 'https://flow.testnet.zeuslsp.com',
+    lspmutinynet: 'https://flow.mutinynet.zeuslsp.com',
+    lsps1restmainnet: 'https://lsps1.zeuslsp.com',
+    lsps1resttestnet: 'https://lsps1.testnet.zeuslsp.com',
+    lsps1restmutinynet: 'https://lsps1.mutinynet.zeuslsp.com',
+    lsps1pubkeymainnet:
+        '031b301307574bbe9b9ac7b79cbe1700e31e544513eae0b5d7497483083f99e581',
+    lsps1pubkeytestnet:
+        '03e84a109cd70e57864274932fc87c5e6434c59ebb8e6e7d28532219ba38f7f6df',
+    lsps1pubkeymutinynet:
+        '032ae843e4d7d177f151d021ac8044b0636ec72b1ce3ffcde5c04748db2517ab03',
+    lsps1hostmainnet: '45.79.192.236:9735',
+    lsps1hosttestnet: '139.144.22.237:9735',
+    lsps1hostmutinynet: '45.79.201.241:9735'
+};
 
 // Connection endpoint fields. Redacted for remote nodes; dropped for local
 // (embedded) nodes. lndhubUrl is special-cased (kept only for known custodial
@@ -81,6 +115,9 @@ const HOST_KEYS: string[] = [
 const isSensitiveKey = (key: string): boolean =>
     SENSITIVE_KEYS.includes(key.toLowerCase());
 
+const isIdentityKey = (key: string): boolean =>
+    IDENTITY_KEYS.includes(key.toLowerCase());
+
 const isCustomEndpointKey = (key: string): boolean =>
     CUSTOM_ENDPOINT_KEYS.includes(key.toLowerCase());
 
@@ -93,12 +130,23 @@ const redactSecrets = (obj: any): void => {
     }
     if (obj && typeof obj === 'object') {
         for (const key of Object.keys(obj)) {
+            const lower = key.toLowerCase();
             if (isSensitiveKey(key)) {
                 obj[key] = REDACTED;
+            } else if (isIdentityKey(key)) {
+                if (obj[key]) {
+                    obj[key] = REDACTED;
+                }
             } else if (isCustomEndpointKey(key)) {
                 if (Array.isArray(obj[key])) {
                     obj[key] = obj[key].map(() => REDACTED_HOST);
                 } else if (obj[key]) {
+                    obj[key] = REDACTED_HOST;
+                }
+            } else if (
+                Object.prototype.hasOwnProperty.call(DEFAULT_LSP_VALUES, lower)
+            ) {
+                if (obj[key] && obj[key] !== DEFAULT_LSP_VALUES[lower]) {
                     obj[key] = REDACTED_HOST;
                 }
             } else {
