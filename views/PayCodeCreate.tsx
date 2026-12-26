@@ -16,6 +16,7 @@ import {
     WarningMessage
 } from '../components/SuccessErrorMessage';
 
+import BackendUtils from '../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
@@ -59,17 +60,13 @@ export default class PayCodeCreateView extends React.Component<
     }
 
     render() {
-        const {
-            navigation,
-            ChannelsStore,
-            ModalStore,
-            OffersStore,
-            SettingsStore
-        } = this.props;
+        const { navigation, ChannelsStore, ModalStore, OffersStore } =
+            this.props;
         const { description, label, singleUse } = this.state;
         const { loading, error_msg } = OffersStore;
         const hasOpenChannels = ChannelsStore.channels.length > 0;
-        const supportsLabels = SettingsStore!.implementation !== 'ldk-node';
+        const supportsLabels = BackendUtils.supportsOfferLabels();
+        const supportsSingleUse = BackendUtils.supportsSingleUseOffers();
 
         const InfoButton = () => (
             <View style={{ marginRight: 5 }}>
@@ -161,24 +158,26 @@ export default class PayCodeCreateView extends React.Component<
                         </>
                     )}
 
-                    <>
-                        <Text
-                            style={{
-                                top: 25,
-                                color: themeColor('secondaryText')
-                            }}
-                        >
-                            {localeString('views.PayCode.singleUse')}
-                        </Text>
-                        <Switch
-                            value={singleUse}
-                            onValueChange={() => {
-                                this.setState({
-                                    singleUse: !singleUse
-                                });
-                            }}
-                        />
-                    </>
+                    {supportsSingleUse && (
+                        <>
+                            <Text
+                                style={{
+                                    top: 25,
+                                    color: themeColor('secondaryText')
+                                }}
+                            >
+                                {localeString('views.PayCode.singleUse')}
+                            </Text>
+                            <Switch
+                                value={singleUse}
+                                onValueChange={() => {
+                                    this.setState({
+                                        singleUse: !singleUse
+                                    });
+                                }}
+                            />
+                        </>
+                    )}
                 </ScrollView>
                 <View style={{ bottom: 15 }}>
                     {loading && <LoadingIndicator />}

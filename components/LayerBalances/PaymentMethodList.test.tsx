@@ -1,5 +1,5 @@
 jest.mock('../../stores/Stores', () => ({
-    nodeInfoStore: { supportsOffers: true },
+    nodeInfoStore: { supportsOffers: true, supportsPayingOffers: true },
     settingsStore: { settings: {} }
 }));
 jest.mock('../../utils/BackendUtils', () => ({
@@ -55,6 +55,7 @@ const WRAPPERS = [
 
 beforeEach(() => {
     nodeInfoStore.supportsOffers = true;
+    nodeInfoStore.supportsPayingOffers = true;
     settingsStore.settings = {};
     (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(false);
     (BackendUtils.supportsOnchainReceiving as jest.Mock).mockReturnValue(true);
@@ -161,7 +162,8 @@ describe('PaymentMethodList rows', () => {
     });
 
     it('disables an offer when the node cannot pay offers', async () => {
-        nodeInfoStore.supportsOffers = false;
+        nodeInfoStore.supportsOffers = true;
+        nodeInfoStore.supportsPayingOffers = false;
         await renderList({ offer: 'lno1offer', lightningBalance: 50_000 });
 
         expect(row('views.Settings.Bolt12Offer').props.disabled).toBe(true);

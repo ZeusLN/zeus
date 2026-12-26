@@ -76,6 +76,11 @@ open class Lnd {
     //
     "AddInvoice": { bytes, cb in LndmobileAddInvoice(bytes, cb) },
     "InvoicesCancelInvoice": { bytes, cb in LndmobileInvoicesCancelInvoice(bytes, cb) },
+    "InvoicesCreateOffer": { bytes, cb in LndmobileInvoicesCreateOffer(bytes, cb) },
+    "InvoicesDecodeOffer": { bytes, cb in LndmobileInvoicesDecodeOffer(bytes, cb) },
+    "InvoicesListOffers": { bytes, cb in LndmobileInvoicesListOffers(bytes, cb) },
+    "InvoicesDisableOffer": { bytes, cb in LndmobileInvoicesDisableOffer(bytes, cb) },
+    "InvoicesEnableOffer": { bytes, cb in LndmobileInvoicesEnableOffer(bytes, cb) },
     "ConnectPeer": { bytes, cb in LndmobileConnectPeer(bytes, cb) },
     "SendCustomMessage": { bytes, cb in LndmobileSendCustomMessage(bytes, cb) },
     "DecodePayReq": { bytes, cb in LndmobileDecodePayReq(bytes, cb) },

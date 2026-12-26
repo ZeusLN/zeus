@@ -19,6 +19,11 @@ import {
     queryRoutes,
     addInvoice,
     cancelInvoice,
+    createOffer,
+    decodeOffer,
+    listOffers,
+    disableOffer,
+    enableOffer,
     connectPeer,
     disconnectPeer,
     decodePayReq,
@@ -196,6 +201,27 @@ export interface ILndMobileInjections {
         cancelInvoice: (
             paymentHash: string
         ) => Promise<invoicesrpc.CancelInvoiceResp>;
+        createOffer: (params?: {
+            description?: string;
+            amount_msat?: number;
+            absolute_expiry?: number;
+            quantity_max?: number;
+            public_node_id?: boolean;
+            blinded_path_config?: lnrpc.IBlindedPathConfig;
+        }) => Promise<invoicesrpc.CreateOfferResponse>;
+        decodeOffer: (
+            offer: string
+        ) => Promise<invoicesrpc.DecodeOfferResponse>;
+        listOffers: (params?: {
+            index_offset?: number;
+            num_max_offers?: number;
+        }) => Promise<invoicesrpc.ListOffersResponse>;
+        disableOffer: (
+            offerHash: string
+        ) => Promise<invoicesrpc.DisableOfferResponse>;
+        enableOffer: (
+            offerHash: string
+        ) => Promise<invoicesrpc.EnableOfferResponse>;
         connectPeer: (
             pubkey: string,
             host: string,
@@ -664,6 +690,11 @@ export default {
 
         addInvoice,
         cancelInvoice,
+        createOffer,
+        decodeOffer,
+        listOffers,
+        disableOffer,
+        enableOffer,
         connectPeer,
         disconnectPeer,
         decodePayReq,

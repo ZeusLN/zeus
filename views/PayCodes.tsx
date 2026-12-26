@@ -14,6 +14,7 @@ import cloneDeep from 'lodash/cloneDeep';
 import Header from '../components/Header';
 import LoadingIndicator from '../components/LoadingIndicator';
 import Screen from '../components/Screen';
+import { ErrorMessage } from '../components/SuccessErrorMessage';
 
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -72,7 +73,9 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                 }}
             >
                 <Text style={{ color: themeColor('text'), fontSize: 16 }}>
-                    {item.label || localeString('general.noLabel')}
+                    {item.label ||
+                        item.description ||
+                        localeString('general.noLabel')}
                 </Text>
                 <Text
                     style={{
@@ -87,36 +90,45 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                         : localeString('views.Channel.inactive')}
                 </Text>
             </View>
-            <View
-                style={{
-                    flexDirection: 'row',
-                    justifyContent: 'space-between'
-                }}
-            >
-                <Text
-                    style={{ color: themeColor('secondaryText'), fontSize: 16 }}
-                >
-                    {item.single_use
-                        ? localeString('views.PayCode.singleUse')
-                        : localeString('views.PayCode.multiUse')}
-                </Text>
-                <Text
+            {(item.single_use !== undefined || item.used !== undefined) && (
+                <View
                     style={{
-                        color: themeColor('secondaryText'),
-                        fontSize: 16
+                        flexDirection: 'row',
+                        justifyContent: 'space-between'
                     }}
                 >
-                    {item.used
-                        ? localeString('general.used')
-                        : localeString('general.unused')}
-                </Text>
-            </View>
+                    {item.single_use !== undefined && (
+                        <Text
+                            style={{
+                                color: themeColor('secondaryText'),
+                                fontSize: 16
+                            }}
+                        >
+                            {item.single_use
+                                ? localeString('views.PayCode.singleUse')
+                                : localeString('views.PayCode.multiUse')}
+                        </Text>
+                    )}
+                    {item.used !== undefined && (
+                        <Text
+                            style={{
+                                color: themeColor('secondaryText'),
+                                fontSize: 16
+                            }}
+                        >
+                            {item.used
+                                ? localeString('general.used')
+                                : localeString('general.unused')}
+                        </Text>
+                    )}
+                </View>
+            )}
         </TouchableOpacity>
     );
 
     render() {
         const { navigation, OffersStore } = this.props;
-        const { offers, loading } = OffersStore;
+        const { offers, loading, error_msg } = OffersStore;
 
         return (
             <Screen>
@@ -156,6 +168,7 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                         />
                     }
                 >
+                    {!!error_msg && <ErrorMessage message={error_msg} />}
                     {loading ? (
                         <View style={{ padding: 50 }}>
                             <LoadingIndicator />
@@ -168,7 +181,7 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                             ItemSeparatorComponent={this.renderSeparator}
                             scrollEnabled={false}
                         />
-                    ) : (
+                    ) : !error_msg ? (
                         <Text
                             style={{
                                 fontFamily: 'Roboto-Regular',
@@ -178,7 +191,7 @@ export default class PayCodes extends React.Component<PayCodesProps, {}> {
                         >
                             {localeString('views.PayCodes.noPayCodes')}
                         </Text>
-                    )}
+                    ) : null}
                 </ScrollView>
             </Screen>
         );
