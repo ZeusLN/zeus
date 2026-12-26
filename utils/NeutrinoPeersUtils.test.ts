@@ -43,6 +43,7 @@ import {
     bitcoinP2pPort,
     discoverNeutrinoPeersFromDns,
     dnsSeedFqdnWithServices,
+    hasUserNeutrinoPeers,
     isWeakNeutrinoProbeOutcome,
     parseNeutrinoPeerEndpoint,
     pingPeer,
@@ -599,6 +600,186 @@ describe('NeutrinoPeersUtils', () => {
             await optimizeNeutrinoPeers(true);
 
             expect(probedUrls()).toEqual(['http://testnet-a.example:18333']);
+        });
+
+        describe('preserving user-entered peers', () => {
+            const originalSettings = settingsStore.settings;
+
+            afterEach(() => {
+                settingsStore.settings = originalSettings;
+            });
+
+            it('re-selects among peers ZEUS ships (default and secondary)', async () => {
+                settingsStore.settings = {
+                    neutrinoPeersMainnet: [
+                        'peer-b.example',
+                        'secondary-a.example'
+                    ],
+                    neutrinoPeersTestnet: ['testnet-a.example']
+                } as any;
+                mockFetch.mockImplementation((url: string) =>
+                    url.startsWith('https://')
+                        ? Promise.reject(new Error('offline'))
+                        : Promise.resolve({ ok: true })
+                );
+
+                const selected = await optimizeNeutrinoPeers(false);
+
+                expect(selected).toHaveLength(3);
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        neutrinoPeersMainnet: expect.arrayContaining([
+                            'peer-a.example',
+                            'peer-b.example',
+                            'secondary-a.example'
+                        ]),
+                        dontAllowOtherPeersMainnet: true
+                    })
+                );
+            });
+
+            it.each([
+                {
+                    change: 'a mainnet peer of their own',
+                    isTestnet: false,
+                    settings: {
+                        neutrinoPeersMainnet: ['bitcoind.home.example']
+                    }
+                },
+                {
+                    change: 'their own peer next to a default one',
+                    isTestnet: false,
+                    settings: {
+                        neutrinoPeersMainnet: [
+                            'peer-a.example',
+                            'bitcoind.home.example'
+                        ]
+                    }
+                },
+                {
+                    change: 'a testnet peer of their own',
+                    isTestnet: true,
+                    settings: {
+                        neutrinoPeersTestnet: ['testnet.home.example']
+                    }
+                },
+                {
+                    change: 'an empty list',
+                    isTestnet: false,
+                    settings: { neutrinoPeersMainnet: [] }
+                }
+            ])(
+                'keeps $change when a wallet is added on that network',
+                async ({ isTestnet, settings }) => {
+                    settingsStore.settings = {
+                        ...originalSettings,
+                        ...settings
+                    } as any;
+                    mockFetch.mockResolvedValue({ ok: true });
+
+                    const selected = await optimizeNeutrinoPeers(isTestnet);
+
+                    expect(selected).toEqual([]);
+                    expect(mockFetch).not.toHaveBeenCalled();
+                    expect(settingsStore.updateSettings).not.toHaveBeenCalled();
+                }
+            );
+
+            it('selects mainnet peers when only testnet peers are their own', async () => {
+                settingsStore.settings = {
+                    ...originalSettings,
+                    neutrinoPeersTestnet: ['testnet.home.example']
+                } as any;
+                mockFetch.mockImplementation((url: string) =>
+                    url.startsWith('https://')
+                        ? Promise.reject(new Error('offline'))
+                        : Promise.resolve({ ok: true })
+                );
+
+                const selected = await optimizeNeutrinoPeers(false);
+
+                expect(selected).toHaveLength(3);
+                expect(settingsStore.updateSettings).toHaveBeenCalledTimes(1);
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        dontAllowOtherPeersMainnet: true
+                    })
+                );
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.not.objectContaining({
+                        neutrinoPeersTestnet: expect.anything(),
+                        dontAllowOtherPeersTestnet: expect.anything()
+                    })
+                );
+            });
+
+            it('selects testnet peers when only mainnet peers are their own', async () => {
+                settingsStore.settings = {
+                    ...originalSettings,
+                    neutrinoPeersMainnet: ['bitcoind.home.example']
+                } as any;
+                mockFetch.mockResolvedValue({ ok: true });
+
+                await optimizeNeutrinoPeers(true);
+
+                expect(settingsStore.updateSettings).toHaveBeenCalledTimes(1);
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        neutrinoPeersTestnet: ['testnet-a.example'],
+                        dontAllowOtherPeersTestnet: false
+                    })
+                );
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.not.objectContaining({
+                        neutrinoPeersMainnet: expect.anything(),
+                        dontAllowOtherPeersMainnet: expect.anything()
+                    })
+                );
+            });
+
+            it('replaces peers of their own when overwriteUserPeers is true', async () => {
+                settingsStore.settings = {
+                    ...originalSettings,
+                    neutrinoPeersMainnet: ['bitcoind.home.example']
+                } as any;
+                mockFetch.mockImplementation((url: string) =>
+                    url.startsWith('https://')
+                        ? Promise.reject(new Error('offline'))
+                        : Promise.resolve({ ok: true })
+                );
+
+                const selected = await optimizeNeutrinoPeers(
+                    false,
+                    undefined,
+                    true
+                );
+
+                expect(selected).toHaveLength(3);
+                expect(settingsStore.updateSettings).toHaveBeenCalledWith(
+                    expect.objectContaining({
+                        dontAllowOtherPeersMainnet: true
+                    })
+                );
+            });
+        });
+    });
+
+    describe('hasUserNeutrinoPeers', () => {
+        const known = ['a.mainnet', 'b.mainnet'];
+
+        it('is false when no list is stored', () => {
+            expect(hasUserNeutrinoPeers(undefined, known)).toBe(false);
+        });
+
+        it('is false for peers ZEUS ships', () => {
+            expect(hasUserNeutrinoPeers(['b.mainnet'], known)).toBe(false);
+        });
+
+        it('is true for an empty list or a peer ZEUS does not ship', () => {
+            expect(hasUserNeutrinoPeers([], known)).toBe(true);
+            expect(
+                hasUserNeutrinoPeers(['a.mainnet', 'home.example'], known)
+            ).toBe(true);
         });
     });
 

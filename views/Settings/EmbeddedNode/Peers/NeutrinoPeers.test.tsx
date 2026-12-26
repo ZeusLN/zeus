@@ -118,7 +118,7 @@ describe('NeutrinoPeers Optimize', () => {
         async (_, after, restarts) => {
             await setup(after, 'Testnet').press();
 
-            expect(optimizeMock).toHaveBeenCalledWith(true);
+            expect(optimizeMock).toHaveBeenCalledWith(true, undefined, true);
             expect(restartNeeded).toHaveBeenCalledTimes(restarts);
         }
     );
@@ -152,6 +152,18 @@ describe('NeutrinoPeers Optimize', () => {
         await Promise.all([press(), press()]);
 
         expect(optimizeMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('lets the Optimize button replace peers the user entered', async () => {
+        const { press } = setup(
+            { neutrinoPeersMainnet: ['a', 'b'] },
+            'Mainnet',
+            { neutrinoPeersMainnet: ['bitcoind.home.example'] }
+        );
+
+        await press();
+
+        expect(optimizeMock).toHaveBeenCalledWith(false, undefined, true);
     });
 
     it('does not optimize under embedded Tor, and says why', async () => {
