@@ -111,7 +111,7 @@ const makeCashuStore = ({
     [key: string]: any;
 } = {}) => {
     const store: any = {
-        totalBalanceSats: 50000,
+        spendableBalanceSats: 50000,
         multiMintSelectedUrls,
         selectedMintUrls: [MINT_1],
         selectedMintUrl: MINT_1,
@@ -949,5 +949,24 @@ describe('CashuPaymentRequest opened with another request', () => {
         expect(hosts('ErrorMessage')[0].props.message).toBe(NO_PAY_REQ);
         expect(hosts('SwipeButton')).toHaveLength(0);
         expect(queryPayButton()).not.toBeOnTheScreen();
+    });
+});
+
+// CDK can hold a balance at a mint that is not in the mint list (#6085). No
+// pay flow draws from it, so the screen has no balance to pay with.
+describe('CashuPaymentRequest with ecash only at an unlisted mint', () => {
+    it('says there is no balance and keeps the pay button off', async () => {
+        // the plan has no error here, so only the balance turns the button off
+        const CashuStore = makeCashuStore({
+            totalBalanceSats: 5000,
+            spendableBalanceSats: 0
+        });
+
+        await renderView({ CashuStore });
+
+        expect(hosts('WarningMessage').map((n) => n.props.message)).toEqual([
+            'views.Cashu.CashuPaymentRequest.noBalance'
+        ]);
+        expect(payButton()).toBeDisabled();
     });
 });

@@ -323,7 +323,7 @@ export class CashuPaymentRequestView extends React.Component<
             plan,
             loading
         } = this.state;
-        const { totalBalanceSats } = CashuStore;
+        const { spendableBalanceSats } = CashuStore;
         const paymentRequest = this.paymentRequest;
         const payReq = plan?.payReq;
         const getPayReqError = plan?.error;
@@ -354,7 +354,8 @@ export class CashuPaymentRequestView extends React.Component<
         const isNoAmountInvoice: boolean = !requestAmount;
         const showMultiMintToggle = !!settings?.ecash?.enableMultiMint;
 
-        const noBalance = totalBalanceSats === 0;
+        // A balance at a mint that is not in the mint list cannot pay
+        const noBalance = spendableBalanceSats === 0;
 
         const enableDonations =
             Platform.OS !== 'ios' &&
