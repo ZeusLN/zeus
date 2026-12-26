@@ -170,6 +170,9 @@ jest.mock('../utils/ChannelExportStagingUtils', () => ({
     purgeChannelExportStaging: jest.fn().mockResolvedValue(undefined),
     purgeLegacyChannelExports: jest.fn().mockResolvedValue(undefined)
 }));
+jest.mock('../utils/DiagnosticsStagingUtils', () => ({
+    purgeDiagnosticsReports: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock('../stores/NostrWalletConnectStore', () => ({
     NWC_CONNECTIONS_KEY: 'zeus-nwc-connections',
     NWC_CLIENT_KEYS: 'zeus-nwc-client-keys',
@@ -332,6 +335,16 @@ describe('clearAllData export artifact sweep', () => {
 
         expect(purgeChannelExportStaging).toHaveBeenCalled();
         expect(purgeLegacyChannelExports).toHaveBeenCalled();
+    });
+
+    it('sweeps cached diagnostics reports on wipe', async () => {
+        const {
+            purgeDiagnosticsReports
+        } = require('../utils/DiagnosticsStagingUtils');
+
+        await clearAllData();
+
+        expect(purgeDiagnosticsReports).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -1791,21 +1804,31 @@ describe('CDK database deletion', () => {
     });
 
     describe('clearCDKDatabase (full-wipe sweep)', () => {
-        it('sweeps legacy, per-wallet, and WAL/SHM sidecar files', async () => {
+        it('sweeps legacy, per-wallet, WAL/SHM sidecar files, and cashu.log', async () => {
+            const clearCashuLog = jest.fn().mockResolvedValue(true);
+            (NativeModules as any).CashuDevKitModule = { clearCashuLog };
             mockedLs.mockResolvedValue([
                 'cashu_wallet.db',
                 'cashu_wallet_0123456789abcdef.db',
                 'cashu_wallet_0123456789abcdef.db-wal',
                 'cashu_wallet_0123456789abcdef.db-shm',
+                'cashu.log',
                 'unrelated.db'
             ]);
 
             await clearCDKDatabase();
 
+            expect(clearCashuLog).toHaveBeenCalledTimes(1);
             const paths = unlinkedPaths();
-            expect(paths).toHaveLength(4);
-            expect(paths.every((p) => p.includes('cashu_wallet'))).toBe(true);
+            expect(paths).toHaveLength(5);
+            expect(
+                paths.every(
+                    (p) => p.includes('cashu_wallet') || p.endsWith('cashu.log')
+                )
+            ).toBe(true);
+            expect(paths.some((p) => p.includes('cashu.log'))).toBe(true);
             expect(paths.some((p) => p.includes('unrelated'))).toBe(false);
+            delete (NativeModules as any).CashuDevKitModule;
         });
 
         it('keeps sweeping when one unlink fails', async () => {

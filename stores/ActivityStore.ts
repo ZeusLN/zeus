@@ -433,7 +433,7 @@ export default class ActivityStore {
         return sortedActivity;
     };
 
-    private getActivity = async (filters: Filter) => {
+    public getActivity = async (filters: Filter) => {
         this.loadsInFlight++;
         // a splice rebuild still running would land older data over this load
         this.spliceRebuildSeq++;

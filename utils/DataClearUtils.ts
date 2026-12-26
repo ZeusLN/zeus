@@ -67,6 +67,7 @@ import {
     purgeChannelExportStaging,
     purgeLegacyChannelExports
 } from '../utils/ChannelExportStagingUtils';
+import { purgeDiagnosticsReports } from '../utils/DiagnosticsStagingUtils';
 import {
     NWC_CONNECTIONS_KEY,
     NWC_CLIENT_KEYS,
@@ -507,11 +508,21 @@ export async function clearCDKDatabase(): Promise<void> {
         console.warn('[ClearData] Error disposing CDK database handles:', e);
     }
 
+    // Drain any queued native cashu.log writes and delete cashu.log on the
+    // log queue/executor before the filesystem sweep below so an in-flight
+    // log write cannot recreate cashu.log after unlink.
+    try {
+        await NativeModules.CashuDevKitModule?.clearCashuLog?.();
+    } catch (e) {
+        console.warn('[ClearData] Error clearing CDK log:', e);
+    }
+
     try {
         const dbDir = cdkDatabaseDir();
         const entries: string[] = await ReactNativeBlobUtil.fs.ls(dbDir);
         for (const entry of entries) {
-            if (!entry.startsWith('cashu_wallet')) continue;
+            if (!entry.startsWith('cashu_wallet') && entry !== 'cashu.log')
+                continue;
             try {
                 await ReactNativeBlobUtil.fs.unlink(`${dbDir}/${entry}`);
                 if (__DEV__) {
@@ -628,6 +639,14 @@ export async function clearCDKDatabaseForNode(node: any): Promise<void> {
                     e
                 );
             }
+        }
+
+        // cashu.log is shared across wallets, so clear it when deleting a
+        // wallet so its ecash operations do not survive deletion.
+        try {
+            await NativeModules.CashuDevKitModule?.clearCashuLog?.();
+        } catch (e) {
+            console.warn('[ClearData] Error clearing CDK log for node:', e);
         }
     } catch (e) {
         console.warn('[ClearData] Error clearing CDK database for node:', e);
@@ -1180,6 +1199,10 @@ export async function clearAllData(): Promise<void> {
     // database - which names every peer and balance - sitting on the device.
     await purgeChannelExportStaging();
     await purgeLegacyChannelExports();
+
+    // 2h. Delete any diagnostics reports left in app cache (they can hold
+    // redacted settings, node logs, and unredacted activity).
+    await purgeDiagnosticsReports();
 
     // 3. Clear all known storage keys. The legacy settings blob goes first:
     // getSettings() loads it whenever the keychain blob is missing, and it

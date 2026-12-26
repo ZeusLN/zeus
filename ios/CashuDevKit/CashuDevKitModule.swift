@@ -26,6 +26,30 @@ class CashuDevKitModule: RCTEventEmitter {
     // Serial queue for thread-safe access to the properties above
     private let walletQueue = DispatchQueue(label: "app.zeusln.cashudevkit.wallet")
 
+    // High-signal file logging for diagnostics. cdk-ffi exposes no logger hook
+    // and its Rust internals emit nothing capturable, so we record ZEUS-side
+    // events (which op ran + mapped FFI errors) to a file the Diagnostics tool
+    // can tail. Reuses the LogFileObserver tail helper from the LDK module.
+    private let logQueue = DispatchQueue(label: "app.zeusln.cashudevkit.log")
+    private var writesSinceTrimCheck = CashuDevKitModule.trimCheckInterval
+    private let logDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
+        f.locale = Locale(identifier: "en_US_POSIX")
+        return f
+    }()
+
+    // Cap the log's disk footprint: trimmed back to trimToBytes once the file
+    // passes maxLogBytes, checked on the first write and every
+    // trimCheckInterval writes thereafter. The tail readers only ever look at
+    // the last 256KB anyway.
+    private static let maxLogBytes: UInt64 = 2 * 1024 * 1024
+    private static let trimToBytes: UInt64 = 256 * 1024
+    private static let trimCheckInterval = 256
+    private static let quoteUrlRegex = try? NSRegularExpression(
+        pattern: "/v1/(mint|melt)/quote/([^/\\s]+)/([^/\\s]+)"
+    )
+
     // MARK: - Module Setup
 
     @objc
@@ -419,11 +443,108 @@ class CashuDevKitModule: RCTEventEmitter {
         }
     }
 
+    private func getCashuLogPath() -> String {
+        let paths = FileManager.default.urls(
+            for: .applicationSupportDirectory, in: .userDomainMask)
+        let appSupport = paths[0]
+        try? FileManager.default.createDirectory(
+            at: appSupport, withIntermediateDirectories: true)
+        return appSupport.appendingPathComponent("cashu.log").path
+    }
+
+    private func sanitizeLogMessage(_ message: String) -> String {
+        guard let regex = Self.quoteUrlRegex else { return message }
+        let range = NSRange(message.startIndex..<message.endIndex, in: message)
+        return regex.stringByReplacingMatches(
+            in: message,
+            options: [],
+            range: range,
+            withTemplate: "/v1/$1/quote/$2/[redacted]"
+        )
+    }
+
+    // Runs on logQueue only, which also confines writesSinceTrimCheck. Trims in
+    // place (seek/write/truncate) using throwing FileHandle APIs (so ENOSPC or
+    // I/O errors are caught rather than raising an uncatchable NSException) so
+    // the resource values set below survive.
+    private func trimLogIfNeeded(atPath path: String) {
+        if writesSinceTrimCheck < Self.trimCheckInterval { return }
+        guard
+            let attrs = try? FileManager.default.attributesOfItem(
+                atPath: path),
+            let size = (attrs[.size] as? NSNumber)?.uint64Value
+        else { return }
+        if size <= Self.maxLogBytes {
+            writesSinceTrimCheck = 0
+            return
+        }
+        guard let fh = FileHandle(forUpdatingAtPath: path) else { return }
+        defer { try? fh.close() }
+        do {
+            try fh.seek(toOffset: size - Self.trimToBytes)
+            guard let keep = try fh.readToEnd(), !keep.isEmpty else { return }
+            // Advance past the first newline so the trimmed file never begins
+            // on a partial line or a split multi-byte UTF-8 sequence (which
+            // would cause String(data:encoding:.utf8) in tailFile to return nil).
+            let trimmed: Data
+            if let newlineIdx = keep.firstIndex(of: 0x0A),
+               keep.index(after: newlineIdx) < keep.endIndex {
+                trimmed = keep.subdata(in: keep.index(after: newlineIdx)..<keep.endIndex)
+            } else {
+                trimmed = keep
+            }
+            try fh.seek(toOffset: 0)
+            try fh.write(contentsOf: trimmed)
+            try fh.truncate(atOffset: UInt64(trimmed.count))
+            writesSinceTrimCheck = 0
+        } catch {
+            // Leave writesSinceTrimCheck high so a future write can retry.
+        }
+    }
+
+    private func logToFile(_ message: String) {
+        let timestamp = Date()
+        logQueue.async {
+            let line = "\(self.logDateFormatter.string(from: timestamp)) \(message)\n"
+            guard let data = line.data(using: .utf8) else { return }
+            let path = self.getCashuLogPath()
+            let fm = FileManager.default
+            if !fm.fileExists(atPath: path) {
+                fm.createFile(atPath: path, contents: data)
+                // Same at-rest posture as the wallet databases: excluded
+                // from iCloud/iTunes backup, encrypted until first unlock.
+                self.secureDatabaseFile(atPath: path)
+                self.writesSinceTrimCheck = 1
+                return
+            }
+            self.trimLogIfNeeded(atPath: path)
+            if let fh = FileHandle(forWritingAtPath: path) {
+                defer { try? fh.close() }
+                do {
+                    try fh.seekToEnd()
+                    try fh.write(contentsOf: data)
+                    self.writesSinceTrimCheck += 1
+                } catch {
+                    // Best-effort diagnostics logging: never abort on disk error.
+                }
+            }
+        }
+    }
+
     /// Map the CDK FFI error to the legacy bridge error codes that JS
     /// consumers were written against. CDK 0.15+ collapsed the previous
     /// 19 error variants into Cdk(code, message) with Cashu protocol
     /// error codes, plus Internal(message) for infrastructure errors.
     private func mapFfiError(_ error: FfiError) -> (code: String, message: String) {
+        let result = mapFfiErrorRaw(error)
+        // Central choke point: every FFI error passes through here, so log it
+        // once for diagnostics rather than at each call site.
+        // Strip quote-id path segments in case a transport error echoes a URL.
+        logToFile("FFI error [\(result.code)]: \(sanitizeLogMessage(result.message))")
+        return result
+    }
+
+    private func mapFfiErrorRaw(_ error: FfiError) -> (code: String, message: String) {
         switch error {
         case let .Cdk(code, errorMessage):
             return (legacyErrorCode(protocolCode: code, message: errorMessage), errorMessage)
@@ -598,6 +719,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func initializeWallet(_ mnemonic: String, unit: String,
                           resolve: @escaping RCTPromiseResolveBlock,
                           reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: initializeWallet unit=\(unit)")
         Task {
             do {
                 let dbPath = getDatabasePath(for: mnemonic)
@@ -673,6 +795,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func addMint(_ mintUrl: String, targetProofCount: NSNumber,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: addMint \(mintUrl)")
         guard let repo = getInitializedRepo(reject: reject) else { return }
 
         Task {
@@ -894,6 +1017,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMintQuote(_ mintUrl: String, amount: NSNumber, description: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: createMintQuote \(mintUrl) amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1037,6 +1161,7 @@ class CashuDevKitModule: RCTEventEmitter {
                                secretKey: String?,
                                resolve: @escaping RCTPromiseResolveBlock,
                                reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: addExternalMintQuote \(mintUrl) amount=\(amount)")
         let dbHandle: WalletDatabase? = walletQueue.sync {
             guard isInitialized else { return nil }
             return self.db
@@ -1131,6 +1256,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func mintExternal(_ mintUrl: String, quoteId: String, amount: NSNumber,
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: mintExternal \(mintUrl) amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1157,6 +1283,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func mint(_ mintUrl: String, quoteId: String, conditionsJson: String?,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: mint \(mintUrl)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1195,6 +1322,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMeltQuote(_ mintUrl: String, request: String, optionsJson: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: createMeltQuote \(mintUrl)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1241,6 +1369,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func melt(_ mintUrl: String, quoteId: String,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: melt \(mintUrl)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1262,6 +1391,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func meltPartial(_ mintUrl: String, bolt11: String, mppAmountMsat: NSNumber,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: meltPartial \(mintUrl) mppAmountMsat=\(mppAmountMsat)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1307,6 +1437,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func prepareSend(_ mintUrl: String, amount: NSNumber, optionsJson: String?,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: prepareSend \(mintUrl) amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1389,6 +1520,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func confirmSend(_ preparedSendId: String, memo: String?,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: confirmSend id=\(preparedSendId)")
         let prepared: PreparedSend? = walletQueue.sync { preparedSends[preparedSendId] }
         guard let prepared else {
             reject("NO_PREPARED_SEND", "Prepared send not found", nil)
@@ -1420,6 +1552,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func receive(_ encodedToken: String, optionsJson: String?,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: receive")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1542,6 +1675,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func restore(_ mintUrl: String,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: restore \(mintUrl)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1564,6 +1698,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func restoreFromSeed(_ mintUrl: String, seedHex: String,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
+        logToFile("op: restoreFromSeed \(mintUrl)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1986,6 +2121,38 @@ class CashuDevKitModule: RCTEventEmitter {
             return true
         }
         resolve(disposed)
+    }
+
+    // MARK: - Diagnostics logging
+
+    @objc(tailCashuLog:resolver:rejecter:)
+    func tailCashuLog(_ numLines: NSNumber,
+                      resolve: @escaping RCTPromiseResolveBlock,
+                      reject: @escaping RCTPromiseRejectBlock) {
+        // Run on logQueue so the read serializes against pending writes and
+        // in-place trims, keeping disk I/O off the module queue.
+        let lines = max(0, numLines.intValue)
+        logQueue.async {
+            let content = LogFileObserver.tailFile(
+                path: self.getCashuLogPath(), numLines: lines)
+            resolve(content)
+        }
+    }
+
+    @objc(clearCashuLog:rejecter:)
+    func clearCashuLog(_ resolve: @escaping RCTPromiseResolveBlock,
+                       reject: @escaping RCTPromiseRejectBlock) {
+        // Serialized on logQueue so any queued logToFile calls drain before
+        // the file is deleted during wallet deletion or Clear All Data.
+        logQueue.async {
+            let path = self.getCashuLogPath()
+            let fm = FileManager.default
+            if fm.fileExists(atPath: path) {
+                try? fm.removeItem(atPath: path)
+            }
+            self.writesSinceTrimCheck = Self.trimCheckInterval
+            resolve(true)
+        }
     }
 
     // MARK: - Cleanup
