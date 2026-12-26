@@ -9,14 +9,10 @@
  *   Signed message = SHA256(SIGNING_CONSTANT || pubkey_bytes || timestamp_ascii)
  */
 
-import * as necc from '@noble/secp256k1';
+import { secp256k1 } from '@noble/curves/secp256k1.js';
 import { HDKey } from '@scure/bip32';
 import { sha256Bytes } from './HashingUtils';
 import { mnemonicToSeedSync } from '@scure/bip39';
-
-// Import noble_ecc to ensure hmacSha256Sync / sha256Sync are configured
-// (required by necc.signSync)
-import '../zeus_modules/noble_ecc';
 
 // 64-byte salt from vss-server SignatureValidatingAuthorizer
 const SIGNING_CONSTANT = Buffer.from(
@@ -89,8 +85,12 @@ export function generateVssAuthHeaders(
         ])
     );
 
-    // ECDSA sign (compact 64-byte r||s format)
-    const sig = necc.signSync(msgHash, privateKey, { der: false });
+    // ECDSA sign (compact 64-byte low-S r||s format)
+    const sig = secp256k1.sign(msgHash, privateKey, {
+        prehash: false,
+        lowS: true,
+        format: 'compact'
+    });
 
     // Assemble: hex(pubkey) + hex(sig) + timestamp
     const pubKeyHex = Buffer.from(publicKey).toString('hex');
