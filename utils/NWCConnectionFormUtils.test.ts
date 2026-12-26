@@ -177,15 +177,24 @@ describe('NWCConnectionFormUtils', () => {
             expect(Form.toBudgetSats(-5)).toBe(0);
         });
 
-        it('blocks a budget of 0 and one above the limit', () => {
+        it('blocks a budget of 0 and one above MAX_BUDGET', () => {
             expect(Form.getBudgetError(named(), context())).toBe(
                 'views.Settings.NostrWalletConnect.validation.budgetRequired'
             );
             expect(
-                Form.getBudgetError(Form.setBudget(named(), 600_000), context())
+                Form.getBudgetError(
+                    Form.setBudget(named(), Form.MAX_BUDGET + 1),
+                    context()
+                )
             ).toBe(
                 'views.Settings.NostrWalletConnect.validation.budgetAboveLimit'
             );
+            expect(
+                Form.getBudgetError(
+                    Form.setBudget(named(), Form.MAX_BUDGET),
+                    context()
+                )
+            ).toBeUndefined();
             expect(
                 Form.getBudgetError(Form.setBudget(named(), 10_000), context())
             ).toBeUndefined();
@@ -202,13 +211,16 @@ describe('NWCConnectionFormUtils', () => {
             ).toBeUndefined();
         });
 
-        it('allows lowering a saved budget that is above the balance', () => {
+        it('allows lowering a saved budget, blocks one above MAX_BUDGET', () => {
             const ctx = context({ originalBudgetSats: 1_000_000 });
             expect(
                 Form.getBudgetError(Form.setBudget(named(), 800_000), ctx)
             ).toBeUndefined();
             expect(
-                Form.getBudgetError(Form.setBudget(named(), 1_200_000), ctx)
+                Form.getBudgetError(
+                    Form.setBudget(named(), Form.MAX_BUDGET + 1),
+                    ctx
+                )
             ).toBe(
                 'views.Settings.NostrWalletConnect.validation.budgetAboveLimit'
             );
@@ -396,14 +408,17 @@ describe('NWCConnectionFormUtils', () => {
 });
 
 describe('isWithinBudgetLimit', () => {
-    it('allows up to the balance, or up to the saved budget', () => {
-        const context = { maxBudgetSats: 1_000, originalBudgetSats: 5_000 };
+    it('allows up to MAX_BUDGET, or up to the saved budget', () => {
+        const context = { originalBudgetSats: 5_000 };
         expect(Form.isWithinBudgetLimit(1_000, context)).toBe(true);
         expect(Form.isWithinBudgetLimit(5_000, context)).toBe(true);
-        expect(Form.isWithinBudgetLimit(5_001, context)).toBe(false);
-        expect(Form.isWithinBudgetLimit(1_001, { maxBudgetSats: 1_000 })).toBe(
+        expect(Form.isWithinBudgetLimit(5_001, context)).toBe(true);
+        expect(Form.isWithinBudgetLimit(Form.MAX_BUDGET, context)).toBe(true);
+        expect(Form.isWithinBudgetLimit(Form.MAX_BUDGET + 1, context)).toBe(
             false
         );
+        expect(Form.isWithinBudgetLimit(1_001, {})).toBe(true);
+        expect(Form.isWithinBudgetLimit(Form.MAX_BUDGET + 1, {})).toBe(false);
     });
 });
 

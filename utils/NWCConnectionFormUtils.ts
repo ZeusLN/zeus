@@ -34,6 +34,10 @@ export const CUSTOM_EXPIRY_MAX = 999;
 // The budget quick picks, in sats
 export const BUDGET_QUICK_PICKS = [10_000, 100_000, 1_000_000];
 
+// The largest budget allowed, in sats: 21M BTC. A budget is a spending limit,
+// not a reservation, so it can be set above the balance.
+export const MAX_BUDGET = 2_100_000_000_000_000;
+
 export type FormStep = 'connection' | 'budget' | 'review';
 
 /**
@@ -80,7 +84,7 @@ export interface FormContext {
     // the relay the edited connection is saved with: it stays valid even
     // when it would not pass the check for a new relay (e.g. ws://)
     originalRelayUrl?: string;
-    // the largest budget allowed, in sats
+    // the wallet balance, in sats
     maxBudgetSats: number;
     // the budget the edited connection is saved with: keeping it, or
     // lowering it, is always allowed, even when the balance has dropped
@@ -235,9 +239,9 @@ export const getConnectionError = (
  */
 export const isWithinBudgetLimit = (
     sats: number,
-    context: Pick<FormContext, 'maxBudgetSats' | 'originalBudgetSats'>
+    context: Pick<FormContext, 'originalBudgetSats'>
 ): boolean =>
-    sats <= context.maxBudgetSats ||
+    sats <= MAX_BUDGET ||
     (!!context.originalBudgetSats && sats <= context.originalBudgetSats);
 
 export const getBudgetError = (
