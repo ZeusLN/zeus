@@ -36,6 +36,7 @@ jest.mock('../utils/ActivityFilterUtils', () => ({
     }
 }));
 
+import { autorun, runInAction } from 'mobx';
 import Storage from '../storage';
 import ActivityStore, { DEFAULT_FILTERS } from './ActivityStore';
 import BackendUtils from '../utils/BackendUtils';
@@ -526,5 +527,68 @@ describe('ActivityStore effective filters', () => {
         });
 
         expect(store.getEffectiveFilters()).toEqual(DEFAULT_FILTERS);
+        expect(store.filtersAreDefault).toBe(true);
+    });
+
+    it('reports filtersAreDefault as false when a supported toggle differs', async () => {
+        setBackend({ supportsKeysend: true });
+        const store = storeFor();
+
+        expect(store.filtersAreDefault).toBe(true);
+
+        await store.setFilters({
+            ...DEFAULT_FILTERS,
+            keysend: false
+        });
+
+        expect(store.filtersAreDefault).toBe(false);
+    });
+
+    it('memoizes filtersAreDefault across unrelated observable updates inside autorun', () => {
+        setBackend({ supportsKeysend: true });
+        const store = storeFor();
+        const getEffectiveFiltersSpy = jest.spyOn(store, 'getEffectiveFilters');
+        const observed: boolean[] = [];
+
+        const dispose = autorun(() => {
+            // Read an unrelated observable so autorun re-runs when it changes
+            void store.error;
+            observed.push(store.filtersAreDefault);
+        });
+
+        try {
+            expect(observed).toEqual([true]);
+            expect(getEffectiveFiltersSpy).toHaveBeenCalledTimes(1);
+
+            // Unrelated observable change re-runs autorun without recomputing
+            runInAction(() => {
+                store.error = true;
+            });
+
+            expect(observed).toEqual([true, true]);
+            expect(getEffectiveFiltersSpy).toHaveBeenCalledTimes(1);
+
+            // Updating filters invalidates the computed getter
+            runInAction(() => {
+                store.filters = {
+                    ...DEFAULT_FILTERS,
+                    keysend: false
+                };
+            });
+
+            expect(observed).toEqual([true, true, false]);
+            expect(getEffectiveFiltersSpy).toHaveBeenCalledTimes(2);
+
+            // Another unrelated update continues to reuse the cached result
+            runInAction(() => {
+                store.error = false;
+            });
+
+            expect(observed).toEqual([true, true, false, false]);
+            expect(getEffectiveFiltersSpy).toHaveBeenCalledTimes(2);
+        } finally {
+            dispose();
+            getEffectiveFiltersSpy.mockRestore();
+        }
     });
 });
