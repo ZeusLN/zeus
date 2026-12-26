@@ -1165,6 +1165,42 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
         }
     }
 
+    @ReactMethod
+    fun spliceIn(userChannelId: String, counterpartyNodeId: String, spliceAmountSats: Double, feeRatePerKw: Double, promise: Promise) {
+        moduleScope.launch {
+            try {
+                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
+                val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
+                node.spliceIn(userChannelId, counterpartyNodeId, toULongExact(spliceAmountSats, "splice amount"), feeRate)
+                withContext(Dispatchers.Main) {
+                    promise.resolve(null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
+    @ReactMethod
+    fun spliceOut(userChannelId: String, counterpartyNodeId: String, address: String, spliceAmountSats: Double, feeRatePerKw: Double, promise: Promise) {
+        moduleScope.launch {
+            try {
+                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
+                val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
+                node.spliceOut(userChannelId, counterpartyNodeId, address, toULongExact(spliceAmountSats, "splice amount"), feeRate)
+                withContext(Dispatchers.Main) {
+                    promise.resolve(null)
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
     // On-chain Methods
 
     @ReactMethod

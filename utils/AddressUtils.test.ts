@@ -1166,6 +1166,40 @@ describe('AddressUtils', () => {
         });
     });
 
+    describe('getOutputScriptLength', () => {
+        const mainnet = { isTestNet: false };
+
+        // BIP 173 and BIP 350 examples
+        it.each([
+            ['P2WPKH', 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', 22],
+            [
+                'P2WSH',
+                'bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3',
+                34
+            ],
+            [
+                'P2TR',
+                'bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0',
+                34
+            ],
+            ['P2PKH', '1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa', 25],
+            ['P2SH', '3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy', 23]
+        ])('measures the script of a %s address', (_, address, length) => {
+            expect(AddressUtils.getOutputScriptLength(address, mainnet)).toBe(
+                length
+            );
+        });
+
+        it("has none for an address the node's network can't pay", () => {
+            expect(
+                AddressUtils.getOutputScriptLength(
+                    'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4',
+                    { isRegTest: true }
+                )
+            ).toBeNull();
+        });
+    });
+
     describe('isAddressForNodeNetwork', () => {
         const MAINNET_NODE = {
             isTestNet: false,

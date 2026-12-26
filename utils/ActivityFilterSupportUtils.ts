@@ -13,6 +13,7 @@ export interface SupportedActivityFilters {
     zeusPay: boolean;
     keysend: boolean;
     circularRebalance: boolean;
+    splices: boolean;
 }
 
 /**
@@ -59,7 +60,9 @@ export const getSupportedActivityFilters = ({
             lightningAddressEnabled &&
             !!BackendUtils.supportsLightningAddress(),
         keysend: !!BackendUtils.supportsKeysend(),
-        circularRebalance: !!BackendUtils.supportsCircularRebalancing()
+        circularRebalance: !!BackendUtils.supportsCircularRebalancing(),
+        // Splices are only listed by a node that can splice (SpliceStore)
+        splices: !!BackendUtils.supportsSplicing()
     };
 };
 

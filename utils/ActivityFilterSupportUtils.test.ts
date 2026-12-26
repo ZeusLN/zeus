@@ -12,7 +12,8 @@ jest.mock('./BackendUtils', () => ({
         supportsAMP: jest.fn(),
         supportsLightningAddress: jest.fn(),
         supportsKeysend: jest.fn(),
-        supportsCircularRebalancing: jest.fn()
+        supportsCircularRebalancing: jest.fn(),
+        supportsSplicing: jest.fn()
     }
 }));
 
@@ -65,7 +66,8 @@ describe('getSupportedActivityFilters', () => {
             ampInvoices: false,
             zeusPay: false,
             keysend: false,
-            circularRebalance: false
+            circularRebalance: false,
+            splices: false
         });
     });
 
@@ -89,7 +91,8 @@ describe('getSupportedActivityFilters', () => {
             lsps7: true,
             standardInvoices: false,
             ampInvoices: false,
-            circularRebalance: false
+            circularRebalance: false,
+            splices: true
         });
     });
 
@@ -102,7 +105,8 @@ describe('getSupportedActivityFilters', () => {
             ampInvoices: true,
             circularRebalance: true,
             lsps1: true,
-            lsps7: true
+            lsps7: true,
+            splices: false
         });
     });
 
@@ -260,7 +264,8 @@ describe('neutralizeUnsupportedFilters', () => {
         ampInvoices: true,
         zeusPay: true,
         keysend: true,
-        circularRebalance: true
+        circularRebalance: true,
+        splices: true
     };
     const userFilters = (): any => ({
         ...defaults,

@@ -352,15 +352,21 @@ class AddressUtils {
     isAddressForNodeNetwork = (
         input: string,
         nodeInfo: any = nodeInfoStore?.nodeInfo
-    ) => {
+    ) => this.getOutputScriptLength(input, nodeInfo) !== null;
+
+    // Bytes of the script that pays this address on the node's own network,
+    // which an output's fee depends on; null if it can't be paid there
+    getOutputScriptLength = (
+        input: string,
+        nodeInfo: any = nodeInfoStore?.nodeInfo
+    ): number | null => {
         try {
-            bitcoin.address.toOutputScript(
+            return bitcoin.address.toOutputScript(
                 input,
                 this.bitcoinNetworkForNode(nodeInfo)
-            );
-            return true;
+            ).length;
         } catch {
-            return false;
+            return null;
         }
     };
 

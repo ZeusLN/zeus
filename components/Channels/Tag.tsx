@@ -36,6 +36,10 @@ export function Tag({
             colors.background = '#A7A9AC';
             colors.dot = '#E5E5E5';
             break;
+        case Status.Splicing:
+            colors.background = '#6B46C1';
+            colors.dot = '#A855F7';
+            break;
         // what a connection may do: quiet, leaving colour to the tags
         // that need attention (low budget, limit, expired)
         case Status.ReadOnly:
