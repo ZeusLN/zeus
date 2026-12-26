@@ -70,6 +70,9 @@ export default class LSPPaymentAwait extends React.Component<
     private pollTimer: ReturnType<typeof setTimeout> | null = null;
     private isPolling: boolean = false;
     private isUnmounted: boolean = false;
+    // set once this screen sends a get_order; before that the current one
+    // belongs to another screen
+    private sentGetOrder: boolean = false;
     private backPressSubscription: NativeEventSubscription | null = null;
 
     constructor(props: LSPPaymentAwaitProps) {
@@ -138,7 +141,10 @@ export default class LSPPaymentAwait extends React.Component<
             this.backPressSubscription.remove();
             this.backPressSubscription = null;
         }
-        const { LSPStore } = this.props;
+        const { LSPStore, route } = this.props;
+        // a get_order this screen sent must not report on the screen below,
+        // even between polls: one that timed out can still get a late reply
+        if (this.sentGetOrder) LSPStore.cancelGetOrder(route.params.service);
         LSPStore.getOrderResponse = {};
         LSPStore.getExtensionOrderResponse = {};
         LSPStore.error = false;
@@ -179,30 +185,36 @@ export default class LSPPaymentAwait extends React.Component<
             LSPStore.error = false;
             LSPStore.error_msg = '';
 
-            let response: any;
+            let getOrder: (() => Promise<any>) | undefined;
 
             if (service === LSPService.LSPS7) {
-                if (!peer && !BackendUtils.supportsLSPS7native()) {
-                    this.isPolling = false;
-                    this.scheduleNextPoll();
-                    return;
+                if (peer || BackendUtils.supportsLSPS7native()) {
+                    getOrder = () =>
+                        LSPStore.lsps7GetOrderCustomMessage(orderId, peer!);
                 }
-                await LSPStore.lsps7GetOrderCustomMessage(orderId, peer!);
-                response = LSPStore.getExtensionOrderResponse;
-            } else {
-                if (native) {
-                    await LSPStore.lsps1GetOrderNative(orderId);
-                } else if (endpoint && BackendUtils.supportsLSPS1rest()) {
-                    await LSPStore.lsps1GetOrderREST(orderId, endpoint);
-                } else if (peer && BackendUtils.supportsLSPScustomMessage()) {
-                    await LSPStore.lsps1GetOrderCustomMessage(orderId, peer);
-                } else {
-                    this.isPolling = false;
-                    this.scheduleNextPoll();
-                    return;
-                }
-                response = LSPStore.getOrderResponse;
+            } else if (native) {
+                getOrder = () => LSPStore.lsps1GetOrderNative(orderId);
+            } else if (endpoint && BackendUtils.supportsLSPS1rest()) {
+                getOrder = () => LSPStore.lsps1GetOrderREST(orderId, endpoint);
+            } else if (peer && BackendUtils.supportsLSPScustomMessage()) {
+                getOrder = () =>
+                    LSPStore.lsps1GetOrderCustomMessage(orderId, peer);
             }
+
+            if (!getOrder) {
+                this.isPolling = false;
+                this.scheduleNextPoll();
+                return;
+            }
+
+            // one place for every transport, before the request goes out
+            this.sentGetOrder = true;
+            await getOrder();
+
+            const response: any =
+                service === LSPService.LSPS7
+                    ? LSPStore.getExtensionOrderResponse
+                    : LSPStore.getOrderResponse;
 
             if (this.isUnmounted) return;
 
