@@ -7,7 +7,7 @@ import {
     patchTags
 } from '@keystonehq/bc-ur-registry';
 
-import { walletrpc } from '../proto/lightning';
+import { WalletAddressType } from './LnrpcEnums';
 
 // CBOR tags from BCR-2020-010 (output descriptors) and BCR-2020-007 (hdkey)
 const TAG_SCRIPT_HASH = 400;
@@ -38,9 +38,9 @@ const VERSIONS: {
 };
 
 const ADDRESS_TYPES: { [script in SupportedScript]: number } = {
-    wpkh: walletrpc.AddressType.WITNESS_PUBKEY_HASH,
-    'sh-wpkh': walletrpc.AddressType.NESTED_WITNESS_PUBKEY_HASH,
-    tr: walletrpc.AddressType.TAPROOT_PUBKEY
+    wpkh: WalletAddressType.WITNESS_PUBKEY_HASH,
+    'sh-wpkh': WalletAddressType.NESTED_WITNESS_PUBKEY_HASH,
+    tr: WalletAddressType.TAPROOT_PUBKEY
 };
 
 export interface CryptoAccountExport {

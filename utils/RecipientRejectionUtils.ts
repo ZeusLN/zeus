@@ -1,4 +1,4 @@
-import { lnrpc } from '../proto/lightning';
+import { FailureCode, HTLCStatus } from './LnrpcEnums';
 import Bolt11Utils from './Bolt11Utils';
 import { localeString } from './LocaleUtils';
 
@@ -85,15 +85,11 @@ export const getRecipientRejection = (
             !failure ||
             !Array.isArray(hops) ||
             hops.length === 0 ||
-            !isEnumValue(
-                htlc.status,
-                'FAILED',
-                lnrpc.HTLCAttempt.HTLCStatus.FAILED
-            ) ||
+            !isEnumValue(htlc.status, 'FAILED', HTLCStatus.FAILED) ||
             !isEnumValue(
                 failure.code,
                 'INCORRECT_OR_UNKNOWN_PAYMENT_DETAILS',
-                lnrpc.Failure.FailureCode.INCORRECT_OR_UNKNOWN_PAYMENT_DETAILS
+                FailureCode.INCORRECT_OR_UNKNOWN_PAYMENT_DETAILS
             ) ||
             // position 0 is the sender, so the final hop is hops.length
             toNumber(failure.failure_source_index) !== hops.length
