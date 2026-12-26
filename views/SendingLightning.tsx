@@ -22,6 +22,7 @@ import Screen from '../components/Screen';
 import { Row } from '../components/layout/Row';
 import PaymentSuccessView from '../components/PaymentSuccessView';
 import PaymentErrorView from '../components/PaymentErrorView';
+import PendingAnimation from '../components/PendingAnimation';
 import DonationInfoModal from '../components/DonationInfoModal';
 import SendingLoadingView from '../components/SendingLoadingView';
 import DonationGiftIcon from '../components/DonationGiftIcon';
@@ -43,7 +44,6 @@ import { themeColor } from '../utils/ThemeUtils';
 
 import Storage from '../storage';
 
-import Clock from '../assets/images/SVG/Clock.svg';
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
 import PaymentDetailsSheet from '../components/PaymentDetailsSheet';
 
@@ -579,11 +579,7 @@ export default class SendingLightning extends React.Component<
                                         alignItems: 'center'
                                     }}
                                 >
-                                    <Clock
-                                        color={themeColor('bitcoin')}
-                                        width={windowSize.height * 0.16}
-                                        height={windowSize.height * 0.16}
-                                    />
+                                    <PendingAnimation />
                                     <Text
                                         style={{
                                             color: themeColor('text'),

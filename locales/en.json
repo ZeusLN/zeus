@@ -1021,6 +1021,7 @@
     "views.SendingOnChain.crafting": "Crafting Transaction",
     "views.SendingOnChain.broadcasting": "Broadcasting Transaction",
     "views.SendingOnChain.success": "Transaction successfully sent",
+    "views.SendingOnChain.pendingConfirmation": "Confirmation time depends on network conditions and the selected fee rate. You can leave this screen.",
     "views.SendingOnChain.txid": "TXID",
     "views.SendingOnChain.goToBlockExplorer": "Go to block explorer",
     "views.VerifyOnChain.title": "Verify Transaction",

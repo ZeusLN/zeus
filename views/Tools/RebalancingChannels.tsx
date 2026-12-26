@@ -18,6 +18,7 @@ import Button from '../../components/Button';
 import Screen from '../../components/Screen';
 import Text from '../../components/Text';
 import CopyBox from '../../components/CopyBox';
+import ErrorAnimation from '../../components/ErrorAnimation';
 import Header from '../../components/Header';
 import Amount from '../../components/Amount';
 import { ChannelItem } from '../../components/Channels/ChannelItem';
@@ -735,11 +736,7 @@ export default class RebalancingChannels extends React.Component<
 
                             {error && (
                                 <View style={styles.errorSection}>
-                                    <ErrorIcon
-                                        width={windowSize.height * 0.13}
-                                        height={windowSize.height * 0.13}
-                                        fill={themeColor('error')}
-                                    />
+                                    <ErrorAnimation />
                                     <Text
                                         style={{
                                             color: themeColor('warning'),

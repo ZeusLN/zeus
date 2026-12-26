@@ -24,6 +24,7 @@ jest.mock('../../components/Screen', () => {
 jest.mock('../../components/layout/Row', () => ({ Row: 'Row' }));
 jest.mock('../../components/PaymentSuccessView', () => 'PaymentSuccessView');
 jest.mock('../../components/PaymentErrorView', () => 'PaymentErrorView');
+jest.mock('../../components/PendingAnimation', () => 'PendingAnimation');
 jest.mock('../../components/DonationInfoModal', () => 'DonationInfoModal');
 jest.mock('../../components/SendingLoadingView', () => 'SendingLoadingView');
 jest.mock('../../components/DonationGiftIcon', () => 'DonationGiftIcon');
@@ -48,7 +49,6 @@ jest.mock('../../storage', () => ({
     getItem: jest.fn().mockResolvedValue('')
 }));
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
-jest.mock('../../assets/images/SVG/Clock.svg', () => 'Clock');
 
 import * as React from 'react';
 import { BackHandler } from 'react-native';
@@ -568,7 +568,7 @@ describe('CashuSendingLightning in-flight melt', () => {
     it('shows an in-flight melt as pending, not as an error', async () => {
         await renderSettled(inFlightMelt);
 
-        expect(ofType('Clock')).toHaveLength(1);
+        expect(ofType('PendingAnimation')).toHaveLength(1);
         expect(ofType('Wordmark')).toHaveLength(1);
         expect(ofType('PaymentErrorView')).toHaveLength(0);
         expect(ofType('PaymentSuccessView')).toHaveLength(0);
@@ -582,7 +582,7 @@ describe('CashuSendingLightning in-flight melt', () => {
         });
 
         expect(ofType('PaymentErrorView')).toHaveLength(1);
-        expect(ofType('Clock')).toHaveLength(0);
+        expect(ofType('PendingAnimation')).toHaveLength(0);
     });
 
     it('shows an error when the in-flight payment is for another invoice', async () => {
@@ -593,7 +593,7 @@ describe('CashuSendingLightning in-flight melt', () => {
         });
 
         expect(ofType('PaymentErrorView')).toHaveLength(1);
-        expect(ofType('Clock')).toHaveLength(0);
+        expect(ofType('PendingAnimation')).toHaveLength(0);
     });
 
     it('shows a paid melt as a success even with a matching in-flight payment', async () => {
@@ -604,7 +604,7 @@ describe('CashuSendingLightning in-flight melt', () => {
         });
 
         expect(ofType('PaymentSuccessView')).toHaveLength(1);
-        expect(ofType('Clock')).toHaveLength(0);
+        expect(ofType('PendingAnimation')).toHaveLength(0);
         expect(ofType('PaymentErrorView')).toHaveLength(0);
     });
 
@@ -619,7 +619,7 @@ describe('CashuSendingLightning in-flight melt', () => {
         );
 
         expect(ofType('PaymentErrorView')).toHaveLength(1);
-        expect(ofType('Clock')).toHaveLength(0);
+        expect(ofType('PendingAnimation')).toHaveLength(0);
     });
 
     it('does not show the LNURL success action for an in-flight melt', async () => {
@@ -629,7 +629,7 @@ describe('CashuSendingLightning in-flight melt', () => {
             successAction: { tag: 'message', message: 'thanks' }
         });
 
-        expect(ofType('Clock')).toHaveLength(1);
+        expect(ofType('PendingAnimation')).toHaveLength(1);
         expect(ofType('LnurlPaySuccess')).toHaveLength(0);
     });
 

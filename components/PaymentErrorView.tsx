@@ -4,7 +4,7 @@ import { Dimensions, Text, View } from 'react-native';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
-import ErrorIcon from '../assets/images/SVG/ErrorIcon.svg';
+import ErrorAnimation from './ErrorAnimation';
 import PaymentReturnedIcon from '../assets/images/SVG/PaymentReturnedIcon.svg';
 
 interface PaymentErrorViewProps {
@@ -19,14 +19,17 @@ export default function PaymentErrorView({
     rejectedByRecipient
 }: PaymentErrorViewProps) {
     const windowSize = Dimensions.get('window');
-    const Icon = rejectedByRecipient ? PaymentReturnedIcon : ErrorIcon;
 
     return (
         <View style={{ alignItems: 'center' }}>
-            <Icon
-                width={windowSize.height * 0.13}
-                height={windowSize.height * 0.13}
-            />
+            {rejectedByRecipient ? (
+                <PaymentReturnedIcon
+                    width={windowSize.height * 0.13}
+                    height={windowSize.height * 0.13}
+                />
+            ) : (
+                <ErrorAnimation />
+            )}
             <Text
                 style={{
                     color: rejectedByRecipient

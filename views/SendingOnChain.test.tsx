@@ -7,9 +7,10 @@ jest.mock('../NavigationService', () => ({
 }));
 jest.mock('../components/Button', () => 'Button');
 jest.mock('../components/CopyBox', () => 'CopyBox');
+jest.mock('../components/ErrorAnimation', () => 'ErrorAnimation');
 jest.mock('../components/LoadingIndicator', () => 'LoadingIndicator');
+jest.mock('../components/PendingAnimation', () => 'PendingAnimation');
 jest.mock('../components/Screen', () => 'Screen');
-jest.mock('../components/SuccessAnimation', () => 'SuccessAnimation');
 jest.mock('../components/layout/Row', () => ({ Row: 'Row' }));
 jest.mock('../stores/NodeInfoStore', () => ({}));
 jest.mock('../stores/TransactionsStore', () => ({}));
@@ -21,7 +22,6 @@ jest.mock('../utils/ThemeUtils', () => ({
 }));
 jest.mock('../utils/UrlUtils', () => ({ __esModule: true, default: {} }));
 jest.mock('../storage', () => ({}));
-jest.mock('../assets/images/SVG/ErrorIcon.svg', () => 'ErrorIcon');
 jest.mock('../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 
 import * as React from 'react';
@@ -109,6 +109,42 @@ describe('SendingOnChain retry', () => {
                     node.props?.children ===
                     'stores.TransactionsStore.sendOutcomeUnknown'
             )
+        ).toHaveLength(1);
+    });
+});
+
+describe('SendingOnChain pending confirmation', () => {
+    it('shows the pending animation and confirmation message after broadcasting', () => {
+        const { view } = makeView({
+            publishSuccess: true,
+            txid: '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b'
+        });
+
+        const tree = view.render();
+
+        expect(
+            findAll(tree, (node) => node.type === 'PendingAnimation')
+        ).toHaveLength(1);
+        expect(
+            findAll(
+                tree,
+                (node) =>
+                    node.props?.children ===
+                    'views.SendingOnChain.pendingConfirmation'
+            )
+        ).toHaveLength(1);
+    });
+
+    it('shows the error animation on failure', () => {
+        const { view } = makeView({
+            error: true,
+            error_msg: 'insufficient funds'
+        });
+
+        const tree = view.render();
+
+        expect(
+            findAll(tree, (node) => node.type === 'ErrorAnimation')
         ).toHaveLength(1);
     });
 });

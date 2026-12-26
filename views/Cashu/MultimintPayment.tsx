@@ -18,6 +18,7 @@ import Amount from '../../components/Amount';
 import Button from '../../components/Button';
 import DonationGiftIcon from '../../components/DonationGiftIcon';
 import DonationInfoModal from '../../components/DonationInfoModal';
+import ErrorAnimation from '../../components/ErrorAnimation';
 import Header from '../../components/Header';
 import MintAvatar from '../../components/MintAvatar';
 import PaymentDetailsSheet from '../../components/PaymentDetailsSheet';
@@ -41,7 +42,6 @@ import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
 import Storage from '../../storage';
 
-import ErrorIcon from '../../assets/images/SVG/ErrorIcon.svg';
 import Wordmark from '../../assets/images/SVG/wordmark-black.svg';
 
 interface MultimintPaymentProps {
@@ -632,10 +632,7 @@ export default class MultimintPayment extends React.Component<
                                     paddingTop: windowSize.height * 0.05
                                 }}
                             >
-                                <ErrorIcon
-                                    width={windowSize.height * 0.13}
-                                    height={windowSize.height * 0.13}
-                                />
+                                <ErrorAnimation />
                                 <Text
                                     style={{
                                         color: themeColor('warning'),

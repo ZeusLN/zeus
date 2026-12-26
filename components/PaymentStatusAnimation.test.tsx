@@ -1,0 +1,178 @@
+const mockPlay = jest.fn();
+
+jest.mock('lottie-react-native', () => {
+    const React = require('react');
+    return React.forwardRef((props: any, ref: any) => {
+        React.useImperativeHandle(ref, () => ({ play: mockPlay }));
+        return React.createElement('LottieView', props);
+    });
+});
+
+import * as React from 'react';
+import { AccessibilityInfo } from 'react-native';
+import { act, render, screen, waitFor } from '@testing-library/react-native';
+import PaymentStatusAnimation from './PaymentStatusAnimation';
+
+const FallbackIcon = (props: { width: number; height: number }) =>
+    React.createElement('FallbackSvg', props);
+
+const mockSource = { v: '5.7.4' } as any;
+
+const ofType = (type: string) =>
+    screen.container.queryAll((node) => node.type === type);
+
+describe('PaymentStatusAnimation', () => {
+    beforeEach(() => {
+        mockPlay.mockClear();
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('ignores a stale initial reduce-motion=true lookup after reduceMotionChanged(false)', async () => {
+        let resolveInitial!: (value: boolean) => void;
+        const initialPromise = new Promise<boolean>((resolve) => {
+            resolveInitial = resolve;
+        });
+        let listener: ((enabled: boolean) => void) | undefined;
+        const remove = jest.fn();
+
+        jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(
+            initialPromise
+        );
+        jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+            event: string,
+            handler: (enabled: boolean) => void
+        ) => {
+            if (event === 'reduceMotionChanged') {
+                listener = handler;
+            }
+            return { remove };
+        }) as any);
+
+        const { unmount } = await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={true}
+            />
+        );
+
+        expect(listener).toBeDefined();
+
+        await act(async () => {
+            listener?.(false);
+        });
+
+        await waitFor(() => {
+            expect(mockPlay).toHaveBeenCalledTimes(1);
+        });
+
+        await act(async () => {
+            resolveInitial(true);
+            await initialPromise;
+        });
+
+        expect(ofType('LottieView')).toHaveLength(1);
+        expect(ofType('FallbackSvg')).toHaveLength(0);
+
+        await unmount();
+        expect(remove).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a stale initial reduce-motion=false lookup after reduceMotionChanged(true)', async () => {
+        let resolveInitial!: (value: boolean) => void;
+        const initialPromise = new Promise<boolean>((resolve) => {
+            resolveInitial = resolve;
+        });
+        let listener: ((enabled: boolean) => void) | undefined;
+
+        jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(
+            initialPromise
+        );
+        jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+            event: string,
+            handler: (enabled: boolean) => void
+        ) => {
+            if (event === 'reduceMotionChanged') {
+                listener = handler;
+            }
+            return { remove: jest.fn() };
+        }) as any);
+
+        await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={false}
+                size={120}
+            />
+        );
+
+        await act(async () => {
+            listener?.(true);
+        });
+
+        expect(ofType('FallbackSvg')).toHaveLength(1);
+        expect(ofType('LottieView')).toHaveLength(0);
+
+        await act(async () => {
+            resolveInitial(false);
+            await initialPromise;
+        });
+
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+
+        expect(ofType('FallbackSvg')).toHaveLength(1);
+        expect(ofType('LottieView')).toHaveLength(0);
+        expect(mockPlay).not.toHaveBeenCalled();
+    });
+
+    it('ignores a rejected initial lookup after reduceMotionChanged(true)', async () => {
+        let rejectInitial!: (reason?: unknown) => void;
+        const initialPromise = new Promise<boolean>((_, reject) => {
+            rejectInitial = reject;
+        });
+        let listener: ((enabled: boolean) => void) | undefined;
+
+        jest.spyOn(AccessibilityInfo, 'isReduceMotionEnabled').mockReturnValue(
+            initialPromise
+        );
+        jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+            event: string,
+            handler: (enabled: boolean) => void
+        ) => {
+            if (event === 'reduceMotionChanged') {
+                listener = handler;
+            }
+            return { remove: jest.fn() };
+        }) as any);
+
+        await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={false}
+            />
+        );
+
+        await act(async () => {
+            listener?.(true);
+        });
+
+        await act(async () => {
+            rejectInitial(new Error('lookup failed'));
+            await initialPromise.catch(() => undefined);
+        });
+
+        await act(async () => {
+            await new Promise((resolve) => setTimeout(resolve, 10));
+        });
+
+        expect(ofType('FallbackSvg')).toHaveLength(1);
+        expect(mockPlay).not.toHaveBeenCalled();
+    });
+});
