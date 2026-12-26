@@ -1,3 +1,12 @@
+// the permission check in front of the server test sees a receive-only
+// connection; CreateNWCLightningAddress.scope.test.tsx covers the others
+jest.mock('@getalby/sdk', () => ({
+    NWCClient: jest.fn().mockImplementation(() => ({
+        getInfo: () =>
+            Promise.resolve({ methods: ['get_info', 'make_invoice'] }),
+        close: () => {}
+    }))
+}));
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
