@@ -685,8 +685,9 @@ describe('fetchLnurlParams', () => {
     });
 
     // with a tag next to it, the ERROR still wins, and is named by the host
-    // the request went to, not by the callback's
-    it.each(['payRequest', 'withdrawRequest', 'channelRequest'])(
+    // the request went to, not by the callback's. A served answer with a
+    // login tag does not pass its tag through to handleAnything either.
+    it.each(['payRequest', 'withdrawRequest', 'channelRequest', 'login'])(
         'passes a service ERROR with a %s tag through as an error',
         async (tag) => {
             mockBlobFetch.mockResolvedValue(

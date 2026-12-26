@@ -851,19 +851,21 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
+            try {
+                const result = await handleAnything(
+                    'LIGHTNING:lnurlc://example.com/api/v1/lnurl/channel'
+                );
 
-            const result = await handleAnything(
-                'LIGHTNING:lnurlc://example.com/api/v1/lnurl/channel'
-            );
-
-            expect(result).toBeUndefined();
-            expect(alertSpy).toHaveBeenCalledWith(
-                'Error',
-                'Opening channels is not supported by this wallet',
-                expect.any(Array),
-                { cancelable: false }
-            );
-            alertSpy.mockRestore();
+                expect(result).toBeUndefined();
+                expect(alertSpy).toHaveBeenCalledWith(
+                    'Error',
+                    'Opening channels is not supported by this wallet',
+                    expect.any(Array),
+                    { cancelable: false }
+                );
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         it('names the host an LNURL error came from', async () => {
@@ -880,16 +882,18 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
+            try {
+                await handleAnything('lnurlw://other.example/lnurl');
 
-            await handleAnything('lnurlw://other.example/lnurl');
-
-            expect(alertSpy).toHaveBeenCalledWith(
-                'Error',
-                'other.example says: Claim your refund',
-                expect.any(Array),
-                { cancelable: false }
-            );
-            alertSpy.mockRestore();
+                expect(alertSpy).toHaveBeenCalledWith(
+                    'Error',
+                    'other.example says: Claim your refund',
+                    expect.any(Array),
+                    { cancelable: false }
+                );
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         it('shows an LNURL error from an onion host named by the request host', async () => {
@@ -907,17 +911,21 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
+            try {
+                const result = await handleAnything(
+                    'lnurlw://other.example/lnurl'
+                );
 
-            const result = await handleAnything('lnurlw://other.example/lnurl');
-
-            expect(result).toBeUndefined();
-            expect(alertSpy).toHaveBeenCalledWith(
-                'Error',
-                'abc.onion says: Claim your refund',
-                expect.any(Array),
-                { cancelable: false }
-            );
-            alertSpy.mockRestore();
+                expect(result).toBeUndefined();
+                expect(alertSpy).toHaveBeenCalledWith(
+                    'Error',
+                    'abc.onion says: Claim your refund',
+                    expect.any(Array),
+                    { cancelable: false }
+                );
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         // resolved with the real fetchLnurlParams: an ERROR next to a tag is
@@ -951,19 +959,21 @@ describe('handleAnything', () => {
                 const alertSpy = jest
                     .spyOn(Alert, 'alert')
                     .mockImplementation(() => void 0);
+                try {
+                    const result = await handleAnything(
+                        'lnurlw://other.example/lnurl'
+                    );
 
-                const result = await handleAnything(
-                    'lnurlw://other.example/lnurl'
-                );
-
-                expect(result).toBeUndefined();
-                expect(alertSpy).toHaveBeenCalledWith(
-                    'Error',
-                    'other.example says: Claim your refund',
-                    expect.any(Array),
-                    { cancelable: false }
-                );
-                alertSpy.mockRestore();
+                    expect(result).toBeUndefined();
+                    expect(alertSpy).toHaveBeenCalledWith(
+                        'Error',
+                        'other.example says: Claim your refund',
+                        expect.any(Array),
+                        { cancelable: false }
+                    );
+                } finally {
+                    alertSpy.mockRestore();
+                }
             }
         );
 
@@ -1117,24 +1127,31 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
-            mockGetLnurlParamsFn.mockResolvedValue({
-                tag: 'unknownRequest',
-                domain: 'example.com'
-            });
+            try {
+                mockGetLnurlParamsFn.mockResolvedValue({
+                    tag: 'unknownRequest',
+                    domain: 'example.com'
+                });
 
-            const result = await handleAnything(url);
+                const result = await handleAnything(url);
 
-            expect(result).toBeUndefined();
-            expect(alertSpy).toHaveBeenCalledTimes(1);
-            expect(alertSpy).toHaveBeenCalledWith(
-                localeString('general.error'),
-                `${localeString(
-                    'utils.handleAnything.unsupportedLnurlType'
-                )}: unknownRequest`,
-                [expect.objectContaining({ text: localeString('general.ok') })],
-                { cancelable: false }
-            );
-            alertSpy.mockRestore();
+                expect(result).toBeUndefined();
+                expect(alertSpy).toHaveBeenCalledTimes(1);
+                expect(alertSpy).toHaveBeenCalledWith(
+                    localeString('general.error'),
+                    `${localeString(
+                        'utils.handleAnything.unsupportedLnurlType'
+                    )}: unknownRequest`,
+                    [
+                        expect.objectContaining({
+                            text: localeString('general.ok')
+                        })
+                    ],
+                    { cancelable: false }
+                );
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         // a host policy refusal keeps its own message (see above); any other
@@ -3113,8 +3130,9 @@ describe('handleAnything', () => {
             settingsStore.btcPayError = null;
 
             const alertSpy = answerBtcPayConfirm('proceed');
-            const result = await handleAnything(btcPayUrl);
-            alertSpy.mockRestore();
+            const result = await handleAnything(btcPayUrl).finally(() =>
+                alertSpy.mockRestore()
+            );
 
             // Verify processBIP21Uri was called with the ORIGINAL URL
             expect(mockProcessBIP21Uri).toHaveBeenCalledWith(btcPayUrl);
@@ -3145,12 +3163,15 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
-            const result = await handleAnything(btcPayUrl);
+            try {
+                const result = await handleAnything(btcPayUrl);
 
-            expect(alertSpy).toHaveBeenCalled();
-            expect(settingsStore.fetchBTCPayConfig).not.toHaveBeenCalled();
-            expect(result).toBe(false);
-            alertSpy.mockRestore();
+                expect(alertSpy).toHaveBeenCalled();
+                expect(settingsStore.fetchBTCPayConfig).not.toHaveBeenCalled();
+                expect(result).toBe(false);
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         it('should mark a private-range BTCPay host so the fetch skips Tor', async () => {
@@ -3168,8 +3189,9 @@ describe('handleAnything', () => {
             settingsStore.btcPayError = null;
 
             const alertSpy = answerBtcPayConfirm('proceed');
-            const result = await handleAnything(btcPayUrl);
-            alertSpy.mockRestore();
+            const result = await handleAnything(btcPayUrl).finally(() =>
+                alertSpy.mockRestore()
+            );
 
             expect(result[0]).toBe('WalletConfiguration');
             // isOnion=false, isPrivate=true -> caller can keep the fetch off Tor.
@@ -3192,8 +3214,9 @@ describe('handleAnything', () => {
             settingsStore.btcPayError = null;
 
             const alertSpy = answerBtcPayConfirm('cancel');
-            const result = await handleAnything(btcPayUrl);
-            alertSpy.mockRestore();
+            const result = await handleAnything(btcPayUrl).finally(() =>
+                alertSpy.mockRestore()
+            );
 
             // No network request when the user declines the probe.
             expect(settingsStore.fetchBTCPayConfig).not.toHaveBeenCalled();
@@ -3213,13 +3236,16 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
-            const result = await handleAnything(btcPayUrl);
+            try {
+                const result = await handleAnything(btcPayUrl);
 
-            // Invalid URL surfaces an error alert and never contacts the network.
-            expect(alertSpy).toHaveBeenCalled();
-            expect(settingsStore.fetchBTCPayConfig).not.toHaveBeenCalled();
-            expect(result).toBe(false);
-            alertSpy.mockRestore();
+                // Invalid URL surfaces an error alert and never contacts the network.
+                expect(alertSpy).toHaveBeenCalled();
+                expect(settingsStore.fetchBTCPayConfig).not.toHaveBeenCalled();
+                expect(result).toBe(false);
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         it('should handle clnrest URL with 20+ digit rune (matches \\d{20} pattern)', async () => {
@@ -4128,19 +4154,22 @@ describe('handleAnything', () => {
             const alertSpy = jest
                 .spyOn(Alert, 'alert')
                 .mockImplementation(() => void 0);
-            const url = 'https://example.com/lnurlauth?tag=login&k1=abc';
-            mockProcessBIP21Uri.mockReturnValue({ value: url });
-            mockGetLnurlParamsFn.mockResolvedValue({
-                tag: 'login',
-                domain: 'example.com',
-                k1: 'abc'
-            });
+            try {
+                const url = 'https://example.com/lnurlauth?tag=login&k1=abc';
+                mockProcessBIP21Uri.mockReturnValue({ value: url });
+                mockGetLnurlParamsFn.mockResolvedValue({
+                    tag: 'login',
+                    domain: 'example.com',
+                    k1: 'abc'
+                });
 
-            const result = await handleAnything(url);
+                const result = await handleAnything(url);
 
-            expect(result).toBeUndefined();
-            expect(alertSpy).toHaveBeenCalledTimes(1);
-            alertSpy.mockRestore();
+                expect(result).toBeUndefined();
+                expect(alertSpy).toHaveBeenCalledTimes(1);
+            } finally {
+                alertSpy.mockRestore();
+            }
         });
 
         describe('Keystore wallet export', () => {
