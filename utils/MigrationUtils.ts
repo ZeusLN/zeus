@@ -76,7 +76,11 @@ import {
 
 import { LEGACY_LSPS1_ORDERS_KEY, LSPS_ORDERS_KEY } from '../stores/LSPStore';
 
-import { LNC_STORAGE_KEY, hash } from '../backends/LNC/credentialStore';
+import {
+    LNC_STORAGE_KEY,
+    hash,
+    lncPairingPhrases
+} from '../backends/LNC/credentialStore';
 
 import {
     SWAPS_KEY,
@@ -849,13 +853,22 @@ class MigrationsUtils {
     // fallback copy, and the legacy blob must not go while that is the only
     // other copy. Returns whether the blob is gone; never throws, so a
     // keychain error cannot fail the settings load.
+    //
+    // The blob is also the only record of the pairing phrases of LNC wallets
+    // deleted since the storage migration, whose credentials the same builds
+    // kept in EncryptedStorage under lnc-rn:<hash(pairingPhrase)> and :host.
+    // Those entries are removed first (see removeDeletedLncEntries), and the
+    // blob stays while one of them cannot be removed.
     private async removeLegacySettingsBlob(): Promise<boolean> {
         const LEGACY_SETTINGS_KEY = 'zeus-settings';
         try {
-            if (!(await EncryptedStorage.getItem(LEGACY_SETTINGS_KEY))) {
-                return true;
-            }
-            if (!(await Storage.getItem(STORAGE_KEY))) return false;
+            const legacyJson = await EncryptedStorage.getItem(
+                LEGACY_SETTINGS_KEY
+            );
+            if (!legacyJson) return true;
+            const liveJson = await Storage.getItem(STORAGE_KEY);
+            if (!liveJson) return false;
+            await this.removeDeletedLncEntries(legacyJson, liveJson);
             // removeItem rejects when the item is missing, so only reached
             // after the read above found it
             await EncryptedStorage.removeItem(LEGACY_SETTINGS_KEY);
@@ -863,6 +876,38 @@ class MigrationsUtils {
         } catch (error) {
             console.error('Failed to remove the legacy settings blob', error);
             return false;
+        }
+    }
+
+    // Removes the EncryptedStorage LNC entries of the wallets the legacy
+    // settings blob names that the live settings no longer hold. Entries of
+    // configured wallets are left to the keychain purge, which removes them
+    // once their keychain copy exists. Throws when the live settings do not
+    // parse (any phrase may then belong to a configured wallet) or an entry
+    // cannot be removed. A legacy blob that does not parse names nothing.
+    private async removeDeletedLncEntries(
+        legacyJson: string,
+        liveJson: string
+    ): Promise<void> {
+        let legacyPhrases: string[];
+        try {
+            legacyPhrases = lncPairingPhrases(JSON.parse(legacyJson)?.nodes);
+        } catch {
+            return;
+        }
+        if (legacyPhrases.length === 0) return;
+
+        const livePhrases = new Set(
+            lncPairingPhrases(JSON.parse(liveJson)?.nodes)
+        );
+        for (const phrase of new Set(legacyPhrases)) {
+            if (livePhrases.has(phrase)) continue;
+            const baseKey = `${LNC_STORAGE_KEY}:${hash(phrase)}`;
+            for (const key of [baseKey, `${baseKey}:host`]) {
+                // removeItem rejects on iOS when the item does not exist
+                if (!(await EncryptedStorage.getItem(key))) continue;
+                await EncryptedStorage.removeItem(key);
+            }
         }
     }
 
