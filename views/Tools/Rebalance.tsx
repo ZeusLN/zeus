@@ -10,7 +10,6 @@ import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Route } from '@react-navigation/native';
 import Slider from '@react-native-community/slider';
-import BigNumber from 'bignumber.js';
 
 import Button from '../../components/Button';
 import Accordion from '../../components/Accordion';
@@ -29,6 +28,26 @@ import NodeInfoStore from '../../stores/NodeInfoStore';
 
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    REBALANCE_CONSTANTS,
+    PaymentStatus,
+    ChannelType,
+    InvoiceData,
+    PaymentResult,
+    RebalanceResultData,
+    calculateProjectedBalance,
+    getAvailableRebalanceChannels,
+    getMaxRebalanceAmount,
+    sanitizePreciseAmountInput,
+    createBalanceDisplayData,
+    buildClnChannelDisableDirs,
+    buildClnRouteParams,
+    buildClnCompleteRoute,
+    buildLndPaymentParams,
+    getBackendRebalanceErrorMessage,
+    getRebalanceErrorMessage,
+    buildRebalanceResult
+} from '../../utils/RebalanceUtils';
 import { numberWithCommas } from '../../utils/UnitsUtils';
 import { font } from '../../utils/FontUtils';
 
@@ -39,93 +58,7 @@ import { ChannelItem } from '../../components/Channels/ChannelItem';
 import SyncIcon from '../../assets/images/SVG/Sync.svg';
 import CloseIcon from '../../assets/images/SVG/Close.svg';
 
-const REBALANCE_CONSTANTS = {
-    DEFAULT_FEE_LIMIT: '100',
-    DEFAULT_TIMEOUT: '120',
-    DEFAULT_SLIDER_VALUE: 0,
-    MAX_PAYMENT_PARTS: 5,
-    PAYMENT_CHECK_DELAY: 3000,
-    MIN_REBALANCE_AMOUNT: 1,
-    CIRCULAR_LAYER_NAME: 'circular-rebalance',
-    BALANCE_PRECISION: 3,
-    MSAT_MULTIPLIER: 1000,
-    DEFAULT_CLN_CLTV_EXPIRY: 144
-} as const;
-
-const calculateProjectedBalance = (
-    currentBalance: number,
-    amount: number,
-    isSource: boolean
-): number => {
-    const balance = new BigNumber(currentBalance);
-    return isSource
-        ? Math.max(0, balance.minus(amount).toNumber())
-        : balance.plus(amount).toNumber();
-};
-
-const formatBalanceDisplay = (value: number): number => {
-    return Number(
-        new BigNumber(value).toFixed(REBALANCE_CONSTANTS.BALANCE_PRECISION)
-    );
-};
-
-const calculateCapacity = (balance: number, reserve: number): number => {
-    return Math.max(0, new BigNumber(balance).minus(reserve).toNumber());
-};
-
-export enum PaymentStatus {
-    SUCCEEDED = 'SUCCEEDED',
-    COMPLETE = 'complete',
-    FAILED = 'FAILED',
-    IN_FLIGHT = 'IN_FLIGHT',
-    UNKNOWN = 'UNKNOWN'
-}
-
-type ChannelType = 'source' | 'destination';
-
-interface InvoiceData {
-    payment_request?: string;
-    bolt11?: string;
-    payment_hash: string;
-    payment_secret?: string;
-    min_final_cltv_expiry?: number;
-}
-
-interface PaymentResult {
-    status?: string;
-    state?: string;
-    failure_reason?: string;
-    failure_string?: string;
-    payment_hash?: string;
-    payment_preimage?: string;
-    payment_route?: any;
-    route?: any;
-    route_details?: any;
-    attempts?: any;
-    fee_sat?: number;
-    fee?: number;
-    fee_msat?: number;
-    value_sat?: number;
-    creation_date?: number;
-    htlcs?: any;
-    preimage?: string;
-    result?: any;
-    payment_error?: string;
-}
-
-interface RebalanceResultData {
-    success: boolean;
-    error?: string;
-    sourceChannel: Channel;
-    destinationChannel: Channel;
-    rebalanceAmount: number;
-    fee?: number;
-    paymentPreimage?: string;
-    paymentHash?: string;
-    paymentRoute?: any;
-    route?: any;
-    isProcessing?: boolean;
-}
+export { PaymentStatus };
 
 interface RebalanceProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -170,6 +103,8 @@ export default class Rebalance extends React.Component<
     RebalanceState
 > {
     private navigationUnsubscribe: (() => void) | null = null;
+    private fallbackPaymentCheckTimer: ReturnType<typeof setTimeout> | null =
+        null;
 
     constructor(props: RebalanceProps) {
         super(props);
@@ -243,33 +178,23 @@ export default class Rebalance extends React.Component<
         if (this.navigationUnsubscribe) {
             this.navigationUnsubscribe();
         }
+        if (this.fallbackPaymentCheckTimer) {
+            clearTimeout(this.fallbackPaymentCheckTimer);
+            this.fallbackPaymentCheckTimer = null;
+        }
     }
 
     getAvailableChannels = (): Channel[] => {
-        const { ChannelsStore } = this.props;
-        return ChannelsStore.channels.filter(
-            (channel: Channel) =>
-                channel.isActive &&
-                !channel.pendingOpen &&
-                !channel.pendingClose &&
-                !channel.closing
-        );
+        return getAvailableRebalanceChannels(this.props.ChannelsStore.channels);
     };
 
     getMaxRebalanceAmount = (): number => {
         const { selectedSourceChannel, selectedDestinationChannel } =
             this.state;
-
-        if (!selectedSourceChannel || !selectedDestinationChannel) {
-            return 0;
-        }
-
-        const sourceCapacity =
-            Number(selectedSourceChannel.sendingCapacity) || 0;
-        const destCapacity =
-            Number(selectedDestinationChannel.receivingCapacity) || 0;
-
-        return Math.min(sourceCapacity, destCapacity);
+        return getMaxRebalanceAmount(
+            selectedSourceChannel,
+            selectedDestinationChannel
+        );
     };
 
     updateProjectedBalances = () => {
@@ -471,39 +396,22 @@ export default class Rebalance extends React.Component<
     };
 
     onPreciseAmountChange = (text: string) => {
-        const sanitizedValue = text.replace(/[^\d.]/g, '');
+        const { maxAmount, originalSourceBalance, originalDestinationBalance } =
+            this.state;
+        const { isEmpty, displayValue, validatedAmount } =
+            sanitizePreciseAmountInput(text, maxAmount);
 
-        const cleanValue = sanitizedValue
-            .replace(/,/g, '')
-            .replace(/\.{2,}/g, '.')
-            .replace(/^\./, '0.')
-            .replace(/(\.\d*)\./g, '$1');
-
-        if (cleanValue === '' || cleanValue === '0.') {
+        if (isEmpty) {
             this.updateStateWithCallback({
-                preciseAmount: cleanValue,
+                preciseAmount: displayValue,
                 rebalanceAmount: 0,
                 balanceSliderValue: 0,
-                projectedSourceBalance: this.state.originalSourceBalance,
-                projectedDestinationBalance:
-                    this.state.originalDestinationBalance
+                projectedSourceBalance: originalSourceBalance,
+                projectedDestinationBalance: originalDestinationBalance
             });
             return;
         }
 
-        const amount = parseFloat(cleanValue) || 0;
-        const { maxAmount } = this.state;
-        const validatedAmount = Math.min(amount, maxAmount);
-
-        let displayValue: string;
-        if (amount <= maxAmount) {
-            displayValue = cleanValue;
-        } else {
-            displayValue = maxAmount.toString();
-        }
-
-        const { originalSourceBalance, originalDestinationBalance } =
-            this.state;
         const projectedSourceBalance = calculateProjectedBalance(
             originalSourceBalance,
             validatedAmount,
@@ -647,24 +555,7 @@ export default class Rebalance extends React.Component<
             details: error
         });
 
-        if (error.message && typeof error.message === 'string') {
-            const errorMessage = error.message.toLowerCase();
-            if (errorMessage.includes('timeout_seconds must be specified')) {
-                throw new Error(
-                    localeString('views.Rebalance.error.invalidTimeout')
-                );
-            } else if (
-                errorMessage.includes('invalid') ||
-                errorMessage.includes('must be') ||
-                errorMessage.includes('required') ||
-                errorMessage.includes('should be')
-            ) {
-                throw new Error(error.message);
-            }
-        }
-
-        // For other errors, use our localized message
-        throw new Error(localeString('views.Rebalance.error.paymentExecution'));
+        throw new Error(getBackendRebalanceErrorMessage(error));
     };
 
     private executeClnRestRebalance = async (
@@ -702,45 +593,27 @@ export default class Rebalance extends React.Component<
             });
 
             const allChannels = this.getAvailableChannels();
+            const disableDirs = buildClnChannelDisableDirs(
+                allChannels,
+                selectedDestinationChannel.short_channel_id,
+                ownNodePubkey
+            );
 
-            for (const channel of allChannels) {
-                if (
-                    channel.short_channel_id !==
-                    selectedDestinationChannel.short_channel_id
-                ) {
-                    const outgoingDirection =
-                        ownNodePubkey < channel.remotePubkey ? '0' : '1';
-                    const incomingDirection =
-                        ownNodePubkey < channel.remotePubkey ? '1' : '0';
-
-                    await BackendUtils.askReneUpdateChannel({
-                        short_channel_id_dir: `${channel.short_channel_id}/${outgoingDirection}`,
-                        layer: REBALANCE_CONSTANTS.CIRCULAR_LAYER_NAME,
-                        enabled: false
-                    });
-
-                    await BackendUtils.askReneUpdateChannel({
-                        short_channel_id_dir: `${channel.short_channel_id}/${incomingDirection}`,
-                        layer: REBALANCE_CONSTANTS.CIRCULAR_LAYER_NAME,
-                        enabled: false
-                    });
-                }
+            for (const short_channel_id_dir of disableDirs) {
+                await BackendUtils.askReneUpdateChannel({
+                    short_channel_id_dir,
+                    layer: REBALANCE_CONSTANTS.CIRCULAR_LAYER_NAME,
+                    enabled: false
+                });
             }
 
-            const routeParams = {
-                source: selectedSourceChannel.remotePubkey,
-                destination: ownNodePubkey,
-                amount_msat: new BigNumber(rebalanceAmount)
-                    .multipliedBy(REBALANCE_CONSTANTS.MSAT_MULTIPLIER)
-                    .toNumber(),
-                maxfee_msat: new BigNumber(feeLimit)
-                    .multipliedBy(REBALANCE_CONSTANTS.MSAT_MULTIPLIER)
-                    .toNumber(),
-                layers: [REBALANCE_CONSTANTS.CIRCULAR_LAYER_NAME],
-                final_cltv:
-                    invoiceData.min_final_cltv_expiry ||
-                    REBALANCE_CONSTANTS.DEFAULT_CLN_CLTV_EXPIRY
-            };
+            const routeParams = buildClnRouteParams({
+                sourceRemotePubkey: selectedSourceChannel.remotePubkey,
+                ownNodePubkey,
+                rebalanceAmount,
+                feeLimit,
+                minFinalCltvExpiry: invoiceData.min_final_cltv_expiry
+            });
 
             const routeResponse = await BackendUtils.getRoutes(routeParams);
 
@@ -748,31 +621,10 @@ export default class Rebalance extends React.Component<
                 throw new Error(localeString('views.Rebalance.error.noRoute'));
             }
 
-            const partialRoute = routeResponse.routes[0].path;
-            const completeRoute = [];
-
-            completeRoute.push({
-                amount_msat: partialRoute[0].amount_msat,
-                delay: partialRoute[0].delay,
-                id: selectedSourceChannel.remotePubkey,
-                channel: selectedSourceChannel.short_channel_id
-            });
-
-            for (let i = 0; i < partialRoute.length; i++) {
-                const hop = partialRoute[i];
-                completeRoute.push({
-                    amount_msat:
-                        i === partialRoute.length - 1
-                            ? routeResponse.routes[0].amount_msat
-                            : partialRoute[i + 1].amount_msat,
-                    delay:
-                        i === partialRoute.length - 1
-                            ? routeResponse.routes[0].final_cltv
-                            : partialRoute[i + 1].delay,
-                    id: hop.next_node_id,
-                    channel: hop.short_channel_id_dir.split('/')[0]
-                });
-            }
+            const completeRoute = buildClnCompleteRoute(
+                routeResponse.routes[0],
+                selectedSourceChannel
+            );
 
             const sendPayParams = {
                 route: completeRoute,
@@ -828,18 +680,13 @@ export default class Rebalance extends React.Component<
             );
         }
 
-        const paymentParams = {
-            payment_request: invoiceData.payment_request,
-            outgoing_chan_ids: [channelIdString],
-            last_hop_pubkey: Buffer.from(
-                selectedDestinationChannel.remotePubkey,
-                'hex'
-            ).toString('base64'),
-            fee_limit_sat: Number(feeLimit),
-            allow_self_payment: true,
-            timeout_seconds: Number(timeoutSeconds),
-            max_parts: REBALANCE_CONSTANTS.MAX_PAYMENT_PARTS
-        };
+        const paymentParams = buildLndPaymentParams({
+            paymentRequest: invoiceData.payment_request,
+            sourceChannelId: channelIdString,
+            destinationRemotePubkey: selectedDestinationChannel.remotePubkey,
+            feeLimit,
+            timeoutSeconds
+        });
 
         try {
             const result = await BackendUtils.payLightningInvoice(
@@ -1011,7 +858,12 @@ export default class Rebalance extends React.Component<
     private handleFallbackPaymentCheck = () => {
         const { TransactionsStore } = this.props;
 
-        setTimeout(() => {
+        if (this.fallbackPaymentCheckTimer) {
+            clearTimeout(this.fallbackPaymentCheckTimer);
+        }
+
+        this.fallbackPaymentCheckTimer = setTimeout(() => {
+            this.fallbackPaymentCheckTimer = null;
             TransactionsStore.loading = false;
             if (TransactionsStore.payment_error) {
                 const rebalanceData = this.createRebalanceResult(
@@ -1045,61 +897,10 @@ export default class Rebalance extends React.Component<
 
     private handleRebalanceError = (error: any) => {
         this.props.TransactionsStore.loading = false;
-
-        const errorMessage =
-            error.message || localeString('views.Rebalance.error.generic');
-
-        if (error.message && typeof error.message === 'string') {
-            if (
-                error.message.includes('no route') ||
-                error.message.includes('NO_ROUTE') ||
-                error.message.includes('unable to find a path')
-            ) {
-                this.props.TransactionsStore.loading = false;
-                const localizedErrorMessage = localeString(
-                    'views.Rebalance.error.noRoute'
-                );
-                const rebalanceData = this.createRebalanceResult(
-                    false,
-                    localizedErrorMessage
-                );
-                this.navigateToSendingRebalance(rebalanceData);
-                return;
-            }
-
-            if (
-                error.message.includes('insufficient') ||
-                error.message.includes('INSUFFICIENT_BALANCE')
-            ) {
-                this.props.TransactionsStore.loading = false;
-                const localizedErrorMessage = localeString(
-                    'views.Rebalance.error.insufficientBalance'
-                );
-                const rebalanceData = this.createRebalanceResult(
-                    false,
-                    localizedErrorMessage
-                );
-                this.navigateToSendingRebalance(rebalanceData);
-                return;
-            }
-
-            if (
-                error.message.includes('fee') &&
-                error.message.includes('limit')
-            ) {
-                const localizedErrorMessage = `${localeString(
-                    'views.Rebalance.error.feeLimit'
-                )}: ${error.message}`;
-                const rebalanceData = this.createRebalanceResult(
-                    false,
-                    localizedErrorMessage
-                );
-                this.navigateToSendingRebalance(rebalanceData);
-                return;
-            }
-        }
-
-        const rebalanceData = this.createRebalanceResult(false, errorMessage);
+        const rebalanceData = this.createRebalanceResult(
+            false,
+            getRebalanceErrorMessage(error)
+        );
         this.navigateToSendingRebalance(rebalanceData);
     };
 
@@ -1152,33 +953,6 @@ export default class Rebalance extends React.Component<
             this.props.TransactionsStore.loading = false;
             this.handleRebalanceError(error);
         }
-    };
-
-    private calculateChannelCapacities = (
-        localBalance: number,
-        remoteBalance: number,
-        localReserve: number,
-        remoteReserve: number
-    ) => ({
-        sendingCapacity: calculateCapacity(localBalance, localReserve),
-        receivingCapacity: calculateCapacity(remoteBalance, remoteReserve)
-    });
-
-    private calculateProjectedBalances = (
-        channel: Channel,
-        projectedBalance: number
-    ) => {
-        const originalTotal =
-            (Number(channel.localBalance) || 0) +
-            (Number(channel.remoteBalance) || 0);
-
-        const displayLocalBalance = Math.max(0, projectedBalance);
-        const displayRemoteBalance = Math.max(
-            0,
-            originalTotal - displayLocalBalance
-        );
-
-        return { displayLocalBalance, displayRemoteBalance };
     };
 
     private createAlert = (
@@ -1243,45 +1017,13 @@ export default class Rebalance extends React.Component<
             rebalanceAmount
         } = this.state;
 
-        let displayLocalBalance = Number(channel.localBalance) || 0;
-        let displayRemoteBalance = Number(channel.remoteBalance) || 0;
-        let displaySendingCapacity = Number(channel.sendingCapacity) || 0;
-        let displayReceivingCapacity = Number(channel.receivingCapacity) || 0;
-
-        if (type && rebalanceAmount > 0) {
-            const projectedBalance =
-                type === 'source'
-                    ? projectedSourceBalance
-                    : projectedDestinationBalance;
-
-            const projectedBalances = this.calculateProjectedBalances(
-                channel,
-                projectedBalance
-            );
-            displayLocalBalance = projectedBalances.displayLocalBalance;
-            displayRemoteBalance = projectedBalances.displayRemoteBalance;
-
-            const capacities = this.calculateChannelCapacities(
-                displayLocalBalance,
-                displayRemoteBalance,
-                Number(channel.localReserveBalance) || 0,
-                Number(channel.remoteReserveBalance) || 0
-            );
-
-            displaySendingCapacity = capacities.sendingCapacity;
-            displayReceivingCapacity = capacities.receivingCapacity;
-        }
-
-        return {
-            displayLocalBalance: formatBalanceDisplay(displayLocalBalance),
-            displayRemoteBalance: formatBalanceDisplay(displayRemoteBalance),
-            displaySendingCapacity: formatBalanceDisplay(
-                displaySendingCapacity
-            ),
-            displayReceivingCapacity: formatBalanceDisplay(
-                displayReceivingCapacity
-            )
-        };
+        return createBalanceDisplayData(
+            channel,
+            type,
+            projectedSourceBalance,
+            projectedDestinationBalance,
+            rebalanceAmount
+        );
     };
 
     private renderChannelItem = (
@@ -1511,51 +1253,16 @@ export default class Rebalance extends React.Component<
             );
         }
 
-        let paymentRoute = null;
-
-        if (paymentData && SettingsStore.implementation !== 'cln-rest') {
-            paymentRoute = paymentData.route || paymentData.payment_route;
-
-            if (!paymentRoute && paymentData.route_details) {
-                paymentRoute = paymentData.route_details;
-            }
-
-            if (!paymentRoute && paymentData.attempts) {
-                paymentRoute = paymentData.attempts;
-            }
-        }
-
-        let fee = paymentData?.fee_sat || paymentData?.fee;
-
-        if (
-            !fee &&
-            paymentData &&
-            SettingsStore.implementation === 'cln-rest'
-        ) {
-            const paymentAny = paymentData as any;
-            if (paymentAny.amount_sent_msat && paymentAny.amount_msat) {
-                const amountSentMsat = Number(paymentAny.amount_sent_msat);
-                const amountMsat = Number(paymentAny.amount_msat);
-                fee = Math.floor((amountSentMsat - amountMsat) / 1000);
-            }
-        }
-
-        const result = {
+        return buildRebalanceResult({
             success,
             error,
             sourceChannel: selectedSourceChannel,
             destinationChannel: selectedDestinationChannel,
             rebalanceAmount,
-            fee,
-            paymentPreimage:
-                paymentData?.payment_preimage || paymentData?.preimage,
-            paymentHash: paymentData?.payment_hash || undefined,
-            paymentRoute,
-            route: paymentRoute, // Also add as 'route' for additional compatibility
-            isProcessing: isProcessing || false
-        };
-
-        return result;
+            paymentData,
+            implementation: SettingsStore.implementation,
+            isProcessing
+        });
     };
 
     private navigateToSendingRebalance = (
