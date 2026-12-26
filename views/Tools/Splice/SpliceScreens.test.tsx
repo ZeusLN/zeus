@@ -92,10 +92,18 @@ jest.mock('../../../components/OnchainFeeInput', () => {
 });
 jest.mock('../../../components/AmountInput', () => {
     const { TextInput } = require('react-native');
-    return ({ amount, onAmountChange, forceUnit }: any) => (
+    return ({
+        amount,
+        onAmountChange,
+        forceUnit,
+        hideUnitChangeButton
+    }: any) => (
         <TextInput
             testID="amount"
             accessibilityHint={forceUnit}
+            accessibilityLabel={
+                hideUnitChangeButton ? 'no-unit-toggle' : undefined
+            }
             value={amount}
             onChangeText={(text: string) => onAmountChange(text, text)}
         />
@@ -569,7 +577,9 @@ describe('Splice form', () => {
             );
         });
 
-        it('shows Max in sats without a fiat rate', async () => {
+        // the unit toggle would change the units everywhere else while the
+        // amount stays in sats
+        it('shows Max in sats without a fiat rate, with no unit toggle', async () => {
             mockRawAmount.mockReturnValueOnce({
                 amount: '46837',
                 forceUnit: 'sats',
@@ -577,10 +587,16 @@ describe('Splice form', () => {
             });
             await renderForm();
             await setRate();
+            expect(
+                screen.getByTestId('amount').props.accessibilityLabel
+            ).toBeUndefined();
             await fireEvent.press(max()!);
 
             expect(screen.getByTestId('amount').props.accessibilityHint).toBe(
                 'sats'
+            );
+            expect(screen.getByTestId('amount').props.accessibilityLabel).toBe(
+                'no-unit-toggle'
             );
         });
     });

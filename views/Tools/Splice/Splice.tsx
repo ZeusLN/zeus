@@ -651,6 +651,7 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                             }
                             error={!!amountError}
                             forceUnit={fiatError ? 'sats' : undefined}
+                            hideUnitChangeButton={!!fiatError}
                             fiatError={fiatError}
                         />
                         {this.renderAvailableAndMax()}
