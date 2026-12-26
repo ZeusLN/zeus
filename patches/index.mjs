@@ -9,6 +9,7 @@ import { verifyKeychainCloudSync } from './verify-keychain-cloudsync.mjs';
 import { patchKeychainAtomicUpdate } from './patch-keychain-atomic-update.mjs';
 import { patchBlobUtilNoRetry } from './patch-blob-util-no-retry.mjs';
 import { patchVisionCameraNullability } from './patch-vision-camera-nullability.mjs';
+import { patchNativeTabsA11y } from './patch-native-tabs-a11y.mjs';
 
 console.log('Running postinstall patches...\n');
 
@@ -22,6 +23,7 @@ console.log('Running postinstall patches...\n');
         patchKeychainAtomicUpdate();
         patchBlobUtilNoRetry();
         patchVisionCameraNullability();
+        patchNativeTabsA11y();
     } catch (error) {
         console.error(`\nPostinstall patch failed:\n\n${error.message}\n`);
         process.exit(1);

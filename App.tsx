@@ -312,6 +312,7 @@ import ShareIntentProcessing from './views/ShareIntentProcessing';
 import WIFSweeper from './views/Tools/WIFSweeper';
 
 import { isLightTheme, themeColor } from './utils/ThemeUtils';
+import ScreenBottomInset from './components/ScreenBottomInset';
 import LinkingUtils from './utils/LinkingUtils';
 import { lockRouteGuard } from './utils/NavigationUtils';
 import { shouldSkipBackgroundLock } from './utils/BackgroundLockUtils';
@@ -320,6 +321,14 @@ import WithdrawalRequestInfo from './views/WithdrawalRequestInfo';
 import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
 
 const Stack = createNativeStackNavigator();
+
+const renderIosScreenLayout = ({
+    route,
+    children
+}: {
+    route: { name: string };
+    children: React.ReactElement;
+}) => <ScreenBottomInset routeName={route.name}>{children}</ScreenBottomInset>;
 
 export default class App extends React.PureComponent {
     private backPressListenerSubscription: NativeEventSubscription;
@@ -502,7 +511,15 @@ export default class App extends React.PureComponent {
                                 <StealthModeWrapper>
                                     <SafeAreaView
                                         style={{ flex: 1 }}
-                                        edges={['left', 'right', 'bottom']}
+                                        // on iOS the bottom inset is applied
+                                        // per screen via screenLayout below,
+                                        // so the native tab bar on Wallet can
+                                        // reach the true screen bottom
+                                        edges={
+                                            Platform.OS === 'ios'
+                                                ? ['left', 'right']
+                                                : ['left', 'right', 'bottom']
+                                        }
                                     >
                                         <Observer>
                                             {() => (
@@ -554,6 +571,12 @@ export default class App extends React.PureComponent {
                                                         }}
                                                     >
                                                         <Stack.Navigator
+                                                            screenLayout={
+                                                                Platform.OS ===
+                                                                'ios'
+                                                                    ? renderIosScreenLayout
+                                                                    : undefined
+                                                            }
                                                             screenOptions={({
                                                                 route
                                                             }) => ({

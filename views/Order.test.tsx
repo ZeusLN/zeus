@@ -7,6 +7,7 @@ jest.mock('mobx-react', () => ({
     observer: (component: any) => component
 }));
 jest.mock('@rneui/themed', () => ({ ButtonGroup: 'ButtonGroup' }));
+jest.mock('../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('react-native-print', () => ({
     __esModule: true,
     default: { print: jest.fn() }

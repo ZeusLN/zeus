@@ -1,6 +1,7 @@
 import React from 'react';
 import { StyleSheet, StyleProp, Text, View, ViewStyle } from 'react-native';
-import { ButtonGroup, Icon } from '@rneui/themed';
+import { Icon } from '@rneui/themed';
+import ButtonGroup from '../../../../components/GlassButtonGroup';
 
 import { Body } from '../../../../components/text/Body';
 
