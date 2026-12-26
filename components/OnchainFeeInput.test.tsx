@@ -21,7 +21,7 @@ jest.mock('./LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../components/TextInput', () => 'TextInput');
 
 import * as React from 'react';
-import { act, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import OnchainFeeInput from './OnchainFeeInput';
 import { feeStore, settingsStore } from '../stores/Stores';
@@ -38,17 +38,24 @@ const navigation = {
 const renderInput = async (props: Record<string, any> = {}) => {
     const onChangeFee = jest.fn();
     const onFeeError = jest.fn();
+    const element = (overrides: Record<string, any> = {}) => (
+        <OnchainFeeInput
+            navigation={navigation as any}
+            onChangeFee={onChangeFee}
+            onFeeError={onFeeError}
+            {...props}
+            {...overrides}
+        />
+    );
     await act(async () => {
-        render(
-            <OnchainFeeInput
-                navigation={navigation as any}
-                onChangeFee={onChangeFee}
-                onFeeError={onFeeError}
-                {...props}
-            />
-        );
+        render(element());
     });
-    return { onChangeFee, onFeeError };
+    const rerenderInput = async (overrides: Record<string, any>) => {
+        await act(async () => {
+            screen.rerender(element(overrides));
+        });
+    };
+    return { onChangeFee, onFeeError, rerenderInput };
 };
 
 beforeEach(() => {
@@ -148,4 +155,185 @@ describe('OnchainFeeInput fee fetching', () => {
 
         expect(mockedGetOnchainFeesviaMempool).not.toHaveBeenCalled();
     });
+
+    it('keeps a manually selected fee when the initial recommendation resolves late', async () => {
+        let resolveFees!: (value: any) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFees = resolve;
+            })
+        );
+        const { onChangeFee, onFeeError } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        const focus = (navigation.addListener.mock.calls as any[]).find(
+            (c) => c[0] === 'focus'
+        )[1];
+        (feeStore as any).tempFee = '0.5';
+        await act(async () => focus());
+
+        expect(onChangeFee).toHaveBeenLastCalledWith('0.5');
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+
+        await act(async () => {
+            resolveFees({ fastestFee: 9 });
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).toHaveBeenCalledTimes(1);
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+
+    it('ignores a late fetch failure after a manually selected fee', async () => {
+        let rejectFees!: (err: Error) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectFees = reject;
+            })
+        );
+        const { onChangeFee, onFeeError } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        const focus = (navigation.addListener.mock.calls as any[]).find(
+            (c) => c[0] === 'focus'
+        )[1];
+        (feeStore as any).tempFee = '0.5';
+        await act(async () => focus());
+
+        await act(async () => {
+            rejectFees(new Error('offline'));
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).toHaveBeenCalledTimes(1);
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+
+    it('keeps a fee supplied via prop when the initial recommendation resolves late', async () => {
+        let resolveFees!: (value: any) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFees = resolve;
+            })
+        );
+        const { onChangeFee, onFeeError, rerenderInput } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        await rerenderInput({ fee: '0.5' });
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+
+        await act(async () => {
+            resolveFees({ fastestFee: 12 });
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+
+    it('ignores a late fetch failure after a fee is supplied via prop', async () => {
+        let rejectFees!: (err: Error) => void;
+        mockedGetOnchainFeesviaMempool.mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectFees = reject;
+            })
+        );
+        const { onChangeFee, onFeeError, rerenderInput } = await renderInput({
+            subSatFeeRate: true
+        });
+
+        await rerenderInput({ fee: '0.5' });
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+
+        await act(async () => {
+            rejectFees(new Error('offline'));
+            await Promise.resolve();
+        });
+
+        expect(onChangeFee).not.toHaveBeenCalled();
+        expect(onFeeError).not.toHaveBeenCalled();
+        expect(screen.queryByText('views.EditFee.error')).toBeNull();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+});
+
+const textInput = () =>
+    screen.container.queryAll((n) => n.type === 'TextInput')[0];
+
+describe('OnchainFeeInput manual entry', () => {
+    beforeEach(() => {
+        mutableSettings.settings = {};
+    });
+
+    it.each([
+        ['', true],
+        ['0', true],
+        ['0.5', true],
+        ['1', false],
+        ['2000', false],
+        ['2001', true]
+    ])('flags %p as %p on a whole sat/vB backend', async (fee, error) => {
+        await renderInput({ fee });
+        expect(textInput().props.error).toBe(error);
+        expect(textInput().props.placeholder).toBe(
+            'components.OnchainFeeInput.placeholder'
+        );
+    });
+
+    it.each([
+        ['', false],
+        ['0', false],
+        ['0.05', true],
+        ['0.1', false],
+        ['0.5', false],
+        ['2001', true]
+    ])(
+        'flags %p as %p on a backend with auto and sub-sat rates',
+        async (fee, error) => {
+            await renderInput({ fee, autoFeeRate: true, subSatFeeRate: true });
+            expect(textInput().props.error).toBe(error);
+            expect(textInput().props.placeholder).toBe('general.automatic');
+        }
+    );
+
+    it('reports what the user types', async () => {
+        const { onChangeFee } = await renderInput({ fee: '' });
+        await fireEvent.changeText(textInput(), '0.5');
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+    });
+
+    it('normalizes decimal commas when subSatFeeRate is enabled', async () => {
+        const { onChangeFee } = await renderInput({
+            fee: '',
+            autoFeeRate: true,
+            subSatFeeRate: true
+        });
+        await fireEvent.changeText(textInput(), '0,5');
+        expect(onChangeFee).toHaveBeenCalledWith('0.5');
+        expect(textInput().props.value).toBe('0.5');
+        expect(textInput().props.error).toBe(false);
+    });
+});
+
+describe('OnchainFeeInput with mempool rates', () => {
+    it.each([true, false, undefined])(
+        'passes subSatFeeRate=%p on to EditFee',
+        async (subSatFeeRate) => {
+            await renderInput({ fee: '5', subSatFeeRate });
+            await fireEvent.press(screen.getByText('5'));
+            expect(navigation.navigate).toHaveBeenCalledWith('EditFee', {
+                fee: '5',
+                subSatFeeRate
+            });
+        }
+    );
 });
