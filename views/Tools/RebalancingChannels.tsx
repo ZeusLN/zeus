@@ -736,8 +736,8 @@ export default class RebalancingChannels extends React.Component<
                             {error && (
                                 <View style={styles.errorSection}>
                                     <ErrorIcon
-                                        width={windowSize.height * 0.13}
-                                        height={windowSize.height * 0.13}
+                                        width={windowSize.width * 0.4}
+                                        height={windowSize.width * 0.4}
                                         fill={themeColor('error')}
                                     />
                                     <Text

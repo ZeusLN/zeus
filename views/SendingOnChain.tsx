@@ -15,7 +15,6 @@ import Button from '../components/Button';
 import CopyBox from '../components/CopyBox';
 import LoadingIndicator from '../components/LoadingIndicator';
 import Screen from '../components/Screen';
-import SuccessAnimation from '../components/SuccessAnimation';
 import { Row } from '../components/layout/Row';
 
 import { localeString } from '../utils/LocaleUtils';
@@ -28,6 +27,7 @@ import NodeInfoStore from '../stores/NodeInfoStore';
 import TransactionsStore from '../stores/TransactionsStore';
 
 import ErrorIcon from '../assets/images/SVG/ErrorIcon.svg';
+import PendingIcon from '../assets/images/SVG/PendingIcon.svg';
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
 
 interface SendingOnChainProps {
@@ -164,7 +164,10 @@ export default class SendingOnChain extends React.Component<
                                         fill={themeColor('highlight')}
                                     />
                                     <View style={{ alignItems: 'center' }}>
-                                        <SuccessAnimation />
+                                        <PendingIcon
+                                            width={windowSize.width * 0.4}
+                                            height={windowSize.width * 0.4}
+                                        />
                                         <Text
                                             style={{
                                                 ...styles.text,
@@ -182,14 +185,33 @@ export default class SendingOnChain extends React.Component<
                                                 'views.SendingOnChain.success'
                                             )}
                                         </Text>
+                                        <Text
+                                            style={{
+                                                ...styles.text,
+                                                color: themeColor(
+                                                    'secondaryText'
+                                                ),
+                                                marginTop: 8,
+                                                paddingHorizontal: 20,
+                                                fontSize:
+                                                    windowSize.width *
+                                                    windowSize.scale *
+                                                    0.014,
+                                                textAlign: 'center'
+                                            }}
+                                        >
+                                            {localeString(
+                                                'views.SendingOnChain.pendingConfirmation'
+                                            )}
+                                        </Text>
                                     </View>
                                 </>
                             )}
                             {(error || error_msg) && (
                                 <View style={{ alignItems: 'center' }}>
                                     <ErrorIcon
-                                        width={windowSize.height * 0.13}
-                                        height={windowSize.height * 0.13}
+                                        width={windowSize.width * 0.4}
+                                        height={windowSize.width * 0.4}
                                     />
                                     <Text
                                         style={{

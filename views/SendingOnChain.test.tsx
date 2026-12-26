@@ -9,7 +9,6 @@ jest.mock('../components/Button', () => 'Button');
 jest.mock('../components/CopyBox', () => 'CopyBox');
 jest.mock('../components/LoadingIndicator', () => 'LoadingIndicator');
 jest.mock('../components/Screen', () => 'Screen');
-jest.mock('../components/SuccessAnimation', () => 'SuccessAnimation');
 jest.mock('../components/layout/Row', () => ({ Row: 'Row' }));
 jest.mock('../stores/NodeInfoStore', () => ({}));
 jest.mock('../stores/TransactionsStore', () => ({}));
@@ -22,9 +21,11 @@ jest.mock('../utils/ThemeUtils', () => ({
 jest.mock('../utils/UrlUtils', () => ({ __esModule: true, default: {} }));
 jest.mock('../storage', () => ({}));
 jest.mock('../assets/images/SVG/ErrorIcon.svg', () => 'ErrorIcon');
+jest.mock('../assets/images/SVG/PendingIcon.svg', () => 'PendingIcon');
 jest.mock('../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 
 import * as React from 'react';
+import { Dimensions } from 'react-native';
 import SendingOnChain from './SendingOnChain';
 
 const childrenOf = (element: any): any[] =>
@@ -110,6 +111,46 @@ describe('SendingOnChain retry', () => {
                     'stores.TransactionsStore.sendOutcomeUnknown'
             )
         ).toHaveLength(1);
+    });
+});
+
+describe('SendingOnChain pending confirmation', () => {
+    it('shows the pending icon and confirmation message after broadcasting', () => {
+        const { view } = makeView({
+            publishSuccess: true,
+            txid: '4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b'
+        });
+
+        const tree = view.render();
+        const size = Dimensions.get('window').width * 0.4;
+        const icons = findAll(tree, (node) => node.type === 'PendingIcon');
+
+        expect(icons).toHaveLength(1);
+        expect(icons[0].props.width).toBeCloseTo(size);
+        expect(icons[0].props.height).toBeCloseTo(size);
+        expect(
+            findAll(
+                tree,
+                (node) =>
+                    node.props?.children ===
+                    'views.SendingOnChain.pendingConfirmation'
+            )
+        ).toHaveLength(1);
+    });
+
+    it('shows the error icon at the same size as the pending icon', () => {
+        const { view } = makeView({
+            error: true,
+            error_msg: 'insufficient funds'
+        });
+
+        const tree = view.render();
+        const size = Dimensions.get('window').width * 0.4;
+        const icons = findAll(tree, (node) => node.type === 'ErrorIcon');
+
+        expect(icons).toHaveLength(1);
+        expect(icons[0].props.width).toBeCloseTo(size);
+        expect(icons[0].props.height).toBeCloseTo(size);
     });
 });
 
