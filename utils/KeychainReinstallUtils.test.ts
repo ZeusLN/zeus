@@ -9,12 +9,12 @@ describe('keychainSurvivedReinstall', () => {
     beforeEach(() => {
         Platform.OS = 'ios';
         read = jest.fn();
-        NativeModules.KeychainAudit = { keychainSurvivedReinstall: read };
+        NativeModules.ZeusSecureStorage = { keychainSurvivedReinstall: read };
     });
 
     afterEach(() => {
         Platform.OS = originalOS;
-        delete NativeModules.KeychainAudit;
+        delete NativeModules.ZeusSecureStorage;
     });
 
     it('reads the flag AppDelegate sets', async () => {
@@ -67,7 +67,7 @@ describe('keychainSurvivedReinstall', () => {
     });
 
     it('is false when the native module is missing', async () => {
-        delete NativeModules.KeychainAudit;
+        delete NativeModules.ZeusSecureStorage;
 
         await expect(keychainSurvivedReinstall()).resolves.toBe(false);
     });
