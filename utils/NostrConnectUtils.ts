@@ -28,7 +28,7 @@ import { lnrpc } from '../proto/lightning';
 import Base64Utils from './Base64Utils';
 import { sha256StringToHex } from './HashingUtils';
 import { FAILURE_REASON_LOCALE_KEYS } from './ErrorUtils';
-import { localeString } from './LocaleUtils';
+import { allLocaleStrings, localeString } from './LocaleUtils';
 import { isInvoiceNotFoundError } from './PaymentLookupUtils';
 import dateTimeUtils from './DateTimeUtils';
 import Bolt11Utils from './Bolt11Utils';
@@ -235,21 +235,30 @@ export default class NostrConnectUtils {
 
     /**
      * A stored custom expiry unit as a TimeUnit. Connections saved before
-     * the units were fixed stored the unit's label in the app's language at
-     * the time (e.g. "Stunden"), so a label in the current language is
-     * matched too. Anything else counts as Days, as before.
+     * the units were fixed stored the unit's label in whatever language the
+     * app was in at the time (e.g. "Stunden"), so labels from every locale
+     * are matched. A label that cannot be mapped back gets the shortest unit
+     * ('Hours') so that a mismatch never extends a connection.
      */
     static normalizeTimeUnit(unit?: string): TimeUnit {
-        if (!unit) return 'Days';
+        if (!unit) return 'Hours';
         const lower = unit.toLowerCase();
-        const found = NostrConnectUtils.TIME_UNITS.find(
-            (timeUnit) =>
-                timeUnit.toLowerCase() === lower ||
-                localeString(
-                    NostrConnectUtils.TIME_UNIT_LABEL_KEYS[timeUnit]
-                ).toLowerCase() === lower
-        );
-        return found || 'Days';
+        const found = NostrConnectUtils.TIME_UNITS.find((timeUnit) => {
+            if (timeUnit.toLowerCase() === lower) {
+                return true;
+            }
+            const labelKey = NostrConnectUtils.TIME_UNIT_LABEL_KEYS[timeUnit];
+            if (localeString(labelKey).toLowerCase() === lower) {
+                return true;
+            }
+            if (typeof allLocaleStrings === 'function') {
+                return allLocaleStrings(labelKey).some(
+                    (label) => label.toLowerCase() === lower
+                );
+            }
+            return false;
+        });
+        return found || 'Hours';
     }
     static getAvailablePermissions(): IndividualPermissionOption[] {
         return [
@@ -820,13 +829,15 @@ export default class NostrConnectUtils {
             return { expiryPreset: 'never' };
         }
         if (preset === 'custom') {
+            const normalizedUnit =
+                NostrConnectUtils.normalizeTimeUnit(customExpiryUnit);
             return {
                 expiresAt: NostrConnectUtils.calculateCustomExpiryDate(
                     customExpiryValue!,
-                    customExpiryUnit!
+                    normalizedUnit
                 ),
                 customExpiryValue,
-                customExpiryUnit,
+                customExpiryUnit: normalizedUnit,
                 expiryPreset: 'custom'
             };
         }
