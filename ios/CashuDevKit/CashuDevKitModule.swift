@@ -31,7 +31,7 @@ class CashuDevKitModule: RCTEventEmitter {
     // events (which op ran + mapped FFI errors) to a file the Diagnostics tool
     // can tail. Reuses the LogFileObserver tail helper from the LDK module.
     private let logQueue = DispatchQueue(label: "app.zeusln.cashudevkit.log")
-    private var logTrimChecked = false
+    private var writesSinceTrimCheck = CashuDevKitModule.trimCheckInterval
     private let logDateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd HH:mm:ss.SSS"
@@ -40,10 +40,15 @@ class CashuDevKitModule: RCTEventEmitter {
     }()
 
     // Cap the log's disk footprint: trimmed back to trimToBytes once the file
-    // passes maxLogBytes, checked once per process. The tail readers only
-    // ever look at the last 256KB anyway.
+    // passes maxLogBytes, checked on the first write and every
+    // trimCheckInterval writes thereafter. The tail readers only ever look at
+    // the last 256KB anyway.
     private static let maxLogBytes: UInt64 = 2 * 1024 * 1024
     private static let trimToBytes: UInt64 = 256 * 1024
+    private static let trimCheckInterval = 256
+    private static let quoteUrlRegex = try? NSRegularExpression(
+        pattern: "/v1/(mint|melt)/quote/([^/\\s]+)/([^/\\s]+)"
+    )
 
     // MARK: - Module Setup
 
@@ -447,25 +452,54 @@ class CashuDevKitModule: RCTEventEmitter {
         return appSupport.appendingPathComponent("cashu.log").path
     }
 
-    // Runs on logQueue only, which also confines logTrimChecked. Trims in
-    // place (seek/write/truncate) rather than rewriting the file so the
-    // resource values set below survive.
+    private func sanitizeLogMessage(_ message: String) -> String {
+        guard let regex = Self.quoteUrlRegex else { return message }
+        let range = NSRange(message.startIndex..<message.endIndex, in: message)
+        return regex.stringByReplacingMatches(
+            in: message,
+            options: [],
+            range: range,
+            withTemplate: "/v1/$1/quote/$2/[redacted]"
+        )
+    }
+
+    // Runs on logQueue only, which also confines writesSinceTrimCheck. Trims in
+    // place (seek/write/truncate) using throwing FileHandle APIs (so ENOSPC or
+    // I/O errors are caught rather than raising an uncatchable NSException) so
+    // the resource values set below survive.
     private func trimLogIfNeeded(atPath path: String) {
-        if logTrimChecked { return }
-        logTrimChecked = true
+        if writesSinceTrimCheck < Self.trimCheckInterval { return }
         guard
             let attrs = try? FileManager.default.attributesOfItem(
                 atPath: path),
-            let size = (attrs[.size] as? NSNumber)?.uint64Value,
-            size > Self.maxLogBytes,
-            let fh = FileHandle(forUpdatingAtPath: path)
+            let size = (attrs[.size] as? NSNumber)?.uint64Value
         else { return }
-        defer { fh.closeFile() }
-        fh.seek(toFileOffset: size - Self.trimToBytes)
-        let keep = fh.readDataToEndOfFile()
-        fh.seek(toFileOffset: 0)
-        fh.write(keep)
-        fh.truncateFile(atOffset: UInt64(keep.count))
+        if size <= Self.maxLogBytes {
+            writesSinceTrimCheck = 0
+            return
+        }
+        guard let fh = FileHandle(forUpdatingAtPath: path) else { return }
+        defer { try? fh.close() }
+        do {
+            try fh.seek(toOffset: size - Self.trimToBytes)
+            guard let keep = try fh.readToEnd(), !keep.isEmpty else { return }
+            // Advance past the first newline so the trimmed file never begins
+            // on a partial line or a split multi-byte UTF-8 sequence (which
+            // would cause String(data:encoding:.utf8) in tailFile to return nil).
+            let trimmed: Data
+            if let newlineIdx = keep.firstIndex(of: 0x0A),
+               keep.index(after: newlineIdx) < keep.endIndex {
+                trimmed = keep.subdata(in: keep.index(after: newlineIdx)..<keep.endIndex)
+            } else {
+                trimmed = keep
+            }
+            try fh.seek(toOffset: 0)
+            try fh.write(contentsOf: trimmed)
+            try fh.truncate(atOffset: UInt64(trimmed.count))
+            writesSinceTrimCheck = 0
+        } catch {
+            // Leave writesSinceTrimCheck high so a future write can retry.
+        }
     }
 
     private func logToFile(_ message: String) {
@@ -480,13 +514,19 @@ class CashuDevKitModule: RCTEventEmitter {
                 // Same at-rest posture as the wallet databases: excluded
                 // from iCloud/iTunes backup, encrypted until first unlock.
                 self.secureDatabaseFile(atPath: path)
+                self.writesSinceTrimCheck = 1
                 return
             }
             self.trimLogIfNeeded(atPath: path)
             if let fh = FileHandle(forWritingAtPath: path) {
-                defer { fh.closeFile() }
-                fh.seekToEndOfFile()
-                fh.write(data)
+                defer { try? fh.close() }
+                do {
+                    try fh.seekToEnd()
+                    try fh.write(contentsOf: data)
+                    self.writesSinceTrimCheck += 1
+                } catch {
+                    // Best-effort diagnostics logging: never abort on disk error.
+                }
             }
         }
     }
@@ -499,7 +539,8 @@ class CashuDevKitModule: RCTEventEmitter {
         let result = mapFfiErrorRaw(error)
         // Central choke point: every FFI error passes through here, so log it
         // once for diagnostics rather than at each call site.
-        logToFile("FFI error [\(result.code)]: \(result.message)")
+        // Strip quote-id path segments in case a transport error echoes a URL.
+        logToFile("FFI error [\(result.code)]: \(sanitizeLogMessage(result.message))")
         return result
     }
 
@@ -2089,12 +2130,28 @@ class CashuDevKitModule: RCTEventEmitter {
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
         // Run on logQueue so the read serializes against pending writes and
-        // the one-shot in-place trim, keeping disk I/O off the module queue.
-        let lines = numLines.intValue
+        // in-place trims, keeping disk I/O off the module queue.
+        let lines = max(0, numLines.intValue)
         logQueue.async {
             let content = LogFileObserver.tailFile(
                 path: self.getCashuLogPath(), numLines: lines)
             resolve(content)
+        }
+    }
+
+    @objc(clearCashuLog:rejecter:)
+    func clearCashuLog(_ resolve: @escaping RCTPromiseResolveBlock,
+                       reject: @escaping RCTPromiseRejectBlock) {
+        // Serialized on logQueue so any queued logToFile calls drain before
+        // the file is deleted during wallet deletion or Clear All Data.
+        logQueue.async {
+            let path = self.getCashuLogPath()
+            let fm = FileManager.default
+            if fm.fileExists(atPath: path) {
+                try? fm.removeItem(atPath: path)
+            }
+            self.writesSinceTrimCheck = Self.trimCheckInterval
+            resolve(true)
         }
     }
 

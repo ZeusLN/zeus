@@ -1847,6 +1847,8 @@ describe('CDK database deletion', () => {
 
     describe('clearCDKDatabase (full-wipe sweep)', () => {
         it('sweeps legacy, per-wallet, WAL/SHM sidecar files, and cashu.log', async () => {
+            const clearCashuLog = jest.fn().mockResolvedValue(true);
+            (NativeModules as any).CashuDevKitModule = { clearCashuLog };
             mockedLs.mockResolvedValue([
                 'cashu_wallet.db',
                 'cashu_wallet_0123456789abcdef.db',
@@ -1858,6 +1860,7 @@ describe('CDK database deletion', () => {
 
             await clearCDKDatabase();
 
+            expect(clearCashuLog).toHaveBeenCalledTimes(1);
             const paths = unlinkedPaths();
             expect(paths).toHaveLength(5);
             expect(
@@ -1867,6 +1870,7 @@ describe('CDK database deletion', () => {
             ).toBe(true);
             expect(paths.some((p) => p.includes('cashu.log'))).toBe(true);
             expect(paths.some((p) => p.includes('unrelated'))).toBe(false);
+            delete (NativeModules as any).CashuDevKitModule;
         });
 
         it('keeps sweeping when one unlink fails', async () => {

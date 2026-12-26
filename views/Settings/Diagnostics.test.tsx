@@ -1,3 +1,6 @@
+jest.mock('mobx-react', () => ({
+    observer: (component: any) => component
+}));
 jest.mock('../../utils/LocaleUtils', () => ({
     localeString: (key: string) => key
 }));
@@ -210,5 +213,51 @@ describe('Diagnostics view', () => {
         await waitFor(() => {
             expect(alertSpy).toHaveBeenCalledWith('general.error', 'boom');
         });
+    });
+
+    it('disables logs and activity when no wallet is configured', async () => {
+        mockSupportsCashuWallet.mockReturnValue(false);
+        mockSettingsStore.settings = { nodes: [] };
+
+        await renderDiagnostics();
+
+        const switches = screen.getAllByRole('switch');
+        // settings stays available; logs + activity are disabled
+        expect(switches[0].props.disabled).toBe(false);
+        expect(switches[1].props.disabled).toBe(true);
+        expect(switches[2].props.disabled).toBe(true);
+        expect(switches[3].props.disabled).toBe(true);
+        expect(switches[4].props.disabled).toBe(true);
+    });
+
+    it('skips shareDiagnostics if unmounted while collecting diagnostics', async () => {
+        let resolveCollect: ((value: string) => void) | undefined;
+        mockCollectDiagnostics.mockReturnValue(
+            new Promise<string>((resolve) => {
+                resolveCollect = resolve;
+            })
+        );
+
+        const navigation = { navigate: jest.fn(), goBack: jest.fn() };
+        const rendered = await render(
+            <Diagnostics navigation={navigation as any} />
+        );
+
+        await fireEvent.press(
+            screen.getByText('views.Settings.Diagnostics.emailSupport')
+        );
+        const sendBtn = alertSpy.mock.calls[0][2][1];
+        let sendPromise: Promise<void> | undefined;
+        await act(async () => {
+            sendPromise = sendBtn.onPress();
+        });
+
+        await rendered.unmount();
+        await act(async () => {
+            resolveCollect?.('late report');
+            await sendPromise;
+        });
+
+        expect(mockShareDiagnostics).not.toHaveBeenCalled();
     });
 });

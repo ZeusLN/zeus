@@ -74,7 +74,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     private val logExecutor = Executors.newSingleThreadExecutor()
     private val logDateFormat =
         SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
-    private var logTrimChecked = false
+    private var writesSinceTrimCheck = TRIM_CHECK_INTERVAL
 
     companion object {
         // Internal / non-routable IPv4 ranges as (network, prefix length):
@@ -107,10 +107,14 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         private const val MAX_MINT_ERROR_BODY_CHARS = 4096
 
         // Cap the log's disk footprint: trimmed back to TRIM_TO_BYTES once
-        // the file passes MAX_LOG_BYTES, checked once per process. The tail
-        // readers only ever look at the last 256KB anyway.
+        // the file passes MAX_LOG_BYTES, checked on the first write and every
+        // TRIM_CHECK_INTERVAL writes thereafter. The tail readers only ever
+        // look at the last 256KB anyway.
         private const val MAX_LOG_BYTES = 2L * 1024 * 1024
         private const val TRIM_TO_BYTES = 256L * 1024
+        private const val TRIM_CHECK_INTERVAL = 256
+        private val QUOTE_URL_REGEX =
+            Regex("/v1/(mint|melt)/quote/([^/\\s]+)/([^/\\s]+)")
     }
 
     override fun getName(): String = "CashuDevKitModule"
@@ -118,16 +122,31 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     private fun getCashuLogPath(): String =
         File(reactContext.filesDir, "cashu.log").absolutePath
 
+    private fun sanitizeLogMessage(message: String): String =
+        QUOTE_URL_REGEX.replace(message, "/v1/$1/quote/$2/[redacted]")
+
     private fun trimLogIfNeeded(file: File) {
-        if (logTrimChecked) return
-        logTrimChecked = true
-        if (!file.exists() || file.length() <= MAX_LOG_BYTES) return
+        if (writesSinceTrimCheck < TRIM_CHECK_INTERVAL) return
+        if (!file.exists() || file.length() <= MAX_LOG_BYTES) {
+            writesSinceTrimCheck = 0
+            return
+        }
         val keep = ByteArray(TRIM_TO_BYTES.toInt())
         RandomAccessFile(file, "r").use {
             it.seek(file.length() - TRIM_TO_BYTES)
             it.readFully(keep)
         }
-        file.writeBytes(keep)
+        // Advance past the first newline so the trimmed file never begins on
+        // a partial line or a split multi-byte UTF-8 sequence.
+        val newlineIdx = keep.indexOf('\n'.code.toByte())
+        val trimmed =
+            if (newlineIdx >= 0 && newlineIdx + 1 < keep.size) {
+                keep.copyOfRange(newlineIdx + 1, keep.size)
+            } else {
+                keep
+            }
+        file.writeBytes(trimmed)
+        writesSinceTrimCheck = 0
     }
 
     private fun logToFile(message: String) {
@@ -152,6 +171,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
             FileOutputStream(file, true).use {
                 it.write(line.toByteArray(Charsets.UTF_8))
             }
+            writesSinceTrimCheck++
         } catch (e: Exception) {
             Log.e(TAG, "logToFile error", e)
         }
@@ -584,7 +604,10 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         }
         // Central choke point: every FFI error passes through here, so log it
         // once for diagnostics rather than at each of the ~30 call sites.
-        logToFile("FFI error [${mapped.first}]: ${mapped.second}")
+        // Strip quote-id path segments in case a transport error echoes a URL.
+        logToFile(
+            "FFI error [${mapped.first}]: ${sanitizeLogMessage(mapped.second)}"
+        )
         return mapped
     }
 
@@ -2459,13 +2482,14 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
     @ReactMethod
     fun tailCashuLog(numLines: Int, promise: Promise) {
         // Run on logExecutor so the read serializes against pending writes and
-        // the one-shot trim (which rewrites the file) and stays off the
+        // the trim (which rewrites the file) and stays off the
         // native-modules thread.
+        val clamped = numLines.coerceAtLeast(0)
         try {
             logExecutor.execute {
                 try {
                     promise.resolve(
-                        LogFileObserver.tailFile(getCashuLogPath(), numLines)
+                        LogFileObserver.tailFile(getCashuLogPath(), clamped)
                     )
                 } catch (e: Exception) {
                     promise.reject("TAIL_LOG_ERROR", e.message, e)
@@ -2473,6 +2497,28 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
             }
         } catch (e: Exception) {
             promise.reject("TAIL_LOG_ERROR", e.message, e)
+        }
+    }
+
+    @ReactMethod
+    fun clearCashuLog(promise: Promise) {
+        // Serialized on logExecutor so any queued logToFile calls drain before
+        // the file is deleted during wallet deletion or Clear All Data.
+        try {
+            logExecutor.execute {
+                try {
+                    val file = File(getCashuLogPath())
+                    if (file.exists()) {
+                        file.delete()
+                    }
+                    writesSinceTrimCheck = TRIM_CHECK_INTERVAL
+                    promise.resolve(true)
+                } catch (e: Exception) {
+                    promise.reject("CLEAR_LOG_ERROR", e.message, e)
+                }
+            }
+        } catch (e: Exception) {
+            promise.reject("CLEAR_LOG_ERROR", e.message, e)
         }
     }
 

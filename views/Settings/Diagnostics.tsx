@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Alert, ScrollView, View } from 'react-native';
 import { Icon, ListItem } from '@rneui/themed';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { observer } from 'mobx-react';
 
 import Button from '../../components/Button';
 import Header from '../../components/Header';
@@ -31,17 +32,25 @@ interface SectionRow {
     available: boolean;
 }
 
-export default function Diagnostics(props: DiagnosticsProps) {
+const Diagnostics = observer((props: DiagnosticsProps) => {
     const { navigation } = props;
 
     const { settings } = settingsStore;
     const activeNode = settings?.nodes?.[settings?.selectedNode || 0];
+    const hasWallet = !!activeNode;
     const implementation = activeNode?.implementation;
 
     const lndAvailable = implementation === 'embedded-lnd';
     const ldkAvailable = implementation === 'ldk-node';
     const cdkAvailable =
         !!settings?.ecash?.enableCashu && BackendUtils.supportsCashuWallet();
+
+    const mountedRef = React.useRef(true);
+    React.useEffect(() => {
+        return () => {
+            mountedRef.current = false;
+        };
+    }, []);
 
     const [selections, setSelections] = React.useState<DiagnosticsSelections>({
         settings: true,
@@ -51,6 +60,14 @@ export default function Diagnostics(props: DiagnosticsProps) {
         activity: false
     });
     const [loading, setLoading] = React.useState(false);
+
+    const effectiveSelections: DiagnosticsSelections = {
+        settings: selections.settings,
+        lndLogs: lndAvailable && selections.lndLogs,
+        ldkLogs: ldkAvailable && selections.ldkLogs,
+        cdkLogs: cdkAvailable && selections.cdkLogs,
+        activity: hasWallet && selections.activity
+    };
 
     const sections: SectionRow[] = [
         {
@@ -91,7 +108,7 @@ export default function Diagnostics(props: DiagnosticsProps) {
             description: localeString(
                 'views.Settings.Diagnostics.activity.description'
             ),
-            available: true
+            available: hasWallet
         }
     ];
 
@@ -129,15 +146,19 @@ export default function Diagnostics(props: DiagnosticsProps) {
     const doSend = async () => {
         setLoading(true);
         try {
-            const report = await collectDiagnostics(selections);
+            const report = await collectDiagnostics(effectiveSelections);
+            if (!mountedRef.current) return;
             await shareDiagnostics(report);
         } catch (e: any) {
+            if (!mountedRef.current) return;
             Alert.alert(
                 localeString('general.error'),
                 e?.message ? `${e.message}` : `${e}`
             );
         } finally {
-            setLoading(false);
+            if (mountedRef.current) {
+                setLoading(false);
+            }
         }
     };
 
@@ -145,15 +166,15 @@ export default function Diagnostics(props: DiagnosticsProps) {
         const bullet = '\n• ';
         const included = [
             localeString('views.Settings.Diagnostics.version'),
-            selections.settings &&
+            effectiveSelections.settings &&
                 localeString('views.Settings.Diagnostics.settings'),
-            selections.lndLogs &&
+            effectiveSelections.lndLogs &&
                 localeString('views.Settings.Diagnostics.lndLogs'),
-            selections.ldkLogs &&
+            effectiveSelections.ldkLogs &&
                 localeString('views.Settings.Diagnostics.ldkLogs'),
-            selections.cdkLogs &&
+            effectiveSelections.cdkLogs &&
                 localeString('views.Settings.Diagnostics.cdkLogs'),
-            selections.activity &&
+            effectiveSelections.activity &&
                 localeString('views.Settings.Diagnostics.activity')
         ]
             .filter(Boolean)
@@ -292,4 +313,6 @@ export default function Diagnostics(props: DiagnosticsProps) {
             </View>
         </Screen>
     );
-}
+});
+
+export default Diagnostics;

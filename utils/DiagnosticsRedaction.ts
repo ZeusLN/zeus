@@ -42,7 +42,9 @@ export const SENSITIVE_KEYS: string[] = [
     'lsps1Token',
     'squareAccessToken',
     // stealth-unlock trigger configuration (privacy settings): revealing
-    // which VPN country/server unlocks the app defeats stealth mode
+    // the disguise app, tap count, or VPN country/server defeats stealth mode
+    'stealthApp',
+    'stealthPinLength',
     'stealthVpnCountry',
     'stealthVpnServer'
 ].map((k) => k.toLowerCase());
@@ -72,7 +74,9 @@ export const CUSTOM_ENDPOINT_KEYS: string[] = [
     'neutrinoPeersMainnet', // may contain the user's own node IPs
     'neutrinoPeersTestnet',
     'zeroConfPeers', // trusted peer pubkeys
-    'nostrRelays' // settings.lightningAddress
+    'nostrRelays', // settings.lightningAddress
+    'mintUrl', // settings.lightningAddress (Cashu mint)
+    'initialMintUrls' // settings.ecash (user's configured mints)
 ].map((k) => k.toLowerCase());
 
 // Built-in ZEUS LSP / LSPS1 defaults. Kept intact when equal to the default
@@ -171,9 +175,10 @@ const redactNodeHosts = (node: any): void => {
         const lower = key.toLowerCase();
         if (!HOST_KEYS.includes(lower)) return;
 
-        // LNDHub host: keep only known custodial hosts.
+        // LNDHub host: keep only known custodial hosts; leave empty values
+        // untouched so non-LNDHub nodes do not show [REDACTED_HOST].
         if (lower === 'lndhuburl') {
-            if (!node[key] || !CUSTODIAL_LNDHUBS.includes(node[key])) {
+            if (node[key] && !CUSTODIAL_LNDHUBS.includes(node[key])) {
                 node[key] = REDACTED_HOST;
             }
             return;

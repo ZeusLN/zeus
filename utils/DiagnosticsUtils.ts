@@ -6,6 +6,7 @@ import DeviceInfo from 'react-native-device-info';
 import { version } from '../package.json';
 
 import { settingsStore, activityStore } from '../stores/Stores';
+import { DEFAULT_FILTERS } from '../stores/ActivityStore';
 
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -18,6 +19,7 @@ import {
     CSV_KEYS,
     getFormattedDateTime
 } from './ActivityCsvUtils';
+import { suppressBackgroundLockDuring } from './BackgroundLockUtils';
 import { redactSettings } from './DiagnosticsRedaction';
 import { purgeDiagnosticsReports } from './DiagnosticsStagingUtils';
 import { localeString } from './LocaleUtils';
@@ -75,7 +77,7 @@ const buildHeader = (): string => {
 const collectLndLogs = (): Promise<string> =>
     tryCollect(async () => {
         const network =
-            settingsStore.embeddedLndNetwork === 'Testnet'
+            settingsStore.embeddedLndNetwork?.toLowerCase() === 'testnet'
                 ? 'testnet'
                 : 'mainnet';
         return await NativeModules.LndMobileTools.tailLog(
@@ -98,16 +100,22 @@ const collectCdkLogs = (): Promise<string> =>
 
 const collectActivity = (): Promise<string> =>
     tryCollect(async () => {
-        await activityStore.getActivityAndFilter(
-            settingsStore.settings?.locale
-        );
-        // Read the unfiltered list: filteredActivity honors whatever activity
-        // filters the user has saved, which would silently trim the report.
+        const locale = settingsStore.settings?.locale;
+        // Fetch with DEFAULT_FILTERS (no startDate/endDate) rather than
+        // getActivityAndFilter so saved date filters do not silently trim LND
+        // invoices/payments and so we do not overwrite the user's saved
+        // filters in storage.
+        await activityStore.getActivity(DEFAULT_FILTERS);
         const items: any[] = activityStore.activity || [];
 
         const invoices = items.filter(
             (i) => i instanceof Invoice || i instanceof CashuInvoice
         );
+        invoices.forEach((invoice) => {
+            if (invoice instanceof Invoice) {
+                invoice.determineFormattedRemainingTimeUntilExpiry(locale);
+            }
+        });
         const payments = items.filter(
             (i) => i instanceof Payment || i instanceof CashuPayment
         );
@@ -196,41 +204,50 @@ export const shareDiagnostics = async (report: string): Promise<void> => {
 
     // On iOS, Share.shareSingle(Social.Email) opens MFMailComposeViewController
     // with the recipient, subject, body and attachment prefilled; fall back to
-    // the share sheet if Apple Mail is not configured.
+    // the share sheet if Apple Mail is not configured (including the support
+    // address in the body since UIActivityViewController ignores options.email).
     // On Android, react-native-share's EmailShare hardcodes Gmail
     // (com.google.android.gm) and skips Intent.createChooser when it is absent,
     // so go straight to Share.open (ACTION_SEND chooser with EXTRA_EMAIL,
     // EXTRA_SUBJECT, EXTRA_TEXT and EXTRA_STREAM) so any mail app works.
-    if (Platform.OS === 'ios') {
-        try {
-            // No filename here on purpose: the iOS email composer appends the
-            // URL's extension to a provided filename (yielding .txt.txt), and
-            // without one it falls back to the URL's own last path component.
-            await Share.shareSingle({
-                social: Social.Email,
-                email: SUPPORT_EMAIL,
-                subject,
-                message: body,
-                urls: [url],
-                type: 'text/plain'
-            });
-            return;
-        } catch (e) {
-            // Apple Mail unavailable or share failed: fall back to share sheet.
+    // Wrap in suppressBackgroundLockDuring so presenting Android's chooser
+    // activity does not trigger the Lockscreen when loginBackground is enabled.
+    await suppressBackgroundLockDuring(settingsStore, async () => {
+        let fallbackBody = body;
+        if (Platform.OS === 'ios') {
+            try {
+                // No filename here on purpose: the iOS email composer appends
+                // the URL's extension to a provided filename (yielding
+                // .txt.txt), and without one it falls back to the URL's own
+                // last path component.
+                await Share.shareSingle({
+                    social: Social.Email,
+                    email: SUPPORT_EMAIL,
+                    subject,
+                    message: body,
+                    urls: [url],
+                    type: 'text/plain'
+                });
+                return;
+            } catch (e) {
+                // Apple Mail unavailable or share failed: fall back to share
+                // sheet with recipient noted in the message body.
+                fallbackBody = `To: ${SUPPORT_EMAIL}\n\n${body}`;
+            }
         }
-    }
 
-    try {
-        await Share.open({
-            title: subject,
-            subject,
-            email: SUPPORT_EMAIL,
-            message: body,
-            url,
-            type: 'text/plain',
-            failOnCancel: false
-        });
-    } catch (err) {
-        // user cancelled or share unavailable; nothing to do
-    }
+        try {
+            await Share.open({
+                title: subject,
+                subject,
+                email: SUPPORT_EMAIL,
+                message: fallbackBody,
+                url,
+                type: 'text/plain',
+                failOnCancel: false
+            });
+        } catch (err) {
+            // user cancelled or share unavailable; nothing to do
+        }
+    });
 };

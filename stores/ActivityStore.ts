@@ -689,7 +689,7 @@ export default class ActivityStore {
         this.sourceRefreshSeq.transactions++;
     };
 
-    private getActivity = async (filters: Filter) => {
+    public getActivity = async (filters: Filter) => {
         const sessionId = ++this.activeSessionId;
         this.headRefreshSeq++;
         this.pagerReloadSeq++;

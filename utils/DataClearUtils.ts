@@ -508,6 +508,15 @@ export async function clearCDKDatabase(): Promise<void> {
         console.warn('[ClearData] Error disposing CDK database handles:', e);
     }
 
+    // Drain any queued native cashu.log writes and delete cashu.log on the
+    // log queue/executor before the filesystem sweep below so an in-flight
+    // log write cannot recreate cashu.log after unlink.
+    try {
+        await NativeModules.CashuDevKitModule?.clearCashuLog?.();
+    } catch (e) {
+        console.warn('[ClearData] Error clearing CDK log:', e);
+    }
+
     try {
         const dbDir = cdkDatabaseDir();
         const entries: string[] = await ReactNativeBlobUtil.fs.ls(dbDir);
@@ -630,6 +639,14 @@ export async function clearCDKDatabaseForNode(node: any): Promise<void> {
                     e
                 );
             }
+        }
+
+        // cashu.log is shared across wallets, so clear it when deleting a
+        // wallet so its ecash operations do not survive deletion.
+        try {
+            await NativeModules.CashuDevKitModule?.clearCashuLog?.();
+        } catch (e) {
+            console.warn('[ClearData] Error clearing CDK log for node:', e);
         }
     } catch (e) {
         console.warn('[ClearData] Error clearing CDK database for node:', e);
