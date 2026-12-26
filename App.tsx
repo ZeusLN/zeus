@@ -51,6 +51,7 @@ import {
 } from './stores/Stores';
 import NavigationService from './NavigationService';
 import PushNotificationManager from './PushNotificationManager';
+import AppIconUtils from './utils/AppIconUtils';
 import StealthModeUtils from './utils/StealthModeUtils';
 import StealthModeWrapper from './components/StealthModeWrapper';
 import { AppContainer } from './components/layout/AppContainer';
@@ -117,6 +118,7 @@ import Display from './views/Settings/Display';
 import DateTime from './views/Settings/DateTime';
 import ThemePicker from './views/Settings/ThemePicker';
 import ThemeDetails from './views/Settings/ThemeDetails';
+import AppIcon from './views/Settings/AppIcon';
 import CertInstallInstructions from './views/Settings/CertInstallInstructions';
 import Support from './views/Settings/Support';
 import Help from './views/Settings/Help';
@@ -456,6 +458,13 @@ export default class App extends React.PureComponent {
                         await StealthModeUtils.isStealthModeActive();
                     if (nativeActive) {
                         await StealthModeUtils.disableStealthMode();
+                    }
+                    // Apply any pending app icon change (no-op when the
+                    // applied variant already matches). Deferred to
+                    // background because switching launcher aliases closes
+                    // the current task.
+                    if (Platform.OS === 'android') {
+                        await AppIconUtils.applyStoredIcon(settingsStore);
                     }
                 }
             } catch (error) {
@@ -816,6 +825,12 @@ export default class App extends React.PureComponent {
                                                                 name="ThemeDetails" // @ts-ignore:next-line
                                                                 component={
                                                                     ThemeDetails
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="AppIcon" // @ts-ignore:next-line
+                                                                component={
+                                                                    AppIcon
                                                                 }
                                                             />
                                                             <Stack.Screen
