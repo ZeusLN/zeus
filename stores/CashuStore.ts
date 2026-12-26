@@ -1,5 +1,5 @@
 import { action, computed, observable, runInAction } from 'mobx';
-import { Alert, Platform } from 'react-native';
+import { Alert, NativeModules, Platform } from 'react-native';
 import Bolt11Utils from '../utils/Bolt11Utils';
 import url from 'url';
 import querystring from 'querystring-es3';
@@ -8268,6 +8268,11 @@ export default class CashuStore {
                 await CashuDevKit.deleteWalletDatabase();
             } catch (e) {
                 console.warn('CDK: Failed to delete wallet database:', e);
+            }
+            try {
+                await NativeModules.CashuDevKitModule?.clearCashuLog?.();
+            } catch (e) {
+                console.warn('CDK: Failed to clear Cashu log:', e);
             }
 
             // Overwrite the relay backup with an empty one before the seed

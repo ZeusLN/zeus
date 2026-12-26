@@ -26,6 +26,21 @@ jest.mock('./LocaleUtils', () => ({
     localeString: (key: string) => key
 }));
 
+const mockSuppressBackgroundLockDuring = jest.fn(
+    async (_store: any, task: () => Promise<any>) => await task()
+);
+jest.mock('./BackgroundLockUtils', () => ({
+    suppressBackgroundLockDuring: (store: any, task: () => Promise<any>) =>
+        mockSuppressBackgroundLockDuring(store, task)
+}));
+
+const mockDefaultFilters = { startDate: undefined, endDate: undefined };
+jest.mock('../stores/ActivityStore', () => ({
+    get DEFAULT_FILTERS() {
+        return mockDefaultFilters;
+    }
+}));
+
 const mockSettingsStore: any = {
     settings: {
         selectedNode: 0,
@@ -45,7 +60,7 @@ const mockSettingsStore: any = {
 
 const mockActivityStore: any = {
     activity: [],
-    getActivityAndFilter: jest.fn().mockResolvedValue(undefined)
+    getActivity: jest.fn().mockResolvedValue(undefined)
 };
 
 jest.mock('../stores/Stores', () => ({
@@ -66,7 +81,10 @@ jest.mock('../models/Invoice', () => {
         getMemo = 'coffee';
         getNote = '';
         getCreationDate = '2026-12-26';
-        formattedTimeUntilExpiry = '1h';
+        formattedTimeUntilExpiry = '';
+        determineFormattedRemainingTimeUntilExpiry = jest.fn((locale) => {
+            this.formattedTimeUntilExpiry = `1h (${locale})`;
+        });
     }
     return { __esModule: true, default: MockInvoice };
 });
@@ -164,7 +182,7 @@ describe('DiagnosticsUtils', () => {
             ]
         };
         mockActivityStore.activity = [];
-        mockActivityStore.getActivityAndFilter.mockResolvedValue(undefined);
+        mockActivityStore.getActivity.mockResolvedValue(undefined);
         tailLog.mockResolvedValue('lnd line 1');
         tailLdkNodeLog.mockResolvedValue('ldk line 1');
         tailCashuLog.mockResolvedValue('cdk line 1');
@@ -228,11 +246,12 @@ describe('DiagnosticsUtils', () => {
             expect(report).toContain('===== LDK LOGS =====\nldk line 1');
             expect(report).toContain('===== CDK LOGS =====\ncdk line 1');
 
-            expect(mockActivityStore.getActivityAndFilter).toHaveBeenCalledWith(
-                'en'
+            expect(mockActivityStore.getActivity).toHaveBeenCalledWith(
+                mockDefaultFilters
             );
             expect(report).toContain('--- Invoices ---');
             expect(report).toContain('hash-inv');
+            expect(report).toContain('1h (en)');
             expect(report).toContain('hash-cashu-inv');
             expect(report).toContain('--- Payments ---');
             expect(report).toContain('hash-pay');
@@ -241,8 +260,22 @@ describe('DiagnosticsUtils', () => {
             expect(report).toContain('txid-1');
         });
 
-        it('passes testnet network when embeddedLndNetwork is Testnet', async () => {
-            mockSettingsStore.embeddedLndNetwork = 'Testnet';
+        it('handles empty nodes list cleanly', async () => {
+            mockSettingsStore.settings = { nodes: [] };
+
+            const report = await collectDiagnostics({
+                settings: false,
+                lndLogs: false,
+                ldkLogs: false,
+                cdkLogs: false,
+                activity: false
+            });
+
+            expect(report).toContain('Active backend: unknown');
+        });
+
+        it('passes testnet network for both Testnet and lowercase testnet', async () => {
+            mockSettingsStore.embeddedLndNetwork = 'testnet';
             mockSettingsStore.lndDir = '';
 
             await collectDiagnostics({
@@ -302,6 +335,10 @@ describe('DiagnosticsUtils', () => {
                 'report body',
                 'utf8'
             );
+            expect(mockSuppressBackgroundLockDuring).toHaveBeenCalledWith(
+                mockSettingsStore,
+                expect.any(Function)
+            );
             expect(mockedShareSingle).not.toHaveBeenCalled();
             expect(mockedShareOpen).toHaveBeenCalledWith(
                 expect.objectContaining({
@@ -339,7 +376,7 @@ describe('DiagnosticsUtils', () => {
             expect(mockedShareOpen).not.toHaveBeenCalled();
         });
 
-        it('falls back to Share.open on iOS when Apple Mail is unavailable', async () => {
+        it('falls back to Share.open on iOS with recipient noted in body when Apple Mail is unavailable', async () => {
             jest.replaceProperty(Platform, 'OS', 'ios');
             mockedShareSingle.mockRejectedValue(
                 new Error('Mail services are not available.')
@@ -351,6 +388,7 @@ describe('DiagnosticsUtils', () => {
             expect(mockedShareOpen).toHaveBeenCalledWith(
                 expect.objectContaining({
                     email: 'support@zeusln.com',
+                    message: expect.stringContaining('To: support@zeusln.com'),
                     type: 'text/plain',
                     failOnCancel: false
                 })

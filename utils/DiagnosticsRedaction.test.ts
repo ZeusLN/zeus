@@ -191,6 +191,93 @@ describe('redactSettings', () => {
         expect(out.privacy.stealthMode).toBe(true);
     });
 
+    it('redacts stealthApp and stealthPinLength', () => {
+        const out = redactSettings({
+            privacy: {
+                stealthMode: true,
+                stealthApp: 'calculator',
+                stealthPinLength: 7
+            }
+        });
+
+        expect(out.privacy.stealthApp).toBe(REDACTED);
+        expect(out.privacy.stealthPinLength).toBe(REDACTED);
+        expect(out.privacy.stealthMode).toBe(true);
+    });
+
+    it('masks lightningAddress.mintUrl and ecash.initialMintUrls', () => {
+        const out = redactSettings({
+            lightningAddress: {
+                enabled: true,
+                mintUrl: 'https://my-private-mint.example.com'
+            },
+            ecash: {
+                enableCashu: true,
+                initialMintUrls: [
+                    'https://mint1.example.com',
+                    'https://mint2.example.com'
+                ]
+            }
+        });
+
+        expect(out.lightningAddress.mintUrl).toBe(REDACTED_HOST);
+        expect(out.ecash.initialMintUrls).toEqual([
+            REDACTED_HOST,
+            REDACTED_HOST
+        ]);
+    });
+
+    it('leaves empty lndhubUrl untouched on non-LNDHub nodes', () => {
+        const out = redactSettings({
+            nodes: [
+                {
+                    implementation: 'embedded-lnd',
+                    lndhubUrl: '',
+                    host: 'localhost',
+                    port: '10009'
+                },
+                {
+                    implementation: 'lnd',
+                    host: 'remote.example.com',
+                    lndhubUrl: ''
+                }
+            ]
+        });
+
+        expect(out.nodes[0].lndhubUrl).toBe('');
+        expect(out.nodes[1].lndhubUrl).toBe('');
+        expect(out.nodes[1].host).toBe(REDACTED_HOST);
+    });
+
+    it('redacts ldk-node secrets and custom server endpoints', () => {
+        const out = redactSettings({
+            nodes: [
+                {
+                    implementation: 'ldk-node',
+                    host: 'localhost',
+                    port: '9735',
+                    ldkNetwork: 'mainnet',
+                    ldkMnemonic: 'abandon abandon abandon',
+                    ldkPassphrase: 'my-passphrase',
+                    ldkEsploraServer: 'https://my-esplora.example.com',
+                    ldkRgsServer: 'https://my-rgs.example.com',
+                    ldkScorerUrl: 'https://my-scorer.example.com',
+                    ldkVssServer: 'https://my-vss.example.com'
+                }
+            ]
+        });
+
+        expect(out.nodes[0].host).toBeUndefined();
+        expect(out.nodes[0].port).toBeUndefined();
+        expect(out.nodes[0].ldkNetwork).toBe('mainnet');
+        expect(out.nodes[0].ldkMnemonic).toBe(REDACTED);
+        expect(out.nodes[0].ldkPassphrase).toBe(REDACTED);
+        expect(out.nodes[0].ldkEsploraServer).toBe(REDACTED_HOST);
+        expect(out.nodes[0].ldkRgsServer).toBe(REDACTED_HOST);
+        expect(out.nodes[0].ldkScorerUrl).toBe(REDACTED_HOST);
+        expect(out.nodes[0].ldkVssServer).toBe(REDACTED_HOST);
+    });
+
     it('redacts BOLT12, POS merchant, and invoice receiver identifiers when set', () => {
         const out = redactSettings({
             bolt12Address: {

@@ -89,11 +89,13 @@ function Help(props: HelpProps) {
                             backgroundColor: 'transparent'
                         }}
                         onPress={() => {
-                            if (item.path) navigation.navigate(item.path);
-                            if (item.email) {
+                            if (item.path) {
+                                navigation.navigate(item.path);
+                            } else if (item.email) {
                                 UrlUtils.goToEmailAddress(item.email);
+                            } else if (item.url) {
+                                UrlUtils.goToUrl(item.url);
                             }
-                            if (item.url) UrlUtils.goToUrl(item.url);
                         }}
                     >
                         <ListItem.Content>
