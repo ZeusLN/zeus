@@ -36,7 +36,7 @@ jest.mock('../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
 });
-jest.mock('../../assets/images/SVG/ErrorIcon.svg', () => 'ErrorIcon');
+jest.mock('../../components/ErrorAnimation', () => 'ErrorAnimation');
 jest.mock('../../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 
 import * as React from 'react';

@@ -13,7 +13,9 @@ import { getRouteStack } from '../NavigationService';
 
 import Button from '../components/Button';
 import CopyBox from '../components/CopyBox';
+import ErrorAnimation from '../components/ErrorAnimation';
 import LoadingIndicator from '../components/LoadingIndicator';
+import PendingAnimation from '../components/PendingAnimation';
 import Screen from '../components/Screen';
 import { Row } from '../components/layout/Row';
 
@@ -26,8 +28,6 @@ import Storage from '../storage';
 import NodeInfoStore from '../stores/NodeInfoStore';
 import TransactionsStore from '../stores/TransactionsStore';
 
-import ErrorIcon from '../assets/images/SVG/ErrorIcon.svg';
-import PendingIcon from '../assets/images/SVG/PendingIcon.svg';
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
 
 interface SendingOnChainProps {
@@ -164,10 +164,7 @@ export default class SendingOnChain extends React.Component<
                                         fill={themeColor('highlight')}
                                     />
                                     <View style={{ alignItems: 'center' }}>
-                                        <PendingIcon
-                                            width={windowSize.width * 0.4}
-                                            height={windowSize.width * 0.4}
-                                        />
+                                        <PendingAnimation />
                                         <Text
                                             style={{
                                                 ...styles.text,
@@ -209,10 +206,7 @@ export default class SendingOnChain extends React.Component<
                             )}
                             {(error || error_msg) && (
                                 <View style={{ alignItems: 'center' }}>
-                                    <ErrorIcon
-                                        width={windowSize.width * 0.4}
-                                        height={windowSize.width * 0.4}
-                                    />
+                                    <ErrorAnimation />
                                     <Text
                                         style={{
                                             color: themeColor('warning'),
