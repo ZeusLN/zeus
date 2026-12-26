@@ -36,7 +36,7 @@ export default class ZeusText extends React.Component<TextProps, {}> {
         } = this.props;
         const { toggleInfoModal } = ModalStore!;
 
-        const CoreText = () => (
+        const coreText = (
             <Text
                 numberOfLines={numberOfLines}
                 ellipsizeMode={ellipsizeMode}
@@ -72,11 +72,11 @@ export default class ZeusText extends React.Component<TextProps, {}> {
                         })
                     }
                 >
-                    <CoreText />
+                    {coreText}
                 </TouchableOpacity>
             );
         }
 
-        return <CoreText />;
+        return coreText;
     }
 }

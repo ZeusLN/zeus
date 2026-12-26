@@ -53,8 +53,173 @@ interface AmountDisplayProps {
     onPendingPress?: () => void;
 }
 
-interface SymbolProps {
+type AmountColor =
+    | 'text'
+    | 'success'
+    | 'warning'
+    | 'warningReserve'
+    | 'highlight'
+    | 'secondaryText';
+
+interface PendingIndicatorProps {
+    jumboText: boolean;
+    onPendingPress?: () => void;
+}
+
+function PendingIndicator({
+    jumboText,
+    onPendingPress
+}: PendingIndicatorProps) {
+    const icon = (
+        <View
+            style={{
+                paddingHorizontal: 4,
+                paddingTop: jumboText ? 4 : 1
+            }}
+        >
+            <ClockIcon
+                color={themeColor('bitcoin')}
+                width={jumboText ? 24 : 12}
+                height={jumboText ? 24 : 12}
+            />
+        </View>
+    );
+
+    if (!onPendingPress) {
+        return icon;
+    }
+
+    return (
+        <TouchableOpacity
+            onPress={onPendingPress}
+            accessibilityLabel={localeString('views.Wallet.Wallet.pending')}
+        >
+            {icon}
+        </TouchableOpacity>
+    );
+}
+
+interface FiatSymbolProps {
     accessible?: boolean;
+    jumboText: boolean;
+    fontSize?: number;
+    lineHeight?: number;
+    color?: AmountColor;
+    colorOverride?: string;
+    unit: Units;
+    symbol?: string;
+}
+
+function FiatSymbol({
+    accessible,
+    jumboText,
+    fontSize,
+    lineHeight,
+    color,
+    colorOverride,
+    unit,
+    symbol
+}: FiatSymbolProps) {
+    return (
+        <Body
+            secondary
+            jumbo={jumboText}
+            fontSize={fontSize}
+            lineHeight={lineHeight}
+            color={color}
+            colorOverride={colorOverride}
+            accessible={accessible}
+            accessibilityLabel={unit}
+        >
+            {symbol}
+        </Body>
+    );
+}
+
+interface ApproximateSymbolProps {
+    accessible?: boolean;
+    jumboText: boolean;
+    fontSize?: number;
+    color?: AmountColor;
+    colorOverride?: string;
+}
+
+function ApproximateSymbol({
+    accessible,
+    jumboText,
+    fontSize,
+    color,
+    colorOverride
+}: ApproximateSymbolProps) {
+    return (
+        <Body
+            secondary
+            jumbo={jumboText}
+            fontSize={fontSize}
+            color={color}
+            colorOverride={colorOverride}
+            accessible={accessible}
+            accessibilityLabel={localeString('general.approximately')}
+        >
+            ≈
+        </Body>
+    );
+}
+
+interface RoundingIndicatorProps {
+    jumboText: boolean;
+    defaultTextSize: boolean;
+    fontSize?: number;
+    color?: AmountColor;
+    colorOverride?: string;
+    accessible?: boolean;
+}
+
+function RoundingIndicator({
+    jumboText,
+    defaultTextSize,
+    fontSize,
+    color,
+    colorOverride,
+    accessible
+}: RoundingIndicatorProps) {
+    return (
+        <Body
+            jumbo={jumboText}
+            defaultSize={defaultTextSize}
+            fontSize={fontSize}
+            color={color}
+            colorOverride={colorOverride}
+            accessible={accessible}
+        >
+            ~
+        </Body>
+    );
+}
+
+interface TextSpaceProps {
+    jumboText: boolean;
+    fontSize?: number;
+    color?: AmountColor;
+    colorOverride?: string;
+}
+
+function TextSpace({
+    jumboText,
+    fontSize,
+    color,
+    colorOverride
+}: TextSpaceProps) {
+    return (
+        <Body
+            jumbo={jumboText}
+            fontSize={fontSize}
+            color={color}
+            colorOverride={colorOverride}
+        >
+            {' '}
+        </Body>
+    );
 }
 
 function AmountDisplay({
@@ -92,89 +257,6 @@ function AmountDisplay({
     const resolvedFontSize = fontSize ?? (jumboText ? 40 : 16);
     const btcSymbolLineHeight = defaultTextSize ? undefined : resolvedFontSize;
 
-    const Pending = () => {
-        const icon = (
-            <View
-                style={{
-                    paddingHorizontal: 4,
-                    paddingTop: jumboText ? 4 : 1
-                }}
-            >
-                <ClockIcon
-                    color={themeColor('bitcoin')}
-                    width={jumboText ? 24 : 12}
-                    height={jumboText ? 24 : 12}
-                />
-            </View>
-        );
-
-        if (!onPendingPress) {
-            return icon;
-        }
-
-        return (
-            <TouchableOpacity
-                onPress={onPendingPress}
-                accessibilityLabel={localeString('views.Wallet.Wallet.pending')}
-            >
-                {icon}
-            </TouchableOpacity>
-        );
-    };
-
-    const FiatSymbol: React.FC<SymbolProps> = ({ accessible }) => (
-        <Body
-            secondary
-            jumbo={jumboText}
-            fontSize={fontSize}
-            lineHeight={actualSymbol === '₿' ? btcSymbolLineHeight : undefined}
-            color={color}
-            colorOverride={colorOverride}
-            accessible={accessible}
-            accessibilityLabel={unit}
-        >
-            {actualSymbol}
-        </Body>
-    );
-
-    const ApproximateSymbol: React.FC<SymbolProps> = ({ accessible }) => (
-        <Body
-            secondary
-            jumbo={jumboText}
-            fontSize={fontSize}
-            color={color}
-            colorOverride={colorOverride}
-            accessible={accessible}
-            accessibilityLabel={localeString('general.approximately')}
-        >
-            ≈
-        </Body>
-    );
-
-    const RoundingIndicator = () => (
-        <Body
-            jumbo={jumboText}
-            defaultSize={defaultTextSize}
-            fontSize={fontSize}
-            color={color}
-            colorOverride={colorOverride}
-            accessible={accessible}
-        >
-            ~
-        </Body>
-    );
-
-    const TextSpace = () => (
-        <Body
-            jumbo={jumboText}
-            fontSize={fontSize}
-            color={color}
-            colorOverride={colorOverride}
-        >
-            {' '}
-        </Body>
-    );
-
     const renderSatsAmount = (
         displayAmount: string,
         shouldShowRounding: boolean
@@ -187,9 +269,23 @@ function AmountDisplay({
                 accessible={accessible}
                 accessibilityLabel={accessibilityLabel}
             >
-                {pending && <Pending />}
+                {pending && (
+                    <PendingIndicator
+                        jumboText={jumboText}
+                        onPendingPress={onPendingPress}
+                    />
+                )}
                 <View style={styles.textContainer}>
-                    {shouldShowRounding && <RoundingIndicator />}
+                    {shouldShowRounding && (
+                        <RoundingIndicator
+                            jumboText={jumboText}
+                            defaultTextSize={defaultTextSize}
+                            fontSize={fontSize}
+                            color={color}
+                            colorOverride={colorOverride}
+                            accessible={accessible}
+                        />
+                    )}
                     <Body
                         jumbo={jumboText}
                         defaultSize={defaultTextSize}
@@ -275,25 +371,70 @@ function AmountDisplay({
 
         const indicators = (
             <>
-                {unit === 'BTC' && roundAmount && <RoundingIndicator />}
+                {unit === 'BTC' && roundAmount && (
+                    <RoundingIndicator
+                        jumboText={jumboText}
+                        defaultTextSize={defaultTextSize}
+                        fontSize={fontSize}
+                        color={color}
+                        colorOverride={colorOverride}
+                        accessible={accessible}
+                    />
+                )}
                 {unit === 'fiat' && !isFiatRateLoading && (
-                    <ApproximateSymbol accessible />
+                    <ApproximateSymbol
+                        accessible
+                        jumboText={jumboText}
+                        fontSize={fontSize}
+                        color={color}
+                        colorOverride={colorOverride}
+                    />
                 )}
             </>
         );
+
+        const symbolLineHeight =
+            actualSymbol === '₿' ? btcSymbolLineHeight : undefined;
 
         const symbols = (
             <>
                 {unit === 'BTC' && amount !== 'N/A' && (
-                    <FiatSymbol accessible />
+                    <FiatSymbol
+                        accessible
+                        jumboText={jumboText}
+                        fontSize={fontSize}
+                        lineHeight={symbolLineHeight}
+                        color={color}
+                        colorOverride={colorOverride}
+                        unit={unit}
+                        symbol={actualSymbol}
+                    />
                 )}
                 {amount !== 'N/A' && unit === 'fiat' && (
-                    <FiatSymbol accessible />
+                    <FiatSymbol
+                        accessible
+                        jumboText={jumboText}
+                        fontSize={fontSize}
+                        lineHeight={symbolLineHeight}
+                        color={color}
+                        colorOverride={colorOverride}
+                        unit={unit}
+                        symbol={actualSymbol}
+                    />
                 )}
             </>
         );
 
-        const spacer = space ? <TextSpace /> : <Spacer width={1} />;
+        const spacer = space ? (
+            <TextSpace
+                jumboText={jumboText}
+                fontSize={fontSize}
+                color={color}
+                colorOverride={colorOverride}
+            />
+        ) : (
+            <Spacer width={1} />
+        );
 
         return (
             <Row
@@ -301,7 +442,12 @@ function AmountDisplay({
                 accessible={accessible}
                 accessibilityLabel={accessibilityLabel}
             >
-                {!rtl && pending && <Pending />}
+                {!rtl && pending && (
+                    <PendingIndicator
+                        jumboText={jumboText}
+                        onPendingPress={onPendingPress}
+                    />
+                )}
                 <View style={styles.textContainer}>
                     {rtl && feeSection}
                     {indicators}
@@ -320,7 +466,12 @@ function AmountDisplay({
                     )}
                     {!rtl && feeSection}
                 </View>
-                {rtl && pending && <Pending />}
+                {rtl && pending && (
+                    <PendingIndicator
+                        jumboText={jumboText}
+                        onPendingPress={onPendingPress}
+                    />
+                )}
             </Row>
         );
     };

@@ -47,34 +47,55 @@ export default class ToggleButton extends React.Component<ToggleButtonProps> {
         const horizontalPadding = 32;
         const toggleWidth = screenWidth - horizontalPadding;
         const thumbWidth = toggleWidth / options.length;
-        const styles = getStyles(toggleWidth, thumbWidth);
 
         const translateX = this.animation.interpolate({
             inputRange: options.map((_, i) => i),
             outputRange: options.map((_, i) => i * thumbWidth + 2)
         });
 
+        const backgroundColor = themeColor('background');
+        const secondaryColor = themeColor('secondary');
+        const textColor = themeColor('text');
+        const secondaryTextColor = themeColor('secondaryText');
+
         return (
             <View style={styles.container}>
-                <View style={styles.toggleButton}>
+                <View
+                    style={[
+                        styles.toggleButton,
+                        {
+                            width: toggleWidth,
+                            backgroundColor: secondaryColor
+                        }
+                    ]}
+                >
                     <Animated.View
                         style={[
                             styles.thumb,
-                            { width: thumbWidth, transform: [{ translateX }] }
+                            {
+                                width: thumbWidth,
+                                backgroundColor: textColor,
+                                shadowColor: backgroundColor,
+                                transform: [{ translateX }]
+                            }
                         ]}
                     />
                     <View style={styles.labelContainer}>
                         {options.map((opt, _idx) => (
                             <TouchableOpacity
                                 key={opt.key}
-                                style={styles.label}
+                                style={[styles.label, { width: thumbWidth }]}
                                 activeOpacity={0.8}
                                 onPress={() => onToggle(opt.key)}
                             >
                                 <Text
                                     style={[
                                         styles.toggleText,
-                                        value === opt.key && styles.activeText
+                                        { color: secondaryTextColor },
+                                        value === opt.key && [
+                                            styles.activeText,
+                                            { color: backgroundColor }
+                                        ]
                                     ]}
                                 >
                                     {opt.label}
@@ -88,52 +109,44 @@ export default class ToggleButton extends React.Component<ToggleButtonProps> {
     }
 }
 
-const getStyles = (toggleWidth: number, thumbWidth: number) =>
-    StyleSheet.create({
-        container: {
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingHorizontal: 16
-        },
-        toggleButton: {
-            width: toggleWidth,
-            height: 40,
-            borderRadius: 8,
-            backgroundColor: themeColor('secondary'),
-            position: 'relative',
-            justifyContent: 'center',
-            overflow: 'hidden'
-        },
-        thumb: {
-            position: 'absolute',
-            height: 36,
-            borderRadius: 8,
-            backgroundColor: themeColor('text'),
-            top: 2,
-            left: 0,
-            elevation: 2,
-            shadowColor: themeColor('background'),
-            shadowOffset: { width: 0, height: 1 },
-            shadowOpacity: 0.2,
-            shadowRadius: 1
-        },
-        labelContainer: {
-            flexDirection: 'row',
-            zIndex: 2
-        },
-        label: {
-            width: thumbWidth,
-            justifyContent: 'center',
-            alignItems: 'center'
-        },
-        toggleText: {
-            fontSize: 16,
-            fontFamily: 'Roboto-Regular',
-            color: themeColor('secondaryText'),
-            textAlign: 'center'
-        },
-        activeText: {
-            color: themeColor('background'),
-            fontFamily: 'Roboto-Medium'
-        }
-    });
+const styles = StyleSheet.create({
+    container: {
+        alignItems: 'center',
+        justifyContent: 'center',
+        paddingHorizontal: 16
+    },
+    toggleButton: {
+        height: 40,
+        borderRadius: 8,
+        position: 'relative',
+        justifyContent: 'center',
+        overflow: 'hidden'
+    },
+    thumb: {
+        position: 'absolute',
+        height: 36,
+        borderRadius: 8,
+        top: 2,
+        left: 0,
+        elevation: 2,
+        shadowOffset: { width: 0, height: 1 },
+        shadowOpacity: 0.2,
+        shadowRadius: 1
+    },
+    labelContainer: {
+        flexDirection: 'row',
+        zIndex: 2
+    },
+    label: {
+        justifyContent: 'center',
+        alignItems: 'center'
+    },
+    toggleText: {
+        fontSize: 16,
+        fontFamily: 'Roboto-Regular',
+        textAlign: 'center'
+    },
+    activeText: {
+        fontFamily: 'Roboto-Medium'
+    }
+});

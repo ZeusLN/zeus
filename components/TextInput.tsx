@@ -81,7 +81,7 @@ const TextInput = React.forwardRef<TextInputRN, TextInputProps>(
                   height: 60
               };
 
-        const Prefix = () => (
+        const prefixElement = prefix ? (
             <Text
                 style={
                     toggleUnits
@@ -104,9 +104,9 @@ const TextInput = React.forwardRef<TextInputRN, TextInputProps>(
             >
                 {prefix}
             </Text>
-        );
+        ) : null;
 
-        const Suffix = () => (
+        const suffixElement = suffix ? (
             <Text
                 style={
                     toggleUnits
@@ -129,7 +129,7 @@ const TextInput = React.forwardRef<TextInputRN, TextInputProps>(
             >
                 {suffix}
             </Text>
-        );
+        ) : null;
 
         return (
             <View
@@ -143,15 +143,15 @@ const TextInput = React.forwardRef<TextInputRN, TextInputProps>(
                     borderColor: error ? themeColor('error') : undefined
                 }}
             >
-                {prefix ? (
+                {prefixElement ? (
                     toggleUnits ? (
                         <TouchableOpacity
                             onPress={() => toggleUnits && toggleUnits()}
                         >
-                            <Prefix />
+                            {prefixElement}
                         </TouchableOpacity>
                     ) : (
-                        <Prefix />
+                        prefixElement
                     )
                 ) : null}
                 <TextInputRN
@@ -193,15 +193,15 @@ const TextInput = React.forwardRef<TextInputRN, TextInputProps>(
                     onFocus={onFocus}
                     onBlur={onBlur}
                 />
-                {suffix ? (
+                {suffixElement ? (
                     toggleUnits ? (
                         <TouchableOpacity
                             onPress={() => toggleUnits && toggleUnits()}
                         >
-                            <Suffix />
+                            {suffixElement}
                         </TouchableOpacity>
                     ) : (
-                        <Suffix />
+                        suffixElement
                     )
                 ) : null}
                 {trailing ? (

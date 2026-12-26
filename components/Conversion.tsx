@@ -31,6 +31,89 @@ interface ConversionState {
     showRate: boolean;
 }
 
+interface ConversionDisplayProps {
+    satAmount: string | number;
+    units?: string;
+    showRate: boolean;
+    sensitive?: boolean;
+    colorOverride?: string;
+    getRate: (inSats: boolean) => string;
+}
+
+const ConversionDisplay = ({
+    satAmount,
+    units = 'sats',
+    showRate,
+    sensitive,
+    colorOverride,
+    getRate
+}: ConversionDisplayProps) => (
+    <Row align="flex-end">
+        <Amount
+            sats={satAmount}
+            fixedUnits={units}
+            sensitive={sensitive}
+            color="secondaryText"
+            colorOverride={colorOverride}
+        />
+        {showRate && (
+            <>
+                <Text
+                    style={{
+                        color: colorOverride || themeColor('secondaryText')
+                    }}
+                >
+                    {` | ${getRate(units === 'sats')}`}
+                </Text>
+            </>
+        )}
+    </Row>
+);
+
+interface ConversionPendingDisplayProps extends ConversionDisplayProps {
+    satsPending: string | number;
+}
+
+const ConversionPendingDisplay = ({
+    satAmount,
+    satsPending,
+    units = 'sats',
+    showRate,
+    sensitive,
+    colorOverride,
+    getRate
+}: ConversionPendingDisplayProps) => (
+    <Row align="flex-end">
+        <Amount
+            sats={satAmount}
+            fixedUnits={units}
+            sensitive={sensitive}
+            color="secondaryText"
+            colorOverride={colorOverride}
+        />
+        <Text style={{ color: themeColor('secondaryText') }}>{' | '}</Text>
+        <ClockIcon color={themeColor('bitcoin')} width={17} height={17} />
+        <Amount
+            sats={satsPending}
+            fixedUnits={units}
+            sensitive={sensitive}
+            color="secondaryText"
+            colorOverride={colorOverride}
+        />
+        {showRate && (
+            <>
+                <Text
+                    style={{
+                        color: colorOverride || themeColor('secondaryText')
+                    }}
+                >
+                    {` | ${getRate(units === 'sats')}`}
+                </Text>
+            </>
+        )}
+    </Row>
+);
+
 @inject('FiatStore', 'UnitsStore', 'SettingsStore')
 @observer
 export default class Conversion extends React.Component<
@@ -77,122 +160,35 @@ export default class Conversion extends React.Component<
 
         if (!fiatEnabled || (!amount && !sats)) return;
 
-        const ConversionDisplay = ({
-            units = 'sats',
-            showRate
-        }: {
-            units: string;
-            showRate: boolean;
-        }) => (
-            <Row align="flex-end">
-                <Amount
-                    sats={satAmount}
-                    fixedUnits={units}
-                    sensitive={sensitive}
-                    color="secondaryText"
-                    colorOverride={colorOverride}
-                />
-                {showRate && (
-                    <>
-                        <Text
-                            style={{
-                                color:
-                                    colorOverride || themeColor('secondaryText')
-                            }}
-                        >
-                            {` | ${getRate(units === 'sats')}`}
-                        </Text>
-                    </>
-                )}
-            </Row>
-        );
-
-        const ConversionPendingDisplay = ({
-            units = 'sats',
-            showRate
-        }: {
-            units: string;
-            showRate: boolean;
-        }) => (
-            <Row align="flex-end">
-                <Amount
-                    sats={satAmount}
-                    fixedUnits={units}
-                    sensitive={sensitive}
-                    color="secondaryText"
-                    colorOverride={colorOverride}
-                />
-                <Text style={{ color: themeColor('secondaryText') }}>
-                    {' | '}
-                </Text>
-                <ClockIcon
-                    color={themeColor('bitcoin')}
-                    width={17}
-                    height={17}
-                />
-                <Amount
-                    sats={satsPending}
-                    fixedUnits={units}
-                    sensitive={sensitive}
-                    color="secondaryText"
-                    colorOverride={colorOverride}
-                />
-                {showRate && (
-                    <>
-                        <Text
-                            style={{
-                                color:
-                                    colorOverride || themeColor('secondaryText')
-                            }}
-                        >
-                            {` | ${getRate(units === 'sats')}`}
-                        </Text>
-                    </>
-                )}
-            </Row>
-        );
-
         // TODO negative is hardcoded to false because we're inconsistent
         // an on-chain debit is a negative number, but a lightning debit isn't
+        const displayUnits = units === 'fiat' ? 'sats' : 'fiat';
         return (
-            <>
-                {units === 'fiat' && (
-                    <TouchableOpacity
-                        onPress={() => this.toggleShowRate()}
-                        disabled={FiatStore?.loading}
-                    >
-                        {satsPending ? (
-                            <ConversionPendingDisplay
-                                units="sats"
-                                showRate={showRate}
-                            />
-                        ) : (
-                            <ConversionDisplay
-                                units="sats"
-                                showRate={showRate}
-                            />
-                        )}
-                    </TouchableOpacity>
+            <TouchableOpacity
+                onPress={this.toggleShowRate}
+                disabled={FiatStore?.loading}
+            >
+                {satsPending ? (
+                    <ConversionPendingDisplay
+                        satAmount={satAmount}
+                        satsPending={satsPending}
+                        units={displayUnits}
+                        showRate={showRate}
+                        sensitive={sensitive}
+                        colorOverride={colorOverride}
+                        getRate={getRate}
+                    />
+                ) : (
+                    <ConversionDisplay
+                        satAmount={satAmount}
+                        units={displayUnits}
+                        showRate={showRate}
+                        sensitive={sensitive}
+                        colorOverride={colorOverride}
+                        getRate={getRate}
+                    />
                 )}
-                {units !== 'fiat' && (
-                    <TouchableOpacity
-                        onPress={() => this.toggleShowRate()}
-                        disabled={FiatStore?.loading}
-                    >
-                        {satsPending ? (
-                            <ConversionPendingDisplay
-                                units="fiat"
-                                showRate={showRate}
-                            />
-                        ) : (
-                            <ConversionDisplay
-                                units="fiat"
-                                showRate={showRate}
-                            />
-                        )}
-                    </TouchableOpacity>
-                )}
-            </>
+            </TouchableOpacity>
         );
     }
 }
