@@ -11,7 +11,6 @@ import {
 import { SearchBar } from '@rneui/themed';
 
 import { inject, observer } from 'mobx-react';
-import moment from 'moment';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Button from '../../components/Button';
@@ -590,11 +589,10 @@ export default class StandalonePosPane extends React.PureComponent<
                     <OrderList
                         orders={orders
                             .slice()
-                            .sort((a, b) =>
-                                moment(a.updated_at).unix() >
-                                moment(b.updated_at).unix()
-                                    ? -1
-                                    : 1
+                            .sort(
+                                (a, b) =>
+                                    (Date.parse(b.updated_at) || 0) -
+                                    (Date.parse(a.updated_at) || 0)
                             )}
                         loading={loading}
                         onRefresh={() => getOrders()}
