@@ -18,12 +18,13 @@ const NWC_HEX64 = /^[0-9a-f]{64}$/;
 interface ValidationOptions {
     requireHttps?: boolean;
     allowPort?: boolean;
+    allowWebSocket?: boolean;
 }
 
 // Convert protocol (if present) to lowercase while preserving the rest of the URL
 // This handles case-insensitive protocol matching (HTTPS:// -> https://)
 const preprocessInput = (input: string): string => {
-    const protocolMatch = input.match(/^https?:\/\//i);
+    const protocolMatch = input.match(/^(https?|wss?):\/\//i);
     if (protocolMatch) {
         return input.replace(protocolMatch[0], protocolMatch[0].toLowerCase());
     }
@@ -35,7 +36,11 @@ const isValidServerAddress = (
     options: ValidationOptions = {}
 ): boolean => {
     try {
-        const urlRegex = options.allowPort
+        const urlRegex = options.allowWebSocket
+            ? options.allowPort
+                ? /^((?:https?|wss?):\/\/)?([^/:]+|\[?[a-fA-F0-9:]+\]?)(:\d+)?(\/.*)?$/
+                : /^((?:https?|wss?):\/\/)?([^/:]+|\[?[a-fA-F0-9:]+\]?)(\/.*)?$/
+            : options.allowPort
             ? /^(https?:\/\/)?([^/:]+|\[?[a-fA-F0-9:]+\]?)(:\d+)?(\/.*)?$/
             : /^(https?:\/\/)?([^/:]+|\[?[a-fA-F0-9:]+\]?)(\/.*)?$/;
 
@@ -50,7 +55,14 @@ const isValidServerAddress = (
 
         if (options.requireHttps) {
             if (protocol && protocol !== 'https://') return false;
-        } else if (protocol && !/^https?:\/\//.test(protocol)) return false;
+        } else if (
+            protocol &&
+            !(options.allowWebSocket
+                ? /^(https?|wss?):\/\//.test(protocol)
+                : /^https?:\/\//.test(protocol))
+        ) {
+            return false;
+        }
 
         if (!HOST_REGEX.test(host)) return false;
 

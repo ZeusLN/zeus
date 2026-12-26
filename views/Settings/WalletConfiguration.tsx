@@ -1836,11 +1836,13 @@ export default class WalletConfiguration extends React.Component<
         const supportsTor =
             implementation !== 'lightning-node-connect' &&
             !isLocalImpl &&
-            implementation !== 'nostr-wallet-connect';
+            implementation !== 'nostr-wallet-connect' &&
+            implementation !== 'lnsocket';
         const supportsCertVerification =
             implementation !== 'lightning-node-connect' &&
             !isLocalImpl &&
-            implementation !== 'nostr-wallet-connect';
+            implementation !== 'nostr-wallet-connect' &&
+            implementation !== 'lnsocket';
 
         // A scan, a clipboard import or the interface dropdown replaces the
         // connection in the form. None is offered on a set-up on-device
@@ -2848,7 +2850,12 @@ export default class WalletConfiguration extends React.Component<
                                                 host: trimmedText,
                                                 hostError:
                                                     !ValidationUtils.isValidServerAddress(
-                                                        trimmedText
+                                                        trimmedText,
+                                                        {
+                                                            allowWebSocket:
+                                                                implementation ===
+                                                                'lnsocket'
+                                                        }
                                                     ),
                                                 saved: false
                                             });
@@ -2858,7 +2865,12 @@ export default class WalletConfiguration extends React.Component<
                                                 this.setState({
                                                     hostError:
                                                         !ValidationUtils.isValidServerAddress(
-                                                            host
+                                                            host,
+                                                            {
+                                                                allowWebSocket:
+                                                                    implementation ===
+                                                                    'lnsocket'
+                                                            }
                                                         )
                                                 });
                                             }
@@ -3814,10 +3826,7 @@ export default class WalletConfiguration extends React.Component<
                                                 !certVerification &&
                                                 !enableTor &&
                                                 !isLocalImpl &&
-                                                implementation !==
-                                                    'lightning-node-connect' &&
-                                                implementation !==
-                                                    'nostr-wallet-connect' &&
+                                                supportsCertVerification &&
                                                 // The cert modal is about TLS
                                                 // trust; a cleartext http host
                                                 // has no cert, so skip straight
@@ -3837,7 +3846,12 @@ export default class WalletConfiguration extends React.Component<
                                             hostError ||
                                             (host &&
                                                 !ValidationUtils.isValidServerAddress(
-                                                    host
+                                                    host,
+                                                    {
+                                                        allowWebSocket:
+                                                            implementation ===
+                                                            'lnsocket'
+                                                    }
                                                 )) ||
                                             portError ||
                                             (port &&
@@ -3911,9 +3925,10 @@ export default class WalletConfiguration extends React.Component<
                             />
                         )}
 
-                        {!saved && certVerification && !enableTor && (
-                            <CertInstallInstructions />
-                        )}
+                        {!saved &&
+                            supportsCertVerification &&
+                            certVerification &&
+                            !enableTor && <CertInstallInstructions />}
 
                         {saved && !active && !newEntry && (
                             <View style={styles.button}>
