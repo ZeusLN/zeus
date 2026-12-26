@@ -21,6 +21,8 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsPaymentLookup: jest.fn(() => true),
         supportsOffersDirectPay: jest.fn(() => true),
         supportsOnchainSendMax: jest.fn(() => true),
+        supportsPaymentTimeout: jest.fn(() => true),
+        supportsCustomFeeLimit: jest.fn(() => true),
         isLNDBased: jest.fn(() => false)
     }
 }));
@@ -72,6 +74,8 @@ const fundPsbt = BackendUtils.fundPsbt as jest.Mock;
 const isLNDBased = BackendUtils.isLNDBased as jest.Mock;
 const supportsOffersDirectPay =
     BackendUtils.supportsOffersDirectPay as jest.Mock;
+const supportsPaymentTimeout = BackendUtils.supportsPaymentTimeout as jest.Mock;
+const supportsCustomFeeLimit = BackendUtils.supportsCustomFeeLimit as jest.Mock;
 
 const offer = 'lno1qgsyxjtl6luzd9t3pr62xr7eemp6awnejusgf6gw45q75vcfqqqqqqq';
 
@@ -109,6 +113,8 @@ describe('TransactionsStore.sendPayment with an offer', () => {
         sendKeysend.mockReset();
         supportsOffersDirectPay.mockReset();
         supportsOffersDirectPay.mockReturnValue(true);
+        supportsPaymentTimeout.mockReturnValue(true);
+        supportsCustomFeeLimit.mockReturnValue(true);
         (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(false);
     });
 
@@ -2526,6 +2532,8 @@ describe('TransactionsStore.sendPaymentSilently', () => {
     beforeEach(() => {
         jest.useFakeTimers();
         payLightningInvoice.mockReset();
+        supportsPaymentTimeout.mockReturnValue(true);
+        supportsCustomFeeLimit.mockReturnValue(true);
     });
 
     afterEach(() => {
@@ -2595,6 +2603,37 @@ describe('TransactionsStore.sendPaymentSilently', () => {
         expect(payLightningInvoice).toHaveBeenLastCalledWith(
             expect.objectContaining({ fee_limit_sat: expected })
         );
+    });
+
+    it('omits timeout_seconds and fee_limit_sat when unsupported', async () => {
+        supportsPaymentTimeout.mockReturnValueOnce(false);
+        supportsCustomFeeLimit.mockReturnValueOnce(false);
+        payLightningInvoice.mockResolvedValueOnce({ status: 'SUCCEEDED' });
+        const store = newStore('nostr-wallet-connect');
+
+        await store.sendPaymentSilently({
+            payment_request: 'lnbcrt1service',
+            fee_limit_sat: 50,
+            timeout_seconds: 30
+        });
+
+        const payload = payLightningInvoice.mock.calls[0][0];
+        expect(payload.fee_limit_sat).toBeUndefined();
+        expect(payload.timeout_seconds).toBeUndefined();
+    });
+
+    it('gates timeout_seconds in sendPayment on supportsPaymentTimeout', () => {
+        supportsPaymentTimeout.mockReturnValueOnce(false);
+        payLightningInvoice.mockReturnValueOnce(deferred().promise);
+        const store = newStore('lndhub');
+
+        store.sendPayment({
+            payment_request: 'lnbcrt1service',
+            timeout_seconds: '30'
+        });
+
+        const payload = payLightningInvoice.mock.calls[0][0];
+        expect(payload.timeout_seconds).toBeUndefined();
     });
 });
 

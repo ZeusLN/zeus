@@ -735,4 +735,7 @@ export default class EmbeddedLND extends LND {
     supportsCashuWallet = () => true;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

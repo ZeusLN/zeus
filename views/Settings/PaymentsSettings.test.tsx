@@ -12,7 +12,8 @@ jest.mock('../../stores/NodeInfoStore', () => ({}));
 jest.mock('../../utils/BackendUtils', () => ({
     isLNDBased: jest.fn(() => true),
     supportsCashuWallet: jest.fn(() => true),
-    supportsCustomFeeLimit: jest.fn(() => true)
+    supportsCustomFeeLimit: jest.fn(() => true),
+    supportsPaymentTimeout: jest.fn(() => true)
 }));
 jest.mock('../../utils/LocaleUtils');
 jest.mock('../../utils/ThemeUtils', () => ({
@@ -110,5 +111,31 @@ describe('PaymentsSettings tap-to-pay limit', () => {
         expect(
             screen.queryByText('views.Settings.Payments.tapToPayLimitExplainer')
         ).toBeNull();
+    });
+});
+
+describe('PaymentsSettings payment timeout', () => {
+    const TIMEOUT_LABEL =
+        'general.lightning - views.Settings.Payments.timeoutSeconds';
+
+    beforeEach(() => {
+        (BackendUtils.supportsPaymentTimeout as jest.Mock).mockReturnValue(
+            true
+        );
+    });
+
+    it('renders when payment timeout is supported', async () => {
+        await renderView({});
+
+        expect(screen.getByText(TIMEOUT_LABEL)).toBeOnTheScreen();
+    });
+
+    it('is hidden when payment timeout is unsupported', async () => {
+        (BackendUtils.supportsPaymentTimeout as jest.Mock).mockReturnValue(
+            false
+        );
+        await renderView({});
+
+        expect(screen.queryByText(TIMEOUT_LABEL)).toBeNull();
     });
 });
