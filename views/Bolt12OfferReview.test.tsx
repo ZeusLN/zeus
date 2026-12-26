@@ -211,8 +211,8 @@ describe('Bolt12OfferReview confirmation', () => {
         expect(TransactionsStore.sendPayment).not.toHaveBeenCalled();
     });
 
-    it.each(['1,000', '0,5', '-1', '.'])(
-        'cannot dispatch with the unusable fee limit %s',
+    it.each(['1,000', '0,5', '-1', '.', '   '])(
+        'cannot dispatch with the unusable fee limit %p',
         async (feeLimitSat) => {
             const { TransactionsStore, navigation } = await renderView({
                 feeLimitSat

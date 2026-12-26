@@ -1264,6 +1264,7 @@ describe('AmountUtils', () => {
 
         it('returns undefined rather than forwarding an unusable value', () => {
             expect(feeLimitSatsToMaxRoutingFeeMsat('abc')).toBeUndefined();
+            expect(feeLimitSatsToMaxRoutingFeeMsat('   ')).toBeUndefined();
             expect(feeLimitSatsToMaxRoutingFeeMsat(NaN)).toBeUndefined();
             expect(feeLimitSatsToMaxRoutingFeeMsat(-5)).toBeUndefined();
             expect(feeLimitSatsToMaxRoutingFeeMsat(Infinity)).toBeUndefined();

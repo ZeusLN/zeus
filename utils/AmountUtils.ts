@@ -418,7 +418,10 @@ export function isWholeSatAmount(sats: string | number): boolean {
 export function feeLimitSatsToMaxRoutingFeeMsat(
     feeLimitSat?: string | number | null
 ): number | undefined {
-    if (feeLimitSat == null || feeLimitSat === '') return undefined;
+    // Number() reads a blank string as 0, which would be a cap of zero
+    if (feeLimitSat == null || String(feeLimitSat).trim() === '') {
+        return undefined;
+    }
     const msats = satsToMillisats(Number(feeLimitSat));
     return Number.isFinite(msats) && msats >= 0 ? msats : undefined;
 }

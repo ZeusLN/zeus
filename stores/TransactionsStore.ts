@@ -11,6 +11,7 @@ import Payment from '../models/Payment';
 
 import SettingsStore from './SettingsStore';
 
+import { feeLimitSatsToMaxRoutingFeeMsat } from '../utils/AmountUtils';
 import BackendUtils from '../utils/BackendUtils';
 import Base64Utils from '../utils/Base64Utils';
 import { sha256Hex } from '../utils/HashingUtils';
@@ -1253,6 +1254,22 @@ export default class TransactionsStore {
             return seq;
         }
 
+        // The limit is the text typed into FeeLimit. Text that is not a
+        // number ('1,000', '0,5') would be sent as NaN: LDK Node and CLN
+        // then apply their own default cap, which can be higher than the
+        // one confirmed, and LND only tries zero-fee routes
+        const hasFeeLimit = fee_limit_sat != null && fee_limit_sat !== '';
+        if (
+            hasFeeLimit &&
+            feeLimitSatsToMaxRoutingFeeMsat(fee_limit_sat) === undefined
+        ) {
+            this.handlePaymentError(
+                new Error(localeString('views.PaymentRequest.invalidFeeLimit')),
+                seq
+            );
+            return seq;
+        }
+
         const data: any = {};
         if (payment_request) {
             data.payment_request = payment_request;
@@ -1285,7 +1302,7 @@ export default class TransactionsStore {
         // multi-path payments
         data.max_parts = max_parts ? max_parts : '1';
 
-        if (fee_limit_sat) {
+        if (hasFeeLimit) {
             data.fee_limit_sat = Number(fee_limit_sat);
         }
 
