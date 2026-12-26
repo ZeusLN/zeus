@@ -1915,6 +1915,66 @@ describe('CashuStore multi-mint payment (payLnInvoiceFromEcash)', () => {
         );
     });
 
+    describe('a stale regular quote in a multi-mint plan', () => {
+        const freshQuote = (overrides: Record<string, any> = {}) => ({
+            id: 'fresh-regular-quote',
+            amount: 1000,
+            fee_reserve: 3,
+            state: 'UNPAID',
+            expiry: 9999999999,
+            unit: 'sat',
+            request: INVOICE,
+            ...overrides
+        });
+
+        it('re-quotes an expired regular quote and melts the new one', async () => {
+            const { store, plan } = await regularPlannedStore();
+            const staleId = plan.meltQuotes[0].meltQuote.id;
+            plan.meltQuotes[0].meltQuote.expiry = 1;
+
+            cdk.createMeltQuote.mockImplementation(async () => freshQuote());
+            cdk.melt.mockResolvedValue(paid(1000, 2));
+            (CashuDevKit.getMintBalance as jest.Mock).mockResolvedValue(10000);
+
+            await store.payLnInvoiceFromEcash({ amount: '1000', plan });
+
+            // Re-quote requested with the plan's mint and invoice, no MPP options
+            const createCalls = cdk.createMeltQuote.mock.calls;
+            const lastCreateCall = createCalls[createCalls.length - 1];
+            expect(lastCreateCall[0]).toBe(plan.meltQuotes[0].mintUrl);
+            expect(lastCreateCall[1]).toBe(INVOICE);
+            expect(lastCreateCall[2]).toBeUndefined();
+
+            // The fresh quote id is what melted, not the stale one
+            expect(cdk.melt).toHaveBeenCalledWith(
+                plan.meltQuotes[0].mintUrl,
+                'fresh-regular-quote'
+            );
+            expect(
+                cdk.melt.mock.calls.some((call) => call[1] === staleId)
+            ).toBe(false);
+        });
+
+        it('refuses when the fresh fee reserve no longer fits the balance', async () => {
+            const { store, plan } = await regularPlannedStore();
+            plan.meltQuotes[0].meltQuote.expiry = 1;
+
+            cdk.createMeltQuote.mockImplementation(async () =>
+                freshQuote({ fee_reserve: 5000 })
+            );
+            (cdk.getMintBalance as jest.Mock).mockResolvedValue(2000);
+
+            await store.payLnInvoiceFromEcash({ amount: '1000', plan });
+
+            expect(cdk.melt).not.toHaveBeenCalled();
+            expect(store.payments ?? []).toHaveLength(0);
+            expect(store.paymentError).toBe(true);
+            expect(store.paymentErrorMsg).toBe(
+                'stores.CashuStore.notEnoughFunds'
+            );
+        });
+    });
+
     // Exits of payLnInvoiceFromEcash that a donation reaches when its
     // getPayReq failed: the plan holds the donation invoice, but no usable
     // amount or quote for it

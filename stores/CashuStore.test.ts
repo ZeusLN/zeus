@@ -4354,6 +4354,205 @@ describe('CashuStore single-mint melt state', () => {
             }
         );
 
+        describe('an expired melt quote', () => {
+            const payingStoreForMelt = () => {
+                const store = payingStore();
+                store.cdkInitialized = true;
+                store.mintUrls = ['https://mint.example.com'];
+                store.syncCDKBalances = jest.fn().mockResolvedValue(undefined);
+                (CashuDevKit.checkMeltQuote as jest.Mock).mockReset();
+                (CashuDevKit.melt as jest.Mock).mockResolvedValue({
+                    state: 'Paid',
+                    amount: 1000,
+                    fee_paid: 2,
+                    preimage: 'preimage-1',
+                    change: []
+                });
+                return store;
+            };
+
+            const futureExpiry = () => Math.floor(Date.now() / 1000) + 3600;
+
+            const planWithExpiry = (
+                expiry: number,
+                payReq: any = { payment_hash: 'hash-1' }
+            ) => {
+                const plan = testPlan(payReq);
+                plan.meltQuote = { ...(plan.meltQuote as any), expiry };
+                return plan;
+            };
+
+            beforeEach(() => {
+                (CashuDevKit.createMeltQuote as jest.Mock).mockReset();
+            });
+
+            it('re-quotes an expired single-mint plan and melts the new quote', async () => {
+                const store = payingStoreForMelt();
+                (CashuDevKit.createMeltQuote as jest.Mock).mockResolvedValue({
+                    id: 'quote-fresh',
+                    amount: 1000,
+                    fee_reserve: 10,
+                    state: 'Unpaid',
+                    expiry: futureExpiry()
+                });
+
+                await store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan: planWithExpiry(1)
+                });
+
+                expect(CashuDevKit.createMeltQuote).toHaveBeenCalledTimes(1);
+                const [mintArg, invoiceArg] = (
+                    CashuDevKit.createMeltQuote as jest.Mock
+                ).mock.calls[0];
+                expect(mintArg).toBe('https://mint.example.com');
+                expect(invoiceArg).toBe('lnbc10n1ptestinvoice');
+                expect((CashuDevKit.melt as jest.Mock).mock.calls[0]).toContain(
+                    'quote-fresh'
+                );
+                expect(store.payments?.[0]?.meltResponse?.quote?.quote).toBe(
+                    'quote-fresh'
+                );
+                expect(store.paymentSuccess).toBe(true);
+            });
+
+            it('refuses when the re-quoted fee reserve no longer fits the balance', async () => {
+                const store = payingStoreForMelt();
+                (CashuDevKit.getMintBalance as jest.Mock).mockResolvedValue(
+                    1005
+                );
+                (CashuDevKit.createMeltQuote as jest.Mock).mockResolvedValue({
+                    id: 'quote-fresh',
+                    amount: 1000,
+                    fee_reserve: 10,
+                    state: 'Unpaid',
+                    expiry: futureExpiry()
+                });
+
+                await store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan: planWithExpiry(1)
+                });
+
+                expect(CashuDevKit.melt).not.toHaveBeenCalled();
+                expect(store.payments ?? []).toHaveLength(0);
+                expect(store.paymentErrorMsg).toBe(
+                    'stores.CashuStore.notEnoughFunds'
+                );
+            });
+
+            it('melts an unexpired quote without requesting a new one', async () => {
+                const store = payingStoreForMelt();
+
+                await store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan: planWithExpiry(9999999999)
+                });
+
+                expect(CashuDevKit.createMeltQuote).not.toHaveBeenCalled();
+                expect((CashuDevKit.melt as jest.Mock).mock.calls[0]).toContain(
+                    'quote-1'
+                );
+                expect(store.payments?.[0]?.meltResponse?.quote?.quote).toBe(
+                    'quote-1'
+                );
+            });
+
+            it('treats a quote within the expiry margin as stale', async () => {
+                const store = payingStoreForMelt();
+                (CashuDevKit.createMeltQuote as jest.Mock).mockResolvedValue({
+                    id: 'quote-fresh',
+                    amount: 1000,
+                    fee_reserve: 10,
+                    state: 'Unpaid',
+                    expiry: futureExpiry()
+                });
+
+                const nowSec = Math.floor(Date.now() / 1000);
+                await store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan: planWithExpiry(nowSec + 3)
+                });
+
+                expect(CashuDevKit.createMeltQuote).toHaveBeenCalledTimes(1);
+            });
+
+            it('does not re-quote when the plan has no expiry', async () => {
+                const store = payingStoreForMelt();
+                const plan = testPlan({ payment_hash: 'hash-1' });
+                plan.meltQuote = { ...(plan.meltQuote as any), expiry: 0 };
+
+                await store.payLnInvoiceFromEcash({ amount: '1000', plan });
+
+                expect(CashuDevKit.createMeltQuote).not.toHaveBeenCalled();
+            });
+
+            it('melts nothing when the re-quote fails', async () => {
+                const store = payingStoreForMelt();
+                (CashuDevKit.createMeltQuote as jest.Mock).mockRejectedValue(
+                    new Error('mint unreachable')
+                );
+
+                await store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan: planWithExpiry(1)
+                });
+
+                expect(CashuDevKit.melt).not.toHaveBeenCalled();
+                expect(store.payments ?? []).toHaveLength(0);
+                expect(store.paymentError).toBe(true);
+            });
+
+            it('a double press does not request two quotes', async () => {
+                const store = payingStoreForMelt();
+                (CashuDevKit.createMeltQuote as jest.Mock).mockResolvedValue({
+                    id: 'quote-fresh',
+                    amount: 1000,
+                    fee_reserve: 10,
+                    state: 'Unpaid',
+                    expiry: futureExpiry()
+                });
+
+                const plan = planWithExpiry(1);
+                const first = store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan
+                });
+                const second = store.payLnInvoiceFromEcash({
+                    amount: '1000',
+                    plan
+                });
+                await Promise.all([first, second]);
+
+                expect(CashuDevKit.createMeltQuote).toHaveBeenCalledTimes(1);
+                expect(CashuDevKit.melt).toHaveBeenCalledTimes(1);
+            });
+
+            it('releases the in-flight guard so a retry succeeds after a failed re-quote', async () => {
+                const store = payingStoreForMelt();
+                (
+                    CashuDevKit.createMeltQuote as jest.Mock
+                ).mockRejectedValueOnce(new Error('mint unreachable'));
+
+                const plan = planWithExpiry(1);
+                await store.payLnInvoiceFromEcash({ amount: '1000', plan });
+                expect(store.paymentError).toBe(true);
+                expect(CashuDevKit.melt).not.toHaveBeenCalled();
+
+                (CashuDevKit.createMeltQuote as jest.Mock).mockResolvedValue({
+                    id: 'quote-fresh',
+                    amount: 1000,
+                    fee_reserve: 10,
+                    state: 'Unpaid',
+                    expiry: futureExpiry()
+                });
+
+                await store.payLnInvoiceFromEcash({ amount: '1000', plan });
+                expect(CashuDevKit.melt).toHaveBeenCalled();
+                expect(store.paymentSuccess).toBe(true);
+            });
+        });
+
         // CDK also throws when it stops waiting while its saga still holds
         // the quote, so reconcile asks the mint before anything is dropped
         describe.each([

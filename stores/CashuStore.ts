@@ -128,6 +128,17 @@ const isMeltQuoteCheckTimeout = (error: any) =>
 // with the mint gone mid-melt it was still waiting after 3 minutes (#5090).
 // Same as the default Lightning payment timeout (timeoutSeconds).
 const MELT_TIMEOUT_MS = 60000;
+const MELT_QUOTE_EXPIRY_MARGIN_SECONDS = 5;
+
+const isMeltQuoteStale = (expiry?: number): boolean => {
+    // A missing expiry is treated as not stale so we don't re-quote
+    // what the mint gave no expiry for.
+    if (!expiry) return false;
+    return (
+        expiry <=
+        Math.floor(Date.now() / 1000) + MELT_QUOTE_EXPIRY_MARGIN_SECONDS
+    );
+};
 const MELT_TIMEOUT = 'MeltTimeout';
 const isMeltTimeout = (error: any) => error?.name === MELT_TIMEOUT;
 
@@ -6028,7 +6039,9 @@ export default class CashuStore {
                 }
                 return;
             }
-            const { payReq, meltQuote, feeEstimate } = plan;
+            const { payReq } = plan;
+            let { meltQuote } = plan;
+            let feeEstimate = plan.feeEstimate;
             const bolt11 = plan.paymentRequest;
 
             if (payReq?.payment_hash) {
@@ -6081,6 +6094,37 @@ export default class CashuStore {
                     });
                 }
                 return;
+            }
+
+            // The stored quote is not refreshed while the review screen
+            // stays open, so a Pay after the mint's quote lifetime fails
+            // with the mint's "Expired quote" error.
+            if (isMeltQuoteStale(meltQuote.expiry)) {
+                try {
+                    const fresh = await this.createMeltQuoteCDK(
+                        mintUrl,
+                        bolt11
+                    );
+                    meltQuote = {
+                        quote: fresh.id,
+                        amount: fresh.amount,
+                        fee_reserve: fresh.fee_reserve,
+                        state: fresh.state as any,
+                        expiry: fresh.expiry,
+                        payment_preimage: fresh.payment_preimage
+                    };
+                    // Re-run the balance check with the new fee reserve.
+                    feeEstimate = meltQuote.fee_reserve;
+                } catch (requoteError) {
+                    if (!isDonationPayment) {
+                        runInAction(() => {
+                            this.paymentError = true;
+                            this.paymentErrorMsg =
+                                cashuErrorForDisplay(requoteError);
+                        });
+                    }
+                    return;
+                }
             }
 
             // Check balance via CDK
@@ -6537,13 +6581,41 @@ export default class CashuStore {
                         // not paid. Quoting before the melt, rather than in
                         // the same native call, leaves the quote id known
                         // when the melt throws.
-                        const quote: CDKMeltQuote = useRegularMelt
-                            ? meltQuote
-                            : await CashuDevKit.createMeltQuote(
-                                  mintUrl,
-                                  paymentRequest,
-                                  { mpp: { amount: partialAmount * 1000 } }
-                              );
+                        let quote: CDKMeltQuote;
+                        if (useRegularMelt) {
+                            if (isMeltQuoteStale(meltQuote.expiry)) {
+                                // The planner fell back to a single
+                                // mint for the whole invoice; re-quote
+                                // it if the stored quote has expired
+                                // (#5815). meltPartial parts already
+                                // quote fresh per part.
+                                quote = await this.createMeltQuoteCDK(
+                                    mintUrl,
+                                    paymentRequest
+                                );
+                                const balance =
+                                    await CashuDevKit.getMintBalance(mintUrl);
+                                const needed =
+                                    Number(quote.amount) +
+                                    Number(quote.fee_reserve);
+                                if (balance < needed) {
+                                    throw new Error(
+                                        this.notEnoughFundsMessage(
+                                            plan.plannerSkips
+                                        )
+                                    );
+                                }
+                            } else {
+                                quote = meltQuote;
+                            }
+                        } else {
+                            quote = await CashuDevKit.createMeltQuote(
+                                mintUrl,
+                                paymentRequest,
+                                { mpp: { amount: partialAmount * 1000 } }
+                            );
+                        }
+
                         // The native side drops MPP options it cannot parse,
                         // and a quote for the whole invoice would pay all of
                         // it from this mint
