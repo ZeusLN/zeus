@@ -306,7 +306,7 @@ const ActivitySummaryModal: React.FC<ActivitySummaryModalProps> = ({
                 <View
                     style={{
                         ...styles.modalView,
-                        backgroundColor: themeColor('overlay')
+                        backgroundColor: themeColor('modalBackground')
                     }}
                 >
                     <ScrollView showsVerticalScrollIndicator={false}>
@@ -379,7 +379,7 @@ const ActivitySummaryModal: React.FC<ActivitySummaryModalProps> = ({
                             {localeString('views.ActivitySummary.sizeRange')}
                         </Text>
                         <View style={styles.rangeRow}>
-                            <View style={styles.rangeInput}>
+                            <View>
                                 <TextInput
                                     value={minAmountInput}
                                     onChangeText={setMinAmountInput}
@@ -389,7 +389,7 @@ const ActivitySummaryModal: React.FC<ActivitySummaryModalProps> = ({
                                     keyboardType="numeric"
                                 />
                             </View>
-                            <View style={styles.rangeInput}>
+                            <View>
                                 <TextInput
                                     value={maxAmountInput}
                                     onChangeText={setMaxAmountInput}
@@ -545,13 +545,12 @@ const styles = StyleSheet.create({
         fontFamily: 'Roboto-Regular',
         fontWeight: '500'
     },
+    // Side by side, each field is too narrow for "Min sats (optional)"
+    // on a phone, so the two inputs stack.
     rangeRow: {
-        flexDirection: 'row',
+        flexDirection: 'column',
         gap: 10,
         marginBottom: 12
-    },
-    rangeInput: {
-        flex: 1
     },
     switchRow: {
         flexDirection: 'row',

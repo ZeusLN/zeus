@@ -546,7 +546,7 @@ export default class Activity extends React.PureComponent<
                             paddingVertical: 10,
                             borderBottomWidth: 0.4,
                             borderBottomColor: themeColor('separator'),
-                            backgroundColor: themeColor('overlay')
+                            backgroundColor: themeColor('modalBackground')
                         }}
                     >
                         <View
