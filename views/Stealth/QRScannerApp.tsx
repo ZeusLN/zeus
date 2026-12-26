@@ -22,6 +22,7 @@ import {
 } from 'react-native-vision-camera';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useStealthTapDetector } from './StealthTapDetector';
+import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
 import { DECOY_APP_NAMES } from '../../utils/StealthModeUtils';
 
 interface QRScannerAppProps {
@@ -66,7 +67,9 @@ const QRScannerApp: React.FC<QRScannerAppProps> = ({
             if (status === 'granted') {
                 setCameraAuthorized(true);
             } else {
-                const result = await Camera.requestCameraPermission();
+                const result = await duringSystemDialog(() =>
+                    Camera.requestCameraPermission()
+                );
                 setCameraAuthorized(result === 'granted');
             }
         })();

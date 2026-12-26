@@ -416,10 +416,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             SettingsStore.loginMethodConfigured() &&
             loginBackground
         ) {
-            // System dialogs (share sheet, SAF save/open pickers) background
-            // the Android activity without the user leaving the app; skip the
-            // lock while one is up (BackgroundLockUtils re-arms it if the
-            // user actually left).
+            // System dialogs (share sheet, SAF save/open pickers, photo
+            // pickers, permission prompts) background the Android activity
+            // without the user leaving the app; skip the lock while one is up
+            // (the 'active' branch below re-arms it if the user actually left).
             if (!shouldSkipBackgroundLock()) {
                 SettingsStore.setLoginStatus(false);
             }
@@ -427,8 +427,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             NostrWalletConnectStore.reset();
         } else if (nextAppState === 'active') {
             // A lock skipped for a system dialog is due after all if the
-            // dialog was up too long. The dialog's flow may only settle
-            // after this event, so it cannot re-arm the lock in time itself.
+            // user was away longer than the dialog's limit. The dialog's
+            // flow settles just before or after this event, so it cannot
+            // re-arm the lock in time itself.
             if (skippedBackgroundLockIsOverdue()) {
                 SettingsStore.setLoginStatus(false);
             }
