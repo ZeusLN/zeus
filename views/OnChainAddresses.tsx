@@ -12,7 +12,6 @@ import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import cloneDeep from 'lodash/cloneDeep';
 // leave as is, do not do tree-shaking
-import { chain } from 'lodash';
 
 import Amount from '../components/Amount';
 import Header from '../components/Header';
@@ -371,23 +370,26 @@ export default class OnChainAddresses extends React.Component<
                 );
             }
 
-            addressGroups = chain(
-                JSON.parse(JSON.stringify(accounts)) as Account[]
-            )
-                .flatMap((account) =>
-                    account.addresses.map((address) => ({ account, address }))
-                )
-                .groupBy(
-                    (t) =>
-                        `${t.account.name};${t.account.address_type};${t.address.is_internal}`
-                )
-                .map((g) => ({
-                    accountName: g[0].account.name,
-                    addressType: g[0].account.address_type,
-                    changeAddresses: g[0].address.is_internal,
-                    addresses: g.map((a) => a.address)
-                }))
-                .value();
+            const grouped = new Map<string, AddressGroup>();
+            for (const account of JSON.parse(
+                JSON.stringify(accounts)
+            ) as Account[]) {
+                for (const address of account.addresses) {
+                    const key = `${account.name};${account.address_type};${address.is_internal}`;
+                    const existing = grouped.get(key);
+                    if (existing) {
+                        existing.addresses.push(address);
+                    } else {
+                        grouped.set(key, {
+                            accountName: account.name,
+                            addressType: account.address_type,
+                            changeAddresses: address.is_internal,
+                            addresses: [address]
+                        });
+                    }
+                }
+            }
+            addressGroups = Array.from(grouped.values());
 
             if (hideZeroBalance) {
                 addressGroups.forEach(
