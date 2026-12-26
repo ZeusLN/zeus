@@ -2,250 +2,260 @@ jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
 }));
-jest.mock('../../stores/Stores', () => ({}));
-jest.mock('react-native-blob-util', () => ({}));
-jest.mock('react-native-randombytes', () => ({
-    randomBytes: (n: number) => jest.requireActual('crypto').randomBytes(n)
-}));
-jest.mock('../../utils/BackendUtils', () => ({
-    __esModule: true,
-    default: {
-        isLNDBased: () => false,
-        supportsOnchainSendMax: () => true,
-        sendCoins: jest.fn()
-    }
+jest.mock('../../stores/Stores');
+jest.mock('../../utils/AddressUtils', () => ({
+    isValidBitcoinAddressForNode: () => true
 }));
 jest.mock('../../utils/LocaleUtils', () => ({
-    localeString: (s: string) => s
+    localeString: (key: string) => key
 }));
-jest.mock('../../utils/UrlUtils', () => ({ __esModule: true, default: {} }));
-jest.mock('../../utils/ThemeUtils', () => ({ themeColor: () => '#000000' }));
-jest.mock('../../utils/AddressUtils', () => ({
-    __esModule: true,
-    default: { isValidBitcoinAddressForNode: () => true }
-}));
-jest.mock('../../components/Screen', () => 'Screen');
-jest.mock('../../components/Header', () => 'Header');
+jest.mock('../../utils/ThemeUtils', () => ({ themeColor: () => '#000' }));
+jest.mock('../../assets/images/SVG/QR.svg', () => 'QR');
 jest.mock('../../components/Amount', () => 'Amount');
-jest.mock('../../components/TextInput', () => 'TextInput');
-jest.mock('../../components/OnchainFeeInput', () => 'OnchainFeeInput');
+jest.mock('../../components/Button', () => {
+    const { Text, TouchableOpacity } = require('react-native');
+    return ({ title, onPress, disabled }: any) => (
+        <TouchableOpacity
+            accessibilityRole="button"
+            onPress={onPress}
+            disabled={disabled}
+        >
+            <Text>{title}</Text>
+        </TouchableOpacity>
+    );
+});
+jest.mock('../../components/Header', () => 'Header');
+jest.mock('../../components/KeyValue', () => 'KeyValue');
+jest.mock('../../components/OnchainFeeInput', () => {
+    const { TextInput } = require('react-native');
+    return ({ fee, onChangeFee }: any) => (
+        <TextInput testID="fee" value={fee} onChangeText={onChangeFee} />
+    );
+});
+jest.mock(
+    '../../components/OnchainSendInFlightNotice',
+    () => 'OnchainSendInFlightNotice'
+);
+jest.mock('../../components/Screen', () => {
+    const { View } = require('react-native');
+    return ({ children }: any) => <View>{children}</View>;
+});
 jest.mock('../../components/SuccessErrorMessage', () => ({
     WarningMessage: 'WarningMessage'
 }));
-jest.mock('../../components/OnchainSendInFlightNotice', () => {
-    const { Text } = require('react-native');
-    return ({ TransactionsStore }: any) =>
-        TransactionsStore.onchainSendInFlight ? (
-            <Text>OnchainSendInFlightNotice</Text>
-        ) : null;
-});
-// ignores `disabled` so a test can press as a tap landing in the same
-// frame the guard was taken would; the prop is checked on its own
-const mockButtonProps: { current: any } = { current: null };
-jest.mock('../../components/Button', () => {
-    const { Pressable, Text } = require('react-native');
-    return (props: any) => {
-        mockButtonProps.current = props;
-        return (
-            <Pressable onPress={props.onPress}>
-                <Text>{props.title}</Text>
-            </Pressable>
-        );
-    };
-});
+jest.mock('../../components/SwipeButton', () => 'SwipeButton');
+jest.mock('../../components/Text', () => require('react-native').Text);
+jest.mock('../../components/TextInput', () => 'TextInput');
 
 import * as React from 'react';
-import { fireEvent, render, screen } from '@testing-library/react-native';
-
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Sweep from './Sweep';
-import TransactionsStore from '../../stores/TransactionsStore';
-import BackendUtils from '../../utils/BackendUtils';
+import VerifyOnChain from '../VerifyOnChain';
 
-const sendCoins = BackendUtils.sendCoins as jest.Mock;
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+const DESTINATION = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
 
-const newStore = () =>
-    new TransactionsStore(
-        { implementation: 'lnd', settings: {} } as any,
-        { nodeInfo: { currentBlockHeight: 800000 } } as any,
-        { resetOpenChannel: jest.fn() } as any,
-        { getCombinedBalance: jest.fn() } as any,
-        {} as any
-    );
+const hosts = (type: string) =>
+    screen.container.queryAll((n: any) => n.type === type);
 
-const focusListeners: Array<() => void> = [];
-const removeFocusListener = jest.fn();
-const navigation = {
-    navigate: jest.fn(),
-    addListener: jest.fn((event: string, listener: () => void) => {
-        if (event === 'focus') focusListeners.push(listener);
-        return removeFocusListener;
-    })
-};
-const focus = () => focusListeners.forEach((listener) => listener());
-
-const renderSweep = (
-    store: TransactionsStore,
-    { implementation = 'lnd', confirmedBlockchainBalance = 100000 } = {}
-) =>
-    render(
+const renderSweep = async (
+    implementation = 'lnd',
+    fee?: string,
+    balances = { confirmed: 1500000, unconfirmed: 250000 }
+) => {
+    const navigation = { navigate: jest.fn() };
+    await render(
         <Sweep
             {...({
                 navigation,
-                route: { params: { destination: 'bc1qdestination' } },
-                TransactionsStore: store,
-                SettingsStore: { implementation },
+                route: { params: { destination: DESTINATION } },
                 BalanceStore: {
-                    confirmedBlockchainBalance,
-                    unconfirmedBlockchainBalance: 0
-                }
+                    confirmedBlockchainBalance: balances.confirmed,
+                    unconfirmedBlockchainBalance: balances.unconfirmed
+                },
+                SettingsStore: { implementation },
+                InvoicesStore: {},
+                ModalStore: {}
             } as any)}
         />
     );
+    if (fee !== undefined) {
+        await fireEvent.changeText(screen.getByTestId('fee'), fee);
+    }
+    await fireEvent.press(screen.getByText('general.proceed'));
+    return navigation;
+};
 
-const pressSend = () =>
-    fireEvent.press(screen.getByText('views.Send.sendCoins'));
+// renders VerifyOnChain with the params Sweep navigated to it with
+const renderVerifyOnChain = async (implementation: string, params: any) => {
+    const TransactionsStore = {
+        sendCoins: jest.fn(),
+        onchainSendInFlight: false
+    };
+    const navigation = {
+        navigate: jest.fn(),
+        addListener: jest.fn(() => jest.fn())
+    };
+    await render(
+        <VerifyOnChain
+            {...({
+                navigation,
+                route: { name: 'VerifyOnChain', params },
+                TransactionsStore,
+                SettingsStore: {
+                    implementation,
+                    getSettings: async () => ({
+                        payments: { slideToPayThreshold: 10000 }
+                    })
+                },
+                UnitsStore: {}
+            } as any)}
+        />
+    );
+    return { TransactionsStore, navigation };
+};
 
 describe('Sweep', () => {
-    beforeEach(() => {
-        sendCoins.mockReset();
-        navigation.navigate.mockReset();
-        removeFocusListener.mockReset();
-        focusListeners.length = 0;
-        mockButtonProps.current = null;
-    });
+    it('confirms on VerifyOnChain with the whole balance, destination and fee rate', async () => {
+        const navigation = await renderSweep();
 
-    it('sweeps with send_all on LND', async () => {
-        sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore());
-
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledWith({
-            addr: 'bc1qdestination',
-            sat_per_vbyte: '2',
-            send_all: true,
-            spend_unconfirmed: true
-        });
-        expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
-    });
-
-    it("sweeps with amount 'all' on CLN", async () => {
-        sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore(), { implementation: 'cln-rest' });
-
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledWith({
-            addr: 'bc1qdestination',
-            sat_per_vbyte: '2',
-            amount: 'all',
-            spend_unconfirmed: true
-        });
-    });
-
-    it('sends once when Send Coins is pressed twice', async () => {
-        sendCoins.mockReturnValue(new Promise(() => undefined));
-        await renderSweep(newStore());
-
-        await pressSend();
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledTimes(1);
         expect(navigation.navigate).toHaveBeenCalledTimes(1);
+        expect(navigation.navigate).toHaveBeenCalledWith('VerifyOnChain', {
+            destination: DESTINATION,
+            fee: '2',
+            satAmount: '1750000',
+            fundMax: true
+        });
     });
 
-    // a local node can answer before SendingOnChain covers the screen; a
-    // second send_all would fail on the spent wallet and replace the success
-    it('sends once when the first sweep answers before the second press', async () => {
-        sendCoins.mockResolvedValueOnce({ txid: 'txid1' });
-        sendCoins.mockRejectedValueOnce(new Error('insufficient funds'));
-        const store = newStore();
-        await renderSweep(store);
+    it('quotes only the confirmed balance on CLNRest', async () => {
+        const navigation = await renderSweep('cln-rest');
 
-        await pressSend();
-        await flush();
-        expect(store.onchainSendInFlight).toBe(false);
-        await pressSend();
-        await flush();
-
-        expect(sendCoins).toHaveBeenCalledTimes(1);
-        expect(store.publishSuccess).toBe(true);
-        expect(store.error).toBe(false);
-    });
-
-    it('sweeps again after coming back to the screen (Try Again)', async () => {
-        sendCoins.mockRejectedValueOnce(new Error('insufficient funds'));
-        sendCoins.mockResolvedValueOnce({ txid: 'txid2' });
-        const store = newStore();
-        await renderSweep(store);
-
-        await pressSend();
-        await flush();
-        expect(store.error).toBe(true);
-
-        focus();
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledTimes(2);
-    });
-
-    it('disables Send Coins and explains why while a send is in flight', async () => {
-        const store = newStore();
-        store.onchainSendInFlight = true;
-        await renderSweep(store);
-
-        expect(mockButtonProps.current.disabled).toBe(true);
-        expect(screen.getByText('OnchainSendInFlightNotice')).toBeTruthy();
-    });
-
-    it('enables Send Coins when no send is in flight', async () => {
-        await renderSweep(newStore());
-
-        expect(mockButtonProps.current.disabled).toBe(false);
-        expect(screen.queryByText('OnchainSendInFlightNotice')).toBeNull();
-    });
-
-    // Android back leaves SendingOnChain while a send is loading, and a
-    // wallet switch keeps the store's guard. A sweep started then would be
-    // refused by the store and land on a blank SendingOnChain, or on the
-    // earlier send's outcome shown as the sweep's
-    it('stays on the screen while an earlier send is in flight', async () => {
-        let resolveEarlier: (value: any) => void = () => undefined;
-        sendCoins.mockReturnValueOnce(
-            new Promise((resolve) => (resolveEarlier = resolve))
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'VerifyOnChain',
+            expect.objectContaining({ satAmount: '1500000' })
         );
-        const store = newStore();
-        store.sendCoins({
-            addr: 'bc1qearlier',
-            amount: '5000',
-            sat_per_vbyte: '2',
-            account: 'default'
-        } as any);
-        store.reset();
-        await renderSweep(store);
-
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledTimes(1);
-        expect(navigation.navigate).not.toHaveBeenCalled();
-
-        // the earlier send settles and the screen can sweep
-        resolveEarlier({ txid: 'txid-earlier' });
-        await flush();
-        sendCoins.mockReturnValueOnce(new Promise(() => undefined));
-        await pressSend();
-
-        expect(sendCoins).toHaveBeenCalledTimes(2);
-        expect(sendCoins.mock.calls[1][0].addr).toBe('bc1qdestination');
-        expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
     });
 
-    it('removes the focus listener on unmount', async () => {
-        const { unmount } = await renderSweep(newStore());
+    // CLN's withdraw spends confirmed outputs only
+    it('does not offer to proceed on CLNRest while the whole balance is unconfirmed', async () => {
+        const navigation = await renderSweep('cln-rest', undefined, {
+            confirmed: 0,
+            unconfirmed: 250000
+        });
 
-        await unmount();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        // the balance is not missing, so no "no on-chain balance" warning
+        expect(hosts('WarningMessage')).toHaveLength(0);
+    });
 
-        expect(removeFocusListener).toHaveBeenCalledTimes(1);
+    it('sweeps a balance that is all unconfirmed on LND', async () => {
+        const navigation = await renderSweep('lnd', undefined, {
+            confirmed: 0,
+            unconfirmed: 250000
+        });
+
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'VerifyOnChain',
+            expect.objectContaining({ satAmount: '250000' })
+        );
+    });
+
+    it.each(['lnd', 'cln-rest'])(
+        'does not offer to proceed with no balance (%s)',
+        async (implementation) => {
+            const navigation = await renderSweep(implementation, undefined, {
+                confirmed: 0,
+                unconfirmed: 0
+            });
+
+            expect(navigation.navigate).not.toHaveBeenCalled();
+            expect(hosts('WarningMessage')).toHaveLength(1);
+        }
+    );
+
+    it.each(['', '0', '-1', 'abc', '2001', '2.5', '1e3', '0x10', ' 2'])(
+        'does not offer to proceed at a fee rate of %p',
+        async (fee) => {
+            const navigation = await renderSweep('lnd', fee);
+
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
+
+    it('passes on a fee rate typed into the fee field', async () => {
+        const navigation = await renderSweep('lnd', '15');
+
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'VerifyOnChain',
+            expect.objectContaining({ fee: '15' })
+        );
+    });
+
+    it('shows the swept balance, destination and fee rate on VerifyOnChain', async () => {
+        const sweepNavigation = await renderSweep();
+        await renderVerifyOnChain(
+            'lnd',
+            sweepNavigation.navigate.mock.calls[0][1]
+        );
+
+        const keyValue = (key: string) =>
+            hosts('KeyValue').find((n: any) => n.props.keyValue === key)!.props
+                .value;
+        expect(
+            hosts('Amount').find((n: any) => n.props.jumboText)!.props.sats
+        ).toBe('1750000');
+        expect(keyValue('general.destination')).toBe(DESTINATION);
+        expect(keyValue('views.Send.feeSatsVbyte')).toBe('2');
+    });
+
+    it.each([
+        ['lnd', { send_all: true }],
+        ['cln-rest', { amount: 'all' }]
+    ])(
+        'sends the whole balance once confirmed on VerifyOnChain (%s)',
+        async (implementation, sendAll) => {
+            const sweepNavigation = await renderSweep(implementation);
+            const { TransactionsStore, navigation } = await renderVerifyOnChain(
+                implementation,
+                sweepNavigation.navigate.mock.calls[0][1]
+            );
+
+            expect(TransactionsStore.sendCoins).not.toHaveBeenCalled();
+            // the balance is above the slide to pay threshold
+            await act(async () => {
+                hosts('SwipeButton')[0].props.onSwipeSuccess();
+            });
+
+            // the request Sweep sent itself before it confirmed on
+            // VerifyOnChain; the backends drop the account and
+            // additional_outputs keys VerifyOnChain adds, which are undefined
+            expect(TransactionsStore.sendCoins).toHaveBeenCalledTimes(1);
+            expect(TransactionsStore.sendCoins).toHaveBeenCalledWith({
+                addr: DESTINATION,
+                sat_per_vbyte: '2',
+                spend_unconfirmed: true,
+                ...sendAll
+            });
+            expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+        }
+    );
+
+    it('sends from the button on VerifyOnChain below the slide to pay threshold', async () => {
+        const sweepNavigation = await renderSweep('lnd', undefined, {
+            confirmed: 9999,
+            unconfirmed: 0
+        });
+        const { TransactionsStore } = await renderVerifyOnChain(
+            'lnd',
+            sweepNavigation.navigate.mock.calls[0][1]
+        );
+
+        expect(hosts('SwipeButton')).toHaveLength(0);
+        await fireEvent.press(screen.getByText('views.Send.sendCoins'));
+
+        expect(TransactionsStore.sendCoins).toHaveBeenCalledTimes(1);
+        expect(TransactionsStore.sendCoins).toHaveBeenCalledWith(
+            expect.objectContaining({ addr: DESTINATION, send_all: true })
+        );
     });
 });
