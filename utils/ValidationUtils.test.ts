@@ -864,3 +864,37 @@ describe('isValidNwcServiceRelayUrl', () => {
         }
     });
 });
+
+describe('isValidServerAddress with allowWebSocket', () => {
+    it('rejects ws:// and wss:// by default', () => {
+        expect(
+            ValidationUtils.isValidServerAddress('wss://node.example.com')
+        ).toBe(false);
+        expect(ValidationUtils.isValidServerAddress('ws://127.0.0.1')).toBe(
+            false
+        );
+    });
+
+    it('accepts ws:// and wss:// when allowWebSocket is enabled', () => {
+        expect(
+            ValidationUtils.isValidServerAddress('wss://node.example.com', {
+                allowWebSocket: true
+            })
+        ).toBe(true);
+        expect(
+            ValidationUtils.isValidServerAddress('WSS://node.example.com', {
+                allowWebSocket: true
+            })
+        ).toBe(true);
+        expect(
+            ValidationUtils.isValidServerAddress('ws://127.0.0.1', {
+                allowWebSocket: true
+            })
+        ).toBe(true);
+        expect(
+            ValidationUtils.isValidServerAddress('node.example.com', {
+                allowWebSocket: true
+            })
+        ).toBe(true);
+    });
+});

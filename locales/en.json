@@ -368,6 +368,7 @@
     "views.Settings.AddEditNode.serverAddress": "Server address",
     "views.Settings.AddEditNode.accessKey": "Access Key",
     "views.Settings.AddEditNode.restPort": "REST Port",
+    "views.Settings.AddEditNode.port": "Port",
     "views.Settings.AddEditNode.macaroon": "Macaroon (Hex format)",
     "views.Settings.AddEditNode.rune": "Rune",
     "views.Settings.AddEditNode.certificateVerification": "Certificate Verification",

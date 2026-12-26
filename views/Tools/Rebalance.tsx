@@ -621,6 +621,7 @@ export default class Rebalance extends React.Component<
         try {
             switch (implementation) {
                 case 'cln-rest':
+                case 'lnsocket':
                     return this.executeClnRestRebalance(invoiceData);
 
                 default:
@@ -854,7 +855,9 @@ export default class Rebalance extends React.Component<
 
     private handlePaymentResult = (result: PaymentResult) => {
         const { SettingsStore } = this.props;
-        const isClnRest = SettingsStore.implementation === 'cln-rest';
+        const isClnRest =
+            SettingsStore.implementation === 'cln-rest' ||
+            SettingsStore.implementation === 'lnsocket';
         const isLNC = SettingsStore.implementation === 'lightning-node-connect';
 
         if (isClnRest) {
@@ -1513,7 +1516,11 @@ export default class Rebalance extends React.Component<
 
         let paymentRoute = null;
 
-        if (paymentData && SettingsStore.implementation !== 'cln-rest') {
+        if (
+            paymentData &&
+            SettingsStore.implementation !== 'cln-rest' &&
+            SettingsStore.implementation !== 'lnsocket'
+        ) {
             paymentRoute = paymentData.route || paymentData.payment_route;
 
             if (!paymentRoute && paymentData.route_details) {

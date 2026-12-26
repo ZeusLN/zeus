@@ -921,7 +921,9 @@ export default class OpenChannel extends React.Component<
                                                                     newValue,
                                                                 local_funding_amount:
                                                                     implementation ===
-                                                                    'cln-rest'
+                                                                        'cln-rest' ||
+                                                                    implementation ===
+                                                                        'lnsocket'
                                                                         ? 'all'
                                                                         : '',
                                                                 satAmount: ''

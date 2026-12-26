@@ -7,7 +7,8 @@ const NODE_NAMES: Partial<Record<Implementations, string>> = {
     'embedded-lnd': 'LND',
     lnd: 'LND',
     'lightning-node-connect': 'LND',
-    'cln-rest': 'Core Lightning'
+    'cln-rest': 'Core Lightning',
+    lnsocket: 'Core Lightning'
 };
 
 export interface ClientInfo {

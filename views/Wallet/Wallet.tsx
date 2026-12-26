@@ -1485,6 +1485,41 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 if (connecting) setConnectingStatus(false);
                 return;
             }
+        } else if (implementation === 'lnsocket') {
+            try {
+                const connected =
+                    !connecting && (await BackendUtils.isConnected());
+                if (!isCurrent()) return;
+                if (!connected) {
+                    await BackendUtils.initLNSocket();
+                    const didConnect = await BackendUtils.connect();
+                    if (!isCurrent()) return;
+                    if (!didConnect) {
+                        throw new Error('LNSocket connection failed');
+                    }
+                }
+
+                await NodeInfoStore.getNodeInfo();
+                if (!isCurrent()) return;
+                if (BackendUtils.supportsAccounts()) {
+                    await UTXOsStore.listAccounts();
+                    if (!isCurrent()) return;
+                }
+                await BalanceStore.getCombinedBalance();
+                if (!isCurrent()) return;
+                if (BackendUtils.supportsChannelManagement()) {
+                    await ChannelsStore.getChannels();
+                    if (!isCurrent()) return;
+                }
+            } catch (connectionError) {
+                if (!isCurrent()) return;
+                console.log('LNSocket connection failed:', connectionError);
+                if (connecting) {
+                    NodeInfoStore.handleGetNodeInfoError();
+                    setConnectingStatus(false);
+                }
+                return;
+            }
         } else if (implementation === 'nostr-wallet-connect') {
             let error;
             if (connecting) {
@@ -1782,6 +1817,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         const dataAvailable =
             implementation === 'lndhub' ||
+            implementation === 'lnsocket' ||
             implementation === 'nostr-wallet-connect' ||
             nodeInfo.version;
 

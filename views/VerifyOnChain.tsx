@@ -197,7 +197,10 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         if (utxos && utxos.length > 0) request.utxos = utxos;
 
         if (fundMax) {
-            if (SettingsStore.implementation === 'cln-rest') {
+            if (
+                SettingsStore.implementation === 'cln-rest' ||
+                SettingsStore.implementation === 'lnsocket'
+            ) {
                 request.amount = 'all';
             } else {
                 if (request.amount) delete request.amount;

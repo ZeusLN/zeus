@@ -585,6 +585,36 @@ const handleAnything = async (
         // not a JSON object: there is nothing to open
         if (isClipboardValue) return false;
         throw new Error(localeString('utils.handleAnything.notValid'));
+    } else if (
+        value.includes('clncommando://') ||
+        value.includes('commando://') ||
+        value.includes('lnsocket://')
+    ) {
+        if (isClipboardValue) return true;
+        const { pubkey, host, port, rune, implementation } =
+            ConnectionFormatUtils.processLNSocketConnectUrl(value);
+
+        if (pubkey && host && rune) {
+            return [
+                'WalletConfiguration',
+                {
+                    node: {
+                        pubkey,
+                        host,
+                        port,
+                        rune,
+                        implementation
+                    },
+                    newEntry: true,
+                    isValid: true
+                }
+            ];
+        } else {
+            Alert.alert(
+                localeString('general.error'),
+                localeString('utils.handleAnything.notValid')
+            );
+        }
     } else if (value.includes('clnrest://') || value.includes('clnrest+')) {
         if (isClipboardValue) return true;
         const { host, port, rune, implementation, enableTor } =
