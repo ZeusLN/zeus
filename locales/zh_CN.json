@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "发票请求已被拒绝",
     "error.ldk.blindedPathCreationFailed": "无法创建盲支付路径",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "无效的 Macaroon 认证凭证。请确认您输入的 Macaroon 是否为该节点的正确凭证。",
     "error.invalidResponse": "从服务器接收到无效的响应数据",
     "error.paymentFailed": "支付失败",
