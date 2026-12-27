@@ -26,7 +26,7 @@ describe('PendingAnimation', () => {
         jest.restoreAllMocks();
     });
 
-    it('plays a looping Lottie animation at 40% of window width', async () => {
+    it('plays a looping Lottie animation bounded by width and height', async () => {
         jest.spyOn(
             AccessibilityInfo,
             'isReduceMotionEnabled'
@@ -38,7 +38,8 @@ describe('PendingAnimation', () => {
             expect(mockPlay).toHaveBeenCalledTimes(1);
         });
         const lotties = ofType('LottieView');
-        const expected = Dimensions.get('window').width * 0.4;
+        const { width, height } = Dimensions.get('window');
+        const expected = Math.min(width * 0.4, height * 0.2);
         expect(lotties).toHaveLength(1);
         expect(lotties[0].props.loop).toBe(true);
         expect(lotties[0].props.style).toEqual({

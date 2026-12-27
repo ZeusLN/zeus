@@ -9,7 +9,7 @@ jest.mock('lottie-react-native', () => {
 });
 
 import * as React from 'react';
-import { AccessibilityInfo } from 'react-native';
+import { AccessibilityInfo, Dimensions } from 'react-native';
 import { act, render, screen, waitFor } from '@testing-library/react-native';
 import PaymentStatusAnimation from './PaymentStatusAnimation';
 
@@ -174,5 +174,65 @@ describe('PaymentStatusAnimation', () => {
 
         expect(ofType('FallbackSvg')).toHaveLength(1);
         expect(mockPlay).not.toHaveBeenCalled();
+    });
+
+    it('uses 40% of window width on tall portrait viewports', async () => {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({
+            width: 412,
+            height: 915,
+            scale: 2.625,
+            fontScale: 1
+        });
+        jest.spyOn(
+            AccessibilityInfo,
+            'isReduceMotionEnabled'
+        ).mockResolvedValue(false);
+
+        await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={false}
+            />
+        );
+
+        await waitFor(() => {
+            expect(mockPlay).toHaveBeenCalledTimes(1);
+        });
+        const expected = 412 * 0.4;
+        expect(ofType('LottieView')[0].props.style).toEqual({
+            width: expected,
+            height: expected
+        });
+    });
+
+    it('caps default size at 20% of window height on landscape viewports', async () => {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({
+            width: 844,
+            height: 390,
+            scale: 3,
+            fontScale: 1
+        });
+        jest.spyOn(
+            AccessibilityInfo,
+            'isReduceMotionEnabled'
+        ).mockResolvedValue(true);
+
+        await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={false}
+            />
+        );
+
+        await waitFor(() => {
+            expect(ofType('FallbackSvg')).toHaveLength(1);
+        });
+        const expected = 390 * 0.2;
+        expect(ofType('FallbackSvg')[0].props).toMatchObject({
+            width: expected,
+            height: expected
+        });
     });
 });

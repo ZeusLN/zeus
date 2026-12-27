@@ -16,7 +16,8 @@ function PaymentStatusAnimation({
     size
 }: PaymentStatusAnimationProps) {
     const windowSize = Dimensions.get('window');
-    const dimension = size ?? windowSize.width * 0.4;
+    const dimension =
+        size ?? Math.min(windowSize.width * 0.4, windowSize.height * 0.2);
     const animationRef = useRef<Lottie>(null);
     const [reduceMotion, setReduceMotion] = useState(false);
 
