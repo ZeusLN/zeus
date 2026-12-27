@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "No hay fondos suficientes para cubrir el pago",
     "stores.CashuStore.noAmountInvoiceNotSupported": "Esta factura no tiene importe, por lo que no se puede pagar con efectivo electrónico. Páguela con su saldo de Lightning o solicite una factura con un importe fijo.",
     "stores.CashuStore.notEnoughFundsSelfSend": "No hay fondos suficientes para cubrir el pago. No se pudo usar {{mintName}} porque es el destino de esta factura; seleccione otra moneda para cubrir la diferencia.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "El pago a varias Mints falló: {{mintName}} exigió una comisión más alta al momento de fundir la moneda de la que había cotizado ({{provided}} proporcionado, {{needed}} necesario). Recargue {{mintName}}, seleccione otro Mint o reduzca el monto.",
     "stores.CashuStore.noMeltQuoteAvailable": "No hay cotización de fusión disponible",
     "stores.CashuStore.noPaymentRequestAvailable": "No hay solicitudes de pago disponibles",
