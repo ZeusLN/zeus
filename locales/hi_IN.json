@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Invoice request was rejected",
     "error.ldk.blindedPathCreationFailed": "Failed to create blinded payment path",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "अमान्य मैकरून। कृपया जांचें कि आपने इस नोड के लिए सही मैकरून दर्ज किया है।",
     "error.invalidResponse": "सर्वर से अमान्य प्रतिक्रिया डेटा प्राप्त हुआ",
     "error.paymentFailed": "Payment failed",
