@@ -1,11 +1,12 @@
 import React, { useEffect, useRef } from 'react';
 import { Dimensions } from 'react-native';
 import Lottie from 'lottie-react-native';
+import { getSuccessAnimationSize } from '../utils/PaymentSuccessLayoutUtils';
 
 const success = require('../assets/images/Lottie/payment-sent-bounce.json');
 
 function SuccessAnimation() {
-    const windowSize = Dimensions.get('window');
+    const size = getSuccessAnimationSize(Dimensions.get('window'));
 
     const animationRef = useRef<Lottie>(null);
 
@@ -25,8 +26,8 @@ function SuccessAnimation() {
             loop={false}
             resizeMode="contain"
             style={{
-                width: windowSize.width * 0.4,
-                height: windowSize.width * 0.4
+                width: size,
+                height: size
             }}
         />
     );

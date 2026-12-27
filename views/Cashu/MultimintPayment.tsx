@@ -9,6 +9,7 @@ import {
     BackHandler,
     NativeEventSubscription
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { inject, observer } from 'mobx-react';
 import { Route } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -37,6 +38,10 @@ import {
     loadDonationLnurl
 } from '../../utils/DonationUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    getSuccessWordmarkHeight,
+    getSuccessWordmarkTopSpacing
+} from '../../utils/PaymentSuccessLayoutUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
 import Storage from '../../storage';
@@ -604,16 +609,18 @@ export default class MultimintPayment extends React.Component<
 
                 {isComplete && !hasError ? (
                     <>
-                        <View
-                            style={{
-                                ...sendingStyles.content,
-                                paddingTop: windowSize.height * 0.05
-                            }}
+                        <SafeAreaView
+                            edges={['top']}
+                            style={sendingStyles.content}
                         >
                             <Wordmark
-                                height={windowSize.width * 0.25}
+                                height={getSuccessWordmarkHeight(windowSize)}
                                 width={windowSize.width}
                                 fill={themeColor('highlight')}
+                                style={{
+                                    marginTop:
+                                        getSuccessWordmarkTopSpacing(windowSize)
+                                }}
                             />
                             <PaymentSuccessView
                                 paymentAmount={paymentAmount}
@@ -621,7 +628,7 @@ export default class MultimintPayment extends React.Component<
                                 paymentDuration={CashuStore?.paymentDuration}
                             />
                             {this.renderMintIcons()}
-                        </View>
+                        </SafeAreaView>
                     </>
                 ) : (
                     <View style={styles.container}>
@@ -854,7 +861,8 @@ const styles = StyleSheet.create({
     mintIconsContainer: {
         flexDirection: 'row',
         alignItems: 'center',
-        marginTop: 8
+        marginTop: 8,
+        marginBottom: 8
     },
     mintIconWrapperLarge: {
         width: 42,

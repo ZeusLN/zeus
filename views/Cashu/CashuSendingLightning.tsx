@@ -30,6 +30,10 @@ import LnurlPayStore from '../../stores/LnurlPayStore';
 
 import ContactUtils from '../../utils/ContactUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    getSuccessWordmarkHeight,
+    getSuccessWordmarkTopSpacing
+} from '../../utils/PaymentSuccessLayoutUtils';
 import { runWhenIdle } from '../../utils/SchedulingUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
@@ -39,7 +43,6 @@ import Storage from '../../storage';
 import Clock from '../../assets/images/SVG/Clock.svg';
 import Wordmark from '../../assets/images/SVG/wordmark-black.svg';
 
-import Header from '../../components/Header';
 import PaymentDetailsSheet from '../../components/PaymentDetailsSheet';
 
 interface CashuSendingLightningProps {
@@ -338,7 +341,6 @@ export default class CashuSendingLightning extends React.Component<
 
         return (
             <Screen>
-                {!loading && <Header />}
                 <DonationInfoModal
                     isOpen={this.state.showDonationInfo}
                     onClose={() => this.setState({ showDonationInfo: false })}
@@ -357,17 +359,23 @@ export default class CashuSendingLightning extends React.Component<
                 )}
                 {!loading && (
                     <>
-                        <View
-                            style={{
-                                ...sendingStyles.content,
-                                paddingTop: windowSize.height * 0.05
-                            }}
+                        <SafeAreaView
+                            edges={['top']}
+                            style={sendingStyles.content}
                         >
                             {!paymentError && (
                                 <Wordmark
-                                    height={windowSize.width * 0.25}
+                                    height={getSuccessWordmarkHeight(
+                                        windowSize
+                                    )}
                                     width={windowSize.width}
                                     fill={themeColor('highlight')}
+                                    style={{
+                                        marginTop:
+                                            getSuccessWordmarkTopSpacing(
+                                                windowSize
+                                            )
+                                    }}
                                 />
                             )}
                             {!paymentError && !inTransit && (
@@ -380,6 +388,8 @@ export default class CashuSendingLightning extends React.Component<
                             {inTransit && (
                                 <View
                                     style={{
+                                        flex: 1,
+                                        justifyContent: 'center',
                                         padding: 20,
                                         marginTop: 10,
                                         marginBottom: 10,
@@ -422,7 +432,12 @@ export default class CashuSendingLightning extends React.Component<
                                 // LUD-10 aes success actions
                                 (LnurlPayStore.successAction.tag !== 'aes' ||
                                     !!paymentPreimage) && (
-                                    <View style={{ width: '90%' }}>
+                                    <View
+                                        style={{
+                                            width: '90%',
+                                            marginBottom: 8
+                                        }}
+                                    >
                                         <LnurlPaySuccess
                                             color="white"
                                             domain={LnurlPayStore.domain}
@@ -435,7 +450,7 @@ export default class CashuSendingLightning extends React.Component<
                                         />
                                     </View>
                                 )}
-                        </View>
+                        </SafeAreaView>
 
                         {!!success && !paymentError && !paymentErrorMsg && (
                             <PaymentDetailsSheet
