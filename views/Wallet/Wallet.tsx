@@ -34,7 +34,7 @@ import StandalonePosPane from './StandalonePosPane';
 import StandalonePosKeypadPane from './StandalonePosKeypadPane';
 
 import Button from '../../components/Button';
-import LayerBalances from '../../components/LayerBalances';
+import RecentActivityPreview from '../../components/RecentActivityPreview';
 import LoadingColumns from '../../components/LoadingColumns';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import Screen from '../../components/Screen';
@@ -99,6 +99,7 @@ import Storage from '../../storage';
 import { autoPurgeLegacyKeychain } from '../../utils/KeychainPurgeUtils';
 import { isWipePending } from '../../utils/DataClearUtils';
 
+import ActivityStore from '../../stores/ActivityStore';
 import AlertStore from '../../stores/AlertStore';
 import BalanceStore from '../../stores/BalanceStore';
 import CashuStore from '../../stores/CashuStore';
@@ -146,6 +147,7 @@ interface WalletProps {
     exitTransaction: any;
     navigation: NativeStackNavigationProp<any, any>;
     route?: any;
+    ActivityStore?: ActivityStore;
     AlertStore: AlertStore;
     BalanceStore: BalanceStore;
     CashuStore: CashuStore;
@@ -189,6 +191,7 @@ interface WalletState {
 }
 
 @inject(
+    'ActivityStore',
     'AlertStore',
     'BalanceStore',
     'CashuStore',
@@ -702,6 +705,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         isCurrent: () => boolean
     ) {
         const {
+            ActivityStore,
             AlertStore,
             NodeInfoStore,
             BalanceStore,
@@ -783,6 +787,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         let start;
         if (connecting) {
             start = new Date().getTime();
+            ActivityStore?.resetRecentActivity?.();
             AlertStore.reset();
             NodeInfoStore.reset();
             BalanceStore.reset();
@@ -1559,6 +1564,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         if (BackendUtils.supportsSplicing()) SpliceStore.trackSplices();
 
+        ActivityStore?.getRecentActivity?.(settings?.locale)?.catch(() => {});
+
         if (
             lightningAddress.enabled &&
             !NodeInfoStore.testnet &&
@@ -1872,10 +1879,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
                     {dataAvailable && !error && !isChannelMigrating && (
                         <>
-                            <LayerBalances
+                            <RecentActivityPreview
                                 navigation={navigation}
                                 onRefresh={() => this.getSettingsAndNavigate()}
-                                consolidated
                             />
 
                             <Animated.View

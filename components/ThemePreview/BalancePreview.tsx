@@ -1,18 +1,13 @@
 import * as React from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import LinearGradient from '../LinearGradient';
 import LightningSvg from '../SVG/LightningSvg';
 import OnChainSvg from '../SVG/OnChainSvg';
-import { getLayerCardPaletteFor } from '../LayerBalances/layerCardTheme';
 
 import { localeString } from '../../utils/LocaleUtils';
 
-import Add from '../../assets/images/SVG/Add.svg';
-import CaretDown from '../../assets/images/SVG/Caret Down.svg';
+import CaretRight from '../../assets/images/SVG/Caret Right.svg';
 import CaretUp from '../../assets/images/SVG/Caret Up.svg';
-import Receive from '../../assets/images/SVG/Receive.svg';
-import Send from '../../assets/images/SVG/Send.svg';
 
 import {
     PreviewTabBar,
@@ -21,7 +16,8 @@ import {
     ThemeColor
 } from './parts';
 
-// Mirrors views/Wallet/BalancePane.tsx and components/LayerBalances
+// Mirrors views/Wallet/BalancePane.tsx, components/BalanceLayerPill.tsx,
+// and components/RecentActivityPreview.tsx
 export default function BalancePreview({
     theme,
     color
@@ -30,24 +26,47 @@ export default function BalancePreview({
     color: ThemeColor;
 }) {
     const light = color('generalStyle') === 'light';
-    const lightningPalette = getLayerCardPaletteFor(color, light, 'lightning');
-    const onchainPalette = getLayerCardPaletteFor(color, light, 'onchain');
+    const pillBg = light ? '#F3F4F6' : color('secondary');
+    const pillBorder = light
+        ? 'rgba(17, 24, 39, 0.10)'
+        : 'rgba(255, 255, 255, 0.12)';
+    const cardBg = light
+        ? '#FFFFFF'
+        : color('modalBackground') || color('secondary');
+    const cardBorder = light
+        ? 'rgba(17, 24, 39, 0.10)'
+        : 'rgba(255, 255, 255, 0.10)';
+    const divider = light
+        ? 'rgba(17, 24, 39, 0.08)'
+        : 'rgba(255, 255, 255, 0.08)';
+    const textColor = color('text');
+    const secondaryText = color('secondaryText');
 
-    const hasAccentButton = Boolean(
-        color('buttonGradient') || color('buttonBackground')
-    );
-    const hasExplicitHeaderText =
-        Boolean(color('buttonText')) || (light && !hasAccentButton);
-    const lightningUnitColor = hasExplicitHeaderText
-        ? lightningPalette.headerText
-        : color('secondaryText');
-    const onchainUnitColor = hasExplicitHeaderText
-        ? onchainPalette.headerText
-        : color('secondaryText');
-
-    const previewChannels = [
-        { name: 'Olympus', sats: '520,000' },
-        { name: 'ACINQ', sats: '325,210' }
+    const previewItems = [
+        {
+            key: 'rx-ln',
+            title: localeString('views.Activity.youReceived'),
+            subtitle: localeString('general.lightning'),
+            amount: '50,000',
+            time: '2m',
+            amountColor: color('success')
+        },
+        {
+            key: 'tx-ln',
+            title: localeString('views.Activity.youSent'),
+            subtitle: localeString('general.lightning'),
+            amount: '12,500',
+            time: '1h',
+            amountColor: color('warning')
+        },
+        {
+            key: 'rx-chain',
+            title: localeString('views.Activity.youReceived'),
+            subtitle: localeString('general.onchain'),
+            amount: '404,790',
+            time: '1d',
+            amountColor: color('success')
+        }
     ];
 
     return (
@@ -56,247 +75,140 @@ export default function BalancePreview({
             <View style={styles.total}>
                 <SatAmount
                     sats="1,250,000"
-                    color={color('text')}
-                    unitColor={color('secondaryText')}
+                    color={textColor}
+                    unitColor={secondaryText}
                     fontSize={40}
                 />
+                <View
+                    style={[
+                        styles.layerPill,
+                        {
+                            backgroundColor: pillBg,
+                            borderColor: pillBorder
+                        }
+                    ]}
+                >
+                    <View style={styles.layerIconsRow}>
+                        <View
+                            style={[
+                                styles.layerIconWrap,
+                                { borderColor: pillBg, zIndex: 2 }
+                            ]}
+                        >
+                            <LightningSvg
+                                theme={theme}
+                                width={24}
+                                height={24}
+                            />
+                        </View>
+                        <View
+                            style={[
+                                styles.layerIconWrap,
+                                {
+                                    borderColor: pillBg,
+                                    // eslint-disable-next-line zeus/no-negative-layout-offset -- intentional: overlapping layer badges
+                                    marginLeft: -6,
+                                    zIndex: 1
+                                }
+                            ]}
+                        >
+                            <OnChainSvg theme={theme} width={24} height={24} />
+                        </View>
+                    </View>
+                    <Text style={[styles.layerPillLabel, { color: textColor }]}>
+                        {localeString('views.Accounts.title')}
+                    </Text>
+                    <CaretRight fill={secondaryText} width={9} height={9} />
+                </View>
             </View>
 
-            {/* Expanded Lightning card */}
             <View
                 style={[
-                    styles.card,
+                    styles.activityCard,
                     {
-                        backgroundColor: lightningPalette.cardSurface,
-                        borderColor: lightningPalette.cardBorder
+                        backgroundColor: cardBg,
+                        borderColor: cardBorder
                     }
                 ]}
             >
-                <LinearGradient
-                    colors={lightningPalette.headerColors}
-                    style={styles.cardHeader}
-                >
-                    <View style={styles.cardHeaderLeft}>
-                        <LightningSvg theme={theme} width={36} height={36} />
-                        <Text
-                            style={[
-                                styles.cardTitle,
-                                { color: lightningPalette.headerText }
-                            ]}
-                        >
-                            {localeString('general.lightning')}
-                        </Text>
-                    </View>
-                    <View style={styles.cardHeaderRight}>
-                        <SatAmount
-                            sats="845,210"
-                            color={lightningPalette.headerText}
-                            unitColor={lightningUnitColor}
-                        />
-                        <View style={styles.chevronUp}>
-                            <CaretDown
-                                fill={lightningPalette.headerText}
-                                width={12}
-                                height={12}
-                            />
-                        </View>
-                    </View>
-                </LinearGradient>
-
                 <View
                     style={[
-                        styles.quickActionsRow,
-                        { backgroundColor: lightningPalette.cardSurface }
-                    ]}
-                >
-                    <View
-                        style={[
-                            styles.quickActionPill,
-                            {
-                                backgroundColor: lightningPalette.quickActionBg,
-                                borderColor: lightningPalette.quickActionBorder
-                            }
-                        ]}
-                    >
-                        <Receive
-                            fill={lightningPalette.quickActionIcon}
-                            width={18}
-                            height={18}
-                        />
-                        <Text
-                            style={[
-                                styles.quickActionLabel,
-                                { color: lightningPalette.quickActionText }
-                            ]}
-                        >
-                            {localeString('general.receive')}
-                        </Text>
-                    </View>
-                    <View
-                        style={[
-                            styles.quickActionPill,
-                            {
-                                backgroundColor: lightningPalette.quickActionBg,
-                                borderColor: lightningPalette.quickActionBorder
-                            }
-                        ]}
-                    >
-                        <Send
-                            fill={lightningPalette.quickActionIcon}
-                            width={18}
-                            height={18}
-                        />
-                        <Text
-                            style={[
-                                styles.quickActionLabel,
-                                { color: lightningPalette.quickActionText }
-                            ]}
-                        >
-                            {localeString('general.send')}
-                        </Text>
-                    </View>
-                </View>
-
-                <View
-                    style={[
-                        styles.section,
-                        {
-                            backgroundColor: lightningPalette.sectionExpandedBg,
-                            borderTopColor: lightningPalette.divider
-                        }
-                    ]}
-                >
-                    <View style={styles.sectionHeader}>
-                        <View style={styles.sectionTitleRow}>
-                            <Text
-                                style={[
-                                    styles.sectionTitle,
-                                    {
-                                        color: lightningPalette.sectionHeaderText
-                                    }
-                                ]}
-                            >
-                                {localeString('views.Wallet.Wallet.channels')}
-                            </Text>
-                            <Text
-                                style={[
-                                    styles.sectionMeta,
-                                    { color: lightningPalette.sectionMetaText }
-                                ]}
-                            >
-                                {' · 2'}
-                            </Text>
-                        </View>
-                        <View style={styles.chevronUp}>
-                            <CaretDown
-                                fill={lightningPalette.sectionHeaderText}
-                                width={11}
-                                height={11}
-                            />
-                        </View>
-                    </View>
-
-                    {previewChannels.map((channel) => (
-                        <View key={channel.name} style={styles.channelRow}>
-                            <View style={styles.channelLeft}>
-                                <View
-                                    style={[
-                                        styles.statusDot,
-                                        {
-                                            backgroundColor:
-                                                lightningPalette.statusActive
-                                        }
-                                    ]}
-                                />
-                                <Text
-                                    style={[
-                                        styles.channelName,
-                                        { color: lightningPalette.rowTitleText }
-                                    ]}
-                                >
-                                    {channel.name}
-                                </Text>
-                            </View>
-                            <SatAmount
-                                sats={channel.sats}
-                                color={lightningPalette.rowTitleText}
-                                unitColor={lightningPalette.rowMetaText}
-                                fontSize={13}
-                            />
-                        </View>
-                    ))}
-                </View>
-
-                <View
-                    style={[
-                        styles.footerBar,
-                        {
-                            backgroundColor: lightningPalette.footerBg,
-                            borderTopColor: lightningPalette.divider
-                        }
+                        styles.activityCardHeader,
+                        { borderBottomColor: divider }
                     ]}
                 >
                     <Text
-                        style={[
-                            styles.footerText,
-                            { color: lightningPalette.footerText }
-                        ]}
+                        style={[styles.activityCardTitle, { color: textColor }]}
                     >
-                        {localeString('views.OpenChannel.openChannel')}
+                        {localeString('components.RecentActivityPreview.title')}
                     </Text>
-                    <Add
-                        fill={lightningPalette.footerText}
-                        width={14}
-                        height={14}
-                    />
-                </View>
-            </View>
-
-            {/* Collapsed On-chain card */}
-            <View
-                style={[
-                    styles.card,
-                    {
-                        backgroundColor: onchainPalette.cardSurface,
-                        borderColor: onchainPalette.cardBorder
-                    }
-                ]}
-            >
-                <LinearGradient
-                    colors={onchainPalette.headerColors}
-                    style={styles.cardHeader}
-                >
-                    <View style={styles.cardHeaderLeft}>
-                        <OnChainSvg theme={theme} width={36} height={36} />
+                    <View style={styles.viewAllRow}>
                         <Text
                             style={[
-                                styles.cardTitle,
-                                { color: onchainPalette.headerText }
+                                styles.viewAllText,
+                                { color: secondaryText }
                             ]}
                         >
-                            {localeString('general.onchain')}
+                            {localeString(
+                                'components.RecentActivityPreview.viewAll'
+                            )}
                         </Text>
+                        <CaretRight fill={secondaryText} width={9} height={9} />
                     </View>
-                    <View style={styles.cardHeaderRight}>
-                        <SatAmount
-                            sats="404,790"
-                            color={onchainPalette.headerText}
-                            unitColor={onchainUnitColor}
-                        />
-                        <View style={styles.chevronDown}>
-                            <CaretDown
-                                fill={onchainPalette.headerText}
-                                width={12}
-                                height={12}
+                </View>
+
+                {previewItems.map((item, index) => (
+                    <View
+                        key={item.key}
+                        style={[
+                            styles.activityRow,
+                            index > 0 && {
+                                borderTopWidth: StyleSheet.hairlineWidth,
+                                borderTopColor: divider
+                            }
+                        ]}
+                    >
+                        <View style={styles.activityRowTop}>
+                            <Text
+                                style={[
+                                    styles.activityTitle,
+                                    { color: textColor }
+                                ]}
+                            >
+                                {item.title}
+                            </Text>
+                            <SatAmount
+                                sats={item.amount}
+                                color={item.amountColor}
+                                unitColor={item.amountColor}
+                                fontSize={14}
                             />
                         </View>
+                        <View style={styles.activityRowBottom}>
+                            <Text
+                                style={[
+                                    styles.activitySubtitle,
+                                    { color: secondaryText }
+                                ]}
+                            >
+                                {item.subtitle}
+                            </Text>
+                            <Text
+                                style={[
+                                    styles.activitySubtitle,
+                                    { color: secondaryText }
+                                ]}
+                            >
+                                {item.time}
+                            </Text>
+                        </View>
                     </View>
-                </LinearGradient>
+                ))}
             </View>
 
             <View style={styles.activity}>
-                <CaretUp fill={color('text')} />
-                <Text style={[styles.activityText, { color: color('text') }]}>
+                <CaretUp fill={textColor} />
+                <Text style={[styles.activityText, { color: textColor }]}>
                     {localeString('general.activity')}
                 </Text>
             </View>
@@ -312,119 +224,85 @@ const styles = StyleSheet.create({
     total: {
         alignItems: 'center',
         marginTop: 40,
-        marginBottom: 34
+        marginBottom: 28
     },
-    card: {
+    layerPill: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginTop: 14,
+        borderRadius: 999,
+        borderWidth: 1,
+        paddingVertical: 5,
+        paddingHorizontal: 12
+    },
+    layerIconsRow: {
+        flexDirection: 'row',
+        alignItems: 'center'
+    },
+    layerIconWrap: {
+        width: 26,
+        height: 26,
+        borderRadius: 13,
+        borderWidth: 1.5,
+        alignItems: 'center',
+        justifyContent: 'center',
+        overflow: 'hidden'
+    },
+    layerPillLabel: {
+        marginLeft: 8,
+        marginRight: 5,
+        fontSize: 13,
+        fontFamily: 'Roboto-Medium'
+    },
+    activityCard: {
         marginHorizontal: 16,
-        marginBottom: 12,
         borderRadius: 16,
         borderWidth: 1,
         overflow: 'hidden'
     },
-    cardHeader: {
-        minHeight: 62,
-        paddingHorizontal: 14,
+    activityCardHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
         paddingVertical: 12,
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        alignItems: 'center'
+        borderBottomWidth: StyleSheet.hairlineWidth
     },
-    cardHeaderLeft: {
-        flexDirection: 'row',
-        alignItems: 'center'
-    },
-    cardHeaderRight: {
-        flexDirection: 'row',
-        alignItems: 'center'
-    },
-    cardTitle: {
-        marginLeft: 10,
-        fontSize: 16,
+    activityCardTitle: {
+        fontSize: 14,
         fontFamily: 'Roboto-Medium'
     },
-    chevronDown: {
-        marginLeft: 8,
-        opacity: 0.8
-    },
-    chevronUp: {
-        marginLeft: 8,
-        opacity: 0.8,
-        transform: [{ rotate: '180deg' }]
-    },
-    quickActionsRow: {
-        flexDirection: 'row',
-        paddingHorizontal: 12,
-        paddingVertical: 10,
-        gap: 8
-    },
-    quickActionPill: {
-        flex: 1,
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingVertical: 8,
-        borderRadius: 10,
-        borderWidth: 1
-    },
-    quickActionLabel: {
-        marginTop: 3,
-        fontSize: 11,
-        fontFamily: 'Roboto-Medium'
-    },
-    section: {
-        borderTopWidth: StyleSheet.hairlineWidth,
-        paddingHorizontal: 16,
-        paddingTop: 10,
-        paddingBottom: 10
-    },
-    sectionHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        marginBottom: 6
-    },
-    sectionTitleRow: {
+    viewAllRow: {
         flexDirection: 'row',
         alignItems: 'center'
     },
-    sectionTitle: {
-        fontSize: 13,
-        fontFamily: 'Roboto-Medium'
-    },
-    sectionMeta: {
-        fontSize: 13,
-        fontFamily: 'Roboto-Regular'
-    },
-    channelRow: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingVertical: 5
-    },
-    channelLeft: {
-        flexDirection: 'row',
-        alignItems: 'center'
-    },
-    statusDot: {
-        width: 7,
-        height: 7,
-        borderRadius: 4,
-        marginRight: 8
-    },
-    channelName: {
-        fontSize: 13,
-        fontFamily: 'Roboto-Medium'
-    },
-    footerBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingVertical: 11,
-        borderTopWidth: StyleSheet.hairlineWidth
-    },
-    footerText: {
+    viewAllText: {
         fontSize: 12,
+        fontFamily: 'Roboto-Medium',
+        marginRight: 4
+    },
+    activityRow: {
+        paddingHorizontal: 16,
+        paddingVertical: 11
+    },
+    activityRowTop: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between'
+    },
+    activityRowBottom: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        marginTop: 3
+    },
+    activityTitle: {
+        fontSize: 14,
         fontFamily: 'Roboto-Medium'
+    },
+    activitySubtitle: {
+        fontSize: 12,
+        fontFamily: 'Roboto-Regular'
     },
     activity: {
         position: 'absolute',
