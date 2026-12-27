@@ -231,11 +231,17 @@ const LayerIcon = ({
     moreAccounts: boolean;
 }) => {
     if (moreAccounts) return null;
-    if (item.watchOnly) return <MatiSvg width={54} height={54} />;
-    if (item.layer === 'Ecash') return <EcashSvg width={48} height={48} />;
-    if (item.layer === 'Lightning')
-        return <LightningSvg width={54} height={54} />;
-    return <OnChainSvg width={54} height={54} />;
+    const icon = item.watchOnly ? (
+        <MatiSvg width={54} height={54} />
+    ) : item.layer === 'Ecash' ? (
+        <EcashSvg width={48} height={48} />
+    ) : item.layer === 'Lightning' ? (
+        <LightningSvg width={54} height={54} />
+    ) : (
+        <OnChainSvg width={54} height={54} />
+    );
+
+    return <View style={styles.layerIconSlot}>{icon}</View>;
 };
 
 const CardHeaderLeft = ({
@@ -1424,6 +1430,12 @@ const styles = StyleSheet.create({
     headerTextColumn: {
         flexDirection: 'column',
         flex: 1
+    },
+    layerIconSlot: {
+        width: 54,
+        height: 54,
+        alignItems: 'center',
+        justifyContent: 'center'
     },
     headerRightGroup: {
         flexDirection: 'row',
