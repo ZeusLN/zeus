@@ -22,7 +22,13 @@ export default function PaymentErrorView({
     const Icon = rejectedByRecipient ? PaymentReturnedIcon : ErrorIcon;
 
     return (
-        <View style={{ alignItems: 'center' }}>
+        <View
+            style={{
+                flex: 1,
+                alignItems: 'center',
+                justifyContent: 'center'
+            }}
+        >
             <Icon
                 width={windowSize.height * 0.13}
                 height={windowSize.height * 0.13}

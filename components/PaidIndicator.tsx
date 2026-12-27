@@ -7,6 +7,7 @@ import React, {
 } from 'react';
 import { Dimensions, Vibration } from 'react-native';
 import Lottie from 'lottie-react-native';
+import { getPaidIndicatorDimensions } from '../utils/PaymentSuccessLayoutUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 interface LightningAnimation {
@@ -25,7 +26,8 @@ function PaidIndicator() {
         Math.floor(Math.random() * lightning.length)
     );
     const [finished, setFinished] = useState(false);
-    const indicatorSize = Dimensions.get('window').height * 0.4;
+    const { width, height, translateX, translateY } =
+        getPaidIndicatorDimensions(Dimensions.get('window'), randomIndex);
 
     const animationRef = useRef<Lottie>(null);
     const hasPlayedRef = useRef(false);
@@ -77,15 +79,15 @@ function PaidIndicator() {
             loop={false}
             onAnimationLoaded={playOnce}
             onAnimationFinish={handleAnimationFinish}
-            resizeMode="cover"
+            resizeMode="contain"
             colorFilters={colorFilters}
             style={{
                 position: 'absolute',
-                top: 0,
                 zIndex: 1000,
-                width: indicatorSize,
-                height: indicatorSize,
-                pointerEvents: 'none'
+                width,
+                height,
+                pointerEvents: 'none',
+                transform: [{ translateX }, { translateY }]
             }}
         />
     );

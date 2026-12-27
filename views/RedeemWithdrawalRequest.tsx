@@ -7,6 +7,7 @@ import {
     Text,
     View
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -21,6 +22,12 @@ import { Row } from '../components/layout/Row';
 import Storage from '../storage';
 
 import { localeString } from '../utils/LocaleUtils';
+import {
+    SUCCESS_HERO_PADDING_TOP,
+    SUCCESS_LABEL_PADDING_TOP,
+    getSuccessWordmarkHeight,
+    getSuccessWordmarkTopSpacing
+} from '../utils/PaymentSuccessLayoutUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
@@ -177,27 +184,47 @@ export default class RedeemWithdrawalRequest extends React.Component<
                 )}
 
                 {!loading && (
-                    <View
-                        style={{
-                            ...styles.content,
-                            paddingTop: windowSize.height * 0.05
-                        }}
-                    >
+                    <SafeAreaView edges={['top']} style={styles.content}>
                         {!!redemptionResult && !error && (
                             <>
                                 <Wordmark
-                                    height={windowSize.width * 0.25}
+                                    height={getSuccessWordmarkHeight(
+                                        windowSize
+                                    )}
                                     width={windowSize.width}
                                     fill={themeColor('highlight')}
+                                    style={{
+                                        marginTop:
+                                            getSuccessWordmarkTopSpacing(
+                                                windowSize
+                                            )
+                                    }}
                                 />
-                                <PaidIndicator />
-                                <View style={{ alignItems: 'center' }}>
-                                    <SuccessAnimation />
+                                <View
+                                    style={{
+                                        flex: 1,
+                                        width: '100%',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        paddingTop: SUCCESS_HERO_PADDING_TOP
+                                    }}
+                                >
+                                    <View
+                                        style={{
+                                            width: '100%',
+                                            alignItems: 'center',
+                                            justifyContent: 'center',
+                                            overflow: 'visible'
+                                        }}
+                                    >
+                                        <SuccessAnimation />
+                                        <PaidIndicator />
+                                    </View>
                                     <Text
                                         style={{
                                             color: themeColor('text'),
                                             paddingTop:
-                                                windowSize.height * 0.03,
+                                                SUCCESS_LABEL_PADDING_TOP,
                                             fontFamily: 'Roboto-Regular',
                                             fontSize:
                                                 windowSize.width *
@@ -210,7 +237,9 @@ export default class RedeemWithdrawalRequest extends React.Component<
                                         )}
                                     </Text>
                                 </View>
-                                <View style={{ width: '90%' }}>
+                                <View
+                                    style={{ width: '90%', marginBottom: 16 }}
+                                >
                                     <CopyBox
                                         heading={localeString(
                                             'views.Payment.paymentHash'
@@ -230,7 +259,13 @@ export default class RedeemWithdrawalRequest extends React.Component<
                             </>
                         )}
                         {error && (
-                            <View style={{ alignItems: 'center' }}>
+                            <View
+                                style={{
+                                    flex: 1,
+                                    alignItems: 'center',
+                                    justifyContent: 'center'
+                                }}
+                            >
                                 <ErrorIcon
                                     width={windowSize.height * 0.13}
                                     height={windowSize.height * 0.13}
@@ -262,7 +297,7 @@ export default class RedeemWithdrawalRequest extends React.Component<
                                 </Text>
                             </View>
                         )}
-                    </View>
+                    </SafeAreaView>
                 )}
                 {!loading && (error || redemptionResult) && (
                     <>
@@ -368,9 +403,8 @@ export default class RedeemWithdrawalRequest extends React.Component<
 const styles = StyleSheet.create({
     content: {
         flex: 1,
-        alignItems: 'center',
-        justifyContent: 'space-evenly',
-        height: '100%'
+        width: '100%',
+        alignItems: 'center'
     },
     buttons: {
         width: '100%',

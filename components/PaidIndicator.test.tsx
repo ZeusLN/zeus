@@ -136,6 +136,28 @@ describe('PaidIndicator', () => {
         expect(Vibration.vibrate).toHaveBeenCalledTimes(1);
     });
 
+    it('centers each bolt over its parent container with contain resizeMode and per-bolt offsets', async () => {
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
+
+        await render(<PaidIndicator />);
+
+        const lottie = ofType('LottieView')[0];
+        expect(lottie.props.resizeMode).toBe('contain');
+        expect(lottie.props.style.position).toBe('absolute');
+        expect(lottie.props.style.top).toBeUndefined();
+        expect(lottie.props.style.pointerEvents).toBe('none');
+        expect(lottie.props.style.width).toBeGreaterThan(0);
+        expect(lottie.props.style.height).toBeGreaterThan(0);
+        // lightning2 (index 1) draws in the bottom-left of its canvas, so it
+        // translates right (+X) and up (-Y) to center over the checkmark
+        expect(lottie.props.style.transform).toEqual([
+            { translateX: expect.any(Number) },
+            { translateY: expect.any(Number) }
+        ]);
+        expect(lottie.props.style.transform[0].translateX).toBeGreaterThan(0);
+        expect(lottie.props.style.transform[1].translateY).toBeLessThan(0);
+    });
+
     it('cancels fallback timer on unmount before playback starts', async () => {
         jest.spyOn(Math, 'random').mockReturnValue(0.1);
 
