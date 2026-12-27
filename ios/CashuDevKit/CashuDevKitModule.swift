@@ -46,9 +46,6 @@ class CashuDevKitModule: RCTEventEmitter {
     private static let maxLogBytes: UInt64 = 2 * 1024 * 1024
     private static let trimToBytes: UInt64 = 256 * 1024
     private static let trimCheckInterval = 256
-    private static let quoteUrlRegex = try? NSRegularExpression(
-        pattern: "/v1/(mint|melt)/quote/([^/\\s]+)/([^/\\s]+)"
-    )
 
     // MARK: - Module Setup
 
@@ -452,17 +449,6 @@ class CashuDevKitModule: RCTEventEmitter {
         return appSupport.appendingPathComponent("cashu.log").path
     }
 
-    private func sanitizeLogMessage(_ message: String) -> String {
-        guard let regex = Self.quoteUrlRegex else { return message }
-        let range = NSRange(message.startIndex..<message.endIndex, in: message)
-        return regex.stringByReplacingMatches(
-            in: message,
-            options: [],
-            range: range,
-            withTemplate: "/v1/$1/quote/$2/[redacted]"
-        )
-    }
-
     // Runs on logQueue only, which also confines writesSinceTrimCheck. Trims in
     // place (seek/write/truncate) using throwing FileHandle APIs (so ENOSPC or
     // I/O errors are caught rather than raising an uncatchable NSException) so
@@ -537,10 +523,23 @@ class CashuDevKitModule: RCTEventEmitter {
     /// error codes, plus Internal(message) for infrastructure errors.
     private func mapFfiError(_ error: FfiError) -> (code: String, message: String) {
         let result = mapFfiErrorRaw(error)
-        // Central choke point: every FFI error passes through here, so log it
-        // once for diagnostics rather than at each call site.
-        // Strip quote-id path segments in case a transport error echoes a URL.
-        logToFile("FFI error [\(result.code)]: \(sanitizeLogMessage(result.message))")
+        let logDetail: String
+        switch error {
+        case let .Cdk(code, _):
+            logDetail = "Cdk [\(result.code)] protocolCode=\(code)"
+        case .Internal:
+            logDetail = "Internal [\(result.code)]"
+        case .PaymentRequestDeliveryFailed:
+            logDetail = "PaymentRequestDeliveryFailed [\(result.code)]"
+        @unknown default:
+            logDetail = "Unknown [\(result.code)]"
+        }
+        // Central choke point: every FFI error passes through here, so log the
+        // variant and mapped/protocol codes once for diagnostics rather than at
+        // each call site. Raw errorMessage text is omitted because mint error
+        // bodies, serde failures, and transport errors can echo quote IDs
+        // (allowing unlocked quotes to be minted) or custom mint URLs.
+        logToFile("FFI error \(logDetail)")
         return result
     }
 
@@ -795,7 +794,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func addMint(_ mintUrl: String, targetProofCount: NSNumber,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: addMint \(mintUrl)")
+        logToFile("op: addMint")
         guard let repo = getInitializedRepo(reject: reject) else { return }
 
         Task {
@@ -1017,7 +1016,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMintQuote(_ mintUrl: String, amount: NSNumber, description: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: createMintQuote \(mintUrl) amount=\(amount)")
+        logToFile("op: createMintQuote amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1161,7 +1160,7 @@ class CashuDevKitModule: RCTEventEmitter {
                                secretKey: String?,
                                resolve: @escaping RCTPromiseResolveBlock,
                                reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: addExternalMintQuote \(mintUrl) amount=\(amount)")
+        logToFile("op: addExternalMintQuote amount=\(amount)")
         let dbHandle: WalletDatabase? = walletQueue.sync {
             guard isInitialized else { return nil }
             return self.db
@@ -1256,7 +1255,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func mintExternal(_ mintUrl: String, quoteId: String, amount: NSNumber,
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: mintExternal \(mintUrl) amount=\(amount)")
+        logToFile("op: mintExternal amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1283,7 +1282,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func mint(_ mintUrl: String, quoteId: String, conditionsJson: String?,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: mint \(mintUrl)")
+        logToFile("op: mint")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1322,7 +1321,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMeltQuote(_ mintUrl: String, request: String, optionsJson: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: createMeltQuote \(mintUrl)")
+        logToFile("op: createMeltQuote")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1369,7 +1368,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func melt(_ mintUrl: String, quoteId: String,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: melt \(mintUrl)")
+        logToFile("op: melt")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1391,7 +1390,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func meltPartial(_ mintUrl: String, bolt11: String, mppAmountMsat: NSNumber,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: meltPartial \(mintUrl) mppAmountMsat=\(mppAmountMsat)")
+        logToFile("op: meltPartial mppAmountMsat=\(mppAmountMsat)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1437,7 +1436,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func prepareSend(_ mintUrl: String, amount: NSNumber, optionsJson: String?,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: prepareSend \(mintUrl) amount=\(amount)")
+        logToFile("op: prepareSend amount=\(amount)")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1675,7 +1674,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func restore(_ mintUrl: String,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: restore \(mintUrl)")
+        logToFile("op: restore")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -1698,7 +1697,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func restoreFromSeed(_ mintUrl: String, seedHex: String,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        logToFile("op: restoreFromSeed \(mintUrl)")
+        logToFile("op: restoreFromSeed")
         guard getInitializedRepo(reject: reject) != nil else { return }
 
         Task {
@@ -2148,7 +2147,14 @@ class CashuDevKitModule: RCTEventEmitter {
             let path = self.getCashuLogPath()
             let fm = FileManager.default
             if fm.fileExists(atPath: path) {
-                try? fm.removeItem(atPath: path)
+                do {
+                    try fm.removeItem(atPath: path)
+                } catch let error as CocoaError where error.code == .fileNoSuchFile {
+                    // Already removed concurrently; treat as cleared.
+                } catch {
+                    reject("CLEAR_LOG_ERROR", error.localizedDescription, error)
+                    return
+                }
             }
             self.writesSinceTrimCheck = Self.trimCheckInterval
             resolve(true)

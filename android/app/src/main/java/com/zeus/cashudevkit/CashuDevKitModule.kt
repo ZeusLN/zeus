@@ -113,17 +113,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         private const val MAX_LOG_BYTES = 2L * 1024 * 1024
         private const val TRIM_TO_BYTES = 256L * 1024
         private const val TRIM_CHECK_INTERVAL = 256
-        private val QUOTE_URL_REGEX =
-            Regex("/v1/(mint|melt)/quote/([^/\\s]+)/([^/\\s]+)")
     }
 
     override fun getName(): String = "CashuDevKitModule"
 
     private fun getCashuLogPath(): String =
         File(reactContext.filesDir, "cashu.log").absolutePath
-
-    private fun sanitizeLogMessage(message: String): String =
-        QUOTE_URL_REGEX.replace(message, "/v1/$1/quote/$2/[redacted]")
 
     private fun trimLogIfNeeded(file: File) {
         if (writesSinceTrimCheck < TRIM_CHECK_INTERVAL) return
@@ -592,22 +587,27 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      * error codes, plus Internal(errorMessage) for infrastructure errors.
      */
     private fun mapFfiException(e: FfiException): Pair<String, String> {
-        val mapped = when (e) {
-            is FfiException.Cdk ->
-                legacyErrorCode(e.code, e.errorMessage) to e.errorMessage
-            is FfiException.Internal ->
-                legacyErrorCode(null, e.errorMessage) to e.errorMessage
+        val (mapped, logDetail) = when (e) {
+            is FfiException.Cdk -> {
+                val code = legacyErrorCode(e.code, e.errorMessage)
+                (code to e.errorMessage) to "Cdk [$code] protocolCode=${e.code}"
+            }
+            is FfiException.Internal -> {
+                val code = legacyErrorCode(null, e.errorMessage)
+                (code to e.errorMessage) to "Internal [$code]"
+            }
             // 0.18.0 NUT-18 transport failure; unreachable until the bridge
             // exposes preparePayRequest
             is FfiException.PaymentRequestDeliveryFailed ->
-                "PAYMENT_FAILED" to e.errorMessage
+                ("PAYMENT_FAILED" to e.errorMessage) to
+                    "PaymentRequestDeliveryFailed [PAYMENT_FAILED]"
         }
-        // Central choke point: every FFI error passes through here, so log it
-        // once for diagnostics rather than at each of the ~30 call sites.
-        // Strip quote-id path segments in case a transport error echoes a URL.
-        logToFile(
-            "FFI error [${mapped.first}]: ${sanitizeLogMessage(mapped.second)}"
-        )
+        // Central choke point: every FFI error passes through here, so log the
+        // variant and mapped/protocol codes once for diagnostics rather than at
+        // each of the ~30 call sites. Raw errorMessage text is omitted because
+        // mint error bodies, serde failures, and transport errors can echo
+        // quote IDs (allowing unlocked quotes to be minted) or custom mint URLs.
+        logToFile("FFI error $logDetail")
         return mapped
     }
 
@@ -817,7 +817,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun addMint(mintUrl: String, targetProofCount: Int?, promise: Promise) {
-        logToFile("op: addMint $mintUrl")
+        logToFile("op: addMint")
         val repo = getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1096,7 +1096,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMintQuote(mintUrl: String, amount: Double, description: String?, promise: Promise) {
-        logToFile("op: createMintQuote $mintUrl amount=$amount")
+        logToFile("op: createMintQuote amount=$amount")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1360,7 +1360,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         secretKey: String?,
         promise: Promise
     ) {
-        logToFile("op: addExternalMintQuote $mintUrl amount=$amount")
+        logToFile("op: addExternalMintQuote amount=$amount")
         if (!isInitialized || db == null) {
             promise.reject("NO_WALLET", "Wallet not initialized")
             return
@@ -1462,7 +1462,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      */
     @ReactMethod
     fun mintExternal(mintUrl: String, quoteId: String, amount: Double, promise: Promise) {
-        logToFile("op: mintExternal $mintUrl amount=$amount")
+        logToFile("op: mintExternal amount=$amount")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1503,7 +1503,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun mint(mintUrl: String, quoteId: String, conditionsJson: String?, promise: Promise) {
-        logToFile("op: mint $mintUrl")
+        logToFile("op: mint")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1553,7 +1553,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMeltQuote(mintUrl: String, request: String, optionsJson: String?, promise: Promise) {
-        logToFile("op: createMeltQuote $mintUrl")
+        logToFile("op: createMeltQuote")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1614,7 +1614,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun melt(mintUrl: String, quoteId: String, promise: Promise) {
-        logToFile("op: melt $mintUrl")
+        logToFile("op: melt")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1642,7 +1642,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun meltPartial(mintUrl: String, bolt11: String, mppAmountMsat: Double, promise: Promise) {
-        logToFile("op: meltPartial $mintUrl mppAmountMsat=$mppAmountMsat")
+        logToFile("op: meltPartial mppAmountMsat=$mppAmountMsat")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1696,7 +1696,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun prepareSend(mintUrl: String, amount: Double, optionsJson: String?, promise: Promise) {
-        logToFile("op: prepareSend $mintUrl amount=$amount")
+        logToFile("op: prepareSend amount=$amount")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -1970,7 +1970,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun restore(mintUrl: String, promise: Promise) {
-        logToFile("op: restore $mintUrl")
+        logToFile("op: restore")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -2000,7 +2000,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun restoreFromSeed(mintUrl: String, seedHex: String, promise: Promise) {
-        logToFile("op: restoreFromSeed $mintUrl")
+        logToFile("op: restoreFromSeed")
         getInitializedRepo(promise) ?: return
 
         scope.launch {
@@ -2508,8 +2508,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
             logExecutor.execute {
                 try {
                     val file = File(getCashuLogPath())
-                    if (file.exists()) {
-                        file.delete()
+                    if (file.exists() && !file.delete() && file.exists()) {
+                        promise.reject(
+                            "CLEAR_LOG_ERROR",
+                            "Failed to delete Cashu log file"
+                        )
+                        return@execute
                     }
                     writesSinceTrimCheck = TRIM_CHECK_INTERVAL
                     promise.resolve(true)
