@@ -2658,6 +2658,7 @@ export default class LdkNode {
     supportsLightningSends = () => true;
     supportsKeysend = () => true;
     supportsPaymentLookup = () => true;
+    supportsIncompletePayments = () => true;
     supportsChannelManagement = () => true;
     supportsCircularRebalancing = () => false;
     supportsForceClose = () => true;

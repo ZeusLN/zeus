@@ -35,7 +35,8 @@ jest.mock('../../utils/BackendUtils', () => ({
         supportsLightningAddress: jest.fn(() => false),
         supportsKeysend: jest.fn(() => false),
         supportsCircularRebalancing: jest.fn(() => false),
-        supportsSplicing: jest.fn(() => true)
+        supportsSplicing: jest.fn(() => true),
+        supportsIncompletePayments: jest.fn(() => true)
     }
 }));
 jest.mock('../../components/Modal', () => {

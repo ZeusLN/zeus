@@ -12,7 +12,8 @@ jest.mock('../utils/BackendUtils', () => ({
     supportsAMP: () => false,
     supportsLightningAddress: () => false,
     supportsKeysend: () => false,
-    supportsCircularRebalancing: () => false
+    supportsCircularRebalancing: () => false,
+    supportsIncompletePayments: () => true
 }));
 jest.mock('../storage', () => ({
     __esModule: true,

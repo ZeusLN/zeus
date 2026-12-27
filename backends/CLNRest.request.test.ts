@@ -1361,6 +1361,7 @@ describe('CLNRest capability flags', () => {
         supportsSettingInvoiceExpiration: true,
         supportsNostrWalletConnectService: true,
         supportsPaymentLookup: true,
+        supportsIncompletePayments: true,
         supportsChannelMemo: false,
         supportsActivityPaging: true,
         supportsActivityDateFilter: true

@@ -261,6 +261,7 @@ class BackendUtils {
     supportsLightningSends = () => this.call('supportsLightningSends');
     supportsKeysend = () => this.call('supportsKeysend');
     supportsPaymentLookup = () => this.call('supportsPaymentLookup');
+    supportsIncompletePayments = () => this.call('supportsIncompletePayments');
     supportsChannelManagement = () => this.call('supportsChannelManagement');
     supportsCircularRebalancing = () =>
         this.call('supportsCircularRebalancing');

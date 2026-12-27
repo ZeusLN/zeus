@@ -202,6 +202,7 @@ const EXPECTED_FLAGS: { [flag: string]: boolean } = {
     supportsWatchtowerClient: false,
     supportsKeysend: false,
     supportsPaymentLookup: false,
+    supportsIncompletePayments: false,
     supportsChannelManagement: false,
     supportsCircularRebalancing: false,
     supportsForceClose: false,

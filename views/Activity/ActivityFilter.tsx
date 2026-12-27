@@ -13,7 +13,6 @@ import isEqual from 'lodash/isEqual';
 import DateTimePicker from '@react-native-community/datetimepicker';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import BackendUtils from '../../utils/BackendUtils';
 import { getSupportedActivityFilters } from '../../utils/ActivityFilterSupportUtils';
 import DateTimeUtils from '../../utils/DateTimeUtils';
 import { localeString } from '../../utils/LocaleUtils';
@@ -654,17 +653,14 @@ export default class ActivityFilter extends React.Component<
                 value: inTransit,
                 var: 'inTransit',
                 type: 'Toggle',
-                // Cashu melts can be in flight on any Cashu-capable backend
-                condition:
-                    BackendUtils.isLNDBased() ||
-                    BackendUtils.supportsCashuWallet()
+                condition: supported.inTransit
             },
             {
                 label: localeString('views.ActivityFilter.isFailed'),
                 value: isFailed,
                 var: 'isFailed',
                 type: 'Toggle',
-                condition: BackendUtils.isLNDBased()
+                condition: supported.isFailed
             },
             {
                 label: localeString('views.ActivityFilter.standardInvoices'),

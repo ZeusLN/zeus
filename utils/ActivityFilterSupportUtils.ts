@@ -7,6 +7,8 @@ export interface SupportedActivityFilters {
     swaps: boolean;
     lsps1: boolean;
     lsps7: boolean;
+    inTransit: boolean;
+    isFailed: boolean;
     unconfirmed: boolean;
     standardInvoices: boolean;
     ampInvoices: boolean;
@@ -19,9 +21,6 @@ export interface SupportedActivityFilters {
 /**
  * Which activity filters apply to the connected node. A filter that does
  * not apply is hidden on the filter screen.
- *
- * The In transit and Failed filters are not listed: their toggles are
- * gated on the filter screen, as before.
  */
 export const getSupportedActivityFilters = ({
     testnet,
@@ -33,12 +32,16 @@ export const getSupportedActivityFilters = ({
     cashuEnabled: boolean;
 }): SupportedActivityFilters => {
     const lndBased = !!BackendUtils.isLNDBased();
+    // Cashu activity is only added when ecash is on in the settings
+    const cashu = cashuEnabled && !!BackendUtils.supportsCashuWallet();
+    // Payments that are pending or failed come from the node, and from Cashu
+    const incompletePayments =
+        !!BackendUtils.supportsIncompletePayments() || cashu;
     return {
         // Transactions only reach Activity when the node can send on-chain
         // (ActivityStore.getSortedActivity)
         onChain: !!BackendUtils.supportsOnchainSends(),
-        // Cashu activity is only added when ecash is on in the settings
-        cashu: cashuEnabled && !!BackendUtils.supportsCashuWallet(),
+        cashu,
         // Swaps are not offered on testnet, as in the menu
         swaps: !testnet,
         lsps1:
@@ -49,6 +52,8 @@ export const getSupportedActivityFilters = ({
         lsps7:
             !!BackendUtils.supportsLSPS7native() ||
             !!BackendUtils.supportsLSPScustomMessage(),
+        inTransit: incompletePayments,
+        isFailed: incompletePayments,
         unconfirmed: !!BackendUtils.supportsOnchainSends(),
         // Standard invoices exist with or without AMP
         standardInvoices: lndBased,
@@ -70,7 +75,9 @@ export const getSupportedActivityFilters = ({
  * Returns a copy of `filters` where every toggle the node does not support
  * is reset to its default, so a toggle the user cannot see never filters
  * activity. Every toggle listed in SupportedActivityFilters is on by
- * default, so the reset can only show more activity.
+ * default, so the reset can only show more activity. In transit and Failed
+ * are off by default, but a node that does not support them lists no such
+ * payments, so their reset hides nothing.
  */
 export const neutralizeUnsupportedFilters = (
     filters: Filter,

@@ -11,7 +11,8 @@ const LND_BASED = {
     supportsAMP: true,
     supportsCircularRebalancing: true,
     supportsLSPScustomMessage: true,
-    supportsLightningAddress: true
+    supportsLightningAddress: true,
+    supportsIncompletePayments: true
 };
 
 export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
@@ -30,7 +31,8 @@ export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
         supportsOnchainReceiving: true,
         supportsKeysend: true,
         supportsCircularRebalancing: true,
-        supportsLSPS1rest: true
+        supportsLSPS1rest: true,
+        supportsIncompletePayments: true
     },
     'ldk-node': {
         supportsOnchainSends: true,
@@ -40,7 +42,8 @@ export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
         supportsLSPS7native: true,
         supportsCashuWallet: true,
         supportsLightningAddress: true,
-        supportsSplicing: true
+        supportsSplicing: true,
+        supportsIncompletePayments: true
     },
     lndhub: { supportsOnchainReceiving: true },
     'nostr-wallet-connect': {}

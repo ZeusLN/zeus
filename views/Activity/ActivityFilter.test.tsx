@@ -66,7 +66,8 @@ jest.mock('../../utils/BackendUtils', () => ({
     supportsLSPScustomMessage: () => false,
     supportsLSPS1rest: () => true,
     supportsLSPS7native: () => true,
-    supportsSplicing: jest.fn(() => true)
+    supportsSplicing: jest.fn(() => true),
+    supportsIncompletePayments: () => true
 }));
 // ActivityStore is only needed for DEFAULT_FILTERS and SERVICES_CONFIG; its
 // store imports pull in native modules

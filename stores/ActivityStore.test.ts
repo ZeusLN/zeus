@@ -27,6 +27,7 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsKeysend: jest.fn(() => false),
         supportsCircularRebalancing: jest.fn(() => false),
         supportsSplicing: jest.fn(() => false),
+        supportsIncompletePayments: jest.fn(() => true),
         supportsActivityPaging: jest.fn(() => false),
         supportsActivityDateFilter: jest.fn(() => false)
     }
@@ -44,6 +45,7 @@ import ActivityStore, { DEFAULT_FILTERS } from './ActivityStore';
 import BackendUtils from '../utils/BackendUtils';
 import ActivityFilterUtils from '../utils/ActivityFilterUtils';
 import { getSupportedActivityFilters } from '../utils/ActivityFilterSupportUtils';
+import { BACKEND_CAPABILITIES } from '../utils/backendCapabilityFixtures';
 
 const activityItem = (timestamp: number) => ({
     getTimestamp: timestamp,
@@ -350,20 +352,26 @@ describe('ActivityStore effective filters', () => {
     // setBackend overrides every capability. Put back the defaults of the
     // mock at the top of the file (an LND node), so a test added after this
     // block does not run as another kind of node.
-    afterEach(() => setBackend({ isLNDBased: true }));
+    afterEach(() =>
+        setBackend({ isLNDBased: true, supportsIncompletePayments: true })
+    );
 
     it('turns every filter in the support map on by default', () => {
         // resetting a hidden filter to its default must never hide activity
         setBackend({});
-        const supported = getSupportedActivityFilters({
-            testnet: false,
-            lightningAddressEnabled: false,
-            cashuEnabled: false
-        });
+        const { inTransit, isFailed, ...supported } =
+            getSupportedActivityFilters({
+                testnet: false,
+                lightningAddressEnabled: false,
+                cashuEnabled: false
+            });
 
         Object.keys(supported).forEach((key) =>
             expect((DEFAULT_FILTERS as any)[key]).toBe(true)
         );
+        // These two are off by default. They are only hidden on a node that
+        // lists no such payments (supportsIncompletePayments)
+        expect([inTransit, isFailed]).toEqual([false, false]);
     });
 
     it('turns every other value that is reset on in the defaults', () => {
@@ -506,7 +514,7 @@ describe('ActivityStore effective filters', () => {
     });
 
     it('keeps the In transit and Failed filters on a node that is not LND', async () => {
-        setBackend({});
+        setBackend({ supportsIncompletePayments: true });
         const store = storeFor();
 
         await store.setFilters({
@@ -518,6 +526,24 @@ describe('ActivityStore effective filters', () => {
         expect(appliedFilters().inTransit).toBe(true);
         expect(appliedFilters().isFailed).toBe(true);
     });
+
+    it.each(['lndhub', 'nostr-wallet-connect'])(
+        'reports the defaults for the filter indicators on %s when In transit and Failed were saved on another node',
+        async (backend) => {
+            setBackend(BACKEND_CAPABILITIES[backend]);
+            const store = storeFor();
+
+            await store.setFilters({
+                ...DEFAULT_FILTERS,
+                inTransit: true,
+                isFailed: true
+            });
+
+            expect(store.getEffectiveFilters()).toEqual(DEFAULT_FILTERS);
+            expect(store.filters.inTransit).toBe(true);
+            expect(store.filters.isFailed).toBe(true);
+        }
+    );
 
     it('reports the defaults for the filter indicators when only hidden toggles differ', async () => {
         setBackend({});

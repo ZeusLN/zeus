@@ -1101,6 +1101,21 @@ describe('LightningNodeConnect', () => {
     });
 
     describe('getPayments', () => {
+        it('asks for pending and failed payments, as supportsIncompletePayments says', async () => {
+            const backend = new LightningNodeConnect();
+            const lnc = await openWallet(backend, 'phrase-a');
+            lnc.lnd.lightning.listPayments = jest.fn(async () => ({
+                payments: []
+            }));
+
+            await backend.getPayments();
+
+            expect(backend.supportsIncompletePayments()).toBe(true);
+            expect(lnc.lnd.lightning.listPayments).toHaveBeenCalledWith(
+                expect.objectContaining({ include_incomplete: true })
+            );
+        });
+
         it('passes creation_date_start through to ListPayments', async () => {
             const backend = new LightningNodeConnect();
             const lnc = await openWallet(backend, 'phrase-a');

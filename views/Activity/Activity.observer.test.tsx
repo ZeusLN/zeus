@@ -29,7 +29,8 @@ jest.mock('../../utils/BackendUtils', () => {
         'supportsLightningAddress',
         'supportsKeysend',
         'supportsCircularRebalancing',
-        'supportsSplicing'
+        'supportsSplicing',
+        'supportsIncompletePayments'
     ];
     const m: any = { watchActivityUpdates: jest.fn() };
     names.forEach((n) => (m[n] = jest.fn(() => !!caps[n])));
