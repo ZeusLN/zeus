@@ -229,10 +229,8 @@ async function createOnboardingWalletCore(params: WalletCreationParams) {
 
         // createLndWallet marks lnd started and sets justCreatedNodeDir
         // before returning, even if admin_macaroon is missing. Right after
-        // initWallet succeeds, Go lnd's RPC server may still be starting up,
-        // and stopLnd treats RPC_NOT_READY as already stopped without
-        // stopping the daemon; waiting for RPC ready lets StopDaemon take
-        // effect.
+        // initWallet succeeds, Go lnd's RPC server may still be starting up
+        // and refuses StopDaemon until it is ready, so wait for that first.
         const stopCreatedLnd = async (waitForRpc: boolean) => {
             if (waitForRpc) {
                 try {

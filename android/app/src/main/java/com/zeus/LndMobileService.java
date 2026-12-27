@@ -33,6 +33,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.HashSet;
@@ -800,6 +801,15 @@ public class LndMobileService extends Service {
     return false;
   }
 
+  // Same startup phrases as RPC_NOT_READY in utils/LndMobileErrors.ts
+  private static boolean isRpcStartingUp(Exception e) {
+    if (e == null) {
+      return false;
+    }
+    String msg = e.toString().toLowerCase(Locale.ROOT);
+    return msg.contains("starting up") || msg.contains("not yet ready");
+  }
+
   private void stopLnd(Messenger recipient, int request) {
     if (notificationManager != null) {
       notificationManager.cancelAll();
@@ -810,14 +820,18 @@ public class LndMobileService extends Service {
       new Callback() {
         @Override
         public void onError(Exception e) {
-          lndStarted = false;
+          // lnd refuses StopDaemon while its RPC server is starting up and
+          // keeps running
+          if (!isRpcStartingUp(e)) {
+            lndStarted = false;
+          }
 
           if (recipient != null) {
             Message msg = Message.obtain(null, MSG_STOP_LND_RESULT, request, 0);
 
             Bundle bundle = new Bundle();
             bundle.putString("error_code", "Lnd Stop Error");
-            bundle.putString("error_desc", e.toString());
+            bundle.putString("error_desc", String.valueOf(e));
             msg.setData(bundle);
 
             sendToClient(recipient, msg);
