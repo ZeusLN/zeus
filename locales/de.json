@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "Nicht genug Guthaben, um die Zahlung zu decken",
     "stores.CashuStore.noAmountInvoiceNotSupported": "Diese Rechnung enthält keinen Betrag und kann daher nicht mit Ecash bezahlt werden. Bezahle sie stattdessen mit Lightning-Guthaben oder bitte um eine Rechnung mit festem Betrag.",
     "stores.CashuStore.notEnoughFundsSelfSend": "Nicht genug Guthaben, um die Zahlung zu decken. {{mintName}} kann sich nicht an der Zahlung beteiligen, weil die Rechnung von dieser Mint selbst stammt — wähle eine weitere Mint, um den Fehlbetrag zu decken.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "Multi-Mint-Zahlung fehlgeschlagen: {{mintName}} hat beim Melt eine höhere Gebühr verlangt als zuvor angegeben ({{provided}} bereitgestellt, {{needed}} benötigt). Lade Guthaben bei {{mintName}} auf, wähle eine andere Mint oder verringere den Betrag.",
     "stores.CashuStore.noMeltQuoteAvailable": "Keine Melt-Quote verfügbar",
     "stores.CashuStore.noPaymentRequestAvailable": "Keine Rechnung verfügbar",
