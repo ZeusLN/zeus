@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "Nedostatek prostředků na pokrytí platby",
     "stores.CashuStore.noAmountInvoiceNotSupported": "Na této faktuře není uvedena žádná částka, takže ji nelze zaplatit pomocí ecash. Zaplaťte ji ze zůstatku na Lightning, nebo si vyžádejte fakturu s neměnnou částkou.",
     "stores.CashuStore.notEnoughFundsSelfSend": "Nemáte dostatek prostředků k pokrytí platby. {{mintName}} nelze použít, protože je cílem této faktury. Vyberte jiný mint k pokrytí tohoto nedostatku.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "Multi-mint platba selhala: {{mintName}} si v čase tání vyžádal vyšší poplatek, než jaký uváděl (poskytl {{provided}}, bylo zapotřebí {{needed}}). Doplňte na mint {{mintName}} prostředky, vyberte jiný mint, nebo snižte částku.",
     "stores.CashuStore.noMeltQuoteAvailable": "Není k dispozici žádná kvóta tání",
     "stores.CashuStore.noPaymentRequestAvailable": "Není k dispozici žádná platební žádost",
