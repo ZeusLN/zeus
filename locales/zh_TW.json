@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Invoice request was rejected",
     "error.ldk.blindedPathCreationFailed": "Failed to create blinded payment path",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "不合法的馬卡龍。請確認輸入的是這個站點正確的馬卡龍代碼。",
     "error.invalidResponse": "從伺服器收到不合法的回應資料",
     "error.paymentFailed": "Payment failed",
