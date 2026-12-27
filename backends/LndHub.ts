@@ -8,6 +8,7 @@ import Invoice from './../models/Invoice';
 import { localeString } from './../utils/LocaleUtils';
 import { sha256Bytes } from '../utils/HashingUtils';
 import { ecdsaSignDERHex } from '../utils/SigningUtils';
+import { invoiceNotInListError } from '../utils/PaymentLookupUtils';
 
 export default class LndHub extends LND {
     getHeaders = (accessToken: string) => {
@@ -98,7 +99,7 @@ export default class LndHub extends LND {
                 // unless a limit is passed), so a miss does not mean the
                 // invoice is gone: not the invoiceNotFound error the other
                 // backends throw, which callers read as "unpaid"
-                throw new Error(
+                throw invoiceNotInListError(
                     localeString('backends.LndHub.invoiceNotInList')
                 );
             }

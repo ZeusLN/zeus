@@ -270,3 +270,16 @@ export const isInvoiceNotFoundError = (error: any): boolean => {
         message.includes('there are no existing invoices')
     );
 };
+
+export const INVOICE_NOT_IN_LIST_CODE = 'INVOICE_NOT_IN_LIST';
+
+// What LndHub throws when an invoice is not in the list /getuserinvoices
+// returned. Not an answer on its own (see above), but it does say the hub
+// answered: LNbits drops an unpaid invoice from the list soon after it
+// expires, so for an invoice long past its expiry the miss is the only
+// answer LndHub gives
+export const invoiceNotInListError = (message: string) =>
+    Object.assign(new Error(message), { code: INVOICE_NOT_IN_LIST_CODE });
+
+export const isInvoiceNotInListError = (error: any): boolean =>
+    error?.code === INVOICE_NOT_IN_LIST_CODE;

@@ -127,6 +127,7 @@ import CashuPayment from '../models/CashuPayment';
 import Base64Utils from '../utils/Base64Utils';
 import NostrConnectUtils, { Nip47ErrorCode } from '../utils/NostrConnectUtils';
 import {
+    invoiceNotInListError,
     markHttpStatus,
     markJsonRpcCode,
     markNodeResponded,
@@ -4960,35 +4961,75 @@ describe('NostrWalletConnectStore connection data scoping', () => {
             ]);
         });
 
-        it('keeps an expired lightning invoice pending when it is missing from the LndHub list', async () => {
-            // LNbits lists only the newest invoices, so a miss is not an
-            // answer
-            const { store } = buildStore();
-            const connection = seedConnection(store, {
-                activity: [
-                    pendingActivity('lnbc1expiredlndhub', {
-                        expiresAt: new Date(Date.now() - 60_000)
-                    })
-                ]
+        describe('when the invoice is missing from the LndHub list', () => {
+            // LNbits lists only the newest invoices, and drops an unpaid one
+            // soon after it expires, so a miss is not an answer on its own
+            const lndHubMiss = async (expiredForMs: number) => {
+                const { store } = buildStore();
+                const connection = seedConnection(store, {
+                    activity: [
+                        pendingActivity('lnbc1expiredlndhub', {
+                            expiresAt: new Date(Date.now() - expiredForMs)
+                        })
+                    ]
+                });
+                (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+                    invoiceNotInListError('backends.LndHub.invoiceNotInList')
+                );
+                const coerce = jest
+                    .spyOn(NostrConnectUtils, 'coerceLightningInvoice')
+                    .mockReturnValue({
+                        isPaid: false,
+                        isExpired: true,
+                        getPaymentRequest: '',
+                        getRHash: CONNECTION_HASH
+                    } as any);
+
+                await store.refreshPendingMakeInvoices({ force: true });
+
+                expect(BackendUtils.lookupInvoice).toHaveBeenCalledTimes(1);
+                coerce.mockRestore();
+                (BackendUtils.lookupInvoice as jest.Mock).mockReset();
+                return connection.activity[0].status;
+            };
+
+            it('keeps an invoice that expired a minute ago pending', async () => {
+                expect(await lndHubMiss(60_000)).toBe('pending');
             });
-            (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
-                new Error('backends.LndHub.invoiceNotInList')
-            );
-            const coerce = jest
-                .spyOn(NostrConnectUtils, 'coerceLightningInvoice')
-                .mockReturnValue({
-                    isPaid: false,
-                    isExpired: true,
-                    getPaymentRequest: '',
-                    getRHash: CONNECTION_HASH
-                } as any);
 
-            await store.refreshPendingMakeInvoices({ force: true });
+            it('closes an invoice that expired more than a day ago', async () => {
+                expect(await lndHubMiss(25 * 60 * 60 * 1000)).toBe('expired');
+            });
 
-            expect(BackendUtils.lookupInvoice).toHaveBeenCalledTimes(1);
-            expect(connection.activity[0].status).toBe('pending');
-            coerce.mockRestore();
-            (BackendUtils.lookupInvoice as jest.Mock).mockReset();
+            it('keeps it pending on a transport error, however long ago it expired', async () => {
+                const { store } = buildStore();
+                const connection = seedConnection(store, {
+                    activity: [
+                        pendingActivity('lnbc1expiredoffline', {
+                            expiresAt: new Date(
+                                Date.now() - 25 * 60 * 60 * 1000
+                            )
+                        })
+                    ]
+                });
+                (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+                    new Error('Network request failed')
+                );
+                const coerce = jest
+                    .spyOn(NostrConnectUtils, 'coerceLightningInvoice')
+                    .mockReturnValue({
+                        isPaid: false,
+                        isExpired: true,
+                        getPaymentRequest: '',
+                        getRHash: CONNECTION_HASH
+                    } as any);
+
+                await store.refreshPendingMakeInvoices({ force: true });
+
+                expect(connection.activity[0].status).toBe('pending');
+                coerce.mockRestore();
+                (BackendUtils.lookupInvoice as jest.Mock).mockReset();
+            });
         });
 
         it('closes an expired lightning invoice the node no longer has', async () => {

@@ -15,7 +15,10 @@ jest.mock('../utils/TorUtils', () => ({
 import LndHub from './LndHub';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import { settingsStore } from '../stores/Stores';
-import { isInvoiceNotFoundError } from '../utils/PaymentLookupUtils';
+import {
+    isInvoiceNotFoundError,
+    isInvoiceNotInListError
+} from '../utils/PaymentLookupUtils';
 
 describe('LndHub requests', () => {
     let lndHub: LndHub;
@@ -451,5 +454,8 @@ describe('LndHub.lookupInvoice', () => {
 
         expect(error).toBeInstanceOf(Error);
         expect(isInvoiceNotFoundError(error)).toBe(false);
+        // but it is marked as a list miss, so a caller can tell it from a
+        // transport error
+        expect(isInvoiceNotInListError(error)).toBe(true);
     });
 });
