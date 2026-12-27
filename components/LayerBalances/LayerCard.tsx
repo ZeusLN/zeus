@@ -532,8 +532,9 @@ const styles = StyleSheet.create({
     },
     headerGradient: {
         minHeight: 64,
-        paddingHorizontal: 14,
-        paddingVertical: 12,
+        paddingLeft: 10,
+        paddingRight: 14,
+        paddingVertical: 8,
         flexDirection: 'row',
         alignItems: 'center',
         justifyContent: 'space-between'

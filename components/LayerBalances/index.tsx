@@ -231,11 +231,11 @@ const LayerIcon = ({
     moreAccounts: boolean;
 }) => {
     if (moreAccounts) return null;
-    if (item.watchOnly) return <MatiSvg width={36} height={36} />;
-    if (item.layer === 'Ecash') return <EcashSvg width={36} height={36} />;
+    if (item.watchOnly) return <MatiSvg width={54} height={54} />;
+    if (item.layer === 'Ecash') return <EcashSvg width={48} height={48} />;
     if (item.layer === 'Lightning')
-        return <LightningSvg width={36} height={36} />;
-    return <OnChainSvg width={36} height={36} />;
+        return <LightningSvg width={54} height={54} />;
+    return <OnChainSvg width={54} height={54} />;
 };
 
 const CardHeaderLeft = ({
