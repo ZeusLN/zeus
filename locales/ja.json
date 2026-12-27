@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "請求書のリクエストが拒否されました",
     "error.ldk.blindedPathCreationFailed": "秘匿済決済経路の作成に失敗しました",
     "error.ldk.invoiceWrongNetwork": "こちらの請求書は、このウォレットとは異なるビットコインネットワークを使用しています。",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "無効なMacaroonです。このノードの正しいMacaroonを入力したか確かめてください。",
     "error.invalidResponse": "サーバーから無効な返答を受け取りました",
     "error.paymentFailed": "決済失敗",
