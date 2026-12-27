@@ -13,7 +13,6 @@ import {
 import Clipboard from '@react-native-clipboard/clipboard';
 import { inject, observer } from 'mobx-react';
 
-import { Body } from './text/Body';
 import { showCopiedToast } from './CopiedToast';
 import { Row } from './layout/Row';
 
@@ -22,6 +21,7 @@ import { localeString } from '../utils/LocaleUtils';
 import PrivacyUtils from '../utils/PrivacyUtils';
 
 import Copy from '../assets/images/SVG/Copy.svg';
+import Info from '../assets/images/SVG/Info.svg';
 
 import ModalStore from '../stores/ModalStore';
 import SettingsStore from '../stores/SettingsStore';
@@ -108,42 +108,32 @@ export default class KeyValue extends React.Component<KeyValueProps> {
             (typeof value === 'string' || typeof value === 'number');
         const showIcon = isCopyable && !!showCopyIcon;
         const rtl = false;
+        const labelColor =
+            value !== undefined
+                ? themeColor('secondaryText')
+                : themeColor('text');
         const KeyBase = (
-            <Body>
+            <View style={styles.keyContent}>
                 {indicatorColor && (
                     <View
-                        style={{
-                            width: 12,
-                            height: 12,
-                            borderRadius: 12 / 2,
-                            backgroundColor: indicatorColor
-                        }}
-                    ></View>
+                        style={[
+                            styles.indicator,
+                            { backgroundColor: indicatorColor }
+                        ]}
+                    />
                 )}
-                <Text
-                    style={{
-                        color:
-                            value !== undefined
-                                ? themeColor('secondaryText')
-                                : themeColor('text')
-                    }}
-                >
-                    {indicatorColor ? `  ${keyValue}` : keyValue}
+                <Text style={[styles.keyText, { color: labelColor }]}>
+                    {keyValue}
                 </Text>
                 {infoModalText && (
-                    <Text
-                        style={{
-                            color:
-                                value !== undefined
-                                    ? themeColor('secondaryText')
-                                    : themeColor('text'),
-                            fontWeight: 'bold'
-                        }}
-                    >
-                        {'  ⓘ'}
-                    </Text>
+                    <Info
+                        width={16}
+                        height={16}
+                        color={labelColor}
+                        style={styles.infoIcon}
+                    />
                 )}
-            </Body>
+            </View>
         );
 
         let Key: any;
@@ -157,6 +147,8 @@ export default class KeyValue extends React.Component<KeyValueProps> {
                             buttons: infoModalAdditionalButtons
                         })
                     }
+                    hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                    accessibilityRole="button"
                 >
                     {KeyBase}
                 </TouchableOpacity>
@@ -241,9 +233,7 @@ export default class KeyValue extends React.Component<KeyValueProps> {
         const KeyValueRow = () => (
             <Row justify="space-between">
                 <View style={rtl ? styles.rtlValue : styles.key}>
-                    <Text style={{ color: themeColor('secondaryText') }}>
-                        {rtl ? Value : Key}
-                    </Text>
+                    {rtl ? Value : Key}
                 </View>
                 <View style={rtl ? styles.rtlKey : styles.value}>
                     {rtl ? Key : Value}
@@ -265,6 +255,24 @@ const styles = StyleSheet.create({
     key: {
         paddingRight: 35,
         maxWidth: '70%'
+    },
+    keyContent: {
+        flexDirection: 'row',
+        alignItems: 'center'
+    },
+    keyText: {
+        fontSize: 16,
+        fontFamily: 'Roboto-Regular',
+        flexShrink: 1
+    },
+    indicator: {
+        width: 12,
+        height: 12,
+        borderRadius: 12 / 2,
+        marginRight: 8
+    },
+    infoIcon: {
+        marginLeft: 6
     },
     value: {
         flex: 1,
