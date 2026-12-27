@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "资金不足，无法完成支付",
     "stores.CashuStore.noAmountInvoiceNotSupported": "此发票未注明金额，因此无法使用 ecash 支付。请改用闪电网络余额支付，或索取一张注明具体金额的发票。",
     "stores.CashuStore.notEnoughFundsSelfSend": "资金不足以支付款项。无法使用 {{mintName}}，因为它是本发票的收款方——请选择另一家铸币厂来补足差额。",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "多重铸币长支付失败：{{mintName}} 在熔铸时请求的费用高于其报价（已支付 {{provided}}，实际需要 {{needed}}）。请为 {{mintName}} 充值、选择其他铸币厂，或降低金额。",
     "stores.CashuStore.noMeltQuoteAvailable": "暂无熔铸报价",
     "stores.CashuStore.noPaymentRequestAvailable": "没有可用的支付请求",
