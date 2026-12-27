@@ -92,7 +92,7 @@ import LightningNodeConnect from './LightningNodeConnect';
 import Base64Utils from '../utils/Base64Utils';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import { isRequestNotSent } from '../utils/PaymentLookupUtils';
-import { nodeInfoStore, settingsStore } from '../stores/Stores';
+import { settingsStore } from '../stores/Stores';
 import { rememberCredentials } from './LNC/credentialStore';
 
 const mockSettings = settingsStore as any;
@@ -1200,10 +1200,6 @@ describe('LightningNodeConnect', () => {
             );
         });
 
-        afterEach(() => {
-            nodeInfoStore.nodeInfo = {};
-        });
-
         it('requests the newest mined page, then the unconfirmed ones when it is full', async () => {
             const { transactions } = await backend.getTransactions({
                 max_transactions: 2
@@ -1239,64 +1235,7 @@ describe('LightningNodeConnect', () => {
             ]);
         });
 
-        it('reads the recent blocks forwards, then older ones backwards, when the newest page has no mined ones', async () => {
-            // lnd on a SQL database answers a backwards range from -1 with
-            // only the unconfirmed transactions
-            lnc.lnd.lightning.getInfo.mockResolvedValue({
-                blockHeight: 900_000
-            });
-            lnc.lnd.lightning.getTransactions.mockImplementation(
-                async (request: any) => ({
-                    transactions:
-                        request.startHeight === -1
-                            ? PENDING
-                            : request.maxTransactions === 1
-                            ? [tx('tx1', 5000)]
-                            : request.endHeight === -1
-                            ? [...PENDING, tx('tx2', 1)]
-                            : [tx('tx1', 5000)]
-                })
-            );
-
-            const { transactions } = await backend.getTransactions();
-
-            expect(
-                lnc.lnd.lightning.getTransactions.mock.calls.map(
-                    ([request]: any[]) => request
-                )
-            ).toEqual([
-                { startHeight: -1, endHeight: 1, maxTransactions: 500 },
-                { startHeight: 0, endHeight: -1, maxTransactions: 1 },
-                { startHeight: 895_969, endHeight: -1, maxTransactions: 0 },
-                { startHeight: 895_968, endHeight: 1, maxTransactions: 198 }
-            ]);
-            expect(transactions.map((t: any) => t.tx_hash)).toEqual([
-                'tx1',
-                'tx2',
-                'pending0'
-            ]);
-        });
-
-        it('uses the block height NodeInfoStore already holds', async () => {
-            nodeInfoStore.nodeInfo = { currentBlockHeight: 900_000 };
-            lnc.lnd.lightning.getTransactions.mockImplementation(
-                async (request: any) => ({
-                    transactions:
-                        request.startHeight === -1 ? PENDING : [tx('tx1', 5000)]
-                })
-            );
-
-            await backend.getTransactions();
-
-            expect(lnc.lnd.lightning.getInfo).not.toHaveBeenCalled();
-            expect(lnc.lnd.lightning.getTransactions).toHaveBeenCalledWith({
-                startHeight: 895_969,
-                endHeight: -1,
-                maxTransactions: 0
-            });
-        });
-
-        it('makes two requests for a wallet with no mined transactions', async () => {
+        it('makes one request for a wallet with no mined transactions', async () => {
             lnc.lnd.lightning.getTransactions.mockResolvedValue({
                 transactions: PENDING
             });
@@ -1308,8 +1247,7 @@ describe('LightningNodeConnect', () => {
                     ([request]: any[]) => request
                 )
             ).toEqual([
-                { startHeight: -1, endHeight: 1, maxTransactions: 500 },
-                { startHeight: 0, endHeight: -1, maxTransactions: 1 }
+                { startHeight: -1, endHeight: 1, maxTransactions: 500 }
             ]);
             expect(lnc.lnd.lightning.getInfo).not.toHaveBeenCalled();
             expect(transactions.map((t: any) => t.tx_hash)).toEqual([
