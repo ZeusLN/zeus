@@ -953,7 +953,7 @@ export default class LdkNode {
                     ? Number(data.push_sat) * 1000
                     : undefined,
                 announceChannel: !data.privateChannel,
-                utxos: utxoOutpoints
+                utxos: utxoOutpoints ?? (await this.getMaxOutpoints())
             });
         } else if (utxoOutpoints) {
             userChannelId = await LdkNodeInjection.channel.openChannelWithUtxos(
@@ -1429,6 +1429,27 @@ export default class LdkNode {
     };
 
     /**
+     * The UTXOs to pass for a send all or channel fund max when the user has
+     * not selected any. Both show the confirmed balance, but without a list
+     * ldk-node also spends unconfirmed outputs, so list the confirmed ones
+     * if there are any unconfirmed. Otherwise return null: ldk-node then
+     * leaves out the outputs it reserves for a pending channel open or
+     * splice-in, while it refuses a list that contains one. Throw rather
+     * than return an empty list, which iOS treats as no list.
+     */
+    private getMaxOutpoints = async () => {
+        const utxos = await this.listUnspentWithConfirmations();
+        const confirmed = utxos.filter((u) => u.confirmations > 0);
+        if (confirmed.length === 0) {
+            throw new Error(
+                localeString('error.ldk.noConfirmedOnchainBalance')
+            );
+        }
+        if (confirmed.length === utxos.length) return null;
+        return confirmed.map(({ txid, vout }) => ({ txid, vout }));
+    };
+
+    /**
      * Get UTXOs for coin control
      */
     getUTXOs = async (): Promise<any> => {
@@ -1477,9 +1498,18 @@ export default class LdkNode {
                     );
             }
         } else if (data.send_all) {
-            txid = await LdkNodeInjection.onchain.sendAllToOnchainAddress(
-                data.addr
-            );
+            const outpoints = await this.getMaxOutpoints();
+            txid = outpoints
+                ? await LdkNodeInjection.onchain.sendAllToOnchainAddressWithUtxos(
+                      {
+                          address: data.addr,
+                          retainReserve: false,
+                          utxos: outpoints
+                      }
+                  )
+                : await LdkNodeInjection.onchain.sendAllToOnchainAddress(
+                      data.addr
+                  );
         } else {
             txid = await LdkNodeInjection.onchain.sendToOnchainAddress({
                 address: data.addr,
