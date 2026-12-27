@@ -164,7 +164,7 @@ export default class Accounts extends React.Component<
                     centerComponent={{
                         text: satAmount
                             ? localeString('views.Accounts.select')
-                            : localeString('views.Accounts.title'),
+                            : localeString('general.balances'),
                         style: { color: themeColor('text') }
                     }}
                     rightComponent={

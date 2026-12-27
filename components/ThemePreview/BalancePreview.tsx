@@ -97,8 +97,8 @@ export default function BalancePreview({
                         >
                             <LightningSvg
                                 theme={theme}
-                                width={24}
-                                height={24}
+                                width={42}
+                                height={42}
                             />
                         </View>
                         <View
@@ -107,16 +107,16 @@ export default function BalancePreview({
                                 {
                                     borderColor: pillBg,
                                     // eslint-disable-next-line zeus/no-negative-layout-offset -- intentional: overlapping layer badges
-                                    marginLeft: -6,
+                                    marginLeft: -9,
                                     zIndex: 1
                                 }
                             ]}
                         >
-                            <OnChainSvg theme={theme} width={24} height={24} />
+                            <OnChainSvg theme={theme} width={42} height={42} />
                         </View>
                     </View>
                     <Text style={[styles.layerPillLabel, { color: textColor }]}>
-                        {localeString('views.Accounts.title')}
+                        {localeString('general.balances')}
                     </Text>
                     <CaretRight fill={secondaryText} width={9} height={9} />
                 </View>
@@ -232,26 +232,27 @@ const styles = StyleSheet.create({
         marginTop: 14,
         borderRadius: 999,
         borderWidth: 1,
-        paddingVertical: 5,
-        paddingHorizontal: 12
+        paddingVertical: 2,
+        paddingLeft: 4,
+        paddingRight: 14
     },
     layerIconsRow: {
         flexDirection: 'row',
         alignItems: 'center'
     },
     layerIconWrap: {
-        width: 26,
-        height: 26,
-        borderRadius: 13,
-        borderWidth: 1.5,
+        width: 36,
+        height: 36,
+        borderRadius: 18,
+        borderWidth: 2,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden'
     },
     layerPillLabel: {
-        marginLeft: 8,
-        marginRight: 5,
-        fontSize: 13,
+        marginLeft: 10,
+        marginRight: 6,
+        fontSize: 14,
         fontFamily: 'Roboto-Medium'
     },
     activityCard: {

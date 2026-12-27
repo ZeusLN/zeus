@@ -131,7 +131,7 @@ describe('BalanceLayerPill', () => {
         expect(
             screen.container.queryAll((n) => n.type === 'OnChainSvg')
         ).toHaveLength(0);
-        expect(screen.getByText('views.Accounts.title')).toBeOnTheScreen();
+        expect(screen.getByText('general.balances')).toBeOnTheScreen();
 
         await fireEvent.press(screen.getByTestId('balance-layer-pill'));
         expect(navigation.navigate).toHaveBeenCalledWith('Accounts');

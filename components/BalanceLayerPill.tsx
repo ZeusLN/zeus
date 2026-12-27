@@ -97,13 +97,13 @@ export function getActiveBalanceLayers({
 const renderLayerIcon = (layer: ActiveBalanceLayer) => {
     switch (layer) {
         case 'lightning':
-            return <LightningSvg width={26} height={26} />;
+            return <LightningSvg width={44} height={44} />;
         case 'onchain':
-            return <OnChainSvg width={26} height={26} />;
+            return <OnChainSvg width={44} height={44} />;
         case 'ecash':
-            return <EcashSvg width={26} height={26} />;
+            return <EcashSvg width={40} height={40} />;
         case 'watchOnly':
-            return <MatiSvg width={26} height={26} />;
+            return <MatiSvg width={44} height={44} />;
     }
 };
 
@@ -155,9 +155,7 @@ const BalanceLayerPill = inject(
                         onPress={() => navigation.navigate('Accounts')}
                         activeOpacity={0.75}
                         accessibilityRole="button"
-                        accessibilityLabel={localeString(
-                            'views.Accounts.title'
-                        )}
+                        accessibilityLabel={localeString('general.balances')}
                         testID="balance-layer-pill"
                     >
                         {hasBalances && (
@@ -170,7 +168,7 @@ const BalanceLayerPill = inject(
                                             {
                                                 borderColor: pillBg,
                                                 // eslint-disable-next-line zeus/no-negative-layout-offset -- intentional: overlapping layer badges
-                                                marginLeft: index > 0 ? -6 : 0,
+                                                marginLeft: index > 0 ? -10 : 0,
                                                 zIndex: layers.length - index
                                             }
                                         ]}
@@ -187,7 +185,7 @@ const BalanceLayerPill = inject(
                                 hasBalances && styles.labelWithIcons
                             ]}
                         >
-                            {localeString('views.Accounts.title')}
+                            {localeString('general.balances')}
                         </Text>
                         <CaretRight
                             fill={chevronColor}
@@ -213,32 +211,34 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         borderRadius: 999,
         borderWidth: 1,
-        paddingVertical: 6,
-        paddingHorizontal: 14
+        paddingVertical: 2,
+        paddingLeft: 4,
+        paddingRight: 14
     },
     mutedPill: {
         opacity: 0.75,
-        paddingVertical: 7
+        paddingVertical: 6,
+        paddingHorizontal: 14
     },
     iconsRow: {
         flexDirection: 'row',
         alignItems: 'center'
     },
     iconWrap: {
-        width: 28,
-        height: 28,
-        borderRadius: 14,
-        borderWidth: 1.5,
+        width: 38,
+        height: 38,
+        borderRadius: 19,
+        borderWidth: 2,
         alignItems: 'center',
         justifyContent: 'center',
         overflow: 'hidden'
     },
     label: {
-        fontSize: 13,
+        fontSize: 14,
         fontFamily: 'Roboto-Medium',
         marginRight: 6
     },
     labelWithIcons: {
-        marginLeft: 8
+        marginLeft: 10
     }
 });

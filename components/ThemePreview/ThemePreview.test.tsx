@@ -101,7 +101,7 @@ describe('ThemePreview', () => {
         it('shows the unified balance, layer icons pill, and recent activity preview', async () => {
             await renderPreview('ember', 'balance');
             expect(colorOf('1,250,000')).toBe('#FFFFFF');
-            expect(screen.getByText('views.Accounts.title')).toBeOnTheScreen();
+            expect(screen.getByText('general.balances')).toBeOnTheScreen();
             expect(
                 screen.getByText('components.RecentActivityPreview.title')
             ).toBeOnTheScreen();
