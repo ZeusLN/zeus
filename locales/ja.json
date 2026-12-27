@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "決済全体に対して、資産が不足しています",
     "stores.CashuStore.noAmountInvoiceNotSupported": "こちらの請求書には額面がないので、eキャッシュでお支払いいただけません。代わりに、ライトニング残高からお支払いいただくか、額面ありの請求書を問い合わせください。",
     "stores.CashuStore.notEnoughFundsSelfSend": "決済に資産が不足しています。 {{mintName}} はこちらの請求書の宛先なので、使用できません — 不足額を補う別のミントを選択してください。",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "マルチ・ミント決済に失敗しました： {{mintName}} はメルト時に見積もり（入力{{provided}}、手数料 {{needed}}）より高い手数料を必要としています。{{mintName}}をチャージする、別のミントを選択、金額を低くする、のいずれかをお試しください。",
     "stores.CashuStore.noMeltQuoteAvailable": "利用可能なメルト見積もりが見つかりません",
     "stores.CashuStore.noPaymentRequestAvailable": "利用可能な決済リクエストが見つかりません",
