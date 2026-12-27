@@ -1,21 +1,44 @@
+jest.mock('react-native-reanimated', () => {
+    const { View } = require('react-native');
+    return {
+        __esModule: true,
+        default: { View },
+        Easing: { bezier: () => () => 0 },
+        Extrapolation: { CLAMP: 'clamp' },
+        interpolate: (value: number) => value,
+        useSharedValue: (value: any) =>
+            require('react').useRef({ value }).current,
+        useDerivedValue: (updater: () => any) => ({ value: updater() }),
+        useAnimatedReaction: () => {},
+        useAnimatedStyle: () => ({}),
+        withTiming: (toValue: number) => toValue
+    };
+});
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
 }));
 jest.mock('../../stores/Stores', () => ({
     cashuStore: {},
+    modalStore: { toggleInfoModal: jest.fn() },
+    nodeInfoStore: { supportsOffers: false, supportsListingOffers: false },
     utxosStore: { hideAccount: jest.fn(), unhideAccount: jest.fn() }
 }));
 jest.mock('../../utils/BackendUtils', () => ({
     __esModule: true,
     default: {
         supportsOnchainReceiving: jest.fn(),
-        supportsCashuWallet: jest.fn()
+        supportsCashuWallet: jest.fn(),
+        supportsLightningSends: jest.fn(),
+        supportsRouting: jest.fn(),
+        supportsChannelManagement: jest.fn(),
+        supportsCoinControl: jest.fn()
     }
 }));
 jest.mock('../../utils/LocaleUtils');
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: (key: string) => `theme:${key}`,
+    isLightTheme: () => false,
     blendHexColors: (a: string, b: string, t: number) => `blend(${a},${b},${t})`
 }));
 // Each row wrapper is a host carrying the props it was given
@@ -34,8 +57,16 @@ jest.mock('../Button', () => {
         </Pressable>
     );
 });
+jest.mock('../../assets/images/SVG/Add.svg', () => 'Add');
+jest.mock('../../assets/images/SVG/Caret Down.svg', () => 'CaretDown');
+jest.mock('../../assets/images/SVG/Coins.svg', () => 'Coins');
 jest.mock('../../assets/images/SVG/eye_closed.svg', () => 'EyeClosed');
 jest.mock('../../assets/images/SVG/eye_opened.svg', () => 'EyeOpened');
+jest.mock('../../assets/images/SVG/Mint.svg', () => 'Mint');
+jest.mock('../../assets/images/SVG/MintToken.svg', () => 'MintToken');
+jest.mock('../../assets/images/SVG/Receive.svg', () => 'Receive');
+jest.mock('../../assets/images/SVG/Routing.svg', () => 'Routing');
+jest.mock('../../assets/images/SVG/Send.svg', () => 'Send');
 jest.mock('../../components/SVG/EcashSvg', () => 'EcashSvg');
 jest.mock('../../components/SVG/OnChainSvg', () => 'OnChainSvg');
 jest.mock('../../components/SVG/LightningSvg', () => 'LightningSvg');
@@ -53,7 +84,7 @@ import LayerBalances from './index';
 import BackendUtils from '../../utils/BackendUtils';
 import * as Stores from '../../stores/Stores';
 
-const { cashuStore, utxosStore } = Stores as any;
+const { cashuStore, modalStore, nodeInfoStore, utxosStore } = Stores as any;
 
 const WRAPPERS = [
     'LightningSwipeableRow',
@@ -65,12 +96,20 @@ const MORE = 'components.LayerBalances.moreAccounts';
 beforeEach(() => {
     (BackendUtils.supportsOnchainReceiving as jest.Mock).mockReturnValue(true);
     (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(false);
+    (BackendUtils.supportsLightningSends as jest.Mock).mockReturnValue(true);
+    (BackendUtils.supportsRouting as jest.Mock).mockReturnValue(false);
+    (BackendUtils.supportsChannelManagement as jest.Mock).mockReturnValue(true);
+    (BackendUtils.supportsCoinControl as jest.Mock).mockReturnValue(true);
     utxosStore.hideAccount.mockClear();
     utxosStore.unhideAccount.mockClear();
+    modalStore.toggleInfoModal.mockClear();
+    nodeInfoStore.supportsOffers = false;
+    nodeInfoStore.supportsListingOffers = false;
     Object.assign(cashuStore, {
         totalBalanceSats: 0,
         mintUrls: ['https://mint.example'],
-        mintInfos: {}
+        mintInfos: {},
+        mintBalances: {}
     });
     jest.spyOn(console, 'warn').mockImplementation(() => {});
 });
@@ -80,14 +119,20 @@ afterEach(() => jest.restoreAllMocks());
 const renderBalances = ({
     balances = {},
     cashu = {},
+    channels = [],
+    pendingChannels = [],
     accounts = [],
     enableCashu = false,
+    isSyncing = false,
     ...props
 }: {
     balances?: Record<string, number>;
     cashu?: Record<string, any>;
+    channels?: any[];
+    pendingChannels?: any[];
     accounts?: any[];
     enableCashu?: boolean;
+    isSyncing?: boolean;
     [prop: string]: any;
 } = {}) => {
     Object.assign(cashuStore, cashu);
@@ -102,9 +147,16 @@ const renderBalances = ({
                     lightningBalance: 50_000,
                     totalBlockchainBalance: 80_000,
                     settledBlockchainBalance: 75_000,
+                    confirmedBlockchainBalance: 75_000,
+                    unconfirmedBlockchainBalance: 0,
+                    pendingOpenBalance: 0,
+                    pendingCloseBalance: 0,
                     ...balances
                 },
                 CashuStore: cashuStore,
+                ChannelsStore: { channels, pendingChannels },
+                NodeInfoStore: nodeInfoStore,
+                SyncStore: { isSyncing },
                 UTXOsStore: { accounts },
                 SettingsStore: {
                     settings: { ecash: { enableCashu } }
@@ -115,8 +167,8 @@ const renderBalances = ({
     ).then(() => ({ navigation, onRefresh }));
 };
 
-// Each balance row: its wrapper (or none for plain rows), the props it was
-// given, the label shown and the balance
+// Each balance card header: its optional swipe wrapper (in locked/selection mode),
+// the props it was given, the label shown, the gradient, and the header balance
 const rows = () =>
     screen.container
         .queryAll((n) => n.type === 'LinearGradient')
@@ -145,9 +197,9 @@ describe('LayerBalances layers', () => {
     it('shows Lightning and on-chain balances', async () => {
         await renderBalances();
 
-        expect(rows().map((r) => [r.wrapper, r.label, r.balance])).toEqual([
-            ['LightningSwipeableRow', 'general.lightning', '50000.000'],
-            ['OnchainSwipeableRow', 'general.onchain', '75000.000']
+        expect(rows().map((r) => [r.label, r.balance])).toEqual([
+            ['general.lightning', '50000.000'],
+            ['general.onchain', '75000.000']
         ]);
     });
 
@@ -160,7 +212,7 @@ describe('LayerBalances layers', () => {
         expect(rows().map((r) => r.label)).toEqual(['general.lightning']);
     });
 
-    it('passes the payment details to each row', async () => {
+    it('passes the payment details to each row in locked selection mode', async () => {
         await renderBalances({
             value: 'bc1qdest',
             satAmount: '1000',
@@ -169,11 +221,13 @@ describe('LayerBalances layers', () => {
             locked: true
         });
 
+        expect(row('general.lightning').wrapper).toBe('LightningSwipeableRow');
         expect(row('general.lightning').props).toMatchObject({
             lightning: 'lnbc1invoice',
             offer: 'lno1offer',
             locked: true
         });
+        expect(row('general.onchain').wrapper).toBe('OnchainSwipeableRow');
         expect(row('general.onchain').props).toMatchObject({
             value: 'bc1qdest',
             satAmount: 1000,
@@ -218,6 +272,92 @@ describe('LayerBalances layers', () => {
 
         expect(onRefresh).toHaveBeenCalled();
     });
+
+    it('blocks expanding Lightning and On-chain while syncing', async () => {
+        await renderBalances({ isSyncing: true });
+
+        await fireEvent.press(screen.getByText('general.lightning'));
+
+        expect(modalStore.toggleInfoModal).toHaveBeenCalledWith({
+            text: 'views.Wallet.waitForSync'
+        });
+        expect(screen.queryByText('general.receive')).not.toBeOnTheScreen();
+    });
+});
+
+describe('LayerBalances expandable cards', () => {
+    it('expands Lightning to show quick actions, channels, liquidity, and open channel footer', async () => {
+        const channel = {
+            chan_id: '12345',
+            displayName: 'Olympus LSP',
+            localBalance: '50000',
+            remoteBalance: '150000',
+            sendingCapacity: '48000',
+            receivingCapacity: '148000',
+            isActive: true
+        };
+        const { navigation } = await renderBalances({ channels: [channel] });
+
+        expect(screen.queryByText('Olympus LSP')).not.toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('general.lightning'));
+
+        expect(screen.getByText('Olympus LSP')).toBeOnTheScreen();
+        expect(screen.getByText('general.receive')).toBeOnTheScreen();
+        expect(screen.getByText('general.send')).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('Olympus LSP'));
+        expect(navigation.navigate).toHaveBeenCalledWith('Channel', {
+            channel
+        });
+
+        await fireEvent.press(
+            screen.getByText('components.LayerBalances.liquidity')
+        );
+        expect(
+            screen.getByText('views.Channel.outboundCapacity')
+        ).toBeOnTheScreen();
+        expect(
+            screen.getByText('views.Channel.inboundCapacity')
+        ).toBeOnTheScreen();
+
+        await fireEvent.press(
+            screen.getByText('views.OpenChannel.openChannel')
+        );
+        expect(navigation.navigate).toHaveBeenCalledWith('OpenChannel');
+    });
+
+    it('expands On-chain to show quick actions and confirmed/unconfirmed breakdown', async () => {
+        const { navigation } = await renderBalances({
+            balances: {
+                settledBlockchainBalance: 75_000,
+                confirmedBlockchainBalance: 70_000,
+                unconfirmedBlockchainBalance: 5_000
+            }
+        });
+
+        await fireEvent.press(screen.getByText('general.onchain'));
+
+        expect(screen.getByText('general.confirmed')).toBeOnTheScreen();
+        expect(screen.getByText('general.unconfirmed')).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('general.coins'));
+        expect(navigation.navigate).toHaveBeenCalledWith('CoinControl', {
+            account: undefined
+        });
+    });
+
+    it('switches the expanded card when another layer header is tapped', async () => {
+        await renderBalances();
+
+        await fireEvent.press(screen.getByText('general.lightning'));
+        expect(
+            screen.getByText('components.LayerBalances.noChannels')
+        ).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('general.onchain'));
+        expect(screen.getByText('general.coins')).toBeOnTheScreen();
+    });
 });
 
 describe('LayerBalances ecash', () => {
@@ -232,8 +372,8 @@ describe('LayerBalances ecash', () => {
         (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
     });
 
-    it('shows the ecash balance, marked custodial, with mint icons', async () => {
-        await renderBalances({
+    it('shows the ecash balance, marked custodial, with mint icons and expandable mint rows', async () => {
+        const { navigation } = await renderBalances({
             enableCashu: true,
             cashu: {
                 totalBalanceSats: 2_100,
@@ -243,14 +383,16 @@ describe('LayerBalances ecash', () => {
                         name: 'Mint A',
                         icon_url: 'https://a.mint/icon.png'
                     }
+                },
+                mintBalances: {
+                    'https://a.mint': 1_500,
+                    'https://b.mint': 600
                 }
             }
         });
 
         const ecash = row('Ecash');
-        expect(ecash.wrapper).toBe('EcashSwipeableRow');
         expect(ecash.balance).toBe('2100.000');
-        expect(ecash.props.needsConfig).toBe(false);
         const avatars = screen.container.queryAll(
             (n) => n.type === 'MintAvatar'
         );
@@ -265,19 +407,31 @@ describe('LayerBalances ecash', () => {
                 .queryAll((n) => n.type === 'Pill')
                 .map((n) => n.props.title)
         ).toEqual(['GENERAL.CUSTODIALWALLET']);
+
+        await fireEvent.press(screen.getByText('Ecash'));
+        expect(screen.getByText('Mint A')).toBeOnTheScreen();
+        expect(screen.getByText('b.mint')).toBeOnTheScreen();
+
+        await fireEvent.press(screen.getByText('views.Cashu.AddMint.title'));
+        expect(navigation.navigate).toHaveBeenCalledWith('AddMint');
     });
 
-    it('asks for a mint instead of a balance when none is set up', async () => {
-        await renderBalances({ enableCashu: true, cashu: { mintUrls: [] } });
+    it('asks for a mint instead of a balance when none is set up and navigates to Mints on press', async () => {
+        const { navigation } = await renderBalances({
+            enableCashu: true,
+            cashu: { mintUrls: [] }
+        });
 
         const ecash = row('Ecash');
         expect(ecash.balance).toBeUndefined();
-        expect(ecash.props.needsConfig).toBe(true);
         expect(
             screen.container
                 .queryAll((n) => n.type === 'Pill')
                 .map((n) => n.props.title)
         ).toEqual(['CASHU.TAPTOCONFIGURE']);
+
+        await fireEvent.press(screen.getByText('Ecash'));
+        expect(navigation.navigate).toHaveBeenCalledWith('Mints');
     });
 
     it('is left out while Cashu is turned off', async () => {
@@ -338,8 +492,7 @@ describe('LayerBalances accounts', () => {
         ]);
         expect(row('savings')).toMatchObject({
             texts: ['savings', 'abcd1234'],
-            balance: 30_000,
-            props: { account: 'savings', hidden: false }
+            balance: 30_000
         });
         expect(
             screen.container.queryAll((n) => n.type === 'MatiSvg')
