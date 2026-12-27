@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "인보이스 요청이 거부됨",
     "error.ldk.blindedPathCreationFailed": "블라인드 결제 경로 생성 실패",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "마카롱이 잘못되었습니다. 이 노드에 올바른 마카롱을 입력했는지 확인하세요.",
     "error.invalidResponse": "서버로부터 잘못된 응답 데이터 수신",
     "error.paymentFailed": "결제 실패",
