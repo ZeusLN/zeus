@@ -10,6 +10,11 @@ import { sha256Bytes } from '../utils/HashingUtils';
 import { ecdsaSignDERHex } from '../utils/SigningUtils';
 import { invoiceNotInListError } from '../utils/PaymentLookupUtils';
 
+// How many invoices lookupInvoice asks /getuserinvoices for. LNbits returns
+// 20 unless asked and 200 at most; hubs that always send the whole list
+// ignore it
+export const LNDHUB_INVOICE_LIST_LIMIT = 200;
+
 export default class LndHub extends LND {
     getHeaders = (accessToken: string) => {
         if (accessToken) {
@@ -89,18 +94,23 @@ export default class LndHub extends LND {
     // LndHub has no per-invoice endpoint returning details — /checkpayment only
     // answers paid/unpaid — so the user's invoice list is searched by hash.
     lookupInvoice = (data: any) =>
-        this.getRequest('/getuserinvoices').then((invoices: any) => {
+        this.getRequest(
+            `/getuserinvoices?limit=${LNDHUB_INVOICE_LIST_LIMIT}`
+        ).then((invoices: any) => {
             const invoice = (invoices || []).find(
                 (userInvoice: any) =>
                     new Invoice(userInvoice).getRHash === data.r_hash
             );
             if (!invoice) {
-                // The list is only the newest invoices (LNbits returns 20
-                // unless a limit is passed), so a miss does not mean the
-                // invoice is gone: not the invoiceNotFound error the other
-                // backends throw, which callers read as "unpaid"
+                // The list can be cut at the limit, so a miss does not mean
+                // the invoice is gone: not the invoiceNotFound error the
+                // other backends throw, which callers read as "unpaid". A
+                // list shorter than the limit held every invoice, which the
+                // error records for callers that can use it
                 throw invoiceNotInListError(
-                    localeString('backends.LndHub.invoiceNotInList')
+                    localeString('backends.LndHub.invoiceNotInList'),
+                    Array.isArray(invoices) &&
+                        invoices.length < LNDHUB_INVOICE_LIST_LIMIT
                 );
             }
             return invoice;

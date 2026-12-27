@@ -12,11 +12,12 @@ jest.mock('../utils/TorUtils', () => ({
     RequestMethod: {}
 }));
 
-import LndHub from './LndHub';
+import LndHub, { LNDHUB_INVOICE_LIST_LIMIT } from './LndHub';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import { settingsStore } from '../stores/Stores';
 import {
     isInvoiceNotFoundError,
+    isCompleteInvoiceListMiss,
     isInvoiceNotInListError
 } from '../utils/PaymentLookupUtils';
 
@@ -440,7 +441,54 @@ describe('LndHub.login', () => {
 
 describe('LndHub.lookupInvoice', () => {
     // LNbits returns the newest 20 invoices of /getuserinvoices unless asked
-    // for more, so an invoice missing from the list may still exist
+    // for more (200 at most), so an invoice missing from the list may still
+    // exist
+    const otherInvoices = (count: number) =>
+        Array.from({ length: count }, (_, i) => ({
+            r_hash: i.toString(16).padStart(64, '0')
+        }));
+    const missWith = async (invoices: any) => {
+        const lndHub = new LndHub();
+        const getRequest = jest
+            .spyOn(lndHub, 'getRequest')
+            .mockResolvedValue(invoices);
+        const error = await lndHub
+            .lookupInvoice({ r_hash: 'ab'.repeat(32) })
+            .then(
+                () => undefined,
+                (e: any) => e
+            );
+        return { error, getRequest };
+    };
+
+    it('asks for as many invoices as LNbits will list', async () => {
+        const { getRequest } = await missWith([]);
+        expect(getRequest).toHaveBeenCalledWith(
+            `/getuserinvoices?limit=${LNDHUB_INVOICE_LIST_LIMIT}`
+        );
+    });
+
+    it('marks a miss in a list shorter than the limit as complete', async () => {
+        const { error } = await missWith(otherInvoices(3));
+        expect(isInvoiceNotInListError(error)).toBe(true);
+        expect(isCompleteInvoiceListMiss(error)).toBe(true);
+    });
+
+    // a paid invoice pushed off by newer ones misses the same way
+    it('does not mark a miss in a list cut at the limit as complete', async () => {
+        const { error } = await missWith(
+            otherInvoices(LNDHUB_INVOICE_LIST_LIMIT)
+        );
+        expect(isInvoiceNotInListError(error)).toBe(true);
+        expect(isCompleteInvoiceListMiss(error)).toBe(false);
+    });
+
+    it('does not mark a miss as complete when the hub sends no list', async () => {
+        const { error } = await missWith(null);
+        expect(isInvoiceNotInListError(error)).toBe(true);
+        expect(isCompleteInvoiceListMiss(error)).toBe(false);
+    });
+
     it('does not throw the error callers read as "invoice not found" for a hash missing from the list', async () => {
         const lndHub = new LndHub();
         jest.spyOn(lndHub, 'getRequest').mockResolvedValue([]);

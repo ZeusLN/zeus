@@ -114,9 +114,9 @@ const PENDING_PAYMENT_STATUS_MIN_AGE_MS = 5_000;
 const PENDING_PAYMENT_STATUS_REFRESH_MS = 30_000;
 /**
  * How long past its expiry a make_invoice missing from the LndHub list stays
- * pending. LNbits lists only the newest invoices and drops an unpaid one
- * after it expires, so for an invoice this far past expiry the miss is the
- * only answer the hub will give
+ * pending. LNbits drops an unpaid invoice after it expires, so for an invoice
+ * this far past expiry a miss in a list that held every invoice is the only
+ * answer the hub will give. A miss in a list cut at its limit never counts
  */
 const LNDHUB_LIST_MISS_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
 /**
@@ -5322,7 +5322,8 @@ export default class NostrWalletConnectStore {
         // Only close the invoice when the node answered "unpaid": a failed
         // lookup (Tor drop, node still starting) leaves it pending to retry.
         // A miss in the LndHub list counts as "unpaid" only once the invoice
-        // is a day past its expiry
+        // is a day past its expiry, and only if that list was not cut at its
+        // limit
         if (invoice.isExpired && lookedUp === false) {
             runInAction(() => {
                 if (activity.status === 'pending') {

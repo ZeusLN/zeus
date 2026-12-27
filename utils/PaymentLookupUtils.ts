@@ -274,12 +274,20 @@ export const isInvoiceNotFoundError = (error: any): boolean => {
 export const INVOICE_NOT_IN_LIST_CODE = 'INVOICE_NOT_IN_LIST';
 
 // What LndHub throws when an invoice is not in the list /getuserinvoices
-// returned. Not an answer on its own (see above), but it does say the hub
-// answered: LNbits drops an unpaid invoice from the list soon after it
-// expires, so for an invoice long past its expiry the miss is the only
-// answer LndHub gives
-export const invoiceNotInListError = (message: string) =>
-    Object.assign(new Error(message), { code: INVOICE_NOT_IN_LIST_CODE });
+// returned. Not an answer on its own (see above): the list may be cut at a
+// limit, so a paid invoice can be missing because newer ones pushed it off.
+// listComplete says the list came back shorter than the limit asked for, so
+// it held every invoice of the wallet. Hubs keep paid invoices, and LNbits
+// drops an unpaid one soon after it expires, so a miss in a complete list
+// means the invoice was not paid
+export const invoiceNotInListError = (message: string, listComplete = false) =>
+    Object.assign(new Error(message), {
+        code: INVOICE_NOT_IN_LIST_CODE,
+        listComplete
+    });
 
 export const isInvoiceNotInListError = (error: any): boolean =>
     error?.code === INVOICE_NOT_IN_LIST_CODE;
+
+export const isCompleteInvoiceListMiss = (error: any): boolean =>
+    isInvoiceNotInListError(error) && error.listComplete === true;

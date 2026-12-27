@@ -4962,9 +4962,13 @@ describe('NostrWalletConnectStore connection data scoping', () => {
         });
 
         describe('when the invoice is missing from the LndHub list', () => {
-            // LNbits lists only the newest invoices, and drops an unpaid one
-            // soon after it expires, so a miss is not an answer on its own
-            const lndHubMiss = async (expiredForMs: number) => {
+            // LNbits drops an unpaid invoice soon after it expires, but the
+            // list can be cut at its limit, so a miss is not an answer on its
+            // own
+            const lndHubMiss = async (
+                expiredForMs: number,
+                listComplete = true
+            ) => {
                 const { store } = buildStore();
                 const connection = seedConnection(store, {
                     activity: [
@@ -4974,7 +4978,10 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                     ]
                 });
                 (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
-                    invoiceNotInListError('backends.LndHub.invoiceNotInList')
+                    invoiceNotInListError(
+                        'backends.LndHub.invoiceNotInList',
+                        listComplete
+                    )
                 );
                 const coerce = jest
                     .spyOn(NostrConnectUtils, 'coerceLightningInvoice')
@@ -4999,6 +5006,14 @@ describe('NostrWalletConnectStore connection data scoping', () => {
 
             it('closes an invoice that expired more than a day ago', async () => {
                 expect(await lndHubMiss(25 * 60 * 60 * 1000)).toBe('expired');
+            });
+
+            it('keeps it pending when the list was cut at its limit, however long ago it expired', async () => {
+                // a paid invoice pushed off a full list by newer invoices
+                // misses the same way, so the miss proves nothing
+                expect(await lndHubMiss(25 * 60 * 60 * 1000, false)).toBe(
+                    'pending'
+                );
             });
 
             it('keeps it pending on a transport error, however long ago it expired', async () => {

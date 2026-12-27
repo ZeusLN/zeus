@@ -30,8 +30,8 @@ import { sha256StringToHex } from './HashingUtils';
 import { FAILURE_REASON_LOCALE_KEYS } from './ErrorUtils';
 import { localeString } from './LocaleUtils';
 import {
-    isInvoiceNotFoundError,
-    isInvoiceNotInListError
+    isCompleteInvoiceListMiss,
+    isInvoiceNotFoundError
 } from './PaymentLookupUtils';
 import dateTimeUtils from './DateTimeUtils';
 import Bolt11Utils from './Bolt11Utils';
@@ -916,8 +916,10 @@ export default class NostrConnectUtils {
      * lookup as "unpaid". A node that has no such invoice (one that deletes
      * its expired invoices) has answered: that is false. A miss in the list
      * LndHub returned is not an answer, unless the caller passes
-     * listMissIsUnpaid (LNbits drops an unpaid invoice from the list once it
-     * has expired, so for an invoice long past expiry it is the answer).
+     * listMissIsUnpaid and that list held every invoice of the wallet: a
+     * paid invoice stays in it, so the miss then means it was not paid. A
+     * miss in a list cut at its limit stays undefined, since newer invoices
+     * may have pushed a paid one off.
      */
     static async lookupInvoicePaidFromNode(options: {
         paymentRequest?: string;
@@ -943,7 +945,7 @@ export default class NostrConnectUtils {
             return new Invoice(result).isPaid;
         } catch (error) {
             if (isInvoiceNotFoundError(error)) return false;
-            if (options.listMissIsUnpaid && isInvoiceNotInListError(error)) {
+            if (options.listMissIsUnpaid && isCompleteInvoiceListMiss(error)) {
                 return false;
             }
             return undefined;
