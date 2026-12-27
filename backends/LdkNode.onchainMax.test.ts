@@ -84,6 +84,11 @@ const mockConfirmedWallet = () => {
     ]);
 };
 
+const mockEmptyWallet = () => {
+    mockListUtxos.mockResolvedValue([]);
+    mockListPayments.mockResolvedValue([]);
+};
+
 const confirmedOutpoints = [
     { txid: 'confirmedA', vout: 1 },
     { txid: 'confirmedB', vout: 0 }
@@ -105,7 +110,8 @@ describe('LdkNode on-chain max amounts', () => {
                 onEvent({
                     type: 'channelPending',
                     userChannelId: 'userChannelId',
-                    fundingTxo: { txid: 'funding', vout: 0 }
+                    fundingTxo_txid: 'funding',
+                    fundingTxo_vout: 1
                 })
             );
             return jest.fn();
@@ -166,6 +172,17 @@ describe('LdkNode on-chain max amounts', () => {
             expect(mockSendAllWithUtxos).not.toHaveBeenCalled();
         });
 
+        it('sends nothing when the wallet is empty', async () => {
+            mockEmptyWallet();
+
+            await expect(
+                node.sendCoins({ addr: 'bcrt1qdest', send_all: true })
+            ).rejects.toThrow('error.ldk.noConfirmedOnchainBalance');
+
+            expect(mockSendAll).not.toHaveBeenCalled();
+            expect(mockSendAllWithUtxos).not.toHaveBeenCalled();
+        });
+
         it('spends the selected UTXOs, also unconfirmed ones', async () => {
             mockMixedWallet();
 
@@ -194,7 +211,11 @@ describe('LdkNode on-chain max amounts', () => {
         it('funds the channel from only the confirmed UTXOs', async () => {
             mockMixedWallet();
 
-            await node.openChannelSync(openRequest);
+            expect(await node.openChannelSync(openRequest)).toEqual({
+                user_channel_id: 'userChannelId',
+                funding_txid_str: 'funding',
+                output_index: 1
+            });
 
             expect(mockOpenChannelFundMax).toHaveBeenCalledWith(
                 expect.objectContaining({ utxos: confirmedOutpoints })
@@ -213,6 +234,16 @@ describe('LdkNode on-chain max amounts', () => {
 
         it('opens nothing when no UTXO is confirmed', async () => {
             mockUnconfirmedWallet();
+
+            await expect(node.openChannelSync(openRequest)).rejects.toThrow(
+                'error.ldk.noConfirmedOnchainBalance'
+            );
+
+            expect(mockOpenChannelFundMax).not.toHaveBeenCalled();
+        });
+
+        it('opens nothing when the wallet is empty', async () => {
+            mockEmptyWallet();
 
             await expect(node.openChannelSync(openRequest)).rejects.toThrow(
                 'error.ldk.noConfirmedOnchainBalance'
