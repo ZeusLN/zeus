@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Cererea de factură a fost respinsă",
     "error.ldk.blindedPathCreationFailed": "Nu s-a putut crea o cale ascunsă de plată.",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Macaron invalid. Verificați dacă ați introdus macaroonul corect pentru acest nod.",
     "error.invalidResponse": "S-au primit date de răspuns nevalide de la server",
     "error.paymentFailed": "Plata a eșuat",
