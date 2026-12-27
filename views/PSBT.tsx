@@ -554,7 +554,7 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                         </View>
                                                                     )
                                                                 )
-                                                            ) : (
+                                                            ) : !summaryInput ? (
                                                                 <Text
                                                                     style={{
                                                                         ...styles.text,
@@ -569,7 +569,7 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                         'views.PSBT.noData'
                                                                     )}
                                                                 </Text>
-                                                            )}
+                                                            ) : null}
                                                         </View>
                                                     );
                                                 }
@@ -594,7 +594,7 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                     index + 1
                                                                 }`}
                                                             />
-                                                            {summaryOutput?.address && (
+                                                            {summaryOutput?.address ? (
                                                                 <KeyValue
                                                                     keyValue={localeString(
                                                                         'general.address'
@@ -626,7 +626,17 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                     }
                                                                     sensitive
                                                                 />
-                                                            )}
+                                                            ) : summaryOutput?.scriptHex ? (
+                                                                <KeyValue
+                                                                    keyValue={localeString(
+                                                                        'views.PSBT.script'
+                                                                    )}
+                                                                    value={
+                                                                        summaryOutput.scriptHex
+                                                                    }
+                                                                    sensitive
+                                                                />
+                                                            ) : null}
                                                             {summaryOutput && (
                                                                 <KeyValue
                                                                     keyValue={localeString(
@@ -708,7 +718,7 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                         </View>
                                                                     )
                                                                 )
-                                                            ) : (
+                                                            ) : !summaryOutput ? (
                                                                 <Text
                                                                     style={{
                                                                         ...styles.text,
@@ -723,7 +733,7 @@ export default class PSBT extends React.Component<PSBTProps, PSBTState> {
                                                                         'views.PSBT.noData'
                                                                     )}
                                                                 </Text>
-                                                            )}
+                                                            ) : null}
                                                         </View>
                                                     );
                                                 }

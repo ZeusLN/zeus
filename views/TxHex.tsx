@@ -503,7 +503,8 @@ export default class TxHex extends React.Component<TxHexProps, TxHexState> {
                                                                     sensitive
                                                                 />
                                                             )}
-                                                            {output.value && (
+                                                            {output.value !==
+                                                                undefined && (
                                                                 <KeyValue
                                                                     keyValue={localeString(
                                                                         'general.amount'
@@ -511,8 +512,7 @@ export default class TxHex extends React.Component<TxHexProps, TxHexState> {
                                                                     value={
                                                                         <Amount
                                                                             sats={
-                                                                                output.value ||
-                                                                                0
+                                                                                output.value
                                                                             }
                                                                             toggleable
                                                                             sensitive

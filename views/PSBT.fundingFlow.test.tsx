@@ -223,6 +223,7 @@ describe('PSBT screen with a channel waiting for its signed PSBT', () => {
         const view = new PSBT({
             navigation,
             ChannelsStore: channelsStore,
+            NodeInfoStore: { testnet: false, regtest: false },
             TransactionsStore: transactionsStore,
             route: { params: { psbt } }
         } as unknown as React.ComponentProps<typeof PSBT>);
@@ -278,14 +279,14 @@ describe('PSBT screen with a channel waiting for its signed PSBT', () => {
             psbtSpending(FUNDING_INPUTS, true, SEND_OUTPUTS)
         ]
     ])(
-        'publishes a PSBT that %s itself, with no funding flow warning',
+        'publishes a PSBT that %s itself, with the external warning instead of the funding flow warning',
         async (_, psbt) => {
             finalizePsbtAndBroadcast.mockResolvedValue(undefined as any);
             const screen = screenFor(psbt);
             const channelFinalizesBefore = psbtFinalizeCalls().length;
 
             expect(screen.shownChannelIds()).toEqual([]);
-            expect(screen.warnings()).toEqual([]);
+            expect(screen.warnings()).toEqual(['views.TxHex.channelWarning']);
 
             await screen.pressFinalize();
 
