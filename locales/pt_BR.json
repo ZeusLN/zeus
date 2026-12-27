@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "Fundos insuficientes para cobrir o pagamento",
     "stores.CashuStore.noAmountInvoiceNotSupported": "Esta fatura não possui um valor, portanto não pode ser paga com ecash. Em vez disso, realize o pagamento a partir de um saldo Lightning ou solicite uma fatura com um valor definido.",
     "stores.CashuStore.notEnoughFundsSelfSend": "Saldo insuficiente para cobrir o pagamento. {{mintName}} não pôde ser utilizado, pois é o destino desta fatura — selecione outro mint para cobrir a diferença.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "Falha no pagamento de múltiplas emissões: a {{mintName}} exigiu uma taxa maior no momento da execução do que a informada anteriormente ({{provided}} fornecido, {{needed}} necessário). Adicione saldo à {{mintName}}, escolha outra emissora ou reduza o valor.",
     "stores.CashuStore.noMeltQuoteAvailable": "Não há cotação dederretido disponível",
     "stores.CashuStore.noPaymentRequestAvailable": "Nenhuma solicitação de pagamento disponível",
