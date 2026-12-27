@@ -864,3 +864,90 @@ describe('isValidNwcServiceRelayUrl', () => {
         }
     });
 });
+
+describe('validateNeutrinoPeer', () => {
+    it.each([
+        'btcd1.lnolymp.us',
+        'node.eldamar.icu:8333',
+        'a-b.example.com',
+        'xn--bcher-kva.example',
+        '1.2.3.4',
+        '192.168.1.5:18333',
+        '2001:db8::1',
+        '[2001:db8::1]:8333',
+        'mynode.local',
+        `${'a'.repeat(56)}.onion:8333`
+    ])('accepts %s', (peer) => {
+        expect(ValidationUtils.validateNeutrinoPeer(peer)).toBe(true);
+    });
+
+    it.each([
+        '',
+        ' ',
+        'dnodnod',
+        'localhost',
+        'localhost:8333',
+        'example',
+        '999.1.1.1',
+        '1.2.3',
+        '1.2.3.4.5',
+        'example.123',
+        'a..b.com',
+        '.example.com',
+        'example.com.',
+        '-a.example.com',
+        'a-.example.com',
+        'exa mple.com',
+        ' example.com',
+        'example.com ',
+        'example.com:0',
+        'example.com:99999',
+        'example.com:abc',
+        'example.com:',
+        'http://example.com',
+        'example.com/path',
+        'user@example.com',
+        '[2001:db8::1',
+        '2001:db8::zzzz',
+        `${'a'.repeat(64)}.example.com`,
+        `${Array(5).fill('a'.repeat(62)).join('.')}.com`,
+        '001.002.003.004',
+        '1.2.3.04',
+        '2001:db8::1%',
+        '2001:db8::1%eth0',
+        '[2001:db8::1%eth0]:8333',
+        '[2001:db8::1%eth0%garbage]:8333',
+        '2001:db8::1%eth0%\n[Application Options]\ndebuglevel=trace',
+        '::1%%\nfoo=bar',
+        'example.com\nfoo=bar',
+        'example.com\t',
+        'example.com\u0000',
+        ':::',
+        '2001::1:',
+        ':2001::1'
+    ])('rejects %j', (peer) => {
+        expect(ValidationUtils.validateNeutrinoPeer(peer)).toBe(false);
+    });
+});
+
+describe('validateNodeHost IPv6 parsing', () => {
+    it.each([
+        '2001:db8::1%',
+        '2001:db8::1%eth0%garbage',
+        '[2001:db8::1%eth0%garbage]:8333',
+        '::1%%',
+        ':::',
+        '2001::1:',
+        ':2001::1',
+        '2001:db8:::1'
+    ])('rejects %j', (host) => {
+        expect(ValidationUtils.validateNodeHost(host)).toBe(false);
+    });
+
+    it.each(['::', '::1', '2001:db8::1', 'fe80::1%eth0', '[::1]:8080'])(
+        'still accepts %j',
+        (host) => {
+            expect(ValidationUtils.validateNodeHost(host)).toBe(true);
+        }
+    );
+});

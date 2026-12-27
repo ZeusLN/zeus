@@ -195,23 +195,57 @@ const validateNodeHost = (host: string): boolean => {
     const hostnameRegex = /^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$/;
 
     if (host.startsWith('[') && host.endsWith(']')) {
-        const content = host.slice(1, -1);
-        const [ipv6Part, zoneId] = content.split('%');
-        return (
-            isValidIPv6(ipv6Part) &&
-            (!zoneId || /^[a-zA-Z0-9._-]+$/.test(zoneId))
-        );
+        return isValidIPv6WithZone(host.slice(1, -1));
     }
 
     if (host.includes(':')) {
-        const [ipv6Part, zoneId] = host.split('%');
-        return (
-            isValidIPv6(ipv6Part) &&
-            (!zoneId || /^[a-zA-Z0-9._-]+$/.test(zoneId))
-        );
+        return isValidIPv6WithZone(host);
     }
 
     return ipv4Regex.test(host) || hostnameRegex.test(host);
+};
+
+// No leading zeros: Go's net.ParseIP, which LND uses, rejects "001.002.003.004"
+const IPV4_OCTET = '(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])';
+const IPV4_REGEX = new RegExp(`^(?:${IPV4_OCTET}\\.){3}${IPV4_OCTET}$`);
+const MAX_HOSTNAME_LENGTH = 253;
+const HOSTNAME_LABEL_REGEX = /^[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$/;
+
+// A neutrino peer: an IP address or a dotted domain name, with an optional
+// port. validateNodeHost also accepts a bare word such as "dnodnod" or a
+// number like 999.1.1.1 as a hostname, which LND can never connect to.
+const validateNeutrinoPeer = (peer: string): boolean => {
+    // The peer is written to lnd.conf as a line of its own, so no whitespace
+    // or control characters, and an IPv6 zone ("%eth0") means nothing to a
+    // remote peer
+    if (!peer || /[\s\u0000-\u001f\u007f%]/.test(peer)) return false;
+    if (!validateNodeHost(peer)) return false;
+
+    // IPv6, bare or bracketed, is fully checked by validateNodeHost
+    if (peer.startsWith('[') || peer.split(':').length > 2) return true;
+
+    const host = peer.split(':')[0];
+    // All digits and dots is an IPv4 address, or nothing
+    if (/^[0-9.]+$/.test(host)) return IPV4_REGEX.test(host);
+
+    const labels = host.split('.');
+    return (
+        host.length <= MAX_HOSTNAME_LENGTH &&
+        labels.length > 1 &&
+        labels.every((label) => HOSTNAME_LABEL_REGEX.test(label)) &&
+        !/^[0-9]+$/.test(labels[labels.length - 1])
+    );
+};
+
+// An IPv6 address with an optional single %zone, such as fe80::1%eth0
+const isValidIPv6WithZone = (address: string): boolean => {
+    const parts = address.split('%');
+    if (parts.length > 2) return false;
+    const [ipv6Part, zoneId] = parts;
+    return (
+        isValidIPv6(ipv6Part) &&
+        (parts.length === 1 || /^[a-zA-Z0-9._-]+$/.test(zoneId))
+    );
 };
 
 const isValidIPv6 = (ipv6: string): boolean => {
@@ -225,8 +259,9 @@ const isValidIPv6 = (ipv6: string): boolean => {
 
     if (hasCompression) {
         const [before, after] = ipv6.split('::');
-        const beforeParts = before ? before.split(':').filter((p) => p) : [];
-        const afterParts = after ? after.split(':').filter((p) => p) : [];
+        // an empty segment other than the "::" itself is not valid
+        const beforeParts = before ? before.split(':') : [];
+        const afterParts = after ? after.split(':') : [];
 
         if (beforeParts.length + afterParts.length > 6) return false;
 
@@ -252,7 +287,8 @@ const ValidationUtils = {
     isValidNostrWalletConnectUrl,
     isValidNwcServiceRelayUrl,
     validateNodePubkey,
-    validateNodeHost
+    validateNodeHost,
+    validateNeutrinoPeer
 };
 
 export default ValidationUtils;
