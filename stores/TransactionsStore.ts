@@ -1333,7 +1333,8 @@ export default class TransactionsStore {
         // max fee percent for c-lightning
         if (
             max_fee_percent &&
-            this.settingsStore.implementation === 'cln-rest'
+            (this.settingsStore.implementation === 'cln-rest' ||
+                this.settingsStore.implementation === 'lnsocket')
         ) {
             data.max_fee_percent = max_fee_percent;
         }
@@ -1342,6 +1343,7 @@ export default class TransactionsStore {
         if (
             BackendUtils.isLNDBased() ||
             this.settingsStore.implementation === 'cln-rest' ||
+            this.settingsStore.implementation === 'lnsocket' ||
             this.settingsStore.implementation === 'ldk-node'
         ) {
             data.timeout_seconds = Number(timeout_seconds) || 60;
@@ -1377,6 +1379,7 @@ export default class TransactionsStore {
         const payFunc = offer
             ? BackendUtils.payOffer
             : (this.settingsStore.implementation === 'cln-rest' ||
+                  this.settingsStore.implementation === 'lnsocket' ||
                   this.settingsStore.implementation === 'embedded-lnd' ||
                   this.settingsStore.implementation === 'ldk-node') &&
               pubkey
@@ -1762,6 +1765,7 @@ export default class TransactionsStore {
         if (
             BackendUtils.isLNDBased() ||
             this.settingsStore.implementation === 'cln-rest' ||
+            this.settingsStore.implementation === 'lnsocket' ||
             this.settingsStore.implementation === 'ldk-node'
         ) {
             // a cap of 0 is valid (e.g. an NWC budget with no room left

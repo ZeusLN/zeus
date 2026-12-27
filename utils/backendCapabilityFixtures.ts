@@ -32,6 +32,13 @@ export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
         supportsCircularRebalancing: true,
         supportsLSPS1rest: true
     },
+    lnsocket: {
+        supportsOnchainSends: true,
+        supportsOnchainReceiving: true,
+        supportsKeysend: true,
+        supportsCircularRebalancing: true,
+        supportsLSPS1rest: true
+    },
     'ldk-node': {
         supportsOnchainSends: true,
         supportsOnchainReceiving: true,

@@ -142,6 +142,62 @@ class ConnectionFormatUtils {
         };
     };
 
+    processLNSocketConnectUrl = (input: string) => {
+        let trimmed = (input || '').trim();
+        trimmed = trimmed.replace(/^(clncommando|commando|lnsocket):\/\//i, '');
+
+        const [connectionPart, queryPart] = trimmed.split('?');
+        const params: Record<string, string> = {};
+        if (queryPart) {
+            queryPart.split('&').forEach((part) => {
+                const item = part.split(/=(.*)/s);
+                if (item[0]) {
+                    params[item[0]] = decodeURIComponent(item[1] || '');
+                }
+            });
+        }
+
+        let pubkey = params.pubkey || params.nodeid || '';
+        let hostPart = (connectionPart || '').replace(/\/+$/, '');
+
+        const atIndex = hostPart.lastIndexOf('@');
+        if (atIndex !== -1) {
+            if (!pubkey) {
+                pubkey = hostPart.slice(0, atIndex).trim();
+            }
+            hostPart = hostPart.slice(atIndex + 1);
+        }
+
+        let host = '';
+        let port = '9735';
+
+        const bracketedIpv6 = hostPart.match(/^\[([^\]]+)\](?::(\d+))?$/);
+        if (bracketedIpv6) {
+            host = bracketedIpv6[1];
+            if (bracketedIpv6[2]) port = bracketedIpv6[2];
+        } else {
+            const colonCount = (hostPart.match(/:/g) || []).length;
+            if (colonCount === 1) {
+                const [parsedHost, parsedPort] = hostPart.split(':');
+                host = parsedHost.trim();
+                if (parsedPort) port = parsedPort.trim();
+            } else {
+                host = hostPart.trim();
+            }
+        }
+
+        const rune = params.rune || '';
+        const implementation: Implementations = 'lnsocket';
+
+        return {
+            pubkey,
+            host,
+            port,
+            rune,
+            implementation
+        };
+    };
+
     // For showing a connection string on screen: keeps scheme, host and port
     // and masks the credentials, which the forms only show on request
     redactConnectionString = (input: string) =>

@@ -99,7 +99,11 @@ export interface IClnPeer {
     features?: string;
 }
 
-const api = new CLNRest();
+let defaultApi: CLNRest | undefined;
+const getDefaultApi = () => {
+    if (!defaultApi) defaultApi = new CLNRest();
+    return defaultApi;
+};
 
 // Returns onchain balance of core-lightning node
 export const getBalance = (data: any) => {
@@ -202,9 +206,12 @@ export const getReportedSplice = (
 };
 
 // Get your peers and the channel info for core lightning node
-export const listPeerChannels = async (data: {
-    channels: IClnPeerChannel[];
-}) => {
+export const listPeerChannels = async (
+    data: {
+        channels: IClnPeerChannel[];
+    },
+    client: Pick<CLNRest, 'getNode'> = getDefaultApi()
+) => {
     const formattedChannels = data.channels
         .map((peer: IClnPeerChannel) => {
             if (
@@ -256,7 +263,7 @@ export const listPeerChannels = async (data: {
 
     const channelsWithAliases = await Promise.all(
         formattedChannels.map(async (n: any) => {
-            const { nodes } = await api.getNode({ id: n.remote_pubkey });
+            const { nodes } = await client.getNode({ id: n.remote_pubkey });
 
             if (nodes.length) {
                 n.alias = nodes[0].alias || '';
@@ -302,7 +309,10 @@ export const listClosedChannels = (data: {
     return { channels: formattedClosedChannels };
 };
 
-export const listPeers = async (data: { peers: IClnPeer[] }) => {
+export const listPeers = async (
+    data: { peers: IClnPeer[] },
+    client: Pick<CLNRest, 'getNode'> = getDefaultApi()
+) => {
     const formattedPeers = data.peers.map((peer) => {
         return {
             id: peer.id,
@@ -314,7 +324,7 @@ export const listPeers = async (data: { peers: IClnPeer[] }) => {
     });
     const peersWithAliases = await Promise.all(
         formattedPeers.map(async (n: any) => {
-            const { nodes } = await api.getNode({ id: n.id });
+            const { nodes } = await client.getNode({ id: n.id });
 
             if (nodes.length) {
                 n.alias = nodes[0].alias || '';
@@ -354,18 +364,19 @@ export interface IClnSplice {
 // listtransactions request the caller already made, as it's the largest
 // response we ask the node for
 export const findSplices = async (
-    listedTransactions?: Promise<any>
+    listedTransactions?: Promise<any>,
+    client: Pick<CLNRest, 'postRequest' | 'supportsSplicing'> = getDefaultApi()
 ): Promise<IClnSplice[] | null> => {
-    if (!api.supportsSplicing()) return null;
+    if (!client.supportsSplicing()) return null;
     let rows: any[];
     let transactions: any[];
     try {
         const [events, listed] = await Promise.all([
-            api.postRequest('/v1/sql', {
+            client.postRequest('/v1/sql', {
                 query: "SELECT account, tag, outpoint, credit_msat, debit_msat, txid, blockheight, timestamp FROM bkpr_accountevents WHERE tag IN ('channel_open', 'channel_close') OR (account = 'wallet' AND tag IN ('deposit', 'withdrawal')) ORDER BY timestamp DESC LIMIT 500"
             }),
             (
-                listedTransactions ?? api.postRequest('/v1/listtransactions')
+                listedTransactions ?? client.postRequest('/v1/listtransactions')
             ).catch(() => ({ transactions: [] }))
         ]);
         rows = events.rows;
@@ -428,10 +439,12 @@ export const findSplices = async (
 
 // Finished splices, as records like the ones ZEUS tracks for LDK. A splice
 // that moved wallet funds is ours: CLN adds nothing to a peer's splice
-export const getSpliceHistory = async (): Promise<{
+export const getSpliceHistory = async (
+    client: Pick<CLNRest, 'postRequest' | 'supportsSplicing'> = getDefaultApi()
+): Promise<{
     splices: SpliceRecord[];
 }> => {
-    const splices = await findSplices();
+    const splices = await findSplices(undefined, client);
     if (!splices) throw new Error('No splice history from the node');
     return {
         splices: splices.map((splice) => {
@@ -463,16 +476,18 @@ export const getSpliceHistory = async (): Promise<{
 };
 
 // Get all chain transactions from your core-lightnig node
-export const getChainTransactions = async () => {
+export const getChainTransactions = async (
+    client: Pick<CLNRest, 'postRequest' | 'supportsSplicing'> = getDefaultApi()
+) => {
     const sqlQuery =
         "SELECT account, tag, outpoint, credit_msat, debit_msat, timestamp, blockheight FROM bkpr_accountevents WHERE (tag='deposit' OR tag='to_them' OR tag='channel_open' OR tag='channel_close') ORDER BY timestamp DESC LIMIT 150";
 
-    const listedTransactions = api.postRequest('/v1/listtransactions');
+    const listedTransactions = client.postRequest('/v1/listtransactions');
     const results = await Promise.allSettled([
-        api.postRequest('/v1/sql', { query: sqlQuery.trim() }),
+        client.postRequest('/v1/sql', { query: sqlQuery.trim() }),
         listedTransactions,
-        api.postRequest('/v1/getinfo'),
-        findSplices(listedTransactions)
+        client.postRequest('/v1/getinfo'),
+        findSplices(listedTransactions, client)
     ]);
     const [sqlResult, listTxsResult, getinfoResult, splicesResult]: any =
         results;
@@ -622,10 +637,12 @@ export const getChainTransactions = async () => {
 // one from the current tip. Outputs still in the mempool have no blockheight
 // and report 0; if the tip is unknown the count is left off entirely rather
 // than claiming the output is unconfirmed.
-export const getUTXOs = async () => {
+export const getUTXOs = async (
+    client: Pick<CLNRest, 'postRequest'> = getDefaultApi()
+) => {
     const results = await Promise.allSettled([
-        api.postRequest('/v1/listfunds'),
-        api.postRequest('/v1/getinfo')
+        client.postRequest('/v1/listfunds'),
+        client.postRequest('/v1/getinfo')
     ]);
     const [listfundsResult, getinfoResult]: any = results;
 

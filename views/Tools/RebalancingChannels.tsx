@@ -440,7 +440,10 @@ export default class RebalancingChannels extends React.Component<
         if (rebalanceData.success) return true;
 
         const { TransactionsStore } = this.props;
-        if (SettingsStore.implementation === 'cln-rest') {
+        if (
+            SettingsStore.implementation === 'cln-rest' ||
+            SettingsStore.implementation === 'lnsocket'
+        ) {
             return (
                 TransactionsStore.status === PaymentStatus.COMPLETE ||
                 TransactionsStore.status === PaymentStatus.SUCCEEDED ||

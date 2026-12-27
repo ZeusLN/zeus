@@ -136,6 +136,8 @@ export const mayHaveBeenSent = (
         // 4xx is a refusal, from the node or a proxy. Any other 5xx (a
         // proxy's 502/503/504, Cloudflare's 520) or no response at all may
         // have come after the node acted.
+        case 'lnsocket':
+            return !hasJsonRpcCode(error);
         default: {
             const cln = implementation === 'cln-rest';
             // gRPC codes are lnd's; a Core Lightning body's code is a
@@ -168,6 +170,8 @@ export const isNodeAnswer = (error: any, implementation?: string): boolean => {
         // clnrest answers a command's own error with a 500 and a JSON-RPC
         // code; a proxy's 5xx has no code
         if (httpStatusOf(error) === 500 && hasJsonRpcCode(error)) return true;
+    } else if (implementation === 'lnsocket') {
+        if (hasJsonRpcCode(error)) return true;
     } else if (implementation === 'lightning-node-connect') {
         const message = String(error?.message ?? error ?? '');
         const code = /^rpc error: code = (\w+)/.exec(message)?.[1];
