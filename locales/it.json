@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "Fondi insufficienti per coprire il pagamento",
     "stores.CashuStore.noAmountInvoiceNotSupported": "Questa fattura non presenta alcun importo, pertanto non può essere pagata tramite ecash. Effettua il pagamento utilizzando un saldo Lightning, oppure richiedi una fattura con un importo definito.",
     "stores.CashuStore.notEnoughFundsSelfSend": "Fondi insufficienti per coprire il pagamento. {{mintName}} non può essere utilizzato perché corrisponde alla destinazione di questa fattura; seleziona un altro mint per colmare la differenza.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "Pagamento per coniazione multipla non riuscito: {{mintName}} ha richiesto una commissione più elevata al momento dell'operazione rispetto a quanto preventivato ({{provided}} forniti, {{needed}} necessari). Aggiungi fondi su {{mintName}}, scegli un altro servizio di coniazione oppure riduci l'importo.",
     "stores.CashuStore.noMeltQuoteAvailable": "Nessuna quotazione per la fusione disponibile",
     "stores.CashuStore.noPaymentRequestAvailable": "Nessuna richiesta di pagamento disponibile",
