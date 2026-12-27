@@ -2568,6 +2568,7 @@
     "stores.CashuStore.notEnoughFunds": "沒有足夠支付的餘額",
     "stores.CashuStore.noAmountInvoiceNotSupported": "This invoice has no amount, so it can't be paid with ecash. Pay it from a Lightning balance instead, or ask for an invoice with a fixed amount.",
     "stores.CashuStore.notEnoughFundsSelfSend": "Not enough funds to cover payment. {{mintName}} couldn't be used because it's this invoice's destination — pick a different mint to cover the gap.",
+    "stores.CashuStore.feeIncreased": "The fee for this payment increased. Please review and try again.",
     "stores.CashuStore.meltFeeMismatch": "Multi-mint payment failed: {{mintName}} demanded a higher fee at melt time than it quoted ({{provided}} provided, {{needed}} needed). Top up {{mintName}}, pick a different mint, or lower the amount.",
     "stores.CashuStore.noMeltQuoteAvailable": "No melt quote available",
     "stores.CashuStore.noPaymentRequestAvailable": "No payment request available",
