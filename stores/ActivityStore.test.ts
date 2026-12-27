@@ -28,19 +28,27 @@ jest.mock('../utils/BackendUtils', () => ({
         supportsCircularRebalancing: jest.fn(() => false),
         supportsSplicing: jest.fn(() => false),
         supportsActivityPaging: jest.fn(() => false),
-        supportsActivityDateFilter: jest.fn(() => false)
+        supportsActivityDateFilter: jest.fn(() => false),
+        getPayments: jest.fn(),
+        getInvoices: jest.fn(),
+        getTransactions: jest.fn()
     }
 }));
 jest.mock('../utils/ActivityFilterUtils', () => ({
     __esModule: true,
     default: {
-        filterActivities: jest.fn((activity) => activity)
+        filterActivities: jest.fn((activity) => activity),
+        hideTransactionsShownAsSplices: jest.fn((activity) => activity)
     }
 }));
 
 import Storage from '../storage';
 import Swap from '../models/Swap';
-import ActivityStore, { DEFAULT_FILTERS } from './ActivityStore';
+import ActivityStore, {
+    DEFAULT_FILTERS,
+    RECENT_ACTIVITY_COUNT,
+    RECENT_ACTIVITY_FETCH_LIMIT
+} from './ActivityStore';
 import BackendUtils from '../utils/BackendUtils';
 import ActivityFilterUtils from '../utils/ActivityFilterUtils';
 import { getSupportedActivityFilters } from '../utils/ActivityFilterSupportUtils';
@@ -2863,5 +2871,224 @@ describe('ActivityStore pagination', () => {
             (item: any) => item.tx_hash === 'tx-1'
         ) as any;
         expect(tx.num_confirmations).toBe(4);
+    });
+});
+
+describe('ActivityStore.getRecentActivity', () => {
+    const makeStore = () =>
+        new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                channelsStore: { nodes: {} },
+                getPayments: jest.fn()
+            } as any,
+            { invoices: [], getInvoices: jest.fn() } as any,
+            { transactions: [], getTransactions: jest.fn() } as any,
+            {
+                cdkInvoices: [],
+                payments: [],
+                cdkPayments: [],
+                invoices: [],
+                sentTokens: [],
+                offlinePendingTokens: [],
+                loadTransactions: jest.fn()
+            } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
+            { nodeInfo: { nodeId: 'node-1' } } as any
+        );
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(true);
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(false);
+        (BackendUtils.getPayments as jest.Mock).mockResolvedValue({
+            payments: []
+        });
+        (BackendUtils.getInvoices as jest.Mock).mockResolvedValue({
+            invoices: []
+        });
+        (BackendUtils.getTransactions as jest.Mock).mockResolvedValue({
+            transactions: []
+        });
+        (ActivityFilterUtils.filterActivities as jest.Mock).mockImplementation(
+            (items) => items
+        );
+        (
+            ActivityFilterUtils.hideTransactionsShownAsSplices as jest.Mock
+        ).mockImplementation((items) => items);
+    });
+
+    it('fetches short pages per source, merges newest-first, and slices to count', async () => {
+        (BackendUtils.getPayments as jest.Mock).mockResolvedValue({
+            payments: [
+                {
+                    payment_hash: 'p1',
+                    creation_date: '100',
+                    status: 'SUCCEEDED',
+                    value_sat: '500'
+                },
+                {
+                    payment_hash: 'p2',
+                    creation_date: '400',
+                    status: 'SUCCEEDED',
+                    value_sat: '1000'
+                }
+            ]
+        });
+        (BackendUtils.getInvoices as jest.Mock).mockResolvedValue({
+            invoices: [
+                {
+                    r_hash: 'i1',
+                    creation_date: '300',
+                    settle_date: '300',
+                    settled: true,
+                    state: 'SETTLED',
+                    value: '2000'
+                }
+            ]
+        });
+        (BackendUtils.getTransactions as jest.Mock).mockResolvedValue({
+            transactions: [
+                {
+                    tx_hash: 't1',
+                    time_stamp: '200',
+                    amount: '3000',
+                    num_confirmations: 3
+                },
+                {
+                    tx_hash: 't2',
+                    time_stamp: '500',
+                    amount: '4000',
+                    num_confirmations: 1
+                }
+            ]
+        });
+
+        const store = makeStore();
+        const result = await store.getRecentActivity('en', 4);
+
+        expect(BackendUtils.getPayments).toHaveBeenCalledWith({
+            maxPayments: RECENT_ACTIVITY_FETCH_LIMIT
+        });
+        expect(BackendUtils.getInvoices).toHaveBeenCalledWith({
+            limit: RECENT_ACTIVITY_FETCH_LIMIT
+        });
+        expect(BackendUtils.getTransactions).toHaveBeenCalledWith({
+            max_transactions: RECENT_ACTIVITY_FETCH_LIMIT
+        });
+        expect(result).toHaveLength(RECENT_ACTIVITY_COUNT);
+        expect(result.map((item: any) => Number(item.getTimestamp))).toEqual([
+            500, 400, 300, 200
+        ]);
+        expect(store.recentActivity).toEqual(result);
+        expect(store.recentActivityLoading).toBe(false);
+        expect(store.recentActivityError).toBe(false);
+        // leaves the full Activity view lists untouched
+        expect(store.activity).toEqual([]);
+        expect(store.filteredActivity).toEqual([]);
+    });
+
+    it('skips on-chain fetch when backend does not support on-chain sends', async () => {
+        (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
+        const store = makeStore();
+
+        await store.getRecentActivity('en');
+
+        expect(BackendUtils.getTransactions).not.toHaveBeenCalled();
+    });
+
+    it('keeps results from healthy sources and sets recentActivityError when one source fails', async () => {
+        (BackendUtils.getPayments as jest.Mock).mockRejectedValue(
+            new Error('rpc down')
+        );
+        (BackendUtils.getInvoices as jest.Mock).mockResolvedValue({
+            invoices: [
+                {
+                    r_hash: 'i1',
+                    creation_date: '300',
+                    settle_date: '300',
+                    settled: true,
+                    state: 'SETTLED',
+                    value: '2000'
+                }
+            ]
+        });
+        const store = makeStore();
+
+        await store.getRecentActivity('en');
+
+        expect(store.recentActivity).toHaveLength(1);
+        expect(store.recentActivityError).toBe(true);
+        expect(store.recentActivityLoading).toBe(false);
+    });
+
+    it('ignores a slower earlier call when a newer call finishes first', async () => {
+        let resolveSlow!: (value: any) => void;
+        (BackendUtils.getPayments as jest.Mock)
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveSlow = resolve;
+                    })
+            )
+            .mockResolvedValueOnce({
+                payments: [
+                    {
+                        payment_hash: 'newer',
+                        creation_date: '999',
+                        status: 'SUCCEEDED',
+                        value_sat: '100'
+                    }
+                ]
+            });
+
+        const store = makeStore();
+        const first = store.getRecentActivity('en');
+        const second = store.getRecentActivity('en');
+        await second;
+        resolveSlow({
+            payments: [
+                {
+                    payment_hash: 'older',
+                    creation_date: '111',
+                    status: 'SUCCEEDED',
+                    value_sat: '100'
+                }
+            ]
+        });
+        await first;
+
+        expect(
+            store.recentActivity.map((i: any) => Number(i.getTimestamp))
+        ).toEqual([999]);
+    });
+
+    it('clears state and cancels in-flight writes on resetRecentActivity', async () => {
+        let resolveSlow!: (value: any) => void;
+        (BackendUtils.getPayments as jest.Mock).mockImplementationOnce(
+            () =>
+                new Promise((resolve) => {
+                    resolveSlow = resolve;
+                })
+        );
+        const store = makeStore();
+        const pending = store.getRecentActivity('en');
+        store.resetRecentActivity();
+        resolveSlow({
+            payments: [
+                {
+                    payment_hash: 'stale',
+                    creation_date: '500',
+                    status: 'SUCCEEDED',
+                    value_sat: '100'
+                }
+            ]
+        });
+        await pending;
+
+        expect(store.recentActivity).toEqual([]);
+        expect(store.recentActivityLoading).toBe(false);
     });
 });
