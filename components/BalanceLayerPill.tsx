@@ -101,7 +101,7 @@ const renderLayerIcon = (layer: ActiveBalanceLayer) => {
         case 'onchain':
             return <OnChainSvg width={44} height={44} />;
         case 'ecash':
-            return <EcashSvg width={40} height={40} />;
+            return <EcashSvg width={44} height={44} />;
         case 'watchOnly':
             return <MatiSvg width={44} height={44} />;
     }
@@ -150,7 +150,9 @@ const BalanceLayerPill = inject(
                                 backgroundColor: pillBg,
                                 borderColor: pillBorder
                             },
-                            !hasBalances && styles.mutedPill
+                            hasBalances
+                                ? styles.pillWithIcons
+                                : styles.mutedPill
                         ]}
                         onPress={() => navigation.navigate('Accounts')}
                         activeOpacity={0.75}
@@ -211,14 +213,17 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         borderRadius: 999,
         borderWidth: 1,
+        paddingVertical: 7,
+        paddingLeft: 14,
+        paddingRight: 14
+    },
+    pillWithIcons: {
         paddingVertical: 2,
         paddingLeft: 4,
         paddingRight: 14
     },
     mutedPill: {
-        opacity: 0.75,
-        paddingVertical: 6,
-        paddingHorizontal: 14
+        opacity: 0.75
     },
     iconsRow: {
         flexDirection: 'row',
