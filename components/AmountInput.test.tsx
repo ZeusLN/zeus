@@ -348,9 +348,10 @@ describe('AmountInput units changed outside of the input', () => {
     // of a reported one.
     const renderWithParent = async (
         amount: string,
-        keep = (reported: string) => reported
+        keep = (reported: string) => reported,
+        forceUnit?: string
     ) => {
-        const parent = { amount, satAmount: '' as string | number };
+        const parent = { amount, satAmount: '' as string | number, forceUnit };
         const onAmountChange = jest.fn(
             (newAmount: string, satAmount: string | number) => {
                 parent.amount = keep(newAmount);
@@ -361,6 +362,7 @@ describe('AmountInput units changed outside of the input', () => {
             <AmountInput
                 {...({
                     amount: parent.amount,
+                    forceUnit: parent.forceUnit,
                     onAmountChange,
                     FiatStore: fiatStore,
                     SettingsStore: settingsStore,
@@ -539,6 +541,82 @@ describe('AmountInput units changed outside of the input', () => {
         await storeChanged(() => (unitsStore.units = 'sats'));
 
         expect(parent).toEqual({ amount: '100000', satAmount: 100000 });
+    });
+
+    it('takes the digits of an ignored report as a new amount after a conversion with no fiat rate', async () => {
+        let ignoring = true;
+        const { parent, storeChanged } = await renderWithParent(
+            '100000',
+            (reported) => (ignoring ? '100000' : reported)
+        );
+        await storeChanged(() => (unitsStore.units = 'BTC'));
+        await storeChanged(() => {
+            fiatStore.fiatRates = undefined;
+            unitsStore.units = 'fiat';
+        });
+        ignoring = false;
+
+        // the digits the parent ignored in BTC, now fiat with no rate
+        await storeChanged(() => (parent.amount = '0.001'));
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        expect(parent).toEqual({ amount: '0', satAmount: 0 });
+    });
+
+    it('takes the digits of an ignored report as a new amount after a conversion to the same digits', async () => {
+        let ignoring = true;
+        const { parent, storeChanged } = await renderWithParent(
+            '50000',
+            (reported) => (ignoring ? '50000' : reported)
+        );
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+        await storeChanged(() => (unitsStore.units = 'sats'));
+        ignoring = false;
+
+        // the digits the parent ignored in fiat, now sats
+        await storeChanged(() => (parent.amount = '25.00'));
+        await storeChanged(() => (unitsStore.units = 'BTC'));
+
+        expect(Number(parent.satAmount)).toBe(25);
+    });
+
+    it('takes the reported digits as a new amount when the forced unit changes with them', async () => {
+        unitsStore.units = 'BTC';
+        fiatStore.fiatRates = [
+            { code: 'USD', rate: 50_000 },
+            { code: 'EUR', rate: 40_000 }
+        ];
+        let release = () => {};
+        const { parent, storeChanged } = await renderWithParent(
+            '50.00',
+            (reported) => {
+                if (reported === '40.00') release();
+                return reported;
+            },
+            'fiat'
+        );
+        // the parent stops forcing fiat as it takes the report, so its
+        // digits are BTC
+        release = () => (parent.forceUnit = undefined);
+        await storeChanged(() => (settingsStore.settings.fiat = 'EUR'));
+        expect(parent.amount).toBe('40.00');
+
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        expect(parent.amount).toBe('4000000000');
+        expect(parent.satAmount).toBe(4_000_000_000);
+    });
+
+    it('does not report the amount when a rate with no currency code loads and no fiat is selected', async () => {
+        unitsStore.units = 'fiat';
+        settingsStore.settings = { fiatEnabled: true };
+        fiatStore.fiatRates = undefined;
+        const { onAmountChange, storeChanged } = await renderWithParent('50');
+        onAmountChange.mockClear();
+
+        await storeChanged(() => (fiatStore.fiatRates = [{ rate: 50_000 }]));
+
+        expect(onAmountChange).not.toHaveBeenCalled();
     });
 
     it('reports the sats of fiat digits typed with no rate once the rate loads', async () => {
