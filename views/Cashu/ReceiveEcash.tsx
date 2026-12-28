@@ -58,6 +58,12 @@ import BackendUtils from '../../utils/BackendUtils';
 import { encodeCREQ, tokenRequestMismatch } from '../../utils/CREQUtils';
 import { getLnurlHost } from '../../utils/LnurlPayUtils';
 import { localeString } from '../../utils/LocaleUtils';
+import {
+    SUCCESS_HERO_PADDING_TOP,
+    SUCCESS_LABEL_PADDING_TOP,
+    getSuccessWordmarkHeight,
+    getSuccessWordmarkTopSpacing
+} from '../../utils/PaymentSuccessLayoutUtils';
 import { isNfcWithdraw, scanNfcTag } from '../../utils/NFCUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { getAmountFromSats } from '../../utils/AmountUtils';
@@ -566,7 +572,7 @@ export default class ReceiveEcash extends React.Component<
             nfcSupported
         } = this.state;
 
-        const { width, scale, fontScale } = Dimensions.get('window');
+        const { width, height, scale, fontScale } = Dimensions.get('window');
 
         const {
             createInvoice,
@@ -707,74 +713,116 @@ export default class ReceiveEcash extends React.Component<
                     {watchedInvoicePaid ? (
                         <View
                             style={{
+                                flex: 1,
                                 alignItems: 'center',
-                                justifyContent: 'space-evenly',
-                                height: '100%'
+                                width: '100%'
                             }}
                         >
-                            <PaidIndicator />
                             <Wordmark
-                                height={width * 0.25}
+                                height={getSuccessWordmarkHeight({
+                                    width,
+                                    height
+                                })}
                                 width={width}
                                 fill={themeColor('highlight')}
-                            />
-                            <SuccessAnimation />
-                            <View style={{ alignItems: 'center' }}>
-                                <>
-                                    <Text
-                                        style={{
-                                            ...styles.text,
-                                            fontSize: width * scale * 0.017,
-                                            alignSelf: 'center',
-                                            color: themeColor('text'),
-                                            textAlign: 'center'
-                                        }}
-                                    >
-                                        {posStatus === 'active'
-                                            ? localeString(
-                                                  'views.Wallet.Invoices.paid'
-                                              )
-                                            : `${localeString(
-                                                  'views.Receive.youReceived'
-                                              )} ${getAmountFromSats(
-                                                  watchedInvoicePaidAmt || ''
-                                              )}`}
-                                    </Text>
-                                </>
-                            </View>
-                            {posStatus === 'active' &&
-                                Platform.OS === 'android' &&
-                                enablePrinter && (
-                                    <Button
-                                        title={localeString(
-                                            'pos.views.Order.printReceipt'
-                                        )}
-                                        secondary
-                                        icon={{ name: 'print', size: 25 }}
-                                        onPress={() =>
-                                            navigation.navigate('Order', {
-                                                order: route?.params?.order,
-                                                orderId: this.state.orderId,
-                                                print: true
-                                            })
-                                        }
-                                    />
-                                )}
-                            <Button
-                                title={
-                                    posStatus === 'active'
-                                        ? localeString('general.goBack')
-                                        : localeString(
-                                              'views.SendingLightning.goToWallet'
-                                          )
-                                }
-                                icon={{
-                                    name: 'list',
-                                    size: 25
+                                style={{
+                                    marginTop: getSuccessWordmarkTopSpacing(
+                                        { width, height },
+                                        true
+                                    )
                                 }}
-                                onPress={() => navigation.popTo('Wallet')}
-                                containerStyle={{ width: '100%' }}
                             />
+                            <View
+                                style={{
+                                    flex: 1,
+                                    width: '100%',
+                                    alignItems: 'center',
+                                    justifyContent: 'center',
+                                    paddingTop: SUCCESS_HERO_PADDING_TOP
+                                }}
+                            >
+                                <View
+                                    style={{
+                                        width: '100%',
+                                        alignItems: 'center',
+                                        justifyContent: 'center',
+                                        overflow: 'visible'
+                                    }}
+                                >
+                                    <SuccessAnimation />
+                                    <PaidIndicator />
+                                </View>
+                                <View
+                                    style={{
+                                        alignItems: 'center',
+                                        paddingTop: SUCCESS_LABEL_PADDING_TOP
+                                    }}
+                                >
+                                    <>
+                                        <Text
+                                            style={{
+                                                ...styles.text,
+                                                fontSize: width * scale * 0.017,
+                                                alignSelf: 'center',
+                                                color: themeColor('text'),
+                                                textAlign: 'center'
+                                            }}
+                                        >
+                                            {posStatus === 'active'
+                                                ? localeString(
+                                                      'views.Wallet.Invoices.paid'
+                                                  )
+                                                : `${localeString(
+                                                      'views.Receive.youReceived'
+                                                  )} ${getAmountFromSats(
+                                                      watchedInvoicePaidAmt ||
+                                                          ''
+                                                  )}`}
+                                        </Text>
+                                    </>
+                                </View>
+                            </View>
+                            <View
+                                style={{
+                                    width: '100%',
+                                    gap: 15,
+                                    paddingBottom: 20
+                                }}
+                            >
+                                {posStatus === 'active' &&
+                                    Platform.OS === 'android' &&
+                                    enablePrinter && (
+                                        <Button
+                                            title={localeString(
+                                                'pos.views.Order.printReceipt'
+                                            )}
+                                            secondary
+                                            icon={{ name: 'print', size: 25 }}
+                                            onPress={() =>
+                                                navigation.navigate('Order', {
+                                                    order: route?.params?.order,
+                                                    orderId: this.state.orderId,
+                                                    print: true
+                                                })
+                                            }
+                                        />
+                                    )}
+                                <Button
+                                    title={
+                                        posStatus === 'active'
+                                            ? localeString('general.goBack')
+                                            : localeString(
+                                                  'views.SendingLightning.goToWallet'
+                                              )
+                                    }
+                                    icon={{
+                                        name: 'list',
+                                        size: 25
+                                    }}
+                                    onPress={() => navigation.popTo('Wallet')}
+                                    containerStyle={{ width: '100%' }}
+                                />
+                            </View>
                         </View>
                     ) : (
                         <ScrollView

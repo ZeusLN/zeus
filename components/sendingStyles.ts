@@ -3,9 +3,8 @@ import { StyleSheet } from 'react-native';
 export const sendingStyles = StyleSheet.create({
     content: {
         flex: 1,
-        alignItems: 'center',
-        justifyContent: 'space-evenly',
-        height: '100%'
+        width: '100%',
+        alignItems: 'center'
     },
     buttons: {
         width: '100%',

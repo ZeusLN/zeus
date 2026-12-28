@@ -39,6 +39,10 @@ import Base64Utils from '../utils/Base64Utils';
 import BackendUtils from '../utils/BackendUtils';
 import ContactUtils from '../utils/ContactUtils';
 import { localeString } from '../utils/LocaleUtils';
+import {
+    getSuccessWordmarkHeight,
+    getSuccessWordmarkTopSpacing
+} from '../utils/PaymentSuccessLayoutUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import Storage from '../storage';
@@ -550,17 +554,23 @@ export default class SendingLightning extends React.Component<
 
                 {!loading && (
                     <>
-                        <View
-                            style={{
-                                ...sendingStyles.content,
-                                paddingTop: windowSize.height * 0.05
-                            }}
+                        <SafeAreaView
+                            edges={['top']}
+                            style={sendingStyles.content}
                         >
                             {(!!success || !!inTransit) && !error && (
                                 <Wordmark
-                                    height={windowSize.width * 0.25}
+                                    height={getSuccessWordmarkHeight(
+                                        windowSize
+                                    )}
                                     width={windowSize.width}
                                     fill={themeColor('highlight')}
+                                    style={{
+                                        marginTop:
+                                            getSuccessWordmarkTopSpacing(
+                                                windowSize
+                                            )
+                                    }}
                                 />
                             )}
                             {!!success && !error && (
@@ -573,6 +583,8 @@ export default class SendingLightning extends React.Component<
                             {!!inTransit && !error && (
                                 <View
                                     style={{
+                                        flex: 1,
+                                        justifyContent: 'center',
                                         padding: 20,
                                         marginTop: 10,
                                         marginBottom: 10,
@@ -618,7 +630,12 @@ export default class SendingLightning extends React.Component<
                                 // LUD-10 aes success actions
                                 (LnurlPayStore.successAction.tag !== 'aes' ||
                                     !!payment_preimage) && (
-                                    <View style={{ width: '90%' }}>
+                                    <View
+                                        style={{
+                                            width: '90%',
+                                            marginBottom: 8
+                                        }}
+                                    >
                                         <LnurlPaySuccess
                                             color="white"
                                             domain={LnurlPayStore.domain}
@@ -631,7 +648,7 @@ export default class SendingLightning extends React.Component<
                                         />
                                     </View>
                                 )}
-                        </View>
+                        </SafeAreaView>
 
                         {!!success && !error && !payment_error && (
                             <PaymentDetailsSheet
