@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
     LayoutChangeEvent,
     StyleSheet,
@@ -11,6 +11,7 @@ import Animated, {
     Easing,
     Extrapolation,
     interpolate,
+    runOnJS,
     useAnimatedReaction,
     useAnimatedStyle,
     useSharedValue,
@@ -98,14 +99,37 @@ function CollapsibleSectionCard({
     const open = !!expanded;
     const hasSummary = summary != null;
 
+    // Defer mounting children until first expand and keep them mounted
+    // until the collapse animation finishes so hidden mount effects or
+    // autoFocus inputs never fire while closed.
+    const [bodyMounted, setBodyMounted] = useState(open);
+    const showBody = open || bodyMounted;
+    const isOpenRef = useRef(open);
+    isOpenRef.current = open;
+
     const isOpen = useSharedValue(open);
     const progress = useSharedValue(open ? 1 : 0);
     const bodyHeight = useSharedValue(-1);
     const summaryHeight = useSharedValue(-1);
 
+    const handleCollapseEnd = useCallback(() => {
+        if (!isOpenRef.current) {
+            setBodyMounted(false);
+        }
+    }, []);
+
     useEffect(() => {
+        if (open) {
+            setBodyMounted(true);
+        }
         isOpen.value = open;
     }, [open, isOpen]);
+
+    useEffect(() => {
+        if (!showBody) {
+            bodyHeight.value = -1;
+        }
+    }, [showBody, bodyHeight]);
 
     useEffect(() => {
         if (!hasSummary) {
@@ -114,16 +138,44 @@ function CollapsibleSectionCard({
     }, [hasSummary, summaryHeight]);
 
     useAnimatedReaction(
-        () => isOpen.value,
+        () => ({ open: isOpen.value, h: bodyHeight.value }),
         (current, previous) => {
-            if (previous === null || current === previous) return;
-            const b = bodyHeight.value > 0 ? bodyHeight.value : 0;
+            if (previous === null) return;
+
             const s = summaryHeight.value > 0 ? summaryHeight.value : 0;
-            const delta = Math.abs(b - s) || b || s;
-            progress.value = withTiming(current ? 1 : 0, {
-                duration: getAnimationDuration(delta),
-                easing: EASING
-            });
+
+            if (current.open) {
+                if (current.h < 0) return;
+                const openedNow = !previous.open;
+                const measuredWhileOpening =
+                    previous.h < 0 && progress.value < 1;
+                if (openedNow || measuredWhileOpening) {
+                    const delta = Math.abs(current.h - s) || current.h || s;
+                    progress.value = withTiming(1, {
+                        duration: getAnimationDuration(delta),
+                        easing: EASING
+                    });
+                }
+            } else if (previous.open) {
+                if (progress.value === 0) {
+                    runOnJS(handleCollapseEnd)();
+                    return;
+                }
+                const b = current.h > 0 ? current.h : 0;
+                const delta = Math.abs(b - s) || b || s;
+                progress.value = withTiming(
+                    0,
+                    {
+                        duration: getAnimationDuration(delta),
+                        easing: EASING
+                    },
+                    (finished) => {
+                        if (finished) {
+                            runOnJS(handleCollapseEnd)();
+                        }
+                    }
+                );
+            }
         }
     );
 
@@ -235,18 +287,23 @@ function CollapsibleSectionCard({
                     </View>
                 </Animated.View>
             )}
-            <Animated.View
-                style={[styles.animatedSlot, bodyStyle]}
-                pointerEvents={open ? 'auto' : 'none'}
-                accessibilityElementsHidden={!open}
-                importantForAccessibility={
-                    open ? 'auto' : 'no-hide-descendants'
-                }
-            >
-                <View onLayout={handleBodyLayout} style={styles.innerWrapper}>
-                    {children}
-                </View>
-            </Animated.View>
+            {showBody && (
+                <Animated.View
+                    style={[styles.animatedSlot, bodyStyle]}
+                    pointerEvents={open ? 'auto' : 'none'}
+                    accessibilityElementsHidden={!open}
+                    importantForAccessibility={
+                        open ? 'auto' : 'no-hide-descendants'
+                    }
+                >
+                    <View
+                        onLayout={handleBodyLayout}
+                        style={styles.innerWrapper}
+                    >
+                        {children}
+                    </View>
+                </Animated.View>
+            )}
         </View>
     );
 }

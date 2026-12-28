@@ -1,4 +1,21 @@
-const mockWithTiming = jest.fn((toValue: number, _config?: any) => toValue);
+let pendingTimingCallbacks: Array<(finished: boolean) => void> = [];
+let deferTimingCallbacks = false;
+const mockWithTiming = jest.fn(
+    (
+        toValue: number,
+        _config?: any,
+        callback?: (finished: boolean) => void
+    ) => {
+        if (callback) {
+            if (deferTimingCallbacks) {
+                pendingTimingCallbacks.push(callback);
+            } else {
+                callback(true);
+            }
+        }
+        return toValue;
+    }
+);
 jest.mock('react-native-reanimated', () => {
     const React = require('react');
     const { View } = require('react-native');
@@ -15,6 +32,7 @@ jest.mock('react-native-reanimated', () => {
             const t = clamp((value - inMin) / (inMax - inMin), 0, 1);
             return outMin + t * (outMax - outMin);
         },
+        runOnJS: (fn: any) => fn,
         useSharedValue: (initial: any) =>
             React.useRef({ value: initial }).current,
         useAnimatedReaction: (
@@ -29,8 +47,11 @@ jest.mock('react-native-reanimated', () => {
             });
         },
         useAnimatedStyle: (updater: () => any) => updater(),
-        withTiming: (toValue: number, config?: any) =>
-            mockWithTiming(toValue, config)
+        withTiming: (
+            toValue: number,
+            config?: any,
+            callback?: (finished: boolean) => void
+        ) => mockWithTiming(toValue, config, callback)
     };
 });
 jest.mock('@rneui/themed', () => {
@@ -52,7 +73,7 @@ jest.mock('../utils/ThemeUtils', () => ({
 
 import * as React from 'react';
 import { Text } from 'react-native';
-import { fireEvent, render, screen } from '@testing-library/react-native';
+import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
 import SectionCard from './SectionCard';
 
@@ -120,6 +141,8 @@ describe('SectionCard', () => {
 describe('SectionCard collapsible', () => {
     beforeEach(() => {
         mockWithTiming.mockClear();
+        pendingTimingCallbacks = [];
+        deferTimingCallbacks = false;
     });
 
     const renderCard = (expanded: boolean, onToggle = jest.fn()) =>
@@ -145,26 +168,44 @@ describe('SectionCard collapsible', () => {
             (node) => typeof node.props.onLayout === 'function'
         );
 
-    it('shows the summary and hides the children when closed', async () => {
-        await renderCard(false);
+    it('defers mounting children when initially closed', async () => {
+        const onChildMount = jest.fn();
+        function Child() {
+            React.useEffect(() => {
+                onChildMount();
+            }, []);
+            return <Text>presets</Text>;
+        }
+
+        await render(
+            <SectionCard
+                title="Fee"
+                expanded={false}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+                onInfoPress={jest.fn()}
+            >
+                <Child />
+            </SectionCard>
+        );
 
         expect(screen.getByText('Fastest fee 5')).toBeOnTheScreen();
-        expect(screen.queryByText('presets')).toBeNull();
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
+        expect(onChildMount).not.toHaveBeenCalled();
         expect(
             screen.getByRole('button', { name: 'Fee' }).props.accessibilityState
                 .expanded
         ).toBe(false);
         expect(mockWithTiming).not.toHaveBeenCalled();
 
-        const [summarySlot, bodySlot] = animatedSlots();
+        // Only the summary slot is mounted while closed at rest
+        expect(animatedSlots()).toHaveLength(1);
+        const [summarySlot] = animatedSlots();
         expect(summarySlot.props.pointerEvents).toBe('auto');
         expect(summarySlot.props.accessibilityElementsHidden).toBe(false);
         expect(summarySlot.props.importantForAccessibility).toBe('auto');
-        expect(bodySlot.props.pointerEvents).toBe('none');
-        expect(bodySlot.props.accessibilityElementsHidden).toBe(true);
-        expect(bodySlot.props.importantForAccessibility).toBe(
-            'no-hide-descendants'
-        );
     });
 
     it('shows the children and hides the summary when open', async () => {
@@ -204,29 +245,33 @@ describe('SectionCard collapsible', () => {
         );
         const { rerender } = await render(ui(false));
 
-        const [summaryInner, bodyInner] = layoutContainers();
+        const [summaryInner] = layoutContainers();
         await fireEvent(summaryInner, 'layout', {
             nativeEvent: { layout: { height: 36 } }
         });
+
+        await rerender(ui(false));
+        expect(animatedSlots()[0]).toHaveStyle({ height: 36, opacity: 1 });
+        expect(mockWithTiming).not.toHaveBeenCalled();
+
+        // Opening mounts the body and waits for its first layout before timing
+        await rerender(ui(true));
+        expect(mockWithTiming).not.toHaveBeenCalled();
+
+        const [, bodyInner] = layoutContainers();
         await fireEvent(bodyInner, 'layout', {
             nativeEvent: { layout: { height: 140 } }
         });
-
-        // Re-render to observe measured styles at rest before toggle
-        await rerender(ui(false));
-        let [summarySlot, bodySlot] = animatedSlots();
-        expect(summarySlot).toHaveStyle({ height: 36, opacity: 1 });
-        expect(bodySlot).toHaveStyle({ height: 0, opacity: 0 });
-        expect(mockWithTiming).not.toHaveBeenCalled();
-
-        // Open: duration = clamp(200, 400, (140 - 36) * 0.5 + 160) = 212
+        // Re-render triggers useAnimatedReaction in the mock after layout
+        // Duration = clamp(200, 400, (140 - 36) * 0.5 + 160) = 212
         await rerender(ui(true));
         expect(mockWithTiming).toHaveBeenLastCalledWith(
             1,
-            expect.objectContaining({ duration: 212 })
+            expect.objectContaining({ duration: 212 }),
+            undefined
         );
         await rerender(ui(true));
-        [summarySlot, bodySlot] = animatedSlots();
+        let [summarySlot, bodySlot] = animatedSlots();
         expect(summarySlot).toHaveStyle({ height: 0, opacity: 0 });
         expect(bodySlot).toHaveStyle({ height: 140, opacity: 1 });
 
@@ -239,17 +284,92 @@ describe('SectionCard collapsible', () => {
         })[0];
         expect(caret).toHaveStyle({ transform: [{ rotate: '180deg' }] });
 
-        // Close: animates back to 0
+        // Close: animates back to 0 and unmounts the body once finished
         await rerender(ui(false));
         expect(mockWithTiming).toHaveBeenLastCalledWith(
             0,
-            expect.objectContaining({ duration: 212 })
+            expect.objectContaining({ duration: 212 }),
+            expect.any(Function)
         );
         await rerender(ui(false));
-        [summarySlot, bodySlot] = animatedSlots();
+        [summarySlot] = animatedSlots();
         expect(summarySlot).toHaveStyle({ height: 36, opacity: 1 });
-        expect(bodySlot).toHaveStyle({ height: 0, opacity: 0 });
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
         expect(caret).toHaveStyle({ transform: [{ rotate: '0deg' }] });
+    });
+
+    it('keeps children mounted during collapse and unmounts only on completion', async () => {
+        deferTimingCallbacks = true;
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(true));
+        const [, bodyInner] = layoutContainers();
+        await fireEvent(bodyInner, 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+
+        // Start closing: body stays mounted while animation is in flight,
+        // but is disabled for touches and accessibility
+        await rerender(ui(false));
+        expect(
+            screen.getByText('presets', { includeHiddenElements: true })
+        ).toBeTruthy();
+        expect(screen.queryByText('presets')).toBeNull();
+        const [, bodySlot] = animatedSlots();
+        expect(bodySlot.props.pointerEvents).toBe('none');
+        expect(bodySlot.props.accessibilityElementsHidden).toBe(true);
+        expect(bodySlot.props.importantForAccessibility).toBe(
+            'no-hide-descendants'
+        );
+        expect(pendingTimingCallbacks).toHaveLength(1);
+
+        // Finishing the collapse unmounts the body
+        await act(async () => {
+            pendingTimingCallbacks.shift()!(true);
+        });
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
+    });
+
+    it('keeps children mounted if reopened before collapse finishes', async () => {
+        deferTimingCallbacks = true;
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(true));
+        await fireEvent(layoutContainers()[1], 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+
+        await rerender(ui(false));
+        const collapseCallback = pendingTimingCallbacks.shift()!;
+
+        // Reopen before collapse completes: interrupted callback gets false
+        await rerender(ui(true));
+        await act(async () => {
+            collapseCallback(false);
+        });
+
+        expect(screen.getByText('presets')).toBeOnTheScreen();
+        expect(animatedSlots()).toHaveLength(2);
     });
 
     it('tracks dynamic body height changes while open without re-animating', async () => {
@@ -292,9 +412,12 @@ describe('SectionCard collapsible', () => {
         );
         const { rerender } = await render(ui(false));
 
-        expect(animatedSlots()).toHaveLength(1);
-        expect(screen.queryByText('details')).toBeNull();
+        expect(animatedSlots()).toHaveLength(0);
+        expect(
+            screen.queryByText('details', { includeHiddenElements: true })
+        ).toBeNull();
 
+        await rerender(ui(true));
         await fireEvent(layoutContainers()[0], 'layout', {
             nativeEvent: { layout: { height: 120 } }
         });

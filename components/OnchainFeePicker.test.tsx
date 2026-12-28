@@ -7,11 +7,19 @@ jest.mock('react-native-reanimated', () => {
         Easing: { bezier: () => () => 0 },
         Extrapolation: { CLAMP: 'clamp' },
         interpolate: () => 0,
+        runOnJS: (fn: any) => fn,
         useSharedValue: (initial: any) =>
             React.useRef({ value: initial }).current,
         useAnimatedReaction: () => {},
         useAnimatedStyle: () => ({}),
-        withTiming: (toValue: number) => toValue
+        withTiming: (
+            toValue: number,
+            _config?: any,
+            callback?: (finished: boolean) => void
+        ) => {
+            callback?.(true);
+            return toValue;
+        }
     };
 });
 jest.mock('mobx-react', () => ({
