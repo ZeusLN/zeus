@@ -65,6 +65,7 @@ export const useQRAnimation = ({
                 DEFAULT_SPLIT_OPTIONS
             );
             setBbqrParts(splitResult.parts);
+            setFrameIndex(0);
 
             // BC-UR encoding
             const maxFragmentLength = 200;
@@ -113,7 +114,7 @@ export const useQRAnimation = ({
                 intervalRef.current = setInterval(() => {
                     if (length > 1) {
                         setFrameIndex((prev) =>
-                            prev === length - 1 ? 0 : prev + 1
+                            prev >= length - 1 ? 0 : prev + 1
                         );
                     }
                     if (bcurEncoderRef.current && bcurIsMultiFrame) {
