@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Το αίτημα έκδοσης τιμολογίου απορρίφθηκε",
     "error.ldk.blindedPathCreationFailed": "Αποτυχία δημιουργίας ανώνυμης διαδρομής πληρωμής",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Μη έγκυρο macaroon. Παρακαλώ βεβαιωθείτε ότι έχετε εισάγει το σωστό macaroon για αυτόν τον κόμβο.",
     "error.invalidResponse": "Λήφθηκαν μη έγκυρα δεδομένα από τον διακομιστή απόκρισης",
     "error.paymentFailed": "Η πληρωμή απέτυχε",

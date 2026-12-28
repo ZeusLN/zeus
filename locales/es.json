@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "La solicitud de factura fue rechazada.",
     "error.ldk.blindedPathCreationFailed": "No se pudo crear la ruta de pago oculta.",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Macarrón no válido. Verifique que haya ingresado el macarrón correcto para este nodo.",
     "error.invalidResponse": "Se recibieron datos de respuesta no válidos del servidor",
     "error.paymentFailed": "Pago fallido",

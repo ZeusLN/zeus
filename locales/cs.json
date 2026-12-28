@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Žádost o fakturu byla zamítnuta",
     "error.ldk.blindedPathCreationFailed": "Nezdařilo se vytvořit platbu slepou cestou",
     "error.ldk.invoiceWrongNetwork": "Tato faktura je určena pro jinou bitcoinovou síť, než podporuje tato peněženka",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Neplatný macaroon. Ověřte prosím, že jste pro tento uzel zadali správný macaroon.",
     "error.invalidResponse": "Od serveru byla obdržena neplatná data odpovědi",
     "error.paymentFailed": "Platba selhala",

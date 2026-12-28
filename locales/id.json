@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "Invoice request was rejected",
     "error.ldk.blindedPathCreationFailed": "Failed to create blinded payment path",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Macaroon tidak valid. Mohon cek bahwa Anda telah memasukkan macaroon yang benar untuk node ini.",
     "error.invalidResponse": "Data respons yang tidak valid dari server telah diterima",
     "error.paymentFailed": "Pembayaran gagal",

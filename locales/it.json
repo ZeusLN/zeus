@@ -1974,6 +1974,7 @@
     "error.ldk.invoiceRequestRejected": "La richiesta di pagamento Lightning é stata respinta",
     "error.ldk.blindedPathCreationFailed": "Impossibile creare un percorso di pagamento nascosto",
     "error.ldk.invoiceWrongNetwork": "This invoice is for a different Bitcoin network than this wallet",
+    "error.ldk.noConfirmedOnchainBalance": "No confirmed on-chain balance available. Wait for your on-chain funds to confirm and try again.",
     "error.invalidMacaroon": "Macaroon non valido. Controlla di aver inserito il macaroon corretto per questo nodo.",
     "error.invalidResponse": "Ricevuti dati di risposta non validi dal server",
     "error.paymentFailed": "Pagamento fallito",
