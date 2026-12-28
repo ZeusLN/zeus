@@ -379,7 +379,7 @@ describe('AmountInput units changed outside of the input', () => {
             await rerender();
             await rerender();
         };
-        return { parent, onAmountChange, storeChanged };
+        return { parent, onAmountChange, rerender, storeChanged };
     };
 
     it('clears the amount when the unit is toggled in the keypad and the keypad is left without confirming', async () => {
@@ -605,6 +605,53 @@ describe('AmountInput units changed outside of the input', () => {
 
         expect(parent.amount).toBe('4000000000');
         expect(parent.satAmount).toBe(4_000_000_000);
+    });
+
+    it('takes the reported digits as a new amount when the fiat currency changes with them', async () => {
+        unitsStore.units = 'fiat';
+        fiatStore.fiatRates = [
+            { code: 'USD', rate: 50_000 },
+            { code: 'EUR', rate: 40_000 },
+            { code: 'GBP', rate: 80_000 }
+        ];
+        const { parent, rerender, storeChanged } = await renderWithParent(
+            '50.00'
+        );
+        settingsStore.settings.fiat = 'EUR';
+        await rerender();
+        expect(parent.amount).toBe('40.00');
+        // the currency changes again as the report comes back
+        settingsStore.settings.fiat = 'GBP';
+        await rerender();
+
+        await storeChanged(() => (unitsStore.units = 'sats'));
+
+        // 40.00 GBP
+        expect(parent).toEqual({ amount: '50000', satAmount: 50000 });
+    });
+
+    it('keeps the entered sats when the parent forces the unit already shown', async () => {
+        fiatStore.fiatRates = [
+            { code: 'USD', rate: 47_551.86 },
+            { code: 'EUR', rate: 1_000_000 }
+        ];
+        let force = () => {};
+        const { parent, storeChanged } = await renderWithParent(
+            '100000',
+            (reported) => {
+                if (reported === '47.55') force();
+                return reported;
+            }
+        );
+        force = () => (parent.forceUnit = 'fiat');
+        await storeChanged(() => (unitsStore.units = 'fiat'));
+        expect(parent.amount).toBe('47.55');
+
+        await storeChanged(() => (settingsStore.settings.fiat = 'EUR'));
+
+        // from 100,000 sats, not from the 99,996 sats of 47.55 USD
+        expect(parent.amount).toBe('1000.00');
+        expect(parent.satAmount).toBe(100000);
     });
 
     it('does not report the amount when a rate with no currency code loads and no fiat is selected', async () => {

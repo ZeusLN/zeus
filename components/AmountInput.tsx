@@ -171,10 +171,8 @@ export default class AmountInput extends React.Component<
         const fiatRateLoaded = hasFiatRate && !this.hadFiatRate;
         this.hadFiatRate = hasFiatRate;
         if (amount !== prevProps.amount || forceUnit !== prevProps.forceUnit) {
-            // in another forced unit the same digits are another amount
-            const isReport =
-                amount === this.convertedAmount &&
-                forceUnit === prevProps.forceUnit;
+            // in another unit the same digits are another amount
+            const isReport = amount === this.convertedAmount && !unitsChanged;
             this.convertedAmount = undefined;
             if (forceUnit === 'sats' && forceUnit !== prevProps.forceUnit) {
                 const currentSatAmount = getSatAmount(amount || '', forceUnit);
