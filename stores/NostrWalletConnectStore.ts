@@ -4157,10 +4157,11 @@ export default class NostrWalletConnectStore {
         // record of paying it, the payment was made by the user or by
         // another connection. Refuse, as the Cashu handler does, instead of
         // adopting that payment and returning its preimage. An own attempt
-        // recorded failed is not refused: a dispatch rejected by a transport
-        // error after reaching the node is recorded failed, is not
-        // reconciled, and can settle, so refusing it would leave the spend
-        // outside the budget.
+        // recorded failed is not refused: earlier versions recorded a
+        // dispatch rejected by a transport error as failed even when it may
+        // have reached the node. Such a row is not reconciled and its payment
+        // can have settled, so refusing it would leave the spend outside the
+        // budget.
         if (!existing) {
             let listed: Payment | undefined;
             try {

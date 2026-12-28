@@ -8082,7 +8082,7 @@ describe('NostrWalletConnectStore handleLightningPayInvoice replay guard', () =>
             status: 'SUCCEEDED'
         });
         transactionsStore.sendPaymentSilently.mockRejectedValue(
-            new Error('no route')
+            markRestErrorResponse(new Error('no route'), 2, 500)
         );
         const connection = addConnection(store, {
             permissions: ['pay_invoice'],
@@ -8101,6 +8101,119 @@ describe('NostrWalletConnectStore handleLightningPayInvoice replay guard', () =>
         expect(connection.activity[0].status).toBe('failed');
         expect(connection.activity[0].error).toBe('no route');
         expect(connection.totalSpendSats).toBe(0);
+    });
+
+    describe('when the send is rejected without an answer from the node', () => {
+        const settled = () =>
+            new Payment({
+                payment_request: invoice,
+                payment_hash: paymentHash,
+                status: 'SUCCEEDED',
+                value_sat: 5000,
+                fee_sat: '10',
+                payment_preimage: hex64('d')
+            });
+
+        const payWithRejectedSend = async (
+            error: Error,
+            refresh: () => Promise<Payment[]>
+        ) => {
+            const harness = buildHandlerStore();
+            const { store, transactionsStore, paymentsStore } = harness;
+            transactionsStore.sendPaymentSilently.mockRejectedValue(error);
+            // the lookup before the send succeeds
+            paymentsStore.getPayments = jest
+                .fn()
+                .mockResolvedValueOnce([])
+                .mockImplementation(refresh);
+            const connection = addConnection(store, {
+                permissions: ['pay_invoice'],
+                maxAmountSats: 6000
+            });
+            const response = await (store as any).handleLightningPayInvoice(
+                connection,
+                { invoice },
+                () => true
+            );
+            return { ...harness, connection, response };
+        };
+
+        beforeEach(() => silence('warn'));
+
+        it.each([
+            [
+                'the payments refresh fails',
+                async () => {
+                    throw new Error('Network request failed');
+                }
+            ],
+            ['the node does not list the payment', async () => []]
+        ])('holds the budget when %s', async (_name, refresh) => {
+            const { connection, response } = await payWithRejectedSend(
+                new Error('Network request failed'),
+                refresh
+            );
+
+            expect(response.error).toBeUndefined();
+            expect(response.result).toEqual({ preimage: '', fees_paid: 0 });
+            expect(connection.activity).toHaveLength(1);
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.pendingSpendSats).toBeGreaterThanOrEqual(5000);
+            expect(connection.totalSpendSats).toBe(0);
+            expect(connection.canSpend(5000)).toBe(false);
+        });
+
+        it('debits the payment once when it settles later', async () => {
+            const { store, connection, paymentsStore } =
+                await payWithRejectedSend(
+                    new Error('Network request failed'),
+                    async () => []
+                );
+            paymentsStore.payments = [settled()];
+
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+
+            expect(connection.activity[0].status).toBe('success');
+            expect(connection.pendingSpendSats).toBe(0);
+            expect(connection.totalSpendSats).toBe(5010);
+        });
+
+        it('does not send again when the client retries', async () => {
+            const { store, connection, transactionsStore } =
+                await payWithRejectedSend(
+                    new Error('Network request failed'),
+                    async () => []
+                );
+
+            const retry = await (store as any).handleLightningPayInvoice(
+                connection,
+                { invoice },
+                () => true
+            );
+
+            expect(retry.result).toEqual({ preimage: '', fees_paid: 0 });
+            expect(transactionsStore.sendPaymentSilently).toHaveBeenCalledTimes(
+                1
+            );
+        });
+
+        it('fails without a hold when the request never went out', async () => {
+            const { connection, response } = await payWithRejectedSend(
+                new Error('Failed to connect to /10.0.2.2:8080'),
+                async () => []
+            );
+
+            expect(response.error?.code).toBe(
+                Nip47ErrorCode.FAILED_TO_PAY_INVOICE
+            );
+            expect(connection.activity[0].status).toBe('failed');
+            expect(connection.pendingSpendSats).toBe(0);
+        });
     });
 
     it("does not take LND's all-zero preimage as proof of settlement", async () => {

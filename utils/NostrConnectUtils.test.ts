@@ -1698,17 +1698,29 @@ describe('NostrConnectUtils', () => {
                     });
                 });
 
-                it('returns not inTransit when the node never listed the payment', () => {
+                it('returns inTransit when the node does not list the payment', () => {
                     const result = resolve({
                         payments: [paymentFixtures.otherInvoiceInFlight()],
                         paymentState: storeState.requestRejected()
                     });
 
-                    expect(result).toEqual({ inTransit: false });
+                    expect(result).toEqual({
+                        inTransit: true,
+                        payment: undefined
+                    });
                 });
             });
 
             describe('when the node refused the send', () => {
+                it('returns not inTransit when the node does not list the payment', () => {
+                    const result = resolve({
+                        payments: [],
+                        paymentState: storeState.refusedByNode()
+                    });
+
+                    expect(result).toEqual({ inTransit: false });
+                });
+
                 it('does not hold budget for a payment the node lists in flight', () => {
                     const result = resolve({
                         payments: [paymentFixtures.inFlightStatus()],

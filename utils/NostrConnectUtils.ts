@@ -1746,11 +1746,14 @@ export default class NostrConnectUtils {
             if (listed && NostrConnectUtils.isSettledPayment(listed)) {
                 return { inTransit: false, payment: listed };
             }
-            // Timeout / still-loading with no listed outcome: the HTLC may
-            // still settle. Treat as in-flight so budget is held via
-            // pendingSpendSats instead of recording a terminal failure.
+            // No listed outcome after a timeout, or after a rejected send that
+            // may have reached the node: the HTLC may still settle. The list
+            // can miss it because the refresh failed on the same dropped
+            // connection, or ran before the node recorded the payment. Treat
+            // as in-flight so budget is held via pendingSpendSats instead of
+            // recording a terminal failure.
             if (
-                timedOutOrStillLoading &&
+                (timedOutOrStillLoading || paymentState.mayHaveBeenSent) &&
                 (!listed || NostrConnectUtils.isListedPaymentInTransit(listed))
             ) {
                 return { inTransit: true, payment: listed };
