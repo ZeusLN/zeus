@@ -1137,8 +1137,8 @@ export default class CashuStore {
         const key = `${nodeDir}-cashu-pendingRestoreMints`;
         if (updated.length === 0) {
             await Storage.removeItem(key);
-        } else {
-            await Storage.setItem(key, JSON.stringify(updated));
+        } else if (!(await Storage.setItem(key, JSON.stringify(updated)))) {
+            throw new Error('Failed to store pending mint restores');
         }
     };
 

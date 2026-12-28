@@ -60,9 +60,11 @@ jest.mock('../storage', () => ({
             key,
             typeof value === 'string' ? value : JSON.stringify(value)
         );
+        return true;
     }),
     removeItem: jest.fn(async (key: string) => {
         mockStorage.delete(key);
+        return true;
     }),
     getRawItem: jest.fn().mockResolvedValue(null),
     removeRawItem: jest.fn().mockResolvedValue(undefined),
@@ -840,7 +842,7 @@ describe('CashuStore: ecash restore after seed recovery', () => {
                 if (key === pendingKey) {
                     await pendingWrite.promise;
                 }
-                mockStorage.set(key, value);
+                return originalSetItem!(key, value);
             }
         );
 
@@ -1016,6 +1018,69 @@ describe('CashuStore: ecash restore after seed recovery', () => {
             async (key: string, value: string) => {
                 if (key === pendingKey) {
                     throw new Error('keychain locked');
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        try {
+            await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+        expect(mockCdkMints).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+
+        const store = await startApp();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(store.mintUrls).toEqual([mintUrl]);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('retries a one-time refused pending-marker write before restoring', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        let refusedPendingWrite = false;
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey && !refusedPendingWrite) {
+                    refusedPendingWrite = true;
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+        (CashuDevKit.restore as jest.Mock).mockRejectedValueOnce(unreachable);
+
+        try {
+            await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('defers restore and keeps mint eligibility when pending-marker writes resolve false', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
                 }
                 return originalSetItem!(key, value);
             }
