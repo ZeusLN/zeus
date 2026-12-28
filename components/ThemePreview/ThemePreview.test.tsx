@@ -154,6 +154,14 @@ describe('ThemePreview', () => {
             ]);
             expect(colorOf('general.lightning')).toBe('#FFFFFF');
         });
+
+        it.each(['popsicle', 'orange-cream-soda'])(
+            'uses dark card styling for %s instead of the light-theme white surface',
+            async (theme) => {
+                await renderPreview(theme, 'balance');
+                expect(backgrounds()).not.toContain('#FFFFFF');
+            }
+        );
     });
 
     it('draws keypad buttons in the button colors', async () => {

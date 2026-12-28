@@ -615,14 +615,23 @@ export default class LayerBalances extends Component<
 
         const openChannels: Channel[] = ChannelsStore?.channels || [];
         const pendingChannels: Channel[] = ChannelsStore?.pendingChannels || [];
-        const combinedChannels: Array<{ channel: Channel; pending: boolean }> =
-            [
-                ...openChannels.map((channel) => ({ channel, pending: false })),
-                ...pendingChannels.map((channel) => ({
-                    channel,
-                    pending: true
-                }))
-            ];
+        const combinedChannels: Array<{
+            channel: Channel;
+            status: 'open' | 'pending' | 'closing';
+        }> = [
+            ...openChannels.map((channel) => ({
+                channel,
+                status: 'open' as const
+            })),
+            ...pendingChannels.map((channel) => ({
+                channel,
+                status: (channel.pendingClose ||
+                channel.forceClose ||
+                channel.closing
+                    ? 'closing'
+                    : 'pending') as 'pending' | 'closing'
+            }))
+        ];
 
         const visibleChannels = showAllChannels
             ? combinedChannels
@@ -630,20 +639,9 @@ export default class LayerBalances extends Component<
         const hiddenChannelCount =
             combinedChannels.length - visibleChannels.length;
 
-        const totalSending = openChannels.reduce(
-            (sum, c) =>
-                sum.plus(
-                    new BigNumber(c.sendingCapacity || c.localBalance || 0)
-                ),
-            new BigNumber(0)
-        );
-        const totalReceiving = openChannels.reduce(
-            (sum, c) =>
-                sum.plus(
-                    new BigNumber(c.receivingCapacity || c.remoteBalance || 0)
-                ),
-            new BigNumber(0)
-        );
+        const totalSending = new BigNumber(ChannelsStore?.totalOutbound || 0);
+        const totalReceiving = new BigNumber(ChannelsStore?.totalInbound || 0);
+        const totalOffline = new BigNumber(ChannelsStore?.totalOffline || 0);
         const totalCapacity = totalSending.plus(totalReceiving);
         const lurkerActive =
             Boolean(SettingsStore?.settings?.privacy?.lurkerMode) &&
@@ -696,7 +694,7 @@ export default class LayerBalances extends Component<
                         ) : (
                             <>
                                 {visibleChannels.map(
-                                    ({ channel, pending }, idx) => (
+                                    ({ channel, status }, idx) => (
                                         <LayerCardItemRow
                                             key={
                                                 channel.chan_id ||
@@ -714,14 +712,20 @@ export default class LayerBalances extends Component<
                                                 )
                                             }
                                             meta={
-                                                pending
+                                                status === 'closing'
+                                                    ? localeString(
+                                                          'channel.status.closing'
+                                                      )
+                                                    : status === 'pending'
                                                     ? localeString(
                                                           'views.Wallet.Wallet.pending'
                                                       )
                                                     : undefined
                                             }
                                             leadingDotColor={
-                                                pending
+                                                status === 'closing'
+                                                    ? palette.statusClosing
+                                                    : status === 'pending'
                                                     ? palette.statusPending
                                                     : channel.isActive
                                                     ? palette.statusActive
@@ -859,6 +863,23 @@ export default class LayerBalances extends Component<
                                 }
                                 palette={palette}
                             />
+                            {totalOffline.gt(0) && (
+                                <LayerCardItemRow
+                                    title={localeString(
+                                        'views.Channel.Total.offline'
+                                    )}
+                                    leadingDotColor={palette.statusInactive}
+                                    rightContent={
+                                        <Amount
+                                            sats={totalOffline.toNumber()}
+                                            sensitive
+                                            fontSize={14}
+                                            colorOverride={palette.rowTitleText}
+                                        />
+                                    }
+                                    palette={palette}
+                                />
+                            )}
                             {pendingBalance.gt(0) && (
                                 <LayerCardItemRow
                                     title={localeString(

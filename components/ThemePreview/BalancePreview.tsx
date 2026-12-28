@@ -7,7 +7,6 @@ import OnChainSvg from '../SVG/OnChainSvg';
 import { getLayerCardPaletteFor } from '../LayerBalances/layerCardTheme';
 
 import { localeString } from '../../utils/LocaleUtils';
-import { isLightTheme } from '../../utils/ThemeUtils';
 
 import Add from '../../assets/images/SVG/Add.svg';
 import CaretDown from '../../assets/images/SVG/Caret Down.svg';
@@ -30,7 +29,7 @@ export default function BalancePreview({
     theme: string;
     color: ThemeColor;
 }) {
-    const light = isLightTheme(theme);
+    const light = color('generalStyle') === 'light';
     const lightningPalette = getLayerCardPaletteFor(color, light, 'lightning');
     const onchainPalette = getLayerCardPaletteFor(color, light, 'onchain');
 
