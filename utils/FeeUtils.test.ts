@@ -1,5 +1,6 @@
 import FeeUtils, {
     isPlausibleSatPerVbyte,
+    isWholeSatPerVbyte,
     presetForFee,
     reverseClaimMinerFee,
     sanitizeRecommendedFees,
@@ -124,6 +125,37 @@ describe('FeeUtils', () => {
             expect(isPlausibleSatPerVbyte(null)).toBe(false);
             expect(isPlausibleSatPerVbyte(undefined)).toBe(false);
             expect(isPlausibleSatPerVbyte({})).toBe(false);
+        });
+    });
+
+    describe('isWholeSatPerVbyte', () => {
+        it('accepts whole sat/vB rates of at least 1', () => {
+            expect(isWholeSatPerVbyte(1)).toBe(true);
+            expect(isWholeSatPerVbyte('1')).toBe(true);
+            expect(isWholeSatPerVbyte('25')).toBe(true);
+            // high manual rates above the mempool sanity ceiling stay allowed
+            expect(isWholeSatPerVbyte('2500')).toBe(true);
+        });
+
+        it('rejects fractional, sub-1, padded, and non-numeric rates', () => {
+            expect(isWholeSatPerVbyte('1.5')).toBe(false);
+            expect(isWholeSatPerVbyte(1.5)).toBe(false);
+            expect(isWholeSatPerVbyte('2.0')).toBe(false);
+            expect(isWholeSatPerVbyte('0.5')).toBe(false);
+            expect(isWholeSatPerVbyte('1,5')).toBe(false);
+            expect(isWholeSatPerVbyte('0')).toBe(false);
+            expect(isWholeSatPerVbyte(0)).toBe(false);
+            expect(isWholeSatPerVbyte('-2')).toBe(false);
+            expect(isWholeSatPerVbyte('')).toBe(false);
+            expect(isWholeSatPerVbyte(' 2 ')).toBe(false);
+            expect(isWholeSatPerVbyte('1e2')).toBe(false);
+            expect(isWholeSatPerVbyte('abc')).toBe(false);
+            expect(isWholeSatPerVbyte('99999999999999999999')).toBe(false);
+            expect(isWholeSatPerVbyte(Infinity)).toBe(false);
+            expect(isWholeSatPerVbyte(NaN)).toBe(false);
+            expect(isWholeSatPerVbyte(null)).toBe(false);
+            expect(isWholeSatPerVbyte(undefined)).toBe(false);
+            expect(isWholeSatPerVbyte(true)).toBe(false);
         });
     });
 

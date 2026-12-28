@@ -46,7 +46,7 @@ jest.mock('../components/KeyValue', () => {
 jest.mock('../components/Amount', () => {
     const { Text } = require('react-native');
     const PrivacyUtils = require('../utils/PrivacyUtils').default;
-    return ({ sats, sensitive }: any) => {
+    return ({ sats, sensitive, fixedUnits }: any) => {
         const display = sensitive
             ? PrivacyUtils.sensitiveValue({
                   input: String(sats),
@@ -54,7 +54,7 @@ jest.mock('../components/Amount', () => {
                   numberSet: true
               })
             : sats;
-        return <Text>{`${display} sats`}</Text>;
+        return <Text>{`${display} ${fixedUnits || 'sats'}`}</Text>;
     };
 });
 jest.mock('../components/LoadingIndicator', () => {
@@ -127,7 +127,11 @@ const focus = () => focusListeners.forEach((listener) => listener());
 const renderConfirm = (
     store: TransactionsStore,
     amount = 5000,
-    paramsOverrides: Record<string, any> = {}
+    paramsOverrides: Record<string, any> = {},
+    unitsStore: { units: string; changeUnits: jest.Mock } = {
+        units: 'sats',
+        changeUnits: jest.fn()
+    }
 ) =>
     render(
         <VerifyOnChain
@@ -153,7 +157,7 @@ const renderConfirm = (
                         payments: { slideToPayThreshold: 10000 }
                     })
                 },
-                UnitsStore: { units: 'sats', changeUnits: jest.fn() }
+                UnitsStore: unitsStore
             } as any)}
         />
     );
@@ -501,6 +505,56 @@ describe('VerifyOnChain', () => {
                     '5422 sats'
                 )
             ).toBeTruthy();
+        });
+
+        it.each(['1.5', '2.0', '0.5'])(
+            'skips estimation for unsupported non-whole or sub-1 fee rate %p',
+            async (fee) => {
+                const store = newStore();
+                await renderConfirm(store, 5000, { fee });
+                await flush();
+
+                expect(estimateOnchainFee).not.toHaveBeenCalled();
+                expect(
+                    screen.queryByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).toBeNull();
+                expect(
+                    screen.queryByTestId('kv-general.totalAmount')
+                ).toBeNull();
+            }
+        );
+
+        it('toggles fee estimate and total amount locally on first tap when global units are fiat', async () => {
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '281',
+                sat_per_vbyte: '2'
+            });
+            const unitsStore = { units: 'fiat', changeUnits: jest.fn() };
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' }, unitsStore);
+            await flush();
+
+            const feeRow = screen.getByTestId(
+                'kv-views.PaymentRequest.feeEstimate'
+            );
+            const totalRow = screen.getByTestId('kv-general.totalAmount');
+
+            expect(within(feeRow).getByText('422 sats')).toBeTruthy();
+            expect(within(totalRow).getByText('5422 sats')).toBeTruthy();
+
+            await fireEvent.press(totalRow);
+
+            expect(unitsStore.changeUnits).not.toHaveBeenCalled();
+            expect(unitsStore.units).toBe('fiat');
+            expect(within(feeRow).getByText('422 BTC')).toBeTruthy();
+            expect(within(totalRow).getByText('5422 BTC')).toBeTruthy();
+
+            await fireEvent.press(feeRow);
+
+            expect(unitsStore.changeUnits).not.toHaveBeenCalled();
+            expect(unitsStore.units).toBe('fiat');
+            expect(within(feeRow).getByText('422 sats')).toBeTruthy();
+            expect(within(totalRow).getByText('5422 sats')).toBeTruthy();
         });
     });
 });

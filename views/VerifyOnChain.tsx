@@ -17,12 +17,12 @@ import OnchainSendInFlightNotice from '../components/OnchainSendInFlightNotice';
 import Text from '../components/Text';
 
 import BackendUtils from '../utils/BackendUtils';
+import { isWholeSatPerVbyte } from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import TransactionsStore from '../stores/TransactionsStore';
 import SettingsStore from '../stores/SettingsStore';
-import UnitsStore from '../stores/UnitsStore';
 
 import QR from '../assets/images/SVG/QR.svg';
 
@@ -42,7 +42,6 @@ interface VerifyOnChainProps {
     route: Route<'VerifyOnChain', VerifyOnChainParams>;
     TransactionsStore: TransactionsStore;
     SettingsStore: SettingsStore;
-    UnitsStore: UnitsStore;
 }
 
 interface VerifyOnChainState {
@@ -52,7 +51,7 @@ interface VerifyOnChainState {
     loadingFeeEstimate: boolean;
 }
 
-@inject('TransactionsStore', 'SettingsStore', 'UnitsStore')
+@inject('TransactionsStore', 'SettingsStore')
 @observer
 export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
     state: VerifyOnChainState = {
@@ -109,9 +108,13 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         if (Array.isArray(utxos) && utxos.length > 0) return;
         if (account && account !== 'default') return;
 
+        // LND backends only accept whole sat/vB >= 1; skip estimation if a
+        // fractional or sub-1 rate reaches this screen so it never diverges
+        // from what the wallet would submit
+        if (!isWholeSatPerVbyte(fee)) return;
         const userRate = Number(fee);
         const primaryAmount = Number(satAmount || amount || 0);
-        if (!destination || !(primaryAmount > 0) || !(userRate > 0)) return;
+        if (!destination || !(primaryAmount > 0)) return;
 
         const addr_to_amount: { [address: string]: string } = {
             [destination]: primaryAmount.toString()
@@ -153,11 +156,6 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
     };
 
     toggleBitcoinUnits = () => {
-        const { UnitsStore } = this.props;
-        if (UnitsStore.units === 'fiat') {
-            UnitsStore.changeUnits();
-            return;
-        }
         this.setState((prevState: VerifyOnChainState) => ({
             bitcoinUnits: prevState.bitcoinUnits === 'sats' ? 'BTC' : 'sats'
         }));

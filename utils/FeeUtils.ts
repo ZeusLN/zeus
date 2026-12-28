@@ -33,6 +33,19 @@ export const isPlausibleSatPerVbyte = (value: unknown): boolean => {
 };
 
 /**
+ * Whether a fee rate is a whole sat/vB of at least 1. LND's on-chain
+ * RPCs take uint64 sat_per_vbyte: REST and LNC reject fractional strings,
+ * and Embedded LND's Long.fromNumber silently truncates them.
+ */
+export const isWholeSatPerVbyte = (value: unknown): boolean => {
+    if (typeof value === 'boolean' || value == null) return false;
+    const raw = String(value);
+    if (!/^\d+$/.test(raw)) return false;
+    const rate = Number(raw);
+    return Number.isSafeInteger(rate) && rate >= MIN_SAT_PER_VBYTE;
+};
+
+/**
  * Validates a mempool recommended-fees response before any of it can
  * become a fee rate.
  *
