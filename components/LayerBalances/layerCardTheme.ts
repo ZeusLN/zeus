@@ -1,8 +1,4 @@
-import {
-    blendHexColors,
-    isLightTheme,
-    themeColor
-} from '../../utils/ThemeUtils';
+import { blendHexColors, themeColor } from '../../utils/ThemeUtils';
 
 export type LayerAccent = 'lightning' | 'onchain' | 'ecash' | 'account';
 
@@ -27,6 +23,7 @@ export interface LayerCardPalette {
     accentColor: string;
     statusActive: string;
     statusPending: string;
+    statusClosing: string;
     statusInactive: string;
     isLight: boolean;
 }
@@ -69,7 +66,7 @@ export function safeBlend(
 
 function safeIsLightTheme(): boolean {
     try {
-        return Boolean(isLightTheme());
+        return themeColor('generalStyle') === 'light';
     } catch {
         return false;
     }
@@ -166,6 +163,7 @@ export function getLayerCardPaletteFor(
             accentColor,
             statusActive: color('success') || '#22C55E',
             statusPending: color('bitcoin') || '#F59E0B',
+            statusClosing: color('warning') || '#E14C4C',
             statusInactive: '#9CA3AF',
             isLight: true
         };
@@ -204,6 +202,7 @@ export function getLayerCardPaletteFor(
         accentColor,
         statusActive: color('success') || '#46BE43',
         statusPending: color('bitcoin') || '#FFB040',
+        statusClosing: color('warning') || '#E14C4C',
         statusInactive: color('disabled') || '#767577',
         isLight: false
     };

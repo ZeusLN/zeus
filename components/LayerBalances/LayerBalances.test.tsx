@@ -121,6 +121,9 @@ const renderBalances = ({
     cashu = {},
     channels = [],
     pendingChannels = [],
+    totalOutbound = 0,
+    totalInbound = 0,
+    totalOffline = 0,
     accounts = [],
     enableCashu = false,
     isSyncing = false,
@@ -130,6 +133,9 @@ const renderBalances = ({
     cashu?: Record<string, any>;
     channels?: any[];
     pendingChannels?: any[];
+    totalOutbound?: number;
+    totalInbound?: number;
+    totalOffline?: number;
     accounts?: any[];
     enableCashu?: boolean;
     isSyncing?: boolean;
@@ -154,7 +160,13 @@ const renderBalances = ({
                     ...balances
                 },
                 CashuStore: cashuStore,
-                ChannelsStore: { channels, pendingChannels },
+                ChannelsStore: {
+                    channels,
+                    pendingChannels,
+                    totalOutbound,
+                    totalInbound,
+                    totalOffline
+                },
                 NodeInfoStore: nodeInfoStore,
                 SyncStore: { isSyncing },
                 UTXOsStore: { accounts },
@@ -296,7 +308,11 @@ describe('LayerBalances expandable cards', () => {
             receivingCapacity: '148000',
             isActive: true
         };
-        const { navigation } = await renderBalances({ channels: [channel] });
+        const { navigation } = await renderBalances({
+            channels: [channel],
+            totalOutbound: 48_000,
+            totalInbound: 148_000
+        });
 
         expect(screen.queryByText('Olympus LSP')).not.toBeOnTheScreen();
 
@@ -325,6 +341,87 @@ describe('LayerBalances expandable cards', () => {
             screen.getByText('views.OpenChannel.openChannel')
         );
         expect(navigation.navigate).toHaveBeenCalledWith('OpenChannel');
+    });
+
+    it('uses ChannelsStore online totals and shows offline capacity when peers are offline', async () => {
+        const onlineChannel = {
+            chan_id: '1',
+            displayName: 'Online Peer',
+            localBalance: '50000',
+            remoteBalance: '100000',
+            sendingCapacity: '48000',
+            receivingCapacity: '98000',
+            isActive: true
+        };
+        const offlineChannel = {
+            chan_id: '2',
+            displayName: 'Offline Peer',
+            localBalance: '40000',
+            remoteBalance: '60000',
+            sendingCapacity: '38000',
+            receivingCapacity: '58000',
+            isActive: false
+        };
+        await renderBalances({
+            channels: [onlineChannel, offlineChannel],
+            totalOutbound: 48_000,
+            totalInbound: 98_000,
+            totalOffline: 96_000
+        });
+
+        await fireEvent.press(screen.getByText('general.lightning'));
+        await fireEvent.press(
+            screen.getByText('components.LayerBalances.liquidity')
+        );
+
+        expect(
+            screen.getByText('views.Channel.Total.offline')
+        ).toBeOnTheScreen();
+        const amounts = screen.container
+            .queryAll((n) => n.type === 'Amount')
+            .map((n) => n.props.sats);
+        expect(amounts).toContain(48_000);
+        expect(amounts).toContain(98_000);
+        expect(amounts).toContain(96_000);
+        expect(amounts).not.toContain(86_000);
+    });
+
+    it('labels closing, force-closing, and waiting-close channels as Closing instead of Pending', async () => {
+        await renderBalances({
+            pendingChannels: [
+                {
+                    channel_point: 'open:0',
+                    displayName: 'Opening Peer',
+                    localBalance: '10000',
+                    pendingOpen: true
+                },
+                {
+                    channel_point: 'close:0',
+                    displayName: 'Coop Close Peer',
+                    localBalance: '20000',
+                    pendingClose: true
+                },
+                {
+                    channel_point: 'force:0',
+                    displayName: 'Force Close Peer',
+                    localBalance: '30000',
+                    forceClose: true
+                },
+                {
+                    channel_point: 'wait:0',
+                    displayName: 'Wait Close Peer',
+                    localBalance: '40000',
+                    closing: true
+                }
+            ]
+        });
+
+        await fireEvent.press(screen.getByText('general.lightning'));
+
+        expect(
+            screen.getAllByText(/views\.Wallet\.Wallet\.pending/)
+        ).toHaveLength(1);
+        expect(screen.getAllByText(/channel\.status\.closing/)).toHaveLength(3);
     });
 
     it('expands On-chain to show quick actions and confirmed/unconfirmed breakdown', async () => {

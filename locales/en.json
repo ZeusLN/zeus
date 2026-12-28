@@ -1842,7 +1842,6 @@
     "components.LayerBalances.noChannels": "No channels yet",
     "components.LayerBalances.viewAllChannels": "View all channels",
     "components.LayerBalances.viewAllMints": "Manage mints",
-    "components.LayerBalances.accountDetails": "Account",
     "backends.LND.wsReq.warning": "You may have to enable Certificate Verification to make these kind of calls",
     "backends.LND.restReq.connectionError": "Connection error",
     "backends.CLNRest.descriptionHashMismatch": "Core Lightning hashes the description itself: the description must be the text that description_hash is the SHA-256 of",

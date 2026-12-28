@@ -3,15 +3,13 @@ jest.mock('../../stores/Stores', () => ({
 }));
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: jest.fn(),
-    isLightTheme: jest.fn(),
     blendHexColors: jest.requireActual('../../utils/ThemeUtils').blendHexColors
 }));
 
-import { isLightTheme, themeColor } from '../../utils/ThemeUtils';
+import { themeColor } from '../../utils/ThemeUtils';
 import { getLayerCardPalette, normalizeHex, safeBlend } from './layerCardTheme';
 
-const mockTheme = (colors: Record<string, any>, light = false) => {
-    (isLightTheme as jest.Mock).mockReturnValue(light);
+const mockTheme = (colors: Record<string, any>) => {
     (themeColor as jest.Mock).mockImplementation((key: string) => colors[key]);
 };
 
@@ -44,19 +42,17 @@ describe('safeBlend', () => {
 
 describe('getLayerCardPalette', () => {
     it('uses a dark header on white surface with pastel accent tint for Light theme', () => {
-        mockTheme(
-            {
-                background: '#fff',
-                secondary: '#f0f0f0',
-                modalBackground: '#ffffff',
-                text: 'black',
-                secondaryText: '#8a8999',
-                success: '#46BE43',
-                outbound: '#FFD93F',
-                bitcoin: '#FFB040'
-            },
-            true
-        );
+        mockTheme({
+            generalStyle: 'light',
+            background: '#fff',
+            secondary: '#f0f0f0',
+            modalBackground: '#ffffff',
+            text: 'black',
+            secondaryText: '#8a8999',
+            success: '#46BE43',
+            outbound: '#FFD93F',
+            bitcoin: '#FFB040'
+        });
 
         const palette = getLayerCardPalette('ecash');
         expect(palette.isLight).toBe(true);
@@ -67,20 +63,36 @@ describe('getLayerCardPalette', () => {
         expect(palette.sectionExpandedBg).toMatch(/^#[0-9a-f]{6}$/i);
     });
 
+    it('keeps dark styling for bright-background themes with generalStyle dark', () => {
+        mockTheme({
+            generalStyle: 'dark',
+            background: '#FF9C23',
+            secondary: '#31363F',
+            modalBackground: '#FF9C23',
+            text: 'white',
+            secondaryText: 'lightgray',
+            buttonText: '#FFF'
+        });
+
+        const palette = getLayerCardPalette('lightning');
+        expect(palette.isLight).toBe(false);
+        expect(palette.headerColors).not.toEqual(['#141414', '#1D1F23']);
+        expect(palette.headerColors[1]).toBe('#31363F');
+        expect(palette.cardSurface).not.toBe('#FFFFFF');
+    });
+
     it('uses theme buttonGradient on accent themes like Kyriaki', () => {
-        mockTheme(
-            {
-                background: '#1E2022',
-                secondary: '#31363F',
-                modalBackground: '#31363F',
-                text: 'white',
-                secondaryText: '#A7A9AC',
-                buttonGradient: ['#FF9000', '#FFA900'],
-                buttonText: '#000000',
-                outbound: '#FFA900'
-            },
-            false
-        );
+        mockTheme({
+            generalStyle: 'dark',
+            background: '#1E2022',
+            secondary: '#31363F',
+            modalBackground: '#31363F',
+            text: 'white',
+            secondaryText: '#A7A9AC',
+            buttonGradient: ['#FF9000', '#FFA900'],
+            buttonText: '#000000',
+            outbound: '#FFA900'
+        });
 
         const palette = getLayerCardPalette('lightning');
         expect(palette.headerColors).toEqual(['#FF9000', '#FFA900']);
@@ -89,16 +101,14 @@ describe('getLayerCardPalette', () => {
     });
 
     it('respects custom header gradient overrides such as Ecash high-balance warning', () => {
-        mockTheme(
-            {
-                background: '#1F242D',
-                secondary: '#31363F',
-                modalBackground: '#31363F',
-                text: 'white',
-                secondaryText: '#A7A9AC'
-            },
-            false
-        );
+        mockTheme({
+            generalStyle: 'dark',
+            background: '#1F242D',
+            secondary: '#31363F',
+            modalBackground: '#31363F',
+            text: 'white',
+            secondaryText: '#A7A9AC'
+        });
 
         const palette = getLayerCardPalette('ecash', ['#E14C4C', '#992600']);
         expect(palette.headerColors).toEqual(['#E14C4C', '#992600']);
