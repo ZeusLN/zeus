@@ -1,3 +1,38 @@
+const mockWithTiming = jest.fn((toValue: number, _config?: any) => toValue);
+jest.mock('react-native-reanimated', () => {
+    const React = require('react');
+    const { View } = require('react-native');
+    const clamp = (value: number, min: number, max: number) =>
+        Math.min(Math.max(value, min), max);
+    return {
+        __esModule: true,
+        default: { View },
+        Easing: { bezier: () => () => 0 },
+        Extrapolation: { CLAMP: 'clamp' },
+        interpolate: (value: number, input: number[], output: number[]) => {
+            const [inMin, inMax] = input;
+            const [outMin, outMax] = output;
+            const t = clamp((value - inMin) / (inMax - inMin), 0, 1);
+            return outMin + t * (outMax - outMin);
+        },
+        useSharedValue: (initial: any) =>
+            React.useRef({ value: initial }).current,
+        useAnimatedReaction: (
+            prepare: () => any,
+            react: (current: any, previous: any) => void
+        ) => {
+            const prev = React.useRef(null);
+            React.useEffect(() => {
+                const current = prepare();
+                react(current, prev.current);
+                prev.current = current;
+            });
+        },
+        useAnimatedStyle: (updater: () => any) => updater(),
+        withTiming: (toValue: number, config?: any) =>
+            mockWithTiming(toValue, config)
+    };
+});
 jest.mock('@rneui/themed', () => {
     const { Pressable } = require('react-native');
     return {
@@ -83,6 +118,10 @@ describe('SectionCard', () => {
 });
 
 describe('SectionCard collapsible', () => {
+    beforeEach(() => {
+        mockWithTiming.mockClear();
+    });
+
     const renderCard = (expanded: boolean, onToggle = jest.fn()) =>
         render(
             <SectionCard
@@ -96,7 +135,17 @@ describe('SectionCard collapsible', () => {
             </SectionCard>
         ).then(() => onToggle);
 
-    it('shows the summary in place of the children when closed', async () => {
+    const animatedSlots = () =>
+        screen.container.queryAll(
+            (node) => typeof node.props.pointerEvents === 'string'
+        );
+
+    const layoutContainers = () =>
+        screen.container.queryAll(
+            (node) => typeof node.props.onLayout === 'function'
+        );
+
+    it('shows the summary and hides the children when closed', async () => {
         await renderCard(false);
 
         expect(screen.getByText('Fastest fee 5')).toBeOnTheScreen();
@@ -105,9 +154,20 @@ describe('SectionCard collapsible', () => {
             screen.getByRole('button', { name: 'Fee' }).props.accessibilityState
                 .expanded
         ).toBe(false);
+        expect(mockWithTiming).not.toHaveBeenCalled();
+
+        const [summarySlot, bodySlot] = animatedSlots();
+        expect(summarySlot.props.pointerEvents).toBe('auto');
+        expect(summarySlot.props.accessibilityElementsHidden).toBe(false);
+        expect(summarySlot.props.importantForAccessibility).toBe('auto');
+        expect(bodySlot.props.pointerEvents).toBe('none');
+        expect(bodySlot.props.accessibilityElementsHidden).toBe(true);
+        expect(bodySlot.props.importantForAccessibility).toBe(
+            'no-hide-descendants'
+        );
     });
 
-    it('shows the children in place of the summary when open', async () => {
+    it('shows the children and hides the summary when open', async () => {
         await renderCard(true);
 
         expect(screen.getByText('presets')).toBeOnTheScreen();
@@ -116,6 +176,133 @@ describe('SectionCard collapsible', () => {
             screen.getByRole('button', { name: 'Fee' }).props.accessibilityState
                 .expanded
         ).toBe(true);
+        expect(mockWithTiming).not.toHaveBeenCalled();
+
+        const [summarySlot, bodySlot] = animatedSlots();
+        expect(summarySlot.props.pointerEvents).toBe('none');
+        expect(summarySlot.props.accessibilityElementsHidden).toBe(true);
+        expect(summarySlot.props.importantForAccessibility).toBe(
+            'no-hide-descendants'
+        );
+        expect(bodySlot.props.pointerEvents).toBe('auto');
+        expect(bodySlot.props.accessibilityElementsHidden).toBe(false);
+        expect(bodySlot.props.importantForAccessibility).toBe('auto');
+    });
+
+    it('animates height, opacity, and caret rotation when toggled', async () => {
+        const onToggle = jest.fn();
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={onToggle}
+                summary={<Text>Fastest fee 5</Text>}
+                onInfoPress={jest.fn()}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(false));
+
+        const [summaryInner, bodyInner] = layoutContainers();
+        await fireEvent(summaryInner, 'layout', {
+            nativeEvent: { layout: { height: 36 } }
+        });
+        await fireEvent(bodyInner, 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+
+        // Re-render to observe measured styles at rest before toggle
+        await rerender(ui(false));
+        let [summarySlot, bodySlot] = animatedSlots();
+        expect(summarySlot).toHaveStyle({ height: 36, opacity: 1 });
+        expect(bodySlot).toHaveStyle({ height: 0, opacity: 0 });
+        expect(mockWithTiming).not.toHaveBeenCalled();
+
+        // Open: duration = clamp(200, 400, (140 - 36) * 0.5 + 160) = 212
+        await rerender(ui(true));
+        expect(mockWithTiming).toHaveBeenLastCalledWith(
+            1,
+            expect.objectContaining({ duration: 212 })
+        );
+        await rerender(ui(true));
+        [summarySlot, bodySlot] = animatedSlots();
+        expect(summarySlot).toHaveStyle({ height: 0, opacity: 0 });
+        expect(bodySlot).toHaveStyle({ height: 140, opacity: 1 });
+
+        // Caret rotates to 180deg when open
+        const caret = screen.container.queryAll((node) => {
+            const flat = Array.isArray(node.props.style)
+                ? Object.assign({}, ...node.props.style)
+                : node.props.style;
+            return Array.isArray(flat?.transform);
+        })[0];
+        expect(caret).toHaveStyle({ transform: [{ rotate: '180deg' }] });
+
+        // Close: animates back to 0
+        await rerender(ui(false));
+        expect(mockWithTiming).toHaveBeenLastCalledWith(
+            0,
+            expect.objectContaining({ duration: 212 })
+        );
+        await rerender(ui(false));
+        [summarySlot, bodySlot] = animatedSlots();
+        expect(summarySlot).toHaveStyle({ height: 36, opacity: 1 });
+        expect(bodySlot).toHaveStyle({ height: 0, opacity: 0 });
+        expect(caret).toHaveStyle({ transform: [{ rotate: '0deg' }] });
+    });
+
+    it('tracks dynamic body height changes while open without re-animating', async () => {
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(true));
+        const [, bodyInner] = layoutContainers();
+
+        await fireEvent(bodyInner, 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+        await rerender(ui(true));
+        expect(animatedSlots()[1]).toHaveStyle({ height: 140, opacity: 1 });
+
+        await fireEvent(bodyInner, 'layout', {
+            nativeEvent: { layout: { height: 210 } }
+        });
+        await rerender(ui(true));
+        expect(animatedSlots()[1]).toHaveStyle({ height: 210, opacity: 1 });
+        expect(mockWithTiming).not.toHaveBeenCalled();
+    });
+
+    it('supports collapsible cards without a summary', async () => {
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Advanced"
+                expanded={expanded}
+                onToggle={jest.fn()}
+            >
+                <Text>details</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(false));
+
+        expect(animatedSlots()).toHaveLength(1);
+        expect(screen.queryByText('details')).toBeNull();
+
+        await fireEvent(layoutContainers()[0], 'layout', {
+            nativeEvent: { layout: { height: 120 } }
+        });
+        await rerender(ui(true));
+        await rerender(ui(true));
+
+        expect(screen.getByText('details')).toBeOnTheScreen();
+        expect(animatedSlots()[0]).toHaveStyle({ height: 120, opacity: 1 });
     });
 
     it('toggles from the title and from the summary', async () => {

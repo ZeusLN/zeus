@@ -1,15 +1,39 @@
-import * as React from 'react';
+import React, { useCallback, useEffect } from 'react';
 import {
+    LayoutChangeEvent,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
     ViewStyle
 } from 'react-native';
+import Animated, {
+    Easing,
+    Extrapolation,
+    interpolate,
+    useAnimatedReaction,
+    useAnimatedStyle,
+    useSharedValue,
+    withTiming
+} from 'react-native-reanimated';
 import { Icon } from '@rneui/themed';
 
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
+
+const MIN_DURATION_MS = 200;
+const MAX_DURATION_MS = 400;
+const EASING = Easing.bezier(0.4, 0, 0.2, 1);
+
+function getAnimationDuration(contentHeight: number): number {
+    'worklet';
+    return Math.round(
+        Math.min(
+            MAX_DURATION_MS,
+            Math.max(MIN_DURATION_MS, contentHeight * 0.5 + 160)
+        )
+    );
+}
 
 interface SectionCardProps {
     title?: string;
@@ -27,20 +51,8 @@ interface SectionCardProps {
     children?: React.ReactNode;
 }
 
-export default function SectionCard({
-    title,
-    onInfoPress,
-    nested,
-    expanded,
-    onToggle,
-    summary,
-    style,
-    children
-}: SectionCardProps) {
-    const collapsible = !!onToggle;
-    const open = !collapsible || !!expanded;
-
-    const titleText = (
+function CardTitle({ title, nested }: { title?: string; nested?: boolean }) {
+    return (
         <Text
             style={{
                 ...styles.title,
@@ -51,6 +63,118 @@ export default function SectionCard({
             {title}
         </Text>
     );
+}
+
+function InfoButton({
+    onPress,
+    afterToggle
+}: {
+    onPress: () => void;
+    afterToggle?: boolean;
+}) {
+    return (
+        <Icon
+            name="info"
+            onPress={onPress}
+            color={themeColor('text')}
+            underlayColor="transparent"
+            size={26}
+            accessibilityLabel={localeString('general.info')}
+            containerStyle={afterToggle ? styles.infoAfterToggle : undefined}
+        />
+    );
+}
+
+function CollapsibleSectionCard({
+    title,
+    onInfoPress,
+    nested,
+    expanded,
+    onToggle,
+    summary,
+    style,
+    children
+}: SectionCardProps) {
+    const open = !!expanded;
+    const hasSummary = summary != null;
+
+    const isOpen = useSharedValue(open);
+    const progress = useSharedValue(open ? 1 : 0);
+    const bodyHeight = useSharedValue(-1);
+    const summaryHeight = useSharedValue(-1);
+
+    useEffect(() => {
+        isOpen.value = open;
+    }, [open, isOpen]);
+
+    useEffect(() => {
+        if (!hasSummary) {
+            summaryHeight.value = -1;
+        }
+    }, [hasSummary, summaryHeight]);
+
+    useAnimatedReaction(
+        () => isOpen.value,
+        (current, previous) => {
+            if (previous === null || current === previous) return;
+            const b = bodyHeight.value > 0 ? bodyHeight.value : 0;
+            const s = summaryHeight.value > 0 ? summaryHeight.value : 0;
+            const delta = Math.abs(b - s) || b || s;
+            progress.value = withTiming(current ? 1 : 0, {
+                duration: getAnimationDuration(delta),
+                easing: EASING
+            });
+        }
+    );
+
+    const handleBodyLayout = useCallback(
+        (e: LayoutChangeEvent) => {
+            const measured = e.nativeEvent.layout.height;
+            if (measured >= 0) {
+                bodyHeight.value = measured;
+            }
+        },
+        [bodyHeight]
+    );
+
+    const handleSummaryLayout = useCallback(
+        (e: LayoutChangeEvent) => {
+            const measured = e.nativeEvent.layout.height;
+            if (measured >= 0) {
+                summaryHeight.value = measured;
+            }
+        },
+        [summaryHeight]
+    );
+
+    const caretStyle = useAnimatedStyle(() => ({
+        transform: [{ rotate: `${progress.value * 180}deg` }]
+    }));
+
+    const bodyStyle = useAnimatedStyle(() => {
+        const h = bodyHeight.value;
+        if (h < 0) {
+            return { height: 0, opacity: 0 };
+        }
+        const p = progress.value;
+        const opacityRange = summaryHeight.value > 0 ? [0.15, 0.65] : [0, 0.4];
+        return {
+            height: h * p,
+            opacity: interpolate(p, opacityRange, [0, 1], Extrapolation.CLAMP)
+        };
+    });
+
+    const summaryStyle = useAnimatedStyle(() => {
+        const h = summaryHeight.value;
+        if (h < 0) {
+            return { height: 0, opacity: 0 };
+        }
+        const p = progress.value;
+        return {
+            height: h * (1 - p),
+            opacity: interpolate(p, [0, 0.35], [1, 0], Extrapolation.CLAMP)
+        };
+    });
 
     return (
         <View
@@ -64,52 +188,93 @@ export default function SectionCard({
         >
             {(title || onInfoPress) && (
                 <View style={styles.header}>
-                    {collapsible ? (
-                        <TouchableOpacity
-                            style={styles.toggle}
-                            onPress={onToggle}
-                            accessibilityRole="button"
-                            accessibilityLabel={title}
-                            accessibilityState={{ expanded: open }}
-                        >
-                            {titleText}
+                    <TouchableOpacity
+                        style={styles.toggle}
+                        onPress={onToggle}
+                        accessibilityRole="button"
+                        accessibilityLabel={title}
+                        accessibilityState={{ expanded: open }}
+                    >
+                        <CardTitle title={title} nested={nested} />
+                        <Animated.View style={caretStyle}>
                             <Icon
-                                name={open ? 'expand-less' : 'expand-more'}
+                                name="expand-more"
                                 color={themeColor('secondaryText')}
                                 size={26}
                                 accessible={false}
                             />
-                        </TouchableOpacity>
-                    ) : (
-                        titleText
-                    )}
+                        </Animated.View>
+                    </TouchableOpacity>
                     {onInfoPress && (
-                        <Icon
-                            name="info"
-                            onPress={onInfoPress}
-                            color={themeColor('text')}
-                            underlayColor="transparent"
-                            size={26}
-                            accessibilityLabel={localeString('general.info')}
-                            containerStyle={
-                                collapsible ? styles.infoAfterToggle : undefined
-                            }
-                        />
+                        <InfoButton onPress={onInfoPress} afterToggle />
                     )}
                 </View>
             )}
-            {open ? (
-                children
-            ) : summary ? (
-                <TouchableOpacity
-                    style={styles.summary}
-                    onPress={onToggle}
-                    accessibilityRole="button"
-                    accessibilityHint={title}
+            {hasSummary && (
+                <Animated.View
+                    style={[styles.animatedSlot, summaryStyle]}
+                    pointerEvents={open ? 'none' : 'auto'}
+                    accessibilityElementsHidden={open}
+                    importantForAccessibility={
+                        open ? 'no-hide-descendants' : 'auto'
+                    }
                 >
-                    {summary}
-                </TouchableOpacity>
-            ) : null}
+                    <View
+                        onLayout={handleSummaryLayout}
+                        style={styles.innerWrapper}
+                    >
+                        <TouchableOpacity
+                            style={styles.summary}
+                            onPress={onToggle}
+                            disabled={open}
+                            accessibilityRole="button"
+                            accessibilityHint={title}
+                        >
+                            {summary}
+                        </TouchableOpacity>
+                    </View>
+                </Animated.View>
+            )}
+            <Animated.View
+                style={[styles.animatedSlot, bodyStyle]}
+                pointerEvents={open ? 'auto' : 'none'}
+                accessibilityElementsHidden={!open}
+                importantForAccessibility={
+                    open ? 'auto' : 'no-hide-descendants'
+                }
+            >
+                <View onLayout={handleBodyLayout} style={styles.innerWrapper}>
+                    {children}
+                </View>
+            </Animated.View>
+        </View>
+    );
+}
+
+export default function SectionCard(props: SectionCardProps) {
+    if (props.onToggle) {
+        return <CollapsibleSectionCard {...props} />;
+    }
+
+    const { title, onInfoPress, nested, style, children } = props;
+
+    return (
+        <View
+            style={{
+                ...styles.card,
+                backgroundColor: nested
+                    ? themeColor('background')
+                    : themeColor('secondary'),
+                ...style
+            }}
+        >
+            {(title || onInfoPress) && (
+                <View style={styles.header}>
+                    <CardTitle title={title} nested={nested} />
+                    {onInfoPress && <InfoButton onPress={onInfoPress} />}
+                </View>
+            )}
+            {children}
         </View>
     );
 }
@@ -139,6 +304,14 @@ const styles = StyleSheet.create({
     },
     infoAfterToggle: {
         marginLeft: 10
+    },
+    animatedSlot: {
+        width: '100%',
+        overflow: 'hidden'
+    },
+    innerWrapper: {
+        width: '100%',
+        position: 'absolute'
     },
     summary: {
         paddingTop: 15

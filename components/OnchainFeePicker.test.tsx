@@ -1,3 +1,19 @@
+jest.mock('react-native-reanimated', () => {
+    const React = require('react');
+    const { View } = require('react-native');
+    return {
+        __esModule: true,
+        default: { View },
+        Easing: { bezier: () => () => 0 },
+        Extrapolation: { CLAMP: 'clamp' },
+        interpolate: () => 0,
+        useSharedValue: (initial: any) =>
+            React.useRef({ value: initial }).current,
+        useAnimatedReaction: () => {},
+        useAnimatedStyle: () => ({}),
+        withTiming: (toValue: number) => toValue
+    };
+});
 jest.mock('mobx-react', () => ({
     observer: (component: any) => component
 }));
@@ -24,7 +40,14 @@ jest.mock('@rneui/themed', () => {
     };
 });
 jest.mock('./LoadingIndicator', () => 'LoadingIndicator');
-jest.mock('./TextInput', () => 'TextInput');
+const mockBlur = jest.fn();
+jest.mock('./TextInput', () => {
+    const React = require('react');
+    return React.forwardRef((props: any, ref: any) => {
+        React.useImperativeHandle(ref, () => ({ blur: mockBlur }));
+        return React.createElement('TextInput', props);
+    });
+});
 
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -49,6 +72,7 @@ const fetchResult = (fees: any) =>
     });
 
 beforeEach(() => {
+    mockBlur.mockClear();
     Object.assign(settingsStore, {
         settings: {
             privacy: { enableMempoolRates: true },
@@ -210,6 +234,16 @@ describe('OnchainFeePicker closed card', () => {
         expect(screen.getByText('views.EditFee.error')).toHaveStyle({
             color: 'theme:warning'
         });
+    });
+
+    it('blurs the custom rate input when closed', async () => {
+        await renderPicker();
+        await fireEvent.press(preset(CUSTOM));
+        mockBlur.mockClear();
+
+        await fireEvent.press(toggle()!);
+
+        expect(mockBlur).toHaveBeenCalledTimes(1);
     });
 });
 
@@ -669,6 +703,7 @@ describe('OnchainFeePicker without mempool rates', () => {
         expect(toggle()).toBeNull();
         expect(screen.queryByRole('button', { name: CUSTOM })).toBeNull();
         expect(rateInput().props.value).toBe('3');
+        expect(mockBlur).not.toHaveBeenCalled();
 
         await fireEvent.changeText(rateInput(), '8');
 
