@@ -156,8 +156,10 @@ export default class AmountInput extends React.Component<
     hasFiatRate = (): boolean => {
         const { FiatStore, SettingsStore } = this.props;
         const fiat = SettingsStore?.settings?.fiat;
-        return !!FiatStore?.fiatRates?.find((entry) => entry.code === fiat)
-            ?.rate;
+        return (
+            !!fiat &&
+            !!FiatStore?.fiatRates?.find((entry) => entry.code === fiat)?.rate
+        );
     };
 
     componentDidUpdate(prevProps: Readonly<AmountInputProps>): void {
@@ -169,7 +171,8 @@ export default class AmountInput extends React.Component<
         const fiatRateLoaded = hasFiatRate && !this.hadFiatRate;
         this.hadFiatRate = hasFiatRate;
         if (amount !== prevProps.amount || forceUnit !== prevProps.forceUnit) {
-            const isReport = amount === this.convertedAmount;
+            // in another unit the same digits are another amount
+            const isReport = amount === this.convertedAmount && !unitsChanged;
             this.convertedAmount = undefined;
             if (forceUnit === 'sats' && forceUnit !== prevProps.forceUnit) {
                 const currentSatAmount = getSatAmount(amount || '', forceUnit);
@@ -213,6 +216,12 @@ export default class AmountInput extends React.Component<
         const { forceUnit, onAmountChange } = this.props;
         const converted = getRawAmountFromSats(this.unitChangeSats, forceUnit);
         this.digitsKept = !!converted.error;
+        // Digits that stay the same do not come back as a new amount. Clear
+        // the marker then too, or one from an ignored report would be kept.
+        this.convertedAmount =
+            converted.error || converted.amount === amount
+                ? undefined
+                : converted.amount;
         if (converted.error) {
             const satAmount = getSatAmount(amount, forceUnit);
             onAmountChange(amount, satAmount);
@@ -220,7 +229,6 @@ export default class AmountInput extends React.Component<
             return;
         }
         const satAmount = getSatAmount(converted.amount, forceUnit);
-        this.convertedAmount = converted.amount;
         onAmountChange(converted.amount, satAmount);
         this.setState({ satAmount });
     };
