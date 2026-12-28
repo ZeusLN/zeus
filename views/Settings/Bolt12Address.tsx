@@ -148,7 +148,8 @@ export default class Bolt12AddressSettings extends React.Component<
         const { updateSettings } = SettingsStore;
 
         this.setState({
-            loading: true
+            loading: true,
+            error: ''
         });
 
         const address = `${newLocalPart}@${HOST}`;
@@ -212,7 +213,8 @@ export default class Bolt12AddressSettings extends React.Component<
                 existingLocalPart: this.state.newLocalPart,
                 existingOffer: data.bolt12,
                 selectedIndex: 0,
-                loading: false
+                loading: false,
+                error: ''
             });
         } catch (e) {
             console.error(e);
@@ -297,7 +299,7 @@ export default class Bolt12AddressSettings extends React.Component<
                     navigation={navigation}
                 />
                 <ScrollView style={{ flex: 1 }}>
-                    {error && <ErrorMessage message={error} />}
+                    {!!error && <ErrorMessage message={error} />}
                     {existingLocalPart ? (
                         <View style={{ paddingHorizontal: 15 }}>
                             {existingOffer && (
@@ -336,7 +338,8 @@ export default class Bolt12AddressSettings extends React.Component<
                                             existingLocalPart: '',
                                             existingOffer: '',
                                             newLocalPart: '',
-                                            selectedIndex: 0
+                                            selectedIndex: 0,
+                                            error: ''
                                         });
                                     }}
                                 />
@@ -368,7 +371,8 @@ export default class Bolt12AddressSettings extends React.Component<
                                     value={newLocalPart}
                                     onChangeText={(text: string) => {
                                         this.setState({
-                                            newLocalPart: text
+                                            newLocalPart: text,
+                                            error: ''
                                         });
                                     }}
                                     autoCapitalize="none"
