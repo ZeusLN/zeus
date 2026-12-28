@@ -147,7 +147,7 @@ interface WalletProps {
     exitTransaction: any;
     navigation: NativeStackNavigationProp<any, any>;
     route?: any;
-    ActivityStore?: ActivityStore;
+    ActivityStore: ActivityStore;
     AlertStore: AlertStore;
     BalanceStore: BalanceStore;
     CashuStore: CashuStore;
@@ -223,6 +223,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
     private handleAppStateChangeSubscription: NativeEventSubscription;
     private backPressSubscription: NativeEventSubscription;
     private linkingSubscription: EmitterSubscription | undefined;
+    private unsubscribeActivityUpdates?: () => void;
     private startupTimeoutId?: ReturnType<typeof setTimeout>;
     private refreshRunner: WalletRefreshRunner;
     // Set once this instance replaces itself with the startup wallet
@@ -297,7 +298,13 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             this.handleBackButton.bind(this)
         );
 
-        const { SettingsStore, CashuStore, route } = this.props;
+        const {
+            ActivityStore,
+            NodeInfoStore,
+            SettingsStore,
+            CashuStore,
+            route
+        } = this.props;
 
         const shareIntentData = route?.params?.shareIntentData;
         if (shareIntentData) {
@@ -338,6 +345,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     this.getSettingsAndNavigate(shareIntentData)
                 );
             }
+        } else if (
+            !SettingsStore.connecting &&
+            !SettingsStore.initialStart &&
+            !this.refreshRunner.running &&
+            !NodeInfoStore.error
+        ) {
+            ActivityStore.getRecentActivity(
+                SettingsStore.settings?.locale
+            ).catch(() => {});
         }
 
         // Every wallet switch sets connecting before it navigates here, but
@@ -403,11 +419,37 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         this.handleAppStateChangeSubscription?.remove();
         this.backPressSubscription?.remove();
         this.linkingSubscription?.remove();
+        this.stopActivityUpdates();
         if (this.startupTimeoutId) {
             clearTimeout(this.startupTimeoutId);
             this.startupTimeoutId = undefined;
         }
     }
+
+    private stopActivityUpdates = () => {
+        if (this.unsubscribeActivityUpdates) {
+            this.unsubscribeActivityUpdates();
+            this.unsubscribeActivityUpdates = undefined;
+        }
+    };
+
+    private startActivityUpdates = () => {
+        this.stopActivityUpdates();
+        const { ActivityStore, SettingsStore } = this.props;
+        if (SettingsStore.implementation !== 'lightning-node-connect') return;
+        const refreshRecent = () => {
+            ActivityStore.getRecentActivity(
+                SettingsStore.settings?.locale
+            ).catch(() => {});
+        };
+        const unsub = BackendUtils.watchActivityUpdates(
+            refreshRecent,
+            refreshRecent
+        );
+        if (typeof unsub === 'function') {
+            this.unsubscribeActivityUpdates = unsub;
+        }
+    };
 
     handleAppStateChange = (nextAppState: AppStateStatus) => {
         const { SettingsStore, NostrWalletConnectStore } = this.props;
@@ -787,7 +829,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         let start;
         if (connecting) {
             start = new Date().getTime();
-            ActivityStore?.resetRecentActivity?.();
+            this.stopActivityUpdates();
+            ActivityStore.resetRecentActivity();
             AlertStore.reset();
             NodeInfoStore.reset();
             BalanceStore.reset();
@@ -1564,7 +1607,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         if (BackendUtils.supportsSplicing()) SpliceStore.trackSplices();
 
-        ActivityStore?.getRecentActivity?.(settings?.locale)?.catch(() => {});
+        ActivityStore.getRecentActivity(settings?.locale).catch(() => {});
+        this.startActivityUpdates();
 
         if (
             lightningAddress.enabled &&
@@ -1629,7 +1673,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         // NOTE: swap rates are only fetched from the Swaps view
         if (!isCurrent()) return;
         if (connecting) {
-            SwapStore.fetchAndUpdateSwaps();
+            SwapStore.fetchAndUpdateSwaps()
+                .then(() => {
+                    if (isCurrent() && SwapStore.swaps.length > 0) {
+                        ActivityStore.getRecentActivity(settings?.locale).catch(
+                            () => {}
+                        );
+                    }
+                })
+                .catch(() => {});
         }
 
         if (connecting && start != null) {

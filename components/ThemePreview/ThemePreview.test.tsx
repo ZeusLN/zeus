@@ -123,10 +123,11 @@ describe('ThemePreview', () => {
         });
 
         it.each(['popsicle', 'orange-cream-soda'])(
-            'uses dark card styling for %s instead of the light-theme white surface',
+            'uses dark styling for %s instead of light-theme pill and card surfaces',
             async (theme) => {
                 await renderPreview(theme, 'balance');
                 expect(backgrounds()).not.toContain('#FFFFFF');
+                expect(backgrounds()).not.toContain('#F3F4F6');
             }
         );
     });

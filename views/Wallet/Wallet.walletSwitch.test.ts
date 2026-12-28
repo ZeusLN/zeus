@@ -61,6 +61,7 @@ function setup(
         supportsFlowLSP: () => false,
         supportsNostrWalletConnectService: () => false,
         supportsSplicing: jest.fn(() => false),
+        watchActivityUpdates: jest.fn(),
         clearCachedCalls: () => {}
     };
     const ldk = {
@@ -149,7 +150,9 @@ function setup(
             'fetchDataCore',
             'retryConnection',
             'handleFocus',
-            'showConnectError'
+            'showConnectError',
+            'stopActivityUpdates',
+            'startActivityUpdates'
         ],
         {
             BackendUtils,
@@ -184,6 +187,7 @@ function setup(
             repairMissingChannelEdges,
             isWipePending,
             BackHandler: { addEventListener: () => ({ remove: () => {} }) },
+            fetchLncData: jest.fn(async () => true),
             ...WalletRecoveryUtils
         }
     );
@@ -193,6 +197,7 @@ function setup(
         navigation: { navigate: jest.fn(), isFocused: () => true }
     };
     for (const name of [
+        'ActivityStore',
         'AlertStore',
         'NodeInfoStore',
         'BalanceStore',
@@ -234,7 +239,10 @@ function setup(
     view.props.ContactStore.loadContacts = jest.fn();
     view.props.NotesStore.loadNoteKeys = jest.fn();
     view.props.UnitsStore.getUnits = jest.fn();
-    view.props.SwapStore.fetchAndUpdateSwaps = jest.fn();
+    view.props.ActivityStore.getRecentActivity = jest.fn(async () => []);
+    view.props.ActivityStore.resetRecentActivity = jest.fn();
+    view.props.SwapStore.swaps = [];
+    view.props.SwapStore.fetchAndUpdateSwaps = jest.fn(async () => {});
     view.props.LSPStore.initFlowLSP = jest.fn();
     view.props.PosStore.getOrders = jest.fn();
     view.props.SpliceStore.stopTracking = jest.fn();
@@ -1895,5 +1903,62 @@ describe('embedded LND connect phase', () => {
 
         expect(phases).toContain('unlocking');
         expect(view.state.embeddedLndPhase).toBeUndefined();
+    });
+});
+
+describe('Wallet recent activity preview updates', () => {
+    it('refreshes recent activity on focus when already connected', async () => {
+        const ctx = setup(0);
+        const { settings, view } = ctx;
+        settings.connecting = false;
+        settings.initialStart = false;
+        view.props.SettingsStore.settings.locale = 'en';
+        view.props.NodeInfoStore.error = false;
+        Object.assign(view, {
+            refreshRunner: ctx.runner,
+            handleBackButton: () => false,
+            tabNavigationRef: { current: null }
+        });
+
+        view.handleFocus();
+
+        expect(view.props.ActivityStore.getRecentActivity).toHaveBeenCalledWith(
+            'en'
+        );
+    });
+
+    it('subscribes to watchActivityUpdates on LNC connect and unsubscribes on wallet switch', async () => {
+        const unsubscribe = jest.fn();
+        let onTx: (() => void) | undefined;
+        let onInvoice: (() => void) | undefined;
+        const ctx = setup(1);
+        const { BackendUtils, settings, view } = ctx;
+        settings.settings.nodes = nodes.map((n, i) =>
+            i === 1 ? { ...n, implementation: 'lightning-node-connect' } : n
+        );
+        settings.implementation = 'lightning-node-connect';
+        settings.settings.locale = 'en';
+        BackendUtils.watchActivityUpdates.mockImplementation(
+            (txCb: () => void, invoiceCb: () => void) => {
+                onTx = txCb;
+                onInvoice = invoiceCb;
+                return unsubscribe;
+            }
+        );
+
+        await ctx.runner.run(ctx.refresh);
+        expect(BackendUtils.watchActivityUpdates).toHaveBeenCalledTimes(1);
+
+        view.props.ActivityStore.getRecentActivity.mockClear();
+        onTx?.();
+        onInvoice?.();
+        expect(
+            view.props.ActivityStore.getRecentActivity
+        ).toHaveBeenCalledTimes(2);
+
+        // Switching to another wallet tears down the previous LNC watcher
+        select(settings, 0);
+        await ctx.runner.run(ctx.refresh);
+        expect(unsubscribe).toHaveBeenCalledTimes(1);
     });
 });

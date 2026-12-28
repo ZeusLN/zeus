@@ -107,6 +107,7 @@ function setup() {
         supportsFlowLSP: () => false,
         supportsNostrWalletConnectService: () => false,
         supportsSplicing: () => false,
+        watchActivityUpdates: jest.fn(),
         clearCachedCalls: () => {}
     });
     const Settings = sourceMethods(
@@ -159,7 +160,13 @@ function setup() {
     const Wallet = sourceMethods(
         'views/Wallet/Wallet.tsx',
         'Wallet',
-        ['getSettingsAndNavigate', 'fetchData', 'fetchDataCore'],
+        [
+            'getSettingsAndNavigate',
+            'fetchData',
+            'fetchDataCore',
+            'stopActivityUpdates',
+            'startActivityUpdates'
+        ],
         {
             BackendUtils,
             fetchLncData,
@@ -179,6 +186,7 @@ function setup() {
     const view = new Wallet();
     view.props = { SettingsStore: settings };
     for (const name of [
+        'ActivityStore',
         'AlertStore',
         'NodeInfoStore',
         'BalanceStore',
@@ -209,7 +217,10 @@ function setup() {
     view.props.ContactStore.loadContacts = jest.fn();
     view.props.NotesStore.loadNoteKeys = jest.fn();
     view.props.UnitsStore.getUnits = jest.fn();
-    view.props.SwapStore.fetchAndUpdateSwaps = jest.fn();
+    view.props.ActivityStore.getRecentActivity = jest.fn(async () => []);
+    view.props.ActivityStore.resetRecentActivity = jest.fn();
+    view.props.SwapStore.swaps = [];
+    view.props.SwapStore.fetchAndUpdateSwaps = jest.fn(async () => {});
     view.props.SpliceStore.stopTracking = jest.fn();
     view.state = { initialLoad: false, unlocked: true };
     view.setState = (patch: any) => Object.assign(view.state, patch);

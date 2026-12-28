@@ -81,7 +81,6 @@ interface LayerBalancesProps {
     lightning?: string;
     offer?: string;
     locked?: boolean;
-    consolidated?: boolean;
     editMode?: boolean;
     needsConfig?: boolean;
 }
@@ -109,7 +108,6 @@ type DataRow = {
     layer: string;
     subtitle?: string;
     balance: string | number;
-    count?: number;
     watchOnly?: boolean;
     custodial?: boolean;
     needsConfig?: boolean;
@@ -223,14 +221,7 @@ const MintIcons = ({
     );
 };
 
-const LayerIcon = ({
-    item,
-    moreAccounts
-}: {
-    item: DataRow;
-    moreAccounts: boolean;
-}) => {
-    if (moreAccounts) return null;
+const LayerIcon = ({ item }: { item: DataRow }) => {
     const icon = item.watchOnly ? (
         <MatiSvg width={54} height={54} />
     ) : item.layer === 'Ecash' ? (
@@ -246,12 +237,10 @@ const LayerIcon = ({
 
 const CardHeaderLeft = ({
     item,
-    moreAccounts,
     headerText,
     headerSecondaryText
 }: {
     item: DataRow;
-    moreAccounts: boolean;
     headerText: string;
     headerSecondaryText: string;
 }) => {
@@ -259,8 +248,8 @@ const CardHeaderLeft = ({
 
     return (
         <>
-            <LayerIcon item={item} moreAccounts={moreAccounts} />
-            {!moreAccounts && <Spacer width={10} />}
+            <LayerIcon item={item} />
+            <Spacer width={10} />
             <View style={styles.headerTextColumn}>
                 <Text
                     style={[styles.layerText, { color: headerText }]}
@@ -316,22 +305,12 @@ const CardHeaderLeft = ({
 
 const CardHeaderRight = ({
     item,
-    moreAccounts,
     headerText
 }: {
     item: DataRow;
-    moreAccounts: boolean;
     headerText: string;
 }) => {
     const isEcash = item.layer === 'Ecash';
-
-    if (moreAccounts) {
-        return (
-            <Text style={[styles.layerText, { color: headerText }]}>
-                {item.count ? `+${item.count - 1}` : ''}
-            </Text>
-        );
-    }
 
     if (item.needsConfig) return null;
 
@@ -412,9 +391,6 @@ export default class LayerBalances extends Component<
             locked,
             editMode
         } = this.props;
-        const moreAccounts =
-            item.layer ===
-            localeString('components.LayerBalances.moreAccounts');
         const isEcash = item.layer === 'Ecash';
         const palette = getLayerCardPalette(
             getLayerAccent(item.layer),
@@ -426,12 +402,10 @@ export default class LayerBalances extends Component<
                 palette={palette}
                 expanded={false}
                 expandable={false}
-                compact={moreAccounts}
                 accessibilityLabel={getLayerDisplayTitle(item.layer)}
                 headerLeft={
                     <CardHeaderLeft
                         item={item}
-                        moreAccounts={moreAccounts}
                         headerText={palette.headerText}
                         headerSecondaryText={palette.headerSecondaryText}
                     />
@@ -439,7 +413,6 @@ export default class LayerBalances extends Component<
                 headerRight={
                     <CardHeaderRight
                         item={item}
-                        moreAccounts={moreAccounts}
                         headerText={palette.headerText}
                     />
                 }
@@ -484,17 +457,6 @@ export default class LayerBalances extends Component<
                 >
                     {card}
                 </OnchainSwipeableRow>
-            );
-        }
-
-        if (moreAccounts) {
-            return (
-                <TouchableOpacity
-                    onPress={() => navigation.navigate('Accounts')}
-                    activeOpacity={0.85}
-                >
-                    {card}
-                </TouchableOpacity>
             );
         }
 
@@ -1190,12 +1152,9 @@ export default class LayerBalances extends Component<
         const { navigation, SyncStore } = this.props;
         const { expandedLayer } = this.state;
 
-        const moreAccounts =
-            item.layer ===
-            localeString('components.LayerBalances.moreAccounts');
         const isEcash = item.layer === 'Ecash';
         const isSyncing = Boolean(SyncStore?.isSyncing);
-        const blockedBySync = isSyncing && !isEcash && !moreAccounts;
+        const blockedBySync = isSyncing && !isEcash;
 
         const palette = getLayerCardPalette(
             getLayerAccent(item.layer),
@@ -1203,16 +1162,11 @@ export default class LayerBalances extends Component<
         );
 
         const isExpanded =
-            !moreAccounts &&
             !blockedBySync &&
             !(isEcash && item.needsConfig) &&
             expandedLayer === item.layer;
 
         const handleHeaderPress = () => {
-            if (moreAccounts) {
-                navigation.navigate('Accounts');
-                return;
-            }
             if (blockedBySync) {
                 modalStore.toggleInfoModal({
                     text: localeString('views.Wallet.waitForSync')
@@ -1226,8 +1180,7 @@ export default class LayerBalances extends Component<
             this.toggleLayer(item.layer);
         };
 
-        const expandable =
-            !moreAccounts && !blockedBySync && !(isEcash && item.needsConfig);
+        const expandable = !blockedBySync && !(isEcash && item.needsConfig);
 
         let body: React.ReactNode = null;
         if (expandable) {
@@ -1247,14 +1200,12 @@ export default class LayerBalances extends Component<
                 palette={palette}
                 expanded={isExpanded}
                 expandable={expandable}
-                compact={moreAccounts}
                 dimmed={blockedBySync || Boolean(isEcash && item.needsConfig)}
                 onHeaderPress={handleHeaderPress}
                 accessibilityLabel={getLayerDisplayTitle(item.layer)}
                 headerLeft={
                     <CardHeaderLeft
                         item={item}
-                        moreAccounts={moreAccounts}
                         headerText={palette.headerText}
                         headerSecondaryText={palette.headerSecondaryText}
                     />
@@ -1262,7 +1213,6 @@ export default class LayerBalances extends Component<
                 headerRight={
                     <CardHeaderRight
                         item={item}
-                        moreAccounts={moreAccounts}
                         headerText={palette.headerText}
                     />
                 }
@@ -1283,7 +1233,6 @@ export default class LayerBalances extends Component<
             offer,
             onRefresh,
             locked,
-            consolidated,
             editMode
         } = this.props;
 
@@ -1340,11 +1289,7 @@ export default class LayerBalances extends Component<
             });
         }
 
-        if (
-            otherAccounts &&
-            Object.keys(otherAccounts).length > 0 &&
-            !consolidated
-        ) {
+        if (otherAccounts && Object.keys(otherAccounts).length > 0) {
             for (let i = 0; i < otherAccounts.length; i++) {
                 if (!editMode && otherAccounts[i].hidden) i++;
                 DATA.push({
@@ -1355,38 +1300,6 @@ export default class LayerBalances extends Component<
                     hidden: otherAccounts[i].hidden || false
                 });
             }
-        }
-
-        if (
-            otherAccounts &&
-            Object.keys(otherAccounts).length > 0 &&
-            consolidated
-        ) {
-            let n = 0;
-            for (let i = 0; i < otherAccounts.length; i++) {
-                while (n < 1) {
-                    DATA.push({
-                        layer: otherAccounts[i].name,
-                        subtitle: otherAccounts[i].XFP,
-                        balance: otherAccounts[i].balance || 0,
-                        watchOnly: otherAccounts[i].watch_only || false,
-                        hidden: otherAccounts[i].hidden || false
-                    });
-                    n++;
-                }
-            }
-        }
-
-        if (
-            otherAccounts &&
-            Object.keys(otherAccounts).length > 1 &&
-            consolidated
-        ) {
-            DATA.push({
-                layer: localeString('components.LayerBalances.moreAccounts'),
-                count: Object.keys(otherAccounts).length,
-                balance: 0
-            });
         }
 
         const isSelectionOrEditMode = Boolean(
@@ -1415,10 +1328,7 @@ export default class LayerBalances extends Component<
                             : this.renderInteractiveCard(item)
                     }
                     keyExtractor={(item, index) => `${item.layer}-${index}`}
-                    style={[
-                        styles.list,
-                        consolidated && styles.consolidatedList
-                    ]}
+                    style={styles.list}
                     contentContainerStyle={styles.listContent}
                     onRefresh={() => onRefresh?.()}
                     refreshing={false}
@@ -1437,9 +1347,6 @@ const styles = StyleSheet.create({
     },
     list: {
         marginTop: 16
-    },
-    consolidatedList: {
-        marginBottom: 85
     },
     listContent: {
         paddingBottom: 16

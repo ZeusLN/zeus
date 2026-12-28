@@ -24,7 +24,7 @@ import SwapStore from '../stores/SwapStore';
 
 import { navigateToActivityItem } from '../utils/ActivityNavigationUtils';
 import { localeString } from '../utils/LocaleUtils';
-import { isLightTheme, themeColor } from '../utils/ThemeUtils';
+import { themeColor } from '../utils/ThemeUtils';
 
 import CaretRight from '../assets/images/SVG/Caret Right.svg';
 
@@ -38,14 +38,6 @@ interface RecentActivityPreviewProps {
     SettingsStore?: SettingsStore;
     SpliceStore?: SpliceStore;
     SwapStore?: SwapStore;
-}
-
-function safeIsLight(): boolean {
-    try {
-        return Boolean(isLightTheme());
-    } catch {
-        return false;
-    }
 }
 
 const RecentActivityPreview = inject(
@@ -77,7 +69,7 @@ const RecentActivityPreview = inject(
                 BalanceStore?.totalBlockchainBalance ?? 0;
             const locale = SettingsStore?.settings?.locale;
 
-            const light = safeIsLight();
+            const light = themeColor('generalStyle') === 'light';
             const cardBg = light
                 ? '#FFFFFF'
                 : themeColor('modalBackground') || themeColor('secondary');
@@ -105,8 +97,11 @@ const RecentActivityPreview = inject(
             };
 
             const handleRefresh = () => {
-                onRefresh?.();
-                ActivityStore?.getRecentActivity(locale);
+                if (onRefresh) {
+                    onRefresh();
+                } else {
+                    ActivityStore?.getRecentActivity(locale).catch(() => {});
+                }
             };
 
             return (
@@ -227,7 +222,9 @@ const RecentActivityPreview = inject(
                                 <TouchableOpacity
                                     style={styles.retryButton}
                                     onPress={() =>
-                                        ActivityStore?.getRecentActivity(locale)
+                                        ActivityStore?.getRecentActivity(
+                                            locale
+                                        ).catch(() => {})
                                     }
                                     accessibilityRole="button"
                                 >

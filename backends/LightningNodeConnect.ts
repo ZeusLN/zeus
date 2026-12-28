@@ -455,7 +455,7 @@ export default class LightningNodeConnect {
             .listInvoices({
                 reversed: params.reversed ?? true,
                 ...(limit && {
-                    numMaxInvoices: String(limit)
+                    num_max_invoices: limit
                 }),
                 ...(params.indexOffset !== undefined && {
                     index_offset: params.indexOffset

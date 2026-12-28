@@ -10,9 +10,10 @@ jest.mock('../utils/BackendUtils', () => ({
     }
 }));
 jest.mock('../utils/LocaleUtils');
+let mockGeneralStyle = 'dark';
 jest.mock('../utils/ThemeUtils', () => ({
-    themeColor: (key: string) => `theme:${key}`,
-    isLightTheme: () => false
+    themeColor: (key: string) =>
+        key === 'generalStyle' ? mockGeneralStyle : `theme:${key}`
 }));
 jest.mock('../assets/images/SVG/Caret Right.svg', () => 'CaretRight');
 jest.mock('./SVG/EcashSvg', () => 'EcashSvg');
@@ -21,6 +22,7 @@ jest.mock('./SVG/MatiSvg', () => 'MatiSvg');
 jest.mock('./SVG/OnChainSvg', () => 'OnChainSvg');
 
 import * as React from 'react';
+import { StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import BalanceLayerPill, { getActiveBalanceLayers } from './BalanceLayerPill';
@@ -28,6 +30,7 @@ import BackendUtils from '../utils/BackendUtils';
 
 beforeEach(() => {
     jest.clearAllMocks();
+    mockGeneralStyle = 'dark';
     (BackendUtils.supportsOnchainReceiving as jest.Mock).mockReturnValue(true);
     (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
 });
@@ -135,5 +138,43 @@ describe('BalanceLayerPill', () => {
 
         await fireEvent.press(screen.getByTestId('balance-layer-pill'));
         expect(navigation.navigate).toHaveBeenCalledWith('Accounts');
+    });
+
+    it('uses light pill styling only when generalStyle is light', async () => {
+        const navigation = { navigate: jest.fn() };
+        const renderPill = () =>
+            render(
+                <BalanceLayerPill
+                    {...({
+                        navigation,
+                        BalanceStore: {
+                            lightningBalance: 0,
+                            settledBlockchainBalance: 0
+                        },
+                        CashuStore: { totalBalanceSats: 0 },
+                        SettingsStore: {
+                            settings: { ecash: { enableCashu: false } }
+                        },
+                        UTXOsStore: { accounts: [] }
+                    } as any)}
+                />
+            );
+
+        mockGeneralStyle = 'dark';
+        const { unmount } = await renderPill();
+        expect(
+            StyleSheet.flatten(
+                screen.getByTestId('balance-layer-pill').props.style
+            ).backgroundColor
+        ).toBe('theme:secondary');
+        await unmount();
+
+        mockGeneralStyle = 'light';
+        await renderPill();
+        expect(
+            StyleSheet.flatten(
+                screen.getByTestId('balance-layer-pill').props.style
+            ).backgroundColor
+        ).toBe('#F3F4F6');
     });
 });

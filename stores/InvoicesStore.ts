@@ -124,7 +124,7 @@ export default class InvoicesStore {
 
     public fetchInvoices = async (params?: LndInvoiceListParams) => {
         const data = await BackendUtils.getInvoices(params);
-        const rawInvoices = data.invoices || [];
+        const rawInvoices = data?.invoices || [];
         const invoices = rawInvoices
             .map((invoice: any) => new Invoice(invoice))
             .slice()
@@ -132,9 +132,9 @@ export default class InvoicesStore {
 
         return {
             invoices,
-            count: data.last_index_offset || invoices.length,
-            firstIndexOffset: data.first_index_offset,
-            lastIndexOffset: data.last_index_offset,
+            count: data?.last_index_offset || invoices.length,
+            firstIndexOffset: data?.first_index_offset,
+            lastIndexOffset: data?.last_index_offset,
             rawCount: rawInvoices.length
         };
     };

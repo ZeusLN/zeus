@@ -517,13 +517,11 @@ export default class ActivityStore {
         });
 
         let failed = false;
-        const fetchList = async (
-            fetch: () => Promise<any>,
-            key: string
-        ): Promise<any[]> => {
+        const fetchList = async <T>(
+            fetch: () => Promise<T[]>
+        ): Promise<T[]> => {
             try {
-                const data = await fetch();
-                return data?.[key] || [];
+                return await fetch();
             } catch (e) {
                 failed = true;
                 return [];
@@ -536,49 +534,41 @@ export default class ActivityStore {
             Boolean(this.settingsStore.settings?.ecash?.enableCashu);
 
         const [payments, invoices, transactions] = await Promise.all([
-            fetchList(
-                () => BackendUtils.getPayments({ maxPayments: limit }),
-                'payments'
+            fetchList(() =>
+                this.paymentsStore.fetchPayments({ maxPayments: limit })
             ),
-            fetchList(() => BackendUtils.getInvoices({ limit }), 'invoices'),
+            fetchList(async () => {
+                const { invoices } = await this.invoicesStore.fetchInvoices({
+                    limit
+                });
+                return invoices;
+            }),
             BackendUtils.supportsOnchainSends()
-                ? fetchList(
-                      () =>
-                          BackendUtils.getTransactions({
-                              max_transactions: limit
-                          }),
-                      'transactions'
-                  )
+                ? fetchList(async () => {
+                      const data = await BackendUtils.getTransactions({
+                          max_transactions: limit
+                      });
+                      return (data?.transactions || []).map(
+                          (tx: any) => new Transaction(tx)
+                      );
+                  })
                 : Promise.resolve([]),
-            this.swapStore.fetchAndUpdateSwaps(),
-            cashuEnabled &&
-            typeof this.cashuStore?.loadTransactions === 'function'
-                ? Promise.resolve(this.cashuStore.loadTransactions()).catch(
-                      () => {}
-                  )
+            cashuEnabled
+                ? this.cashuStore.loadTransactions().catch(() => {})
                 : Promise.resolve()
         ]);
 
         const sorted = await this.sortActivity({
-            payments: payments.map(
-                (payment: any) =>
-                    new Payment(
-                        payment,
-                        this.paymentsStore.channelsStore?.nodes || {}
-                    )
-            ),
-            invoices: invoices.map((invoice: any) => new Invoice(invoice)),
-            transactions: transactions.map((tx: any) => new Transaction(tx))
+            payments,
+            invoices,
+            transactions
         });
         const filtered = ActivityFilterUtils.filterActivities(
             sorted,
             DEFAULT_FILTERS
         );
         const visible =
-            typeof ActivityFilterUtils.hideTransactionsShownAsSplices ===
-            'function'
-                ? ActivityFilterUtils.hideTransactionsShownAsSplices(filtered)
-                : filtered;
+            ActivityFilterUtils.hideTransactionsShownAsSplices(filtered);
         const recent = visible.slice(0, count);
         recent.forEach((item) => {
             if (item instanceof Invoice) {

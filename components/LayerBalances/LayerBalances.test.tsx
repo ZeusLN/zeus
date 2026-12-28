@@ -91,7 +91,6 @@ const WRAPPERS = [
     'OnchainSwipeableRow',
     'EcashSwipeableRow'
 ];
-const MORE = 'components.LayerBalances.moreAccounts';
 
 beforeEach(() => {
     (BackendUtils.supportsOnchainReceiving as jest.Mock).mockReturnValue(true);
@@ -615,37 +614,5 @@ describe('LayerBalances accounts', () => {
 
         expect(utxosStore.hideAccount).toHaveBeenCalledWith('savings');
         expect(utxosStore.unhideAccount).toHaveBeenCalledWith('old');
-    });
-
-    it('shows only the first account and a link to the rest when consolidated', async () => {
-        const { navigation } = await renderBalances({
-            accounts: [
-                { name: 'savings', balance: 30_000 },
-                { name: 'spending', balance: 1_000 },
-                { name: 'gifts', balance: 500 }
-            ],
-            consolidated: true
-        });
-
-        expect(rows().map((r) => r.label)).toEqual([
-            'general.lightning',
-            'general.onchain',
-            'savings',
-            MORE
-        ]);
-        expect(row(MORE).texts).toEqual([MORE, '+2']);
-
-        await fireEvent.press(screen.getByText(MORE));
-
-        expect(navigation.navigate).toHaveBeenCalledWith('Accounts');
-    });
-
-    it('shows no link when there is only one account', async () => {
-        await renderBalances({
-            accounts: [{ name: 'savings', balance: 30_000 }],
-            consolidated: true
-        });
-
-        expect(row(MORE)).toBeUndefined();
     });
 });

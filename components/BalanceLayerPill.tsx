@@ -10,7 +10,7 @@ import UTXOsStore from '../stores/UTXOsStore';
 
 import BackendUtils from '../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
-import { isLightTheme, themeColor } from '../utils/ThemeUtils';
+import { themeColor } from '../utils/ThemeUtils';
 
 import CaretRight from '../assets/images/SVG/Caret Right.svg';
 import EcashSvg from './SVG/EcashSvg';
@@ -30,14 +30,6 @@ interface BalanceLayerPillProps {
     CashuStore?: CashuStore;
     SettingsStore?: SettingsStore;
     UTXOsStore?: UTXOsStore;
-}
-
-function safeIsLight(): boolean {
-    try {
-        return Boolean(isLightTheme());
-    } catch {
-        return false;
-    }
 }
 
 export function getActiveBalanceLayers({
@@ -130,7 +122,7 @@ const BalanceLayerPill = inject(
                 accounts: UTXOsStore?.accounts || []
             });
 
-            const light = safeIsLight();
+            const light = themeColor('generalStyle') === 'light';
             const hasBalances = layers.length > 0;
             const pillBg = light ? '#F3F4F6' : themeColor('secondary');
             const pillBorder = light
