@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { FlatList, View } from 'react-native';
+import { FlatList, StyleSheet, Text, View } from 'react-native';
 import { Button, ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { Route } from '@react-navigation/native';
@@ -8,6 +8,7 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import AccountFilter from './../../components/AccountFilter';
 import Amount from './../../components/Amount';
 import Header from '../../components/Header';
+import KeyExposureTag from './../../components/KeyExposureTag';
 import LoadingIndicator from './../../components/LoadingIndicator';
 import Screen from './../../components/Screen';
 
@@ -73,9 +74,9 @@ export default class CoinControl extends React.Component<
     async componentDidMount() {
         const { UTXOsStore, navigation } = this.props;
         const { account } = this.state;
-        const { getUTXOs, listAccounts } = UTXOsStore;
+        const { loadCoins, listAccounts } = UTXOsStore;
 
-        getUTXOs({ account });
+        loadCoins(account);
 
         if (BackendUtils.supportsAccounts()) {
             listAccounts();
@@ -111,7 +112,11 @@ export default class CoinControl extends React.Component<
     render() {
         const { navigation, UTXOsStore } = this.props;
         const { account, utxoLabels } = this.state;
-        const { loading, utxos, getUTXOs, accounts } = UTXOsStore;
+        const { loading, utxos, loadCoins, accounts } = UTXOsStore;
+        // read here, not in renderItem, which MobX does not track
+        const exposures = utxos.map(UTXOsStore.getKeyExposure);
+        const showExposureUnavailable =
+            !UTXOsStore.loadingSpendHistory && exposures.includes('unknown');
 
         return (
             <Screen>
@@ -137,7 +142,7 @@ export default class CoinControl extends React.Component<
                         default={account}
                         items={accounts}
                         refresh={(account: string) => {
-                            getUTXOs({ account });
+                            loadCoins(account);
                             this.setState({ account });
                         }}
                         showAll
@@ -151,7 +156,21 @@ export default class CoinControl extends React.Component<
                 ) : !!utxos && utxos.length > 0 ? (
                     <FlatList
                         data={utxos}
-                        renderItem={({ item }) => {
+                        ListHeaderComponent={
+                            showExposureUnavailable ? (
+                                <Text
+                                    style={{
+                                        ...styles.notice,
+                                        color: themeColor('secondaryText')
+                                    }}
+                                >
+                                    {localeString(
+                                        'views.UTXOs.CoinControl.exposureUnavailable'
+                                    )}
+                                </Text>
+                            ) : null
+                        }
+                        renderItem={({ item, index }) => {
                             const key = item.getOutpoint;
                             const message = utxoLabels[key!];
                             const subTitle = item.address;
@@ -185,6 +204,10 @@ export default class CoinControl extends React.Component<
                                             {subTitle}
                                         </ListItem.Subtitle>
 
+                                        <KeyExposureTag
+                                            exposure={exposures[index]}
+                                        />
+
                                         {message && (
                                             <ListItem.Subtitle
                                                 right
@@ -208,9 +231,7 @@ export default class CoinControl extends React.Component<
                         ItemSeparatorComponent={this.renderSeparator}
                         onEndReachedThreshold={50}
                         refreshing={loading}
-                        onRefresh={() => {
-                            getUTXOs({ account });
-                        }}
+                        onRefresh={() => loadCoins(account)}
                     />
                 ) : (
                     <Button
@@ -220,9 +241,7 @@ export default class CoinControl extends React.Component<
                             size: 25,
                             color: themeColor('text')
                         }}
-                        onPress={async () => {
-                            getUTXOs({ account });
-                        }}
+                        onPress={() => loadCoins(account)}
                         buttonStyle={{
                             backgroundColor: 'transparent',
                             borderRadius: 30
@@ -237,3 +256,12 @@ export default class CoinControl extends React.Component<
         );
     }
 }
+
+const styles = StyleSheet.create({
+    notice: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 12,
+        paddingHorizontal: 16,
+        paddingVertical: 10
+    }
+});

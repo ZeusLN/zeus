@@ -18,6 +18,7 @@ export default class Utxo extends BaseModel {
     declare amount_sat: number | string;
     declare value: number | string;
     // CLR
+    declare scriptpubkey?: string;
     declare status: string;
     declare reserved: boolean;
     declare blockheight: number;

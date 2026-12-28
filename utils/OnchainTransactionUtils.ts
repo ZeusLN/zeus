@@ -7,6 +7,13 @@ export const SQL_MAX_TRANSACTIONS = 200;
 // Blocks read forwards from the tip on a SQL database, about four weeks.
 export const SQL_RECENT_BLOCKS = 4032;
 
+// Whether a list from getNewestTransactions with the default limit is the
+// wallet's whole history. The caps cut a longer one to exactly their size;
+// a longer list than that comes from a node that ignores them.
+export const isWholeHistory = (transactions: unknown[]) =>
+    transactions.length !== DEFAULT_MAX_TRANSACTIONS &&
+    transactions.length !== SQL_MAX_TRANSACTIONS;
+
 export interface TransactionPageRequest {
     start_height?: number;
     end_height?: number;

@@ -15,11 +15,13 @@ import { reaction } from 'mobx';
 import AccountFilter from '../components/AccountFilter';
 import Amount from './Amount';
 import Button from '../components/Button';
+import KeyExposureTag from './KeyExposureTag';
 import LoadingIndicator from './LoadingIndicator';
 import ModalBox from './ModalBox';
 
 import BackendUtils from '../utils/BackendUtils';
 import { localeString } from '../utils/LocaleUtils';
+import { isKeyExposed, KeyExposure } from '../utils/QuantumExposureUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import UTXOsStore from '../stores/UTXOsStore';
@@ -123,7 +125,7 @@ export default class UTXOPicker extends React.Component<
         const { utxosSet, setBalance, account } = this.state;
         const { UTXOsStore } = this.props;
 
-        UTXOsStore.getUTXOs({ account });
+        UTXOsStore.loadCoins(account);
 
         if (utxosSet.length === 0) {
             this.setState({
@@ -231,7 +233,8 @@ export default class UTXOPicker extends React.Component<
 
     private renderUtxoItem = (
         { item }: ListRenderItemInfo<Utxo>,
-        selectedSet: Set<string>
+        selectedSet: Set<string>,
+        exposure: KeyExposure
     ) => {
         const key = item.getOutpoint;
         if (!key) {
@@ -282,6 +285,7 @@ export default class UTXOPicker extends React.Component<
                         color={selected ? 'highlight' : 'secondaryText'}
                     />
                 </View>
+                <KeyExposureTag exposure={exposure} />
                 {message ? (
                     <Text
                         style={[
@@ -309,8 +313,10 @@ export default class UTXOPicker extends React.Component<
             selectedBalance,
             account
         } = this.state;
-        const { utxos, loading, getUTXOs, accounts } = UTXOsStore;
+        const { utxos, loading, loadCoins, accounts } = UTXOsStore;
         const selectedSet = new Set(utxosSelected);
+        // read here, not in renderItem, which MobX does not track
+        const exposures = utxos.map(UTXOsStore.getKeyExposure);
 
         return (
             <React.Fragment>
@@ -405,7 +411,7 @@ export default class UTXOPicker extends React.Component<
                                     (item: any) => !item.hidden
                                 )}
                                 refresh={(newAccount: string) => {
-                                    getUTXOs({ account: newAccount });
+                                    loadCoins(newAccount);
                                     this.setState({ account: newAccount });
                                 }}
                                 onChangeAccount={() => {
@@ -451,8 +457,30 @@ export default class UTXOPicker extends React.Component<
                                     data={utxos}
                                     contentContainerStyle={styles.listContent}
                                     extraData={utxosSelected}
+                                    ListHeaderComponent={
+                                        exposures.some(isKeyExposed) ? (
+                                            <Text
+                                                style={[
+                                                    styles.exposureHint,
+                                                    {
+                                                        color: themeColor(
+                                                            'secondaryText'
+                                                        )
+                                                    }
+                                                ]}
+                                            >
+                                                {localeString(
+                                                    'components.UTXOPicker.modal.exposureHint'
+                                                )}
+                                            </Text>
+                                        ) : null
+                                    }
                                     renderItem={(info) =>
-                                        this.renderUtxoItem(info, selectedSet)
+                                        this.renderUtxoItem(
+                                            info,
+                                            selectedSet,
+                                            exposures[info.index]
+                                        )
                                     }
                                     keyExtractor={(item: Utxo) =>
                                         item.getOutpoint ??
@@ -460,7 +488,7 @@ export default class UTXOPicker extends React.Component<
                                     }
                                     onEndReachedThreshold={50}
                                     refreshing={loading}
-                                    onRefresh={() => getUTXOs({ account })}
+                                    onRefresh={() => loadCoins(account)}
                                 />
                             )}
                         </View>
@@ -634,6 +662,11 @@ const styles = StyleSheet.create({
         textAlign: 'center',
         paddingTop: 10,
         paddingBottom: 10
+    },
+    exposureHint: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 12,
+        paddingTop: 12
     },
     amountBlock: {
         paddingBottom: 10,
