@@ -1218,10 +1218,12 @@ describe('AmountUtils', () => {
             expect(isWholeSatAmount(0.5)).toBe(false);
         });
 
-        it('rejects values that are not numbers', () => {
+        it('rejects values that are not numbers or exceed safe integers', () => {
             expect(isWholeSatAmount('abc')).toBe(false);
             expect(isWholeSatAmount('1,5')).toBe(false);
             expect(isWholeSatAmount('Infinity')).toBe(false);
+            expect(isWholeSatAmount('9007199254740992')).toBe(false);
+            expect(isWholeSatAmount(1e21)).toBe(false);
         });
     });
 

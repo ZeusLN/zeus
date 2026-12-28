@@ -269,7 +269,10 @@ describe('Bolt12OfferReview confirmation', () => {
         ],
         ['without an amount for a zero amount', {}, '0'],
         ['without an amount for an empty amount', {}, ''],
-        ['without an amount for a non-finite amount', {}, 'Infinity']
+        ['without an amount for a non-finite amount', {}, 'Infinity'],
+        ['with a fractional sat amount', {}, '1000.5'],
+        ['with a sub-sat fractional amount', {}, '0.5'],
+        ['with a fractional sat amount above slide threshold', {}, '10000.5']
     ] as const)(
         'cannot dispatch an offer %s',
         async (_label, overrides, satAmount) => {
@@ -338,6 +341,35 @@ describe('Bolt12OfferReview confirmation', () => {
         expect(hostOfType('ErrorMessage')?.props.message).toEqual(
             'views.Send.payBolt12.specifyAmount'
         );
+    });
+
+    it('shows the whole-sats error for a fractional sat amount on an offer', async () => {
+        await renderView({ satAmount: '1000.5' });
+
+        expect(hostOfType('ErrorMessage')?.props.message).toEqual(
+            'stores.TransactionsStore.wholeSats'
+        );
+    });
+
+    it('omits the whole-sats error for a fractional sat amount on a fiat-denominated offer', async () => {
+        await renderView({
+            decodedOffer: {
+                ...payableOffer,
+                amountType: 'currency',
+                iso4217Code: 'USD',
+                currencyAmount: 250
+            },
+            satAmount: '1000.5'
+        });
+
+        const messages = screen.container
+            .queryAll((n) => n.type === 'ErrorMessage')
+            .map((n) => n.props.message);
+
+        expect(messages).toContain(
+            'views.Bolt12OfferReview.currencyDenominated (2.50 USD)'
+        );
+        expect(messages).not.toContain('stores.TransactionsStore.wholeSats');
     });
 
     it('omits the specify-amount error for a zero amount on a fiat-denominated offer', async () => {
