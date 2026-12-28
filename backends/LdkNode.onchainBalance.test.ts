@@ -176,7 +176,9 @@ describe('LdkNode.getBlockchainBalance', () => {
         expect(await new LdkNode().getBlockchainBalance()).toEqual({
             total_balance: '50000',
             confirmed_balance: '0',
-            unconfirmed_balance: '50000'
+            unconfirmed_balance: '50000',
+            reserved_balance_anchor_chan: '0',
+            spendable_balance: '50000'
         });
     });
 });
