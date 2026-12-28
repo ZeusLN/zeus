@@ -857,10 +857,12 @@ describe('Cashu P2PK lock duration helpers', () => {
         expect(encodeCustomLockDuration('1', 'days')).toBe('custom:1:days');
         expect(encodeCustomLockDuration(5, 'weeks')).toBe('custom:5:weeks');
         expect(encodeCustomLockDuration('0', 'hours')).toBe('');
+        expect(encodeCustomLockDuration('00', 'hours')).toBe('');
         expect(encodeCustomLockDuration('-2', 'hours')).toBe('');
         expect(encodeCustomLockDuration('1.5', 'hours')).toBe('');
         expect(encodeCustomLockDuration('abc', 'hours')).toBe('');
         expect(encodeCustomLockDuration('1e2', 'days')).toBe('');
+        expect(encodeCustomLockDuration('05', 'hours')).toBe('custom:5:hours');
         expect(encodeCustomLockDuration(1e21, 'days')).toBe('');
         expect(encodeCustomLockDuration(Number.MAX_SAFE_INTEGER, 'hours')).toBe(
             ''

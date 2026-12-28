@@ -185,8 +185,6 @@ export const CASHU_LOCK_PRESETS: ReadonlyArray<CashuLockPresetMeta> = [
     { id: 'forever', labelKey: 'cashu.duration.forever', seconds: undefined }
 ];
 
-const POSITIVE_INT_RE = /^[1-9]\d*$/;
-
 const CUSTOM_LOCK_DURATION_RE =
     /^custom:([1-9]\d*):(hours|days|weeks|months|years)$/;
 
@@ -223,7 +221,7 @@ export const encodeCustomLockDuration = (
         numValue = value;
     } else {
         const trimmed = value.trim();
-        if (!POSITIVE_INT_RE.test(trimmed)) return '';
+        if (!/^\d+$/.test(trimmed)) return '';
         numValue = Number(trimmed);
     }
     if (!isValidCustomLockDuration(numValue, unit)) return '';
