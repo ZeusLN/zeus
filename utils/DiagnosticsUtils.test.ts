@@ -26,12 +26,11 @@ jest.mock('./LocaleUtils', () => ({
     localeString: (key: string) => key
 }));
 
-const mockSuppressBackgroundLockDuring = jest.fn(
-    async (_store: any, task: () => Promise<any>) => await task()
+const mockDuringShareSheet = jest.fn(
+    async (task: () => Promise<any>) => await task()
 );
 jest.mock('./BackgroundLockUtils', () => ({
-    suppressBackgroundLockDuring: (store: any, task: () => Promise<any>) =>
-        mockSuppressBackgroundLockDuring(store, task)
+    duringShareSheet: (task: () => Promise<any>) => mockDuringShareSheet(task)
 }));
 
 const mockDefaultFilters = { startDate: undefined, endDate: undefined };
@@ -335,8 +334,7 @@ describe('DiagnosticsUtils', () => {
                 'report body',
                 'utf8'
             );
-            expect(mockSuppressBackgroundLockDuring).toHaveBeenCalledWith(
-                mockSettingsStore,
+            expect(mockDuringShareSheet).toHaveBeenCalledWith(
                 expect.any(Function)
             );
             expect(mockedShareSingle).not.toHaveBeenCalled();

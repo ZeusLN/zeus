@@ -19,7 +19,7 @@ import {
     CSV_KEYS,
     getFormattedDateTime
 } from './ActivityCsvUtils';
-import { suppressBackgroundLockDuring } from './BackgroundLockUtils';
+import { duringShareSheet } from './BackgroundLockUtils';
 import { redactSettings } from './DiagnosticsRedaction';
 import { purgeDiagnosticsReports } from './DiagnosticsStagingUtils';
 import { localeString } from './LocaleUtils';
@@ -210,9 +210,9 @@ export const shareDiagnostics = async (report: string): Promise<void> => {
     // (com.google.android.gm) and skips Intent.createChooser when it is absent,
     // so go straight to Share.open (ACTION_SEND chooser with EXTRA_EMAIL,
     // EXTRA_SUBJECT, EXTRA_TEXT and EXTRA_STREAM) so any mail app works.
-    // Wrap in suppressBackgroundLockDuring so presenting Android's chooser
-    // activity does not trigger the Lockscreen when loginBackground is enabled.
-    await suppressBackgroundLockDuring(settingsStore, async () => {
+    // Wrap in duringShareSheet so presenting Android's chooser activity does
+    // not trigger the Lockscreen when loginBackground is enabled.
+    await duringShareSheet(async () => {
         let fallbackBody = body;
         if (Platform.OS === 'ios') {
             try {
