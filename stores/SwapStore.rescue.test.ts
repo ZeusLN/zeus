@@ -83,7 +83,7 @@ import {
     deriveSwapPreimage
 } from '../utils/SwapUtils';
 import Bolt11Utils from '../utils/Bolt11Utils';
-import ecc from '@bitcoinerlab/secp256k1';
+import ecc from '../zeus_modules/noble_ecc';
 import Swap from '../models/Swap';
 import { ReverseClaimTransaction } from '../models/ClaimTransaction';
 import { mnemonicToSeedSync } from '@scure/bip39';

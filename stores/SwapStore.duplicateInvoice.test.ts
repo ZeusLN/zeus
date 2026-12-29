@@ -74,7 +74,7 @@ jest.mock('../storage', () => {
 });
 
 import ReactNativeBlobUtil from 'react-native-blob-util';
-import ecc from '@bitcoinerlab/secp256k1';
+import ecc from '../zeus_modules/noble_ecc';
 import { payments } from 'bitcoinjs-lib';
 
 import SwapStore from './SwapStore';
