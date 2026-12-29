@@ -1,7 +1,7 @@
 import React from 'react';
-import { Platform } from 'react-native';
+import { Animated, Platform, StyleSheet } from 'react-native';
 import { observable, runInAction } from 'mobx';
-import { act, render } from '@testing-library/react-native';
+import { act, fireEvent, render } from '@testing-library/react-native';
 
 // mobx-react's main entry asks react-dom for unstable_batchedUpdates
 jest.mock(
@@ -101,9 +101,28 @@ describe('GlassButtonGroup', () => {
         });
     });
 
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
     afterAll(() => {
         (Platform.OS as any) = originalOS;
     });
+
+    const findByType = (
+        tree: Awaited<ReturnType<typeof render>>,
+        type: string
+    ) => tree.container.queryAll((node: any) => node.type === type);
+
+    const triggerTrackLayout = async (
+        tree: Awaited<ReturnType<typeof render>>,
+        width: number
+    ) => {
+        const glassView = findByType(tree, 'LiquidGlassView')[0];
+        await fireEvent(glassView, 'layout', {
+            nativeEvent: { layout: { x: 0, y: 0, width, height: 40 } }
+        });
+    };
 
     it('reacts to toggling display.liquidGlass off and back on without a parent re-render', async () => {
         let parentRenders = 0;
@@ -139,5 +158,112 @@ describe('GlassButtonGroup', () => {
 
         expect(parentRenders).toBe(1);
         expect((tree.toJSON() as any).type).toBe('LiquidGlassView');
+    });
+
+    it('slides the capsule on selectedIndex changes after layout and clears the button fill', async () => {
+        const timingSpy = jest.spyOn(Animated, 'timing');
+        const tree = await render(
+            <GlassButtonGroup
+                buttons={['One', 'Two', 'Three']}
+                selectedIndex={0}
+                selectedButtonStyle={{
+                    backgroundColor: 'white',
+                    alignItems: 'center'
+                }}
+            />
+        );
+
+        // Before layout, the static button style paints the selection so frame 0 isn't blank
+        expect(tree.queryByTestId('glass-button-group-capsule')).toBeNull();
+        expect(
+            findByType(tree, 'ButtonGroup')[0].props.selectedButtonStyle
+        ).toEqual({
+            backgroundColor: 'white',
+            alignItems: 'center',
+            borderRadius: 20
+        });
+
+        await triggerTrackLayout(tree, 300);
+
+        const capsule = tree.getByTestId('glass-button-group-capsule');
+        const capsuleStyle = StyleSheet.flatten(capsule.props.style);
+        expect(capsuleStyle.width).toBe(100);
+        expect(capsuleStyle.backgroundColor).toBe('white');
+        expect(capsuleStyle.borderRadius).toBe(20);
+        expect(
+            findByType(tree, 'ButtonGroup')[0].props.selectedButtonStyle
+        ).toEqual({
+            backgroundColor: 'transparent',
+            alignItems: 'center',
+            borderRadius: 20
+        });
+        expect(timingSpy).not.toHaveBeenCalled();
+
+        await tree.rerender(
+            <GlassButtonGroup
+                buttons={['One', 'Two', 'Three']}
+                selectedIndex={2}
+                selectedButtonStyle={{
+                    backgroundColor: 'white',
+                    alignItems: 'center'
+                }}
+            />
+        );
+
+        expect(timingSpy).toHaveBeenCalledTimes(1);
+        expect(timingSpy.mock.calls[0][1]).toMatchObject({
+            toValue: 2,
+            duration: 200,
+            useNativeDriver: true
+        });
+    });
+
+    it('hides the capsule for out-of-range selectedIndex and snaps when a selection appears', async () => {
+        const timingSpy = jest.spyOn(Animated, 'timing');
+        const tree = await render(
+            <GlassButtonGroup
+                buttons={['One', 'Two', 'Three']}
+                selectedIndex={-1}
+            />
+        );
+        await triggerTrackLayout(tree, 300);
+
+        expect(tree.queryByTestId('glass-button-group-capsule')).toBeNull();
+
+        await tree.rerender(
+            <GlassButtonGroup
+                buttons={['One', 'Two', 'Three']}
+                selectedIndex={2}
+            />
+        );
+
+        expect(tree.getByTestId('glass-button-group-capsule')).toBeTruthy();
+        expect(timingSpy).not.toHaveBeenCalled();
+
+        // Out-of-bounds index (used by expiration presets when custom is active)
+        await tree.rerender(
+            <GlassButtonGroup
+                buttons={['One', 'Two', 'Three']}
+                selectedIndex={5}
+            />
+        );
+        expect(tree.queryByTestId('glass-button-group-capsule')).toBeNull();
+    });
+
+    it('keeps static selectedButtonStyle for vertical or multi-select groups', async () => {
+        const tree = await render(
+            <GlassButtonGroup
+                buttons={['One', 'Two']}
+                selectedIndex={0}
+                selectMultiple
+            />
+        );
+        await triggerTrackLayout(tree, 200);
+
+        expect(tree.queryByTestId('glass-button-group-capsule')).toBeNull();
+        expect(
+            findByType(tree, 'ButtonGroup')[0].props.selectedButtonStyle
+                .backgroundColor
+        ).toBe('theme-highlight');
     });
 });
