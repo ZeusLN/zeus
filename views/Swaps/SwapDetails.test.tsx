@@ -2016,6 +2016,112 @@ describe('SwapDetails swap update transport', () => {
         unexpectedErrors = [];
     });
 
+    it.each([
+        [
+            'submarine',
+            { type: SwapType.Submarine, status: 'invoice.set' },
+            'transaction.claimed'
+        ],
+        ['reverse', {}, 'invoice.settled'],
+        ['reverse', {}, 'swap.expired']
+    ])(
+        'clears the Tor poll error when a %s swap recovers with terminal status %s',
+        async (_type, swapData, terminalStatus) => {
+            const { default: ActualSwapStatusPoller, SWAP_STATUS_POLL_MS } =
+                jest.requireActual('../../utils/SwapStatusPoller');
+            jest.spyOn(console, 'warn').mockImplementation(() => {});
+            mockSwapStatusPoller.mockImplementation(
+                (...args: any[]) => new ActualSwapStatusPoller(...args)
+            );
+            mockNetworkFetch
+                .mockRejectedValueOnce(new Error('tor down'))
+                .mockRejectedValueOnce(new Error('tor down'))
+                .mockRejectedValueOnce(new Error('tor down'))
+                .mockResolvedValue({
+                    info: () => ({ status: 200 }),
+                    json: () => ({ status: terminalStatus })
+                });
+
+            const { unmount } = await renderView(swapData, {}, {}, true);
+
+            await advance(0);
+            await advance(SWAP_STATUS_POLL_MS);
+            await advance(SWAP_STATUS_POLL_MS);
+            expect(errorShown()).toBe('views.SwapDetails.statusUnavailable');
+
+            await advance(SWAP_STATUS_POLL_MS);
+            expect(errorShown()).toBeUndefined();
+
+            await advance(SWAP_STATUS_POLL_MS * 3);
+            expect(mockNetworkFetch).toHaveBeenCalledTimes(4);
+
+            await unmount();
+            unexpectedErrors = unexpectedErrors.filter(
+                (args) => args[0] !== 'WebSocket error:'
+            );
+        }
+    );
+
+    it('keeps a terminal failureReason instead of clearing it after a Tor poll error', async () => {
+        await renderView({}, {}, {}, true);
+
+        await act(async () =>
+            socket.onerror({
+                message: 'views.SwapDetails.statusUnavailable'
+            })
+        );
+        expect(errorShown()).toBe('views.SwapDetails.statusUnavailable');
+
+        await sendUpdate({
+            status: 'swap.expired',
+            failureReason: 'swap timed out'
+        });
+
+        expect(socket.close).toHaveBeenCalled();
+        expect(errorShown()).toBe('swap timed out');
+        unexpectedErrors = unexpectedErrors.filter(
+            (args) => args[0] !== 'WebSocket error:'
+        );
+    });
+
+    it('keeps the Tor poll error when claim details fail to load after an outage', async () => {
+        const { default: ActualSwapStatusPoller, SWAP_STATUS_POLL_MS } =
+            jest.requireActual('../../utils/SwapStatusPoller');
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        mockSwapStatusPoller.mockImplementation(
+            (...args: any[]) => new ActualSwapStatusPoller(...args)
+        );
+        mockNetworkFetch
+            .mockRejectedValueOnce(new Error('tor down'))
+            .mockRejectedValueOnce(new Error('tor down'))
+            .mockRejectedValueOnce(new Error('tor down'))
+            .mockResolvedValueOnce({
+                info: () => ({ status: 200 }),
+                json: () => ({ status: 'transaction.claim.pending' })
+            })
+            .mockRejectedValueOnce(new Error('claim details fetch failed'));
+
+        const { unmount } = await renderView(
+            { type: SwapType.Submarine, status: 'invoice.set' },
+            {},
+            {},
+            true
+        );
+
+        await advance(0);
+        await advance(SWAP_STATUS_POLL_MS);
+        await advance(SWAP_STATUS_POLL_MS);
+        expect(errorShown()).toBe('views.SwapDetails.statusUnavailable');
+
+        await advance(SWAP_STATUS_POLL_MS);
+        expect(errorShown()).toBe('views.SwapDetails.statusUnavailable');
+
+        await unmount();
+        unexpectedErrors = unexpectedErrors.filter(
+            (args) => args[0] !== 'WebSocket error:'
+        );
+    });
+
     it('fetches submarine claim details over Tor when Tor is enabled', async () => {
         await renderView(
             { type: SwapType.Submarine, status: 'invoice.set' },

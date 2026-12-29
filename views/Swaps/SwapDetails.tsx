@@ -477,6 +477,8 @@ export default class SwapDetails extends React.Component<
                 default:
                     console.log('Unhandled status:', data.status);
             }
+
+            this.clearStatusError();
         };
 
         webSocket.onerror = (error) => {
@@ -857,6 +859,7 @@ export default class SwapDetails extends React.Component<
                     console.log('Swap invoice settled');
                     invoiceSettled = true;
                     webSocket.close();
+                    this.clearStatusError();
                     this.setState({
                         socketConnected: false
                     });
@@ -871,6 +874,8 @@ export default class SwapDetails extends React.Component<
                     console.log('Unhandled status:', data.status);
                     break;
             }
+
+            this.clearStatusError();
         };
 
         webSocket.onerror = (error) => {
@@ -896,15 +901,19 @@ export default class SwapDetails extends React.Component<
     };
 
     // The Tor status poller reports an error after a run of failed polls and
-    // opens again once a poll gets a response. Clear only that error, not a
-    // claim or lockup error set in the meantime.
+    // opens again once a poll gets a response, or the handler closes it on a
+    // terminal status. Clear only that error, not a claim, lockup, or
+    // failureReason error set in the meantime.
     clearStatusError = () => {
-        if (
-            this.state.error ===
-            localeString('views.SwapDetails.statusUnavailable')
-        ) {
-            this.setState({ error: null });
+        const statusUnavailable = localeString(
+            'views.SwapDetails.statusUnavailable'
+        );
+        if (this.state.error !== statusUnavailable) {
+            return;
         }
+        this.setState((prevState) =>
+            prevState.error === statusUnavailable ? { error: null } : null
+        );
     };
 
     // The platform WebSocket cannot use Tor, so with Tor enabled the status
