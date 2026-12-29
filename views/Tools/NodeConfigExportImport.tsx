@@ -45,6 +45,7 @@ import {
     isValidExportPassword,
     isLegacyNodeConfigExport,
     EXPORT_FORMAT_VERSION,
+    MAX_IMPORT_FILE_BYTES,
     MIN_EXPORT_PASSWORD_LENGTH
 } from '../../utils/NodeConfigUtils';
 import KeychainRecoveryUtils, {
@@ -584,6 +585,22 @@ export default class NodeConfigExportImport extends React.Component<
             const filePath = result.uri;
             if (!filePath) {
                 throw new Error('No file selected');
+            }
+
+            // Checked before the file is read into memory, with the size the
+            // picker reports: the document provider's on Android (RNFS.stat
+            // cannot stat its content:// URIs) and that of the app's local
+            // copy on iOS. A file whose size is not reported is read as
+            // before.
+            if (
+                typeof result.size === 'number' &&
+                result.size > MAX_IMPORT_FILE_BYTES
+            ) {
+                this.handleError(
+                    undefined,
+                    'views.Tools.nodeConfigExportImport.importFileTooLarge'
+                );
+                return;
             }
 
             await this.handleImportFile(filePath);

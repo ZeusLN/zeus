@@ -30,6 +30,14 @@ export const MIN_EXPORT_PASSWORD_LENGTH = 8;
 export const isValidExportPassword = (password: string): boolean =>
     !!password && password.trim().length >= MIN_EXPORT_PASSWORD_LENGTH;
 
+// Largest node-config file the import reads. The import holds the whole
+// file in memory several times (the native read, the base64 copy sent over
+// the bridge, the decoded string, the parsed JSON). An export holds remote
+// wallet configs only, with wallet pictures saved as references, so it is
+// about 1 KB per wallet, or 4 KB with a 1 KB macaroon, an onion host and
+// an NWC URL: 1 MiB is several hundred wallets.
+export const MAX_IMPORT_FILE_BYTES = 1024 * 1024;
+
 // On-device wallets are never exported (the export picker disables them):
 // their config points at a local data directory and holds the seed. A file
 // that contains one anyway was not produced by ZEUS, and importing it would
