@@ -83,6 +83,7 @@ describe('CashuStore mintUrls holds only approved mints', () => {
                     key,
                     typeof value === 'string' ? value : JSON.stringify(value)
                 );
+                return true;
             }
         );
         (Storage.removeItem as jest.Mock).mockImplementation(

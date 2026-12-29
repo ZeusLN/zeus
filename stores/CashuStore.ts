@@ -1171,8 +1171,8 @@ export default class CashuStore {
      * Stores this.mintUrls. While the restore from Nostr is owed, the
      * pending key is stored first: a stored list without it tells the next
      * start that no restore is owed, and the next backup would replace the
-     * one that was never read. If that write fails, the list is not stored
-     * and the error is thrown.
+     * one that was never read. Throws if either write fails or is refused,
+     * leaving the list unstored when the pending key could not be written.
      */
     private storeMintUrls = async () => {
         const nodeDir = this.getNodeDir();
@@ -1180,7 +1180,13 @@ export default class CashuStore {
         if (this.nostrMintRestorePending) {
             await this.setNostrRestorePending(nodeDir, true);
         }
-        await Storage.setItem(`${nodeDir}-cashu-mintUrls`, serialized);
+        const written = await Storage.setItem(
+            `${nodeDir}-cashu-mintUrls`,
+            serialized
+        );
+        if (!written) {
+            throw new Error('Failed to store Cashu mint list');
+        }
     };
 
     /**
@@ -5190,7 +5196,18 @@ export default class CashuStore {
             // unread one. A throw stops initializeWallets before the seed
             // is loaded, so no backup can be published
             Storage.getItem(`${lndDir}-cashu-nostrMintRestorePending`)
-        ]);
+        ]).catch((e) => {
+            clearInitializing();
+            throw e;
+        });
+
+        // The wallet changed while storage was read. Continuing would apply
+        // this wallet's stored state and overwrite the next wallet's backup
+        // guard
+        if (this.walletChangedSince(session, lndDir)) {
+            clearInitializing();
+            return;
+        }
 
         // The restore is owed while no mint list is stored, and after a
         // restore that reached no relay even if a mint was added or removed

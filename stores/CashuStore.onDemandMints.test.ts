@@ -117,6 +117,7 @@ describe('CashuStore mints that are in CDK but not in the mint list', () => {
                     key,
                     typeof value === 'string' ? value : JSON.stringify(value)
                 );
+                return true;
             }
         );
         (Storage.removeItem as jest.Mock).mockImplementation(

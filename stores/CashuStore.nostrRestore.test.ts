@@ -668,6 +668,30 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(store.mintUrls).toEqual([SAVED_MINT]);
         });
 
+        it('fails addMint when the pending key stores but the mint list write returns false', async () => {
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === MINT_URLS_KEY) {
+                        return false;
+                    }
+                    storage.set(key, value);
+                    return true;
+                }
+            );
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+            const first = newStore();
+            await first.initializeWallets();
+            await first.addMint(OTHER_MINT);
+
+            expect(first.errorAddingMint).toBe(true);
+            expect(first.loading).toBe(false);
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            expect(storage.has(MINT_URLS_KEY)).toBe(false);
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+        });
+
         it('asks the relays once more when the pending key could not be removed', async () => {
             await addMintWhileUnreachable();
 
@@ -995,6 +1019,46 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(nextWalletKeys()).toEqual([]);
         });
 
+        it('does not clear the next wallet backup guard when the wallet switches during initial storage reads', async () => {
+            storage.set(MINT_URLS_KEY, JSON.stringify([OTHER_MINT]));
+            storage.set('lnd-cashu-selectedMintUrl', OTHER_MINT);
+            const pendingRead = deferred<string | null>();
+            const defaultGetItem = (
+                Storage.getItem as jest.Mock
+            ).getMockImplementation()!;
+            (Storage.getItem as jest.Mock).mockImplementation(
+                async (key: string) => {
+                    if (key === PENDING_KEY) {
+                        return pendingRead.promise;
+                    }
+                    return defaultGetItem(key);
+                }
+            );
+            (restoreMintsFromNostr as jest.Mock).mockRejectedValueOnce(
+                new MintBackupRelaysUnreachableError()
+            );
+
+            const store = newStore();
+            const firstRun = store.initializeWallets();
+            await untilCalled(Storage.getItem);
+
+            // Switch to wallet B whose relays are unreachable
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            await store.initializeWallets();
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
+
+            // Wallet A's delayed read resolves with no restore pending
+            pendingRead.resolve(null);
+            await firstRun;
+
+            await expect(store.nostrBackupMints()).resolves.toBe('heldBack');
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+            expect(store.selectedMintUrl).toEqual('');
+            expect(store.initializing).toBe(false);
+            expect(store.loadingMsg).toBeUndefined();
+        });
+
         it('stops before loading the seed when the pending key cannot be read', async () => {
             await addMintWhileUnreachable();
             storage.set(
@@ -1015,6 +1079,8 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
                 'keychain read failed'
             );
 
+            expect(store.initializing).toBe(false);
+            expect(store.loadingMsg).toBeUndefined();
             // getNostrBackupSeed has nothing to derive from, so no backup
             // can be published
             expect((store as any).seedPhrase).toBeUndefined();
