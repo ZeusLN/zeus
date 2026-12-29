@@ -42,6 +42,8 @@ import {
     matchesLndErrorCode
 } from './LndMobileErrors';
 
+export { resetMissionControl } from '../lndmobile/index';
+
 export {
     LndErrorCode,
     LND_ERROR_MESSAGES,

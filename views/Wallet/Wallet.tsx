@@ -58,6 +58,7 @@ import {
     LndErrorCode,
     LndStartPhase,
     matchesLndErrorCode,
+    resetMissionControl,
     retryOnTransientError,
     waitForRpcReady
 } from '../../utils/LndMobileUtils';
@@ -1093,6 +1094,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     }
                     if (!isCurrent()) return;
 
+                    let shouldResetMissionControl = false;
+
                     // on initial load, do not run EGS
                     if (initialLoad) {
                         await updateSettings({
@@ -1119,6 +1122,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                 settings.resetExpressGraphSyncOnStartup &&
                                 !resetFailed
                             ) {
+                                shouldResetMissionControl = true;
                                 await updateSettings({
                                     resetExpressGraphSyncOnStartup: false
                                 });
@@ -1197,6 +1201,18 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                         console.error('Fatal startLnd error:', error);
                         setConnectingStatus(false);
                         throw error;
+                    }
+                    if (!isCurrent()) return;
+
+                    if (shouldResetMissionControl) {
+                        try {
+                            await resetMissionControl();
+                        } catch (error) {
+                            console.log(
+                                'Error resetting mission control after graph reset:',
+                                error
+                            );
+                        }
                     }
                     if (!isCurrent()) return;
                 } else {

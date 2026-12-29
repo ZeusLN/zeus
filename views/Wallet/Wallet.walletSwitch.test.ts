@@ -72,7 +72,8 @@ function setup(
         stopLnd: jest.fn(async () => {}),
         initializeLnd: jest.fn(async () => {}),
         startLnd: jest.fn(),
-        waitForRpcReady: jest.fn(async () => {})
+        waitForRpcReady: jest.fn(async () => {}),
+        resetMissionControl: jest.fn(async () => {})
     };
     const Settings = sourceMethods(
         'stores/SettingsStore.ts',
@@ -140,6 +141,7 @@ function setup(
     };
     const isWipePending = jest.fn(async () => false);
     const restartNeeded = jest.fn();
+    const expressGraphSync = jest.fn(async () => ({ resetFailed: false }));
     const Wallet = sourceMethods(
         'views/Wallet/Wallet.tsx',
         'Wallet',
@@ -161,7 +163,7 @@ function setup(
             DEFAULT_VSS_SERVER: 'vss',
             localeString: (s: string) => s,
             isBatterySaverEnabled: async () => false,
-            expressGraphSync: async () => ({ resetFailed: false }),
+            expressGraphSync,
             LndErrorCode,
             getErrorMessage,
             isLndError,
@@ -257,7 +259,8 @@ function setup(
         LinkingUtils,
         isWipePending,
         Storage,
-        restartNeeded
+        restartNeeded,
+        expressGraphSync
     };
 }
 
@@ -1895,5 +1898,78 @@ describe('embedded LND connect phase', () => {
 
         expect(phases).toContain('unlocking');
         expect(view.state.embeddedLndPhase).toBeUndefined();
+    });
+});
+
+describe('embedded LND mission control reset after graph reset', () => {
+    const setupEmbedded = ({
+        expressGraphSyncEnabled = true,
+        resetExpressGraphSyncOnStartup = true,
+        resetFailed = false
+    } = {}) => {
+        const ctx = setup(2);
+        ctx.settings.lndDir = 'c';
+        ctx.settings.embeddedLndNetwork = 'Mainnet';
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            initialLoad: false,
+            expressGraphSync: expressGraphSyncEnabled,
+            resetExpressGraphSyncOnStartup
+        };
+        ctx.expressGraphSync.mockResolvedValue({ resetFailed });
+        ctx.lnd.startLnd.mockResolvedValue(undefined);
+        ctx.view.props.SyncStore.startSyncing = jest.fn();
+        const { ChannelBackupStore } = ctx.view.props;
+        ChannelBackupStore.recoverStaticChannelBackup = jest.fn(async () => {});
+        ChannelBackupStore.initSubscribeChannelEvents = jest.fn();
+        return ctx;
+    };
+
+    it('resets mission control after startLnd when EGS graph reset succeeds', async () => {
+        const ctx = setupEmbedded();
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.settings.updateSettings).toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.lnd.resetMissionControl).toHaveBeenCalledTimes(1);
+        expect(ctx.lnd.startLnd.mock.invocationCallOrder[0]).toBeLessThan(
+            ctx.lnd.resetMissionControl.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('does not reset mission control on a normal startup without graph reset', async () => {
+        const ctx = setupEmbedded({ resetExpressGraphSyncOnStartup: false });
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('does not reset mission control when the graph reset failed', async () => {
+        const ctx = setupEmbedded({ resetFailed: true });
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('still finishes connecting if resetMissionControl rejects', async () => {
+        const ctx = setupEmbedded();
+        ctx.lnd.resetMissionControl.mockRejectedValueOnce(
+            new Error('router not ready')
+        );
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).toHaveBeenCalledTimes(1);
+        expect(ctx.view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(
+            1
+        );
     });
 });
