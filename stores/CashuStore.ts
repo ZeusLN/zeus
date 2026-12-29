@@ -449,6 +449,10 @@ export default class CashuStore {
     private removingMints = new Set<string>();
     // Serializes the read-modify-write updates of the pending restore list
     private pendingRestoreWrites: Promise<void> = Promise.resolve();
+    // Mints skipped before addMint during startup (e.g. pending-marker write
+    // failed) so local persistence and Nostr backups keep them without
+    // exposing them as active mints until a later startup recovers them
+    private deferredRestoreMints: string[] = [];
 
     // Offline support
     public get isOffline(): boolean {
@@ -759,6 +763,24 @@ export default class CashuStore {
     private isApprovedMint = (mintUrl: string): boolean => {
         const key = this.mintUrlKey(mintUrl);
         return this.mintUrls.some((url) => this.mintUrlKey(url) === key);
+    };
+
+    /**
+     * Mint list for local storage and Nostr backups: active mints plus any
+     * mints whose initial startup restore was deferred, deduplicated without
+     * exposing deferred mints in mintUrls.
+     */
+    private persistedMintUrls = (): string[] => {
+        const result = [...this.mintUrls];
+        const seen = new Set(result.map(this.mintUrlKey));
+        for (const mintUrl of this.deferredRestoreMints) {
+            const key = this.mintUrlKey(mintUrl);
+            if (!seen.has(key)) {
+                seen.add(key);
+                result.push(mintUrl);
+            }
+        }
+        return result;
     };
 
     /**
@@ -2885,6 +2907,7 @@ export default class CashuStore {
         this.sagaRecoveryAttempts.clear();
         this.sagaRecoveryLastAttempt.clear();
         this.onDemandMintUrls = [];
+        this.deferredRestoreMints = [];
         this.seedVersion = undefined;
         this.seedPhrase = undefined;
         this.seed = undefined;
@@ -3943,11 +3966,14 @@ export default class CashuStore {
             runInAction(() => {
                 this.mintUrls = updatedMintUrls;
             });
+            this.deferredRestoreMints = this.deferredRestoreMints.filter(
+                (url) => this.mintUrlKey(url) !== addedKey
+            );
 
             // Backup to local storage for migration on restart
             await Storage.setItem(
                 `${this.getNodeDir()}-cashu-mintUrls`,
-                JSON.stringify(this.mintUrls)
+                JSON.stringify(this.persistedMintUrls())
             );
 
             // set mint as selected if it's the first one
@@ -4010,6 +4036,7 @@ export default class CashuStore {
         // Evict from the ensureMintAdded cache so later flows cannot treat
         // the removed mint as still present
         this.addedMintsCache.delete(this.normalizeMintUrl(mintUrl));
+        const removedKey = this.mintUrlKey(mintUrl);
         const updatedMintUrls = await this.approvedCdkMintUrls(
             this.mintUrls.filter(
                 (url) =>
@@ -4020,10 +4047,13 @@ export default class CashuStore {
         runInAction(() => {
             this.mintUrls = updatedMintUrls;
         });
+        this.deferredRestoreMints = this.deferredRestoreMints.filter(
+            (url) => this.mintUrlKey(url) !== removedKey
+        );
 
         await Storage.setItem(
             `${this.getNodeDir()}-cashu-mintUrls`,
-            JSON.stringify(this.mintUrls)
+            JSON.stringify(this.persistedMintUrls())
         );
 
         if (
@@ -4127,7 +4157,7 @@ export default class CashuStore {
             const timestamp = await backupMintsToNostr(
                 privateKeyHex,
                 publicKeyHex,
-                this.mintUrls,
+                this.persistedMintUrls(),
                 DEFAULT_NOSTR_RELAYS
             );
             runInAction(() => {
@@ -5356,9 +5386,14 @@ export default class CashuStore {
                 // cache. The on-demand mints still in CDK stay out of the
                 // list
                 const cdkMints = await this.approvedCdkMintUrls(localMintUrls);
+                if (!isCurrent()) {
+                    clearInitializing();
+                    return;
+                }
                 runInAction(() => {
                     this.mintUrls = cdkMints;
                 });
+                this.deferredRestoreMints = deferredRestoreMints;
                 // The list a backup publishes now includes the restored
                 // mints. Backups stay held back if no relay could be reached
                 this.nostrMintRestorePending = restoreOwed;
@@ -5432,20 +5467,9 @@ export default class CashuStore {
                 // whose initial restore was deferred so the next startup
                 // still sees them as not in CDK and retries recovery.
                 if (!this.nostrMintRestorePending) {
-                    const persistedMints = [...this.mintUrls];
-                    const persistedNorm = new Set(
-                        persistedMints.map((u) => this.normalizeMintUrl(u))
-                    );
-                    for (const mintUrl of deferredRestoreMints) {
-                        if (
-                            !persistedNorm.has(this.normalizeMintUrl(mintUrl))
-                        ) {
-                            persistedMints.push(mintUrl);
-                        }
-                    }
                     await Storage.setItem(
                         `${lndDir}-cashu-mintUrls`,
-                        JSON.stringify(persistedMints)
+                        JSON.stringify(this.persistedMintUrls())
                     );
                 }
                 await Storage.removeItem(`${lndDir}-cashu-totalBalanceSats`);
@@ -5518,6 +5542,9 @@ export default class CashuStore {
                 const fallbackMints = storedMintUrls
                     ? JSON.parse(storedMintUrls)
                     : [];
+                if (!this.walletChangedSince(session, lndDir)) {
+                    this.deferredRestoreMints = [];
+                }
                 runInAction(() => {
                     this.mintUrls = fallbackMints;
                 });

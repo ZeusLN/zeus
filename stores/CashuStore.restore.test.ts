@@ -73,7 +73,10 @@ jest.mock('../storage', () => ({
 
 import CashuStore from './CashuStore';
 import CashuDevKit from '../cashu-cdk';
-import { restoreMintsFromNostr } from '../utils/NostrMintBackup';
+import {
+    backupMintsToNostr,
+    restoreMintsFromNostr
+} from '../utils/NostrMintBackup';
 
 // BIP-39 zero-entropy test vector, never a real wallet
 const words = `${'abandon '.repeat(11)}about`.split(' ');
@@ -1104,5 +1107,177 @@ describe('CashuStore: ecash restore after seed recovery', () => {
         expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
         expect(store.mintUrls).toEqual([mintUrl]);
         expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('preserves a deferred mint in storage and Nostr backup when adding another mint before restart', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(store.mintUrls).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+
+        await store.addMint(otherMintUrl);
+        await flush();
+
+        expect(store.mintUrls).toEqual([otherMintUrl]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([otherMintUrl, mintUrl])
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv',
+            'pub',
+            [otherMintUrl, mintUrl],
+            []
+        );
+
+        const restarted = await startApp();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restore).toHaveBeenCalledWith(mintUrl);
+        expect(restarted.mintUrls).toEqual([otherMintUrl, mintUrl]);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('preserves a deferred mint in storage and Nostr backup when removing another mint before restart', async () => {
+        mockStorage.set(
+            'lnd-cashu-mintUrls',
+            JSON.stringify([mintUrl, otherMintUrl])
+        );
+        mockCdkMints.push(otherMintUrl);
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(store.mintUrls).toEqual([otherMintUrl]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([otherMintUrl, mintUrl])
+        );
+
+        await store.removeMint(otherMintUrl);
+        await flush();
+
+        expect(store.mintUrls).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv',
+            'pub',
+            [mintUrl],
+            []
+        );
+
+        const restarted = await startApp();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restore).toHaveBeenCalledWith(mintUrl);
+        expect(restarted.mintUrls).toEqual([mintUrl]);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('clears deferred mints on reset so they do not leak into another wallet', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        store.reset();
+        cacheMintInfos(store);
+        (store as any).settingsStore.lndDir = 'lnd-other';
+        mockStorage.set('lnd-other-cashu-mintUrls', JSON.stringify([]));
+        await store.initializeWallets();
+        await store.addMint(otherMintUrl);
+        await flush();
+
+        expect(store.mintUrls).toEqual([otherMintUrl]);
+        expect(mockStorage.get('lnd-other-cashu-mintUrls')).toBe(
+            JSON.stringify([otherMintUrl])
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv',
+            'pub',
+            [otherMintUrl],
+            []
+        );
+    });
+
+    it('drops a deferred mint from deferred state once manually added and later removed', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        await store.addMint(mintUrl);
+        await store.removeMint(mintUrl);
+        await flush();
+
+        expect(store.mintUrls).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(JSON.stringify([]));
+        expect(backupMintsToNostr).toHaveBeenLastCalledWith(
+            'priv',
+            'pub',
+            [],
+            []
+        );
     });
 });
