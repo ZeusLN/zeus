@@ -157,10 +157,6 @@ function CollapsibleSectionCard({
                     });
                 }
             } else if (previous.open) {
-                if (progress.value === 0) {
-                    runOnJS(handleCollapseEnd)();
-                    return;
-                }
                 const b = current.h > 0 ? current.h : 0;
                 const delta = Math.abs(b - s) || b || s;
                 progress.value = withTiming(

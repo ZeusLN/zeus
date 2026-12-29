@@ -1,5 +1,6 @@
 let pendingTimingCallbacks: Array<(finished: boolean) => void> = [];
 let deferTimingCallbacks = false;
+let holdTimingAt: number | null = null;
 const mockWithTiming = jest.fn(
     (
         toValue: number,
@@ -13,7 +14,7 @@ const mockWithTiming = jest.fn(
                 callback(true);
             }
         }
-        return toValue;
+        return holdTimingAt !== null ? holdTimingAt : toValue;
     }
 );
 jest.mock('react-native-reanimated', () => {
@@ -143,6 +144,7 @@ describe('SectionCard collapsible', () => {
         mockWithTiming.mockClear();
         pendingTimingCallbacks = [];
         deferTimingCallbacks = false;
+        holdTimingAt = null;
     });
 
     const renderCard = (expanded: boolean, onToggle = jest.fn()) =>
@@ -370,6 +372,49 @@ describe('SectionCard collapsible', () => {
 
         expect(screen.getByText('presets')).toBeOnTheScreen();
         expect(animatedSlots()).toHaveLength(2);
+    });
+
+    it('cancels an opening animation if closed before the first advancing frame', async () => {
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(false));
+        await fireEvent(layoutContainers()[0], 'layout', {
+            nativeEvent: { layout: { height: 36 } }
+        });
+
+        // Simulate withTiming(1) scheduled while progress.value is still 0
+        holdTimingAt = 0;
+        await rerender(ui(true));
+        await fireEvent(layoutContainers()[1], 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+        await rerender(ui(true));
+        expect(mockWithTiming).toHaveBeenLastCalledWith(
+            1,
+            expect.objectContaining({ duration: 212 }),
+            undefined
+        );
+
+        // Closing before progress advances must still schedule withTiming(0)
+        // so Reanimated cancels the open animation and unmounts the body.
+        holdTimingAt = null;
+        await rerender(ui(false));
+        expect(mockWithTiming).toHaveBeenLastCalledWith(
+            0,
+            expect.objectContaining({ duration: 212 }),
+            expect.any(Function)
+        );
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
     });
 
     it('tracks dynamic body height changes while open without re-animating', async () => {
