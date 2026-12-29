@@ -1354,7 +1354,7 @@ class LdkNodeModule: RCTEventEmitter {
 
     // MARK: - BOLT11 Payment Methods
 
-    private func parseRouteHints(_ mode: String?, customChannelIds: [String]?) throws -> RouteHints {
+    private func parseRouteHints(_ mode: String?, customChannelIds: NSArray?) throws -> RouteHints {
         func invalid(_ message: String) -> NSError {
             return NSError(domain: "LdkNodeModule", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
         }
@@ -1364,8 +1364,14 @@ class LdkNodeModule: RCTEventEmitter {
         case "none":
             return .none
         case "custom":
-            guard let ids = customChannelIds, !ids.isEmpty else {
+            guard let customChannelIds = customChannelIds, customChannelIds.count > 0 else {
                 throw invalid("Custom route hints require at least one user channel id")
+            }
+            let ids: [String] = try customChannelIds.map { item in
+                guard let id = item as? String else {
+                    throw invalid("Invalid user channel id in custom route hints")
+                }
+                return id
             }
             return .custom(userChannelIds: ids)
         default:
@@ -1374,7 +1380,7 @@ class LdkNodeModule: RCTEventEmitter {
     }
 
     @objc(receiveBolt11:invoiceDescription:expirySecs:routeHintsMode:customRouteHintUserChannelIds:resolver:rejecter:)
-    func receiveBolt11(_ amountMsat: Double, invoiceDescription: String, expirySecs: Double, routeHintsMode: String?, customRouteHintUserChannelIds: [String]?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    func receiveBolt11(_ amountMsat: Double, invoiceDescription: String, expirySecs: Double, routeHintsMode: String?, customRouteHintUserChannelIds: NSArray?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let node = self.getNode() else {
             reject("error", "Node not initialized", nil)
             return
@@ -1402,7 +1408,7 @@ class LdkNodeModule: RCTEventEmitter {
     }
 
     @objc(receiveVariableAmountBolt11:expirySecs:routeHintsMode:customRouteHintUserChannelIds:resolver:rejecter:)
-    func receiveVariableAmountBolt11(_ invoiceDescription: String, expirySecs: Double, routeHintsMode: String?, customRouteHintUserChannelIds: [String]?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
+    func receiveVariableAmountBolt11(_ invoiceDescription: String, expirySecs: Double, routeHintsMode: String?, customRouteHintUserChannelIds: NSArray?, resolver resolve: @escaping RCTPromiseResolveBlock, rejecter reject: @escaping RCTPromiseRejectBlock) {
         guard let node = self.getNode() else {
             reject("error", "Node not initialized", nil)
             return
