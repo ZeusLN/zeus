@@ -12,7 +12,10 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import Screen from '../../components/Screen';
 import { Row } from '../../components/layout/Row';
 import ActivityListItem from './ActivityListItem';
-import { ActivityImageCache } from './ActivityIcon';
+import {
+    ActivityImageCache,
+    pruneActivityImageCacheMisses
+} from './ActivityIcon';
 import ActivityToCsv from './ActivityToCsv';
 
 import { localeString } from '../../utils/LocaleUtils';
@@ -98,6 +101,9 @@ export default class Activity extends React.PureComponent<
         }
 
         this.focusListener = navigation.addListener('focus', async () => {
+            this.activityImageCache = pruneActivityImageCacheMisses(
+                this.activityImageCache
+            );
             const refilters = await getFilters();
             if (!this.props.ActivityStore.hasLoadedForFilters?.(refilters)) {
                 this.setState({ loading: true });

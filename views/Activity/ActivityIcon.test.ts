@@ -22,7 +22,10 @@ jest.mock('../../utils/ThemeUtils', () => ({
 import React from 'react';
 import { StyleSheet } from 'react-native';
 import { act, render, RenderResult } from '@testing-library/react-native';
-import ActivityIcon, { ActivityImageCache } from './ActivityIcon';
+import ActivityIcon, {
+    ActivityImageCache,
+    pruneActivityImageCacheMisses
+} from './ActivityIcon';
 import LightningSvg from '../../components/SVG/LightningSvg';
 import OnChainSvg from '../../components/SVG/OnChainSvg';
 import EcashSvg from '../../components/SVG/EcashSvg';
@@ -274,6 +277,77 @@ describe('ActivityIcon', () => {
             );
         }
         expect(load).toHaveBeenCalledTimes(1);
+    });
+
+    it('caches successful misses across remounts until pruned', async () => {
+        const contactPhoto = 'https://example.com/contact.png';
+        jest.mocked(getActivityContactPhoto).mockReturnValue(contactPhoto);
+        load.mockResolvedValueOnce(undefined);
+
+        const first = await mount();
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(imageCache.has('first')).toBe(true);
+        expect(oneOfType(first, 'Image').props.source).toEqual({
+            uri: contactPhoto
+        });
+
+        await first.unmount();
+        const second = await mount(payment('first'));
+        expect(load).toHaveBeenCalledTimes(1);
+        expect(oneOfType(second, 'Image').props.source).toEqual({
+            uri: contactPhoto
+        });
+
+        const pruned = pruneActivityImageCacheMisses(imageCache);
+        expect(pruned).not.toBe(imageCache);
+        expect(pruned.has('first')).toBe(false);
+
+        const kept = transaction('first');
+        load.mockResolvedValueOnce(kept);
+        props.imageCache = pruned;
+        jest.mocked(getActivityContactPhoto).mockReturnValue(undefined);
+        await second.rerender(
+            React.createElement(ActivityIcon, {
+                ...props,
+                item: payment('first')
+            })
+        );
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(oneOfType(second, 'Image').props.source.uri).toBe(
+            'https://example.com/first.png'
+        );
+    });
+
+    it('prunes misses while keeping hits and retrying copied pending failures', async () => {
+        const pending = deferred();
+        load.mockImplementation((hash) => {
+            if (hash === 'hit') return Promise.resolve(transaction('hit'));
+            if (hash === 'miss') return Promise.resolve(undefined);
+            return pending.promise;
+        });
+
+        await mount(payment('hit'));
+        expect(pruneActivityImageCacheMisses(imageCache)).toBe(imageCache);
+
+        await mount(payment('miss'));
+        await mount(payment('pending'));
+
+        const pruned = pruneActivityImageCacheMisses(imageCache);
+        expect(pruned.has('hit')).toBe(true);
+        expect(pruned.has('miss')).toBe(false);
+        expect(pruned.has('pending')).toBe(true);
+
+        props.imageCache = pruned;
+        await mount(payment('hit'));
+        expect(load).toHaveBeenCalledTimes(3);
+
+        await act(async () => pending.reject(new Error('storage error')));
+        load.mockResolvedValueOnce(transaction('pending'));
+        const retried = await mount(payment('pending'));
+        expect(load).toHaveBeenCalledTimes(4);
+        expect(oneOfType(retried, 'Image').props.source.uri).toBe(
+            'https://example.com/pending.png'
+        );
     });
 
     it('keeps the layer icon on lookup failure and retries after evicting the cache', async () => {

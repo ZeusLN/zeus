@@ -22,7 +22,32 @@ type ActivityImageLookup =
     | { ok: true; transaction?: LnurlPayTransaction }
     | { ok: false };
 
-export type ActivityImageCache = Map<string, Promise<ActivityImageLookup>>;
+type ActivityImageCacheEntry = {
+    promise: Promise<ActivityImageLookup>;
+    status: 'pending' | 'hit' | 'miss' | 'error';
+};
+
+export type ActivityImageCache = Map<string, ActivityImageCacheEntry>;
+
+export function pruneActivityImageCacheMisses(
+    cache: ActivityImageCache
+): ActivityImageCache {
+    let hasMiss = false;
+    for (const entry of cache.values()) {
+        if (entry.status === 'miss') {
+            hasMiss = true;
+            break;
+        }
+    }
+    if (!hasMiss) return cache;
+    const next: ActivityImageCache = new Map();
+    for (const [hash, entry] of cache) {
+        if (entry.status !== 'miss' && entry.status !== 'error') {
+            next.set(hash, entry);
+        }
+    }
+    return next;
+}
 
 interface Props {
     item: any;
@@ -56,23 +81,30 @@ const ActivityIcon = inject(
             useEffect(() => {
                 if (!hash || !LnurlPayStore) return;
                 let active = true;
-                let lookup = imageCache.get(hash);
-                if (!lookup) {
-                    lookup = LnurlPayStore.load(hash)
-                        .then((transaction): ActivityImageLookup => {
-                            if (!transaction) imageCache.delete(hash);
-                            return {
-                                ok: true,
-                                transaction: transaction || undefined
-                            };
-                        })
-                        .catch((): ActivityImageLookup => {
-                            imageCache.delete(hash);
-                            return { ok: false };
-                        });
-                    imageCache.set(hash, lookup);
+                let entry = imageCache.get(hash);
+                if (!entry || entry.status === 'error') {
+                    const nextEntry: ActivityImageCacheEntry = {
+                        status: 'pending',
+                        promise: LnurlPayStore.load(hash)
+                            .then((transaction): ActivityImageLookup => {
+                                nextEntry.status = transaction ? 'hit' : 'miss';
+                                return {
+                                    ok: true,
+                                    transaction: transaction || undefined
+                                };
+                            })
+                            .catch((): ActivityImageLookup => {
+                                nextEntry.status = 'error';
+                                if (imageCache.get(hash) === nextEntry) {
+                                    imageCache.delete(hash);
+                                }
+                                return { ok: false };
+                            })
+                    };
+                    entry = nextEntry;
+                    imageCache.set(hash, entry);
                 }
-                lookup.then((result) => {
+                entry.promise.then((result) => {
                     if (!active) return;
                     setHistory(
                         result.ok
