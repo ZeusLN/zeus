@@ -632,8 +632,7 @@ export default class Nodes extends React.Component<NodesProps, NodesState> {
                                                                     item
                                                                 ),
                                                                 index,
-                                                                active: nodeActive,
-                                                                saved: true
+                                                                active: nodeActive
                                                             }
                                                         )
                                                     }

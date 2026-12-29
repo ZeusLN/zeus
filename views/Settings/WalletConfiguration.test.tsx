@@ -114,6 +114,7 @@ import {
 } from '../../utils/DataClearUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { reAuthNavigation } from '../../utils/NavigationUtils';
+import { WALLET_FORM_FIELDS } from '../../utils/WalletFormUtils';
 
 const LNDHUB_IMPORT = 'lndhub://alice:secret@https://lndhub.example.com';
 const LNDCONNECT_IMPORT =
@@ -124,15 +125,14 @@ const CLNREST_IMPORT = 'clnrest+https://new-cln.example.com:3010?rune=newrune';
 let openedNode: any;
 
 // Opens the screen on an existing node at index 1, so a save neither
-// reconnects (the active node is 0) nor creates a new entry. saved: true
-// is how Wallets opens a saved wallet.
+// reconnects (the active node is 0) nor creates a new entry. Save is only
+// shown once the form differs from the node.
 const renderView = async (
     node: any,
     {
         clipboard = false,
-        saved = false,
         params = {}
-    }: { clipboard?: boolean; saved?: boolean; params?: any } = {}
+    }: { clipboard?: boolean; params?: any } = {}
 ) => {
     openedNode = node;
     const settings: any = {
@@ -162,7 +162,7 @@ const renderView = async (
         <WalletConfiguration
             {...({
                 navigation,
-                route: { params: { node, index: 1, saved, ...params } },
+                route: { params: { node, index: 1, ...params } },
                 SettingsStore
             } as any)}
         />
@@ -182,6 +182,12 @@ const pressButton = (name: string) =>
     fireEvent.press(screen.getByRole('button', { name }));
 
 const save = () => pressButton('views.Settings.WalletConfiguration.saveWallet');
+
+const editNickname = (nickname = 'Edited') =>
+    fireEvent.changeText(
+        screen.getByPlaceholderText('general.defaultNodeNickname'),
+        nickname
+    );
 
 // Save on a config without certificate verification asks first
 const saveWithoutCertVerification = async () => {
@@ -321,13 +327,13 @@ describe('WalletConfiguration', () => {
                 { implementation: 'embedded-lnd', adminMacaroon: 'beef' }
             ]
         ])('is not shown on %s wallet that is set up', async (_, node) => {
-            await renderView(node, { saved: true });
+            await renderView(node);
 
             expect(await scanButton()).toBeUndefined();
         });
 
         it('opens the scanner on a remote wallet', async () => {
-            const { navigation } = await renderView(LND_NODE, { saved: true });
+            const { navigation } = await renderView(LND_NODE);
 
             const button = await scanButton();
             expect(button).toBeDefined();
@@ -574,7 +580,7 @@ describe('WalletConfiguration', () => {
                             reset: jest.fn()
                         },
                         route: {
-                            params: { node: nodes[1], index: 1, saved: true }
+                            params: { node: nodes[1], index: 1 }
                         },
                         SettingsStore
                     } as any)}
@@ -660,7 +666,7 @@ describe('WalletConfiguration', () => {
                     {...({
                         navigation,
                         route: {
-                            params: { node: nodes[index], index, saved: true }
+                            params: { node: nodes[index], index }
                         },
                         SettingsStore
                     } as any)}
@@ -673,6 +679,8 @@ describe('WalletConfiguration', () => {
                     phrase
                 )
             );
+            // the pasted phrase can be the stored one
+            await editNickname();
             await save();
             return { navigation, SettingsStore };
         };
@@ -952,7 +960,6 @@ describe('WalletConfiguration', () => {
                             params: {
                                 node: NWC_A,
                                 index: 0,
-                                saved: true,
                                 active
                             }
                         },
@@ -1022,6 +1029,7 @@ describe('WalletConfiguration', () => {
 
         it('keeps Tor off without the param', async () => {
             const { updateSettings } = await renderView(LND_NODE);
+            await editNickname();
             await save();
 
             expect(savedNode(updateSettings).enableTor).toBeFalsy();
@@ -1029,6 +1037,7 @@ describe('WalletConfiguration', () => {
 
         it('leaves the screen after the save', async () => {
             const { navigation } = await renderView(LND_NODE);
+            await editNickname();
             await save();
 
             expect(navigation.goBack).toHaveBeenCalledTimes(1);
@@ -1148,8 +1157,7 @@ describe('WalletConfiguration', () => {
                 LNDCONNECT_IMPORT
             );
             const { updateSettings } = await renderView(LND_NODE, {
-                clipboard: true,
-                saved: true
+                clipboard: true
             });
             expect(
                 screen.queryByRole('button', {
@@ -1209,7 +1217,7 @@ describe('WalletConfiguration', () => {
             (Clipboard.getString as jest.Mock).mockResolvedValue(
                 LNDCONNECT_IMPORT
             );
-            await renderView(node, { clipboard: true, saved: true });
+            await renderView(node, { clipboard: true });
 
             expect(
                 screen.queryByRole('button', {
@@ -1263,6 +1271,7 @@ describe('WalletConfiguration', () => {
             await renderView({ ...LND_NODE, port: '8080@evil.example' });
 
             expect(portField().props.textColor).toBe('#ff0000');
+            await editNickname();
             expect(saveButton()).toBeDisabled();
         });
 
@@ -1271,6 +1280,8 @@ describe('WalletConfiguration', () => {
                 ...LND_NODE,
                 port: '8443/lnd'
             });
+
+            await editNickname();
 
             expect(portField().props.textColor).toBe('#000000');
             expect(saveButton()).toBeEnabled();
@@ -1456,8 +1467,7 @@ describe('WalletConfiguration', () => {
                             params: {
                                 node: nodes[0],
                                 index: 0,
-                                active,
-                                saved: true
+                                active
                             }
                         },
                         SettingsStore,
@@ -1531,8 +1541,7 @@ describe('WalletConfiguration', () => {
                             params: {
                                 node: LND_NODE,
                                 index: 0,
-                                active: false,
-                                saved: true
+                                active: false
                             }
                         },
                         SettingsStore: {
@@ -1772,7 +1781,7 @@ describe('WalletConfiguration', () => {
                             reset: jest.fn()
                         },
                         route: {
-                            params: { node, index: 0, active, saved: true }
+                            params: { node, index: 0, active }
                         },
                         SettingsStore,
                         AlertStore: { vssError },
@@ -2035,6 +2044,7 @@ describe('WalletConfiguration', () => {
                 host: 'https://node.example.com',
                 lndhubUrl: 'http://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).toHaveBeenCalledTimes(1);
@@ -2046,6 +2056,7 @@ describe('WalletConfiguration', () => {
                 ...LNDHUB_NODE,
                 lndhubUrl: 'http://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             const [, , proceed] = (confirmAction as jest.Mock).mock.calls[0];
@@ -2061,6 +2072,7 @@ describe('WalletConfiguration', () => {
                 host: 'http://192.168.1.50',
                 lndhubUrl: 'https://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).not.toHaveBeenCalled();
@@ -2073,6 +2085,7 @@ describe('WalletConfiguration', () => {
                 host: '',
                 lndhubUrl: 'http://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).toHaveBeenCalledTimes(1);
@@ -2085,6 +2098,7 @@ describe('WalletConfiguration', () => {
                 host: '',
                 lndhubUrl: 'https://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).not.toHaveBeenCalled();
@@ -2097,6 +2111,7 @@ describe('WalletConfiguration', () => {
                 host: '',
                 lndhubUrl: 'http://abcdefghijklmnop.onion'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).not.toHaveBeenCalled();
@@ -2108,6 +2123,7 @@ describe('WalletConfiguration', () => {
                 ...LND_NODE,
                 lndhubUrl: 'http://lndhub.example.com'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).not.toHaveBeenCalled();
@@ -2119,6 +2135,7 @@ describe('WalletConfiguration', () => {
                 ...LND_NODE,
                 host: 'http://192.168.1.50'
             });
+            await editNickname();
             await save();
 
             expect(confirmAction).toHaveBeenCalledTimes(1);
@@ -2351,8 +2368,7 @@ describe('WalletConfiguration', () => {
             const { SettingsStore } = await open([SAVINGS], {
                 node: SPENDING,
                 index: 0,
-                active: true,
-                saved: true
+                active: true
             });
 
             await confirmDelete();
@@ -2385,8 +2401,7 @@ describe('WalletConfiguration', () => {
             const { SettingsStore } = await open([SECOND], {
                 node: FIRST,
                 index: 0,
-                active: true,
-                saved: true
+                active: true
             });
 
             await confirmDelete();
@@ -2409,8 +2424,7 @@ describe('WalletConfiguration', () => {
             const { SettingsStore } = await open([DUPLICATE], {
                 node: ORIGINAL,
                 index: 0,
-                active: false,
-                saved: true
+                active: false
             });
 
             await confirmDelete();
@@ -2431,8 +2445,7 @@ describe('WalletConfiguration', () => {
                 {
                     node: SPENDING,
                     index: 0,
-                    active: true,
-                    saved: true
+                    active: true
                 },
                 1
             );
@@ -2465,8 +2478,7 @@ describe('WalletConfiguration', () => {
                 {
                     node: HOME,
                     index: 0,
-                    active: false,
-                    saved: true
+                    active: false
                 },
                 0
             );
@@ -2489,8 +2501,7 @@ describe('WalletConfiguration', () => {
             const { SettingsStore } = await open([SPENDING, SAVINGS], {
                 node: SPENDING,
                 index: 0,
-                active: true,
-                saved: true
+                active: true
             });
 
             await confirmDelete();
@@ -2506,10 +2517,10 @@ describe('WalletConfiguration', () => {
         it('does not overwrite the wallet that moved into the index of a deleted one', async () => {
             const { SettingsStore } = await open([SAVINGS], {
                 node: SPENDING,
-                index: 0,
-                saved: false
+                index: 0
             });
 
+            await editNickname();
             await save();
 
             expect(SettingsStore.settings.nodes).toEqual([SAVINGS]);
@@ -2529,15 +2540,18 @@ describe('WalletConfiguration', () => {
             // Home moved from index 1 to 0 after the list was loaded
             const { SettingsStore } = await open([HOME, WORK], {
                 node: HOME,
-                index: 1,
-                saved: false
+                index: 1
             });
 
+            await editNickname();
             await save();
 
             expect(SettingsStore.settings.nodes).toHaveLength(2);
             expect(SettingsStore.settings.nodes[0]).not.toBe(HOME);
-            expect(SettingsStore.settings.nodes[0]).toMatchObject(HOME);
+            expect(SettingsStore.settings.nodes[0]).toMatchObject({
+                ...HOME,
+                nickname: 'Edited'
+            });
             expect(SettingsStore.settings.nodes[1]).toBe(WORK);
             expect(alert).not.toHaveBeenCalled();
         });
@@ -2545,7 +2559,7 @@ describe('WalletConfiguration', () => {
         it('treats a connection string opened over a stored wallet as a new entry', async () => {
             const { SettingsStore, navigation, props, view } = await open(
                 [SPENDING, SAVINGS],
-                { node: SPENDING, index: 0, active: true, saved: true }
+                { node: SPENDING, index: 0, active: true }
             );
             expect(
                 screen.container.queryAll((n) => n.type === 'Pill')
@@ -2603,8 +2617,7 @@ describe('WalletConfiguration', () => {
                 node: copy,
                 newEntry: true,
                 index: 1,
-                active: false,
-                saved: false
+                active: false
             });
             // Inside one act the first press has not re-rendered Save as
             // disabled when the second one lands
@@ -2621,10 +2634,10 @@ describe('WalletConfiguration', () => {
         it('saves again after a save found the wallet gone', async () => {
             const { SettingsStore } = await open([SAVINGS], {
                 node: SPENDING,
-                index: 0,
-                saved: false
+                index: 0
             });
 
+            await editNickname();
             await save();
             expect(alert).toHaveBeenCalledTimes(1);
 
@@ -2658,7 +2671,7 @@ describe('WalletConfiguration', () => {
                 // deleted after it was loaded, so Home moved from 1 to 0.
                 const { SettingsStore, navigation } = await open(
                     [HOME, WORK],
-                    { node: HOME, index: 1, active: false, saved: true },
+                    { node: HOME, index: 1, active: false },
                     1
                 );
 
@@ -2676,7 +2689,7 @@ describe('WalletConfiguration', () => {
             it('selects nothing when the wallet was deleted', async () => {
                 const { SettingsStore, navigation } = await open(
                     [HOME, WORK],
-                    { node: OLD, index: 0, active: false, saved: true },
+                    { node: OLD, index: 0, active: false },
                     1
                 );
 
@@ -2701,17 +2714,14 @@ describe('WalletConfiguration', () => {
 describe('WalletConfiguration saved lndhub account QR', () => {
     // The account QR holds the login and the password
     it('marks the account address sensitive for the copy button', async () => {
-        await renderView(
-            {
-                implementation: 'lndhub',
-                lndhubUrl: 'https://lndhub.example.com',
-                existingAccount: true,
-                username: 'alice',
-                password: 'secret',
-                certVerification: true
-            },
-            { saved: true }
-        );
+        await renderView({
+            implementation: 'lndhub',
+            lndhubUrl: 'https://lndhub.example.com',
+            existingAccount: true,
+            username: 'alice',
+            password: 'secret',
+            certVerification: true
+        });
 
         const qrCodes = screen.container.queryAll(
             (n: any) => n.type === 'CollapsedQR'
@@ -2721,5 +2731,359 @@ describe('WalletConfiguration saved lndhub account QR', () => {
             value: 'lndhub://alice:secret@https://lndhub.example.com',
             sensitive: true
         });
+    });
+});
+
+describe('WalletConfiguration saved state', () => {
+    const NICKNAME = 'Home';
+    const LNDHUB_NODE = {
+        implementation: 'lndhub',
+        nickname: NICKNAME,
+        lndhubUrl: 'https://lndhub.example.com',
+        existingAccount: true,
+        username: 'alice',
+        password: 'secret',
+        certVerification: true
+    };
+    const CLN_NODE = {
+        implementation: 'cln-rest',
+        nickname: NICKNAME,
+        host: 'https://cln.example.com',
+        port: '3010',
+        rune: 'rune',
+        certVerification: true
+    };
+    const LNC_NODE = {
+        implementation: 'lightning-node-connect',
+        nickname: NICKNAME,
+        pairingPhrase:
+            'cherry truth mask employ box silver mass bunker fiscal vote',
+        mailboxServer: 'custom-defined',
+        customMailboxServer: 'lnc.example.com:443'
+    };
+    const NWC_NODE = {
+        implementation: 'nostr-wallet-connect',
+        nickname: NICKNAME,
+        nostrWalletConnectUrl: 'nostr+walletconnect://abc'
+    };
+
+    const button = (name: string) =>
+        screen.queryByRole('button', {
+            name: `views.Settings.WalletConfiguration.${name}`
+        });
+
+    const expectSaved = () => {
+        expect(button('deleteWallet')).toBeOnTheScreen();
+        expect(button('duplicateWallet')).toBeOnTheScreen();
+        expect(button('setWalletActive')).toBeOnTheScreen();
+        expect(button('saveWallet')).not.toBeOnTheScreen();
+    };
+
+    const expectUnsaved = () => {
+        expect(button('deleteWallet')).not.toBeOnTheScreen();
+        expect(button('duplicateWallet')).not.toBeOnTheScreen();
+        expect(button('setWalletActive')).not.toBeOnTheScreen();
+        expect(button('saveWallet')).toBeOnTheScreen();
+    };
+
+    const ofType = (type: string) =>
+        screen.container.queryAll((n) => n.type === type);
+
+    const toggle = (index: number) =>
+        act(async () => ofType('Switch')[index].props.onValueChange());
+
+    beforeEach(() => {
+        (Clipboard.getString as jest.Mock).mockReset().mockResolvedValue('');
+        (Storage.getItem as jest.Mock).mockReset().mockResolvedValue(null);
+    });
+
+    it.each([
+        ['nickname', { ...LND_NODE, nickname: NICKNAME }, NICKNAME],
+        ['host', LND_NODE, LND_NODE.host],
+        ['port', LND_NODE, LND_NODE.port],
+        ['macaroon', LND_NODE, LND_NODE.macaroonHex],
+        ['rune', CLN_NODE, CLN_NODE.rune],
+        ['lndhub URL', LNDHUB_NODE, LNDHUB_NODE.lndhubUrl],
+        ['username', LNDHUB_NODE, LNDHUB_NODE.username],
+        ['password', LNDHUB_NODE, LNDHUB_NODE.password],
+        ['pairing phrase', LNC_NODE, LNC_NODE.pairingPhrase],
+        ['mailbox server', LNC_NODE, LNC_NODE.customMailboxServer],
+        ['NWC URL', NWC_NODE, NWC_NODE.nostrWalletConnectUrl]
+    ])(
+        'shows the actions again when the %s is typed back',
+        async (_field, node: any, value) => {
+            await renderView(node);
+            expectSaved();
+
+            const edited = value.slice(0, -1);
+            await fireEvent.changeText(screen.getByDisplayValue(value), edited);
+            expectUnsaved();
+
+            await fireEvent.changeText(screen.getByDisplayValue(edited), value);
+            expectSaved();
+        }
+    );
+
+    it.each([
+        ['Use Tor', LND_NODE, 0],
+        ['Certificate Verification', LND_NODE, 1],
+        ['Existing Account', LNDHUB_NODE, 0]
+    ])(
+        'shows the actions again when %s is switched back',
+        async (_name, node: any, index) => {
+            await renderView(node);
+            expectSaved();
+
+            await toggle(index);
+            expectUnsaved();
+
+            await toggle(index);
+            expectSaved();
+        }
+    );
+
+    it('hides the lndhub account QR only while the form is edited', async () => {
+        await renderView(LNDHUB_NODE);
+        expect(ofType('CollapsedQR')).toHaveLength(1);
+
+        await editNickname();
+        expect(ofType('CollapsedQR')).toHaveLength(0);
+
+        await editNickname(NICKNAME);
+        expect(ofType('CollapsedQR')).toHaveLength(1);
+    });
+
+    it('opens a config with unset fields as saved', async () => {
+        await renderView({
+            host: LND_NODE.host,
+            macaroonHex: LND_NODE.macaroonHex
+        });
+        expectSaved();
+
+        // An unset nickname is cleared to ''
+        await editNickname();
+        await editNickname('');
+        expectSaved();
+    });
+
+    it('does not count the loaded LNC keys as an edit', async () => {
+        (Storage.getItem as jest.Mock).mockResolvedValue(
+            JSON.stringify({ localKey: 'local', remoteKey: 'remote' })
+        );
+        await renderView(LNC_NODE);
+
+        expect(screen.getByDisplayValue('local')).toBeOnTheScreen();
+        expectSaved();
+    });
+
+    it.each([
+        ['a duplicated wallet', { newEntry: true, index: 2 }],
+        ['a scanned connection', { newEntry: true, index: undefined }],
+        ['a node passed without an index', { index: undefined }]
+    ])('never shows %s as saved', async (_name, params) => {
+        await renderView({ ...LND_NODE, nickname: NICKNAME }, { params });
+        expectUnsaved();
+
+        await editNickname();
+        await editNickname(NICKNAME);
+        expectUnsaved();
+    });
+
+    it('goes by the values of a clipboard import', async () => {
+        const importString = async (value: string) => {
+            (Clipboard.getString as jest.Mock).mockResolvedValue(value);
+            await renderView(
+                { ...LND_NODE, macaroonHex: '0201036c6e64', rune: '' },
+                { clipboard: true }
+            );
+            await pressButton('views.Settings.AddEditNode.import');
+        };
+
+        await importString(LNDCONNECT_IMPORT);
+        expectUnsaved();
+
+        await screen.unmount();
+        await importString(
+            'lndconnect://node.example.com:8080?macaroon=AgEDbG5k'
+        );
+        expectSaved();
+    });
+
+    it('offers Save after an account was created on a stored wallet', async () => {
+        const node = { ...LNDHUB_NODE, existingAccount: false };
+        await render(
+            <WalletConfiguration
+                {...({
+                    navigation: {},
+                    route: { params: { node, index: 1 } },
+                    SettingsStore: {
+                        settings: { selectedNode: 0, nodes: [{}, node] },
+                        createAccount: () =>
+                            Promise.resolve({ login: 'bob', password: 'new' })
+                    }
+                } as any)}
+            />
+        );
+        expectSaved();
+
+        await pressButton('views.Settings.AddEditNode.createLndhub');
+
+        expect(screen.getByDisplayValue('bob')).toBeOnTheScreen();
+        expectUnsaved();
+    });
+
+    it('writes no field that is not compared', async () => {
+        const { updateSettings } = await renderView(LND_NODE);
+        await editNickname();
+        await save();
+
+        expect(Object.keys(savedNode(updateSettings)).sort()).toEqual(
+            [...WALLET_FORM_FIELDS].sort()
+        );
+    });
+
+    describe('wallet picture', () => {
+        const PHOTO = 'preset://a';
+
+        // `returnWith` is what SetWalletPicture does: popTo with the photo
+        // as the only param
+        const open = async () => {
+            const node = { ...LND_NODE, nickname: NICKNAME, photo: PHOTO };
+            const props: any = {
+                navigation: { navigate: jest.fn() },
+                SettingsStore: {
+                    settings: { selectedNode: 0, nodes: [{}, node] }
+                }
+            };
+            const params: any = { node, index: 1 };
+            const view = await render(
+                <WalletConfiguration {...props} route={{ params }} />
+            );
+            const rerender = (nextParams: any) =>
+                act(async () =>
+                    view.rerender(
+                        <WalletConfiguration
+                            {...props}
+                            route={{ params: nextParams }}
+                        />
+                    )
+                );
+            return {
+                node,
+                removePhoto: () => fireEvent.press(ofType('Image')[0]),
+                returnWith: (photo: string) => rerender({ photo }),
+                reopen: () => rerender({ ...params })
+            };
+        };
+
+        it('shows the actions again when the same picture is picked', async () => {
+            const { removePhoto, returnWith } = await open();
+            expectSaved();
+
+            await removePhoto();
+            expect(ofType('Image')).toHaveLength(0);
+            expectUnsaved();
+
+            await returnWith('preset://b');
+            expectUnsaved();
+
+            await returnWith(PHOTO);
+            expect(ofType('Image')).toHaveLength(1);
+            expectSaved();
+        });
+
+        it('keeps the picture removed and the edits when none is picked', async () => {
+            const { removePhoto, returnWith } = await open();
+            await removePhoto();
+            await editNickname();
+
+            await returnWith('');
+
+            expect(ofType('Image')).toHaveLength(0);
+            expect(screen.getByDisplayValue('Edited')).toBeOnTheScreen();
+            expectUnsaved();
+        });
+
+        it('does not take a picture kept over new props for the stored one', async () => {
+            const { returnWith, reopen } = await open();
+            await returnWith('preset://b');
+
+            await reopen();
+
+            expectUnsaved();
+        });
+
+        it('does not change the stored config before Save', async () => {
+            const { node, removePhoto } = await open();
+            await removePhoto();
+
+            expect(node.photo).toBe(PHOTO);
+        });
+    });
+
+    it('compares with the written config after a save', async () => {
+        const { updateSettings, navigation } = await renderView({
+            ...LND_NODE,
+            nickname: NICKNAME
+        });
+        await editNickname();
+        await save();
+        expect(savedNode(updateSettings).nickname).toBe('Edited');
+
+        // goBack is mocked, so the screen stays
+        expect(navigation.goBack).toHaveBeenCalledTimes(1);
+        expectSaved();
+
+        await editNickname(NICKNAME);
+        expectUnsaved();
+    });
+
+    it('keeps an edit made while the save runs unsaved', async () => {
+        const { updateSettings } = await renderView(LND_NODE);
+        let finish: () => void = () => {};
+        updateSettings.mockImplementationOnce((update: any) => {
+            const settings = update({ nodes: [{}, LND_NODE] });
+            return new Promise((resolve) => {
+                finish = () => resolve(settings);
+            });
+        });
+        await editNickname();
+        await act(async () => {
+            save();
+        });
+        await editNickname('Edited again');
+        await act(async () => finish());
+
+        expectUnsaved();
+    });
+
+    it('does not add a created LDK Node wallet a second time', async () => {
+        (createLdkNodeWallet as jest.Mock).mockResolvedValueOnce({
+            mnemonic: 'abandon'
+        });
+        await render(
+            <WalletConfiguration
+                {...({
+                    navigation: { popTo: jest.fn() },
+                    route: {
+                        params: {
+                            node: { implementation: 'ldk-node' },
+                            newEntry: true,
+                            index: 1
+                        }
+                    },
+                    SettingsStore: {
+                        settings: { selectedNode: 0, nodes: [{}] },
+                        updateSettings: jest.fn((update: any) =>
+                            Promise.resolve(update({ nodes: [{}] }))
+                        ),
+                        setConnectingStatus: jest.fn()
+                    }
+                } as any)}
+            />
+        );
+        await pressButton('views.Settings.NodeConfiguration.createWallet');
+
+        expect(button('saveWallet')).toBeDisabled();
     });
 });
