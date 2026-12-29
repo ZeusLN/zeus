@@ -14,13 +14,17 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { ChannelsHeader } from '../../components/Channels/ChannelsHeader';
 import { ChannelItem } from '../../components/Channels/ChannelItem';
+import GlassChannelsTabBar from '../../components/Channels/GlassChannelsTabBar';
 import { PeerItem } from '../../components/Channels/PeerItem';
 import ChannelsFilter from '../../components/Channels/ChannelsFilter';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import WalletHeader from '../../components/WalletHeader';
 import { Spacer } from '../../components/layout/Spacer';
 // nav
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+    BottomTabBarProps,
+    createBottomTabNavigator
+} from '@react-navigation/bottom-tabs';
 import {
     DefaultTheme,
     NavigationContainer,
@@ -36,8 +40,6 @@ import LSPStore from '../../stores/LSPStore';
 import NodeInfoStore from '../../stores/NodeInfoStore';
 import SpliceStore from '../../stores/SpliceStore';
 
-import { LiquidGlassView } from '@callstack/liquid-glass';
-
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import {
@@ -45,10 +47,7 @@ import {
     getRenewalInfo
 } from '../../utils/LeaseUtils';
 import { themeColor } from '../../utils/ThemeUtils';
-import {
-    getLiquidGlassColorScheme,
-    isGlassEffectEnabled
-} from '../../utils/LiquidGlassUtils';
+import { isGlassEffectEnabled } from '../../utils/LiquidGlassUtils';
 
 import Channel from '../../models/Channel';
 import { Status } from '../../models/Status';
@@ -423,6 +422,10 @@ export default class ChannelsPane extends React.PureComponent<
         const isChannelsView =
             ChannelsStore?.channelsView === ChannelsView.Channels;
 
+        const renderGlassTabBar = (tabBarProps: BottomTabBarProps) => (
+            <GlassChannelsTabBar {...tabBarProps} visible={isChannelsView} />
+        );
+
         const getTabScreenOptions = ({ route }: { route: any }) => {
             let label: string;
             if (route.name === PENDING_TAB_ROUTE) {
@@ -433,59 +436,25 @@ export default class ChannelsPane extends React.PureComponent<
                 label = openChannelsTabLabel;
             }
             return {
+                title: label,
                 headerShown: false,
                 tabBarActiveTintColor: themeColor('text'),
                 tabBarInactiveTintColor: 'gray',
                 tabBarShowLabel: true,
-                ...(glass
-                    ? {
-                          // The glass effect stops drawing once the hidden
-                          // container (opacity 0) is shown again, so mount a
-                          // fresh glass view each time Channels is shown.
-                          tabBarBackground: () =>
-                              isChannelsView ? (
-                                  <LiquidGlassView
-                                      style={{ flex: 1, borderRadius: 25 }}
-                                      effect="regular"
-                                      colorScheme={getLiquidGlassColorScheme()}
-                                  />
-                              ) : null,
-                          tabBarStyle: {
-                              backgroundColor: 'transparent',
-                              borderTopWidth: 0,
-                              // match the native tab bar platter's margins
-                              marginHorizontal: 21,
-                              marginBottom: 0,
-                              height: 50,
-                              borderRadius: 25,
-                              // override the safe-area padding the tab bar
-                              // bakes in; this bar isn't at the screen edge
-                              paddingTop: 0,
-                              paddingBottom: 0
-                          },
-                          tabBarActiveBackgroundColor: themeColor('secondary'),
-                          // the active background fills the item as a
-                          // square; margin + radius + clip make a capsule
-                          tabBarItemStyle: {
-                              margin: 5,
-                              borderRadius: 20,
-                              overflow: 'hidden' as const
-                          }
-                      }
-                    : {
-                          tabBarStyle: {
-                              backgroundColor: 'transparent',
-                              elevation: 0,
-                              borderTopWidth: 0.2,
-                              borderTopColor: themeColor('secondaryText'),
-                              paddingTop: 10,
-                              paddingBottom: 10,
-                              height: 70
-                          },
-                          tabBarItemStyle: {
-                              justifyContent: 'center' as const
-                          }
-                      }),
+                ...(!glass && {
+                    tabBarStyle: {
+                        backgroundColor: 'transparent',
+                        elevation: 0,
+                        borderTopWidth: 0.2,
+                        borderTopColor: themeColor('secondaryText'),
+                        paddingTop: 10,
+                        paddingBottom: 10,
+                        height: 70
+                    },
+                    tabBarItemStyle: {
+                        justifyContent: 'center' as const
+                    }
+                }),
                 tabBarIconStyle: {
                     display: 'none' as const
                 },
@@ -495,30 +464,19 @@ export default class ChannelsPane extends React.PureComponent<
                 }: {
                     focused: boolean;
                     color: string;
-                }) => {
-                    const labelText = (
-                        <Text
-                            style={{
-                                fontSize: 16,
-                                fontFamily: focused
-                                    ? 'Roboto-Medium'
-                                    : 'Roboto-Regular',
-                                color
-                            }}
-                        >
-                            {label}
-                        </Text>
-                    );
-                    // the item's pressable is top-aligned internally;
-                    // stretch and center the label within it
-                    return glass ? (
-                        <View style={{ flex: 1, justifyContent: 'center' }}>
-                            {labelText}
-                        </View>
-                    ) : (
-                        labelText
-                    );
-                },
+                }) => (
+                    <Text
+                        style={{
+                            fontSize: 16,
+                            fontFamily: focused
+                                ? 'Roboto-Medium'
+                                : 'Roboto-Regular',
+                            color
+                        }}
+                    >
+                        {label}
+                    </Text>
+                ),
                 animation: 'shift' as const
             };
         };
@@ -555,6 +513,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
@@ -602,6 +565,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
@@ -638,6 +606,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
