@@ -316,6 +316,29 @@ describe('OnchainFeePicker presets', () => {
         expect(
             screen.container.queryAll((n) => n.type === 'LoadingIndicator')
         ).toHaveLength(1);
+        // Summary keeps a sized placeholder instead of unmounting while
+        // expanded during loading so card height does not drop to 0.
+        let slots = screen.container.queryAll(
+            (n) => typeof n.props.pointerEvents === 'string'
+        );
+        expect(slots).toHaveLength(2);
+        expect(
+            slots[0].queryAll((n) => n.props?.style?.height === 30)
+        ).toHaveLength(1);
+
+        // Collapsing while still loading keeps a sized body placeholder
+        // while returning the spinner to the summary.
+        await fireEvent.press(toggle()!);
+        expect(
+            screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(1);
+        slots = screen.container.queryAll(
+            (n) => typeof n.props.pointerEvents === 'string'
+        );
+        expect(slots).toHaveLength(2);
+        expect(
+            slots[1].queryAll((n) => n.props?.style?.height === 40)
+        ).toHaveLength(1);
     });
 });
 

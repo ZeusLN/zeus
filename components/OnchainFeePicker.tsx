@@ -181,7 +181,13 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     );
 
     const summary = () => {
-        if (loading) return expanded ? null : <LoadingIndicator size={30} />;
+        if (loading) {
+            return expanded ? (
+                <View style={styles.summaryLoadingPlaceholder} />
+            ) : (
+                <LoadingIndicator size={30} />
+            );
+        }
         if (!fee || !isPlausibleSatPerVbyte(fee)) {
             return (
                 <Text style={{ ...styles.text, color: themeColor('warning') }}>
@@ -232,7 +238,9 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 ) : loading ? (
                     expanded ? (
                         <LoadingIndicator />
-                    ) : null
+                    ) : (
+                        <View style={styles.bodyLoadingPlaceholder} />
+                    )
                 ) : (
                     <>
                         {error ? (
@@ -303,6 +311,12 @@ const styles = StyleSheet.create({
     },
     body: {
         paddingTop: 15
+    },
+    summaryLoadingPlaceholder: {
+        height: 30
+    },
+    bodyLoadingPlaceholder: {
+        height: 40
     },
     summaryRow: {
         flexDirection: 'row',
