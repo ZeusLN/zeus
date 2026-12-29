@@ -122,7 +122,8 @@ jest.mock('@rneui/themed', () => {
     };
 });
 jest.mock('../../../utils/ThemeUtils', () => ({
-    themeColor: jest.fn(() => '#000')
+    themeColor: jest.fn(() => '#000'),
+    themeColorFor: jest.fn(() => '#000')
 }));
 jest.mock('../../../utils/LocaleUtils', () => ({
     localeString: jest.fn((key: string, subs?: Record<string, any>) =>
@@ -875,6 +876,7 @@ describe('AddOrEditNWCConnection payment source', () => {
         await typeName('My app');
         await press(NEXT);
         expect(screen.queryByText(TITLE)).toBeNull();
+        expect(screen.getByText(`${NWC}.availableBalance`)).toBeTruthy();
         await press('pick:10,000 general.sats');
         await press(NEXT);
         expect(screen.queryByLabelText(/paymentSource/)).toBeNull();
@@ -888,10 +890,18 @@ describe('AddOrEditNWCConnection payment source', () => {
         expect(screen.queryByText(TITLE)).toBeNull();
         await press(NEXT);
         expect(screen.getByText(TITLE)).toBeTruthy();
-        expect(screen.getByText('500,000 general.sats')).toBeTruthy();
+        // both balances show before choosing, and only there
+        const tile = (source: string, sats: string) =>
+            screen.getByRole('radio', {
+                name: `general.${source}, ${sats} general.sats`
+            }).props.accessibilityState.checked;
+        expect(tile('lightning', '500,000')).toBe(true);
+        expect(tile('cashu', '200,000')).toBe(false);
+        expect(screen.queryByText(`${NWC}.availableBalance`)).toBeNull();
 
         await pick('cashu');
-        expect(screen.getByText('200,000 general.sats')).toBeTruthy();
+        expect(tile('lightning', '500,000')).toBe(false);
+        expect(tile('cashu', '200,000')).toBe(true);
         await press('pick:10,000 general.sats');
         await press(NEXT);
         // the summary row opens the budget step again

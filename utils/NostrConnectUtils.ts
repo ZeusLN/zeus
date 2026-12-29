@@ -14,6 +14,7 @@ import {
 
 import {
     BudgetRenewalType,
+    ConnectionPaymentSourceType,
     PermissionType,
     TimeUnit,
     ConnectionActivity,
@@ -315,6 +316,12 @@ export default class NostrConnectUtils {
                 )
             }
         ];
+    }
+
+    static getPaymentSourceTitle(source?: ConnectionPaymentSourceType): string {
+        return source === 'cashu'
+            ? localeString('general.cashu')
+            : localeString('general.lightning');
     }
 
     static getBudgetRenewalOptions(): BudgetRenewalOption[] {

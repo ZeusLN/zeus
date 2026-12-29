@@ -92,6 +92,9 @@ jest.mock('../../../utils/NostrConnectUtils', () => ({
                 `detail:${key}:${hasBudget ? 'budget' : 'none'}`
         ),
         getPermissionShortDescription: jest.fn(() => ''),
+        getPaymentSourceTitle: jest.fn(
+            (source?: string) => `general.${source || 'lightning'}`
+        ),
         getBudgetRenewalOptions: jest.fn(() => [
             { key: 'never', title: 'never' },
             { key: 'monthly', title: 'renewal:monthly' }

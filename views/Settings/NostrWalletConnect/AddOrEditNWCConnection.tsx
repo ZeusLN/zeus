@@ -241,13 +241,11 @@ export default class AddOrEditNWCConnection extends React.Component<
         });
     };
 
+    getBalanceSats = (source: ConnectionPaymentSourceType): number =>
+        Math.max(0, this.props.NostrWalletConnectStore.getMaxBudget(source));
+
     get maxBudgetSats(): number {
-        return Math.max(
-            0,
-            this.props.NostrWalletConnectStore.getMaxBudget(
-                this.state.form.paymentSource
-            )
-        );
+        return this.getBalanceSats(this.state.form.paymentSource);
     }
 
     // The budget the connection is saved with may be kept above the balance,
@@ -573,6 +571,7 @@ export default class AddOrEditNWCConnection extends React.Component<
         this.showPaymentSource && (
             <PaymentSourceSection
                 selected={this.state.form.paymentSource}
+                getBalanceSats={this.getBalanceSats}
                 disabled={this.state.saving}
                 onSelect={this.selectPaymentSource}
             />
@@ -592,6 +591,8 @@ export default class AddOrEditNWCConnection extends React.Component<
                 form={form}
                 input={budgetInput}
                 maxBudgetSats={this.maxBudgetSats}
+                // the payment source tiles above show it already
+                showBalance={!this.showPaymentSource}
                 spentSats={
                     originalConnection
                         ? keepsPeriod

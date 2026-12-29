@@ -38,7 +38,6 @@ import ClockIcon from '../../../assets/images/SVG/Clock.svg';
 
 import BudgetDonut from './BudgetDonut';
 import PermissionChips from './PermissionChips';
-import { paymentSourceTitle } from './form/PaymentSourceSection';
 
 interface NWCConnectionDetailsProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -497,7 +496,7 @@ export default class NWCConnectionDetails extends React.Component<
                                             keyValue={localeString(
                                                 'views.Settings.NostrWalletConnect.paymentSource'
                                             )}
-                                            value={paymentSourceTitle(
+                                            value={NostrConnectUtils.getPaymentSourceTitle(
                                                 connection.paymentSource
                                             )}
                                         />

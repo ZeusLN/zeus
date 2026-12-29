@@ -73,6 +73,7 @@ interface BudgetSectionProps {
     form: NWCConnectionForm;
     input: BudgetInput;
     maxBudgetSats: number;
+    showBalance: boolean;
     // what the connection has spent this period, when editing
     spentSats?: number;
     // the budget the edited connection is saved with: it can be kept even
@@ -93,6 +94,7 @@ export default function BudgetSection(props: BudgetSectionProps) {
         form,
         input,
         maxBudgetSats,
+        showBalance,
         spentSats,
         originalBudgetSats,
         periodStart,
@@ -233,14 +235,16 @@ export default function BudgetSection(props: BudgetSectionProps) {
                             })}
                         </View>
                         <View style={styles.hint}>
-                            <View style={styles.balanceRow}>
-                                <Body small color="secondaryText">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.availableBalance'
-                                    )}
-                                </Body>
-                                <Body small>{sats(maxBudgetSats)}</Body>
-                            </View>
+                            {showBalance && (
+                                <View style={styles.balanceRow}>
+                                    <Body small color="secondaryText">
+                                        {localeString(
+                                            'views.Settings.NostrWalletConnect.availableBalance'
+                                        )}
+                                    </Body>
+                                    <Body small>{sats(maxBudgetSats)}</Body>
+                                </View>
+                            )}
                             {isEditing && form.budgetSats > 0 && (
                                 <Body small color="secondaryText">
                                     {localeString(

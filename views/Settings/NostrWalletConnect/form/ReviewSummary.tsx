@@ -18,7 +18,6 @@ import {
 import { PermissionType } from '../../../../models/NWCConnection';
 
 import { FormSection, InfoNote } from './FormParts';
-import { paymentSourceTitle } from './PaymentSourceSection';
 
 const permissionsSummary = (form: NWCConnectionForm): string => {
     const preset = NostrConnectUtils.getPermissionTypes().find(
@@ -124,7 +123,9 @@ export default function ReviewSummary({
                         label={localeString(
                             'views.Settings.NostrWalletConnect.paymentSource'
                         )}
-                        value={paymentSourceTitle(form.paymentSource)}
+                        value={NostrConnectUtils.getPaymentSourceTitle(
+                            form.paymentSource
+                        )}
                         disabled={disabled}
                         onPress={() => onEditStep('budget')}
                     />
