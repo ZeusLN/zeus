@@ -397,4 +397,89 @@ describe('CreateNWCLightningAddress connection permission check', () => {
         expect(store.testNWCConnectionString).toHaveBeenCalledTimes(2);
         expect(await screen.findByText(TEST_SUCCESS)).toBeTruthy();
     });
+
+    it.each([
+        ['create', {}, CREATE_TITLE, 'createNWC' as const],
+        [
+            'change connection',
+            { updateConnection: true },
+            CHANGE_TITLE,
+            'update' as const
+        ],
+        ['switch to NWC', { switchTo: true }, SWITCH_TITLE, 'update' as const]
+    ])(
+        'guards %s against double-press, allows retry after failure, and blocks replay after success',
+        async (
+            _label: string,
+            params: any,
+            buttonTitle: string,
+            method: 'createNWC' | 'update'
+        ) => {
+            jest.spyOn(console, 'error').mockImplementation(() => {});
+            mockGetInfo.mockResolvedValue({
+                methods: ['get_info', 'make_invoice']
+            });
+            let rejectSave: (err: Error) => void = () => {};
+            const store = makeStore();
+            store[method]
+                .mockImplementationOnce(
+                    () =>
+                        new Promise((_, reject) => {
+                            rejectSave = reject;
+                        })
+                )
+                .mockResolvedValueOnce({ success: false })
+                .mockResolvedValueOnce({ success: true });
+            const navigation = makeNavigation();
+
+            await renderView(store, params, navigation);
+            await press(TEST_TITLE);
+            expect(
+                await screen.findByRole('button', { name: buttonTitle })
+            ).toBeTruthy();
+
+            let firstPress: Promise<void> | undefined;
+            let secondPress: Promise<void> | undefined;
+            await act(async () => {
+                firstPress = latestButtonOnPress!();
+                secondPress = latestButtonOnPress!();
+            });
+            expect(store[method]).toHaveBeenCalledTimes(1);
+
+            // pressing again while the save request is still in flight is ignored
+            await act(async () => {
+                await latestButtonOnPress!();
+            });
+            expect(store[method]).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                rejectSave(new Error('save failed'));
+                await Promise.all([firstPress, secondPress]);
+                await new Promise((resolve) => setImmediate(resolve));
+            });
+
+            // after a rejection settles, the guard is released for retry
+            await press(buttonTitle);
+            await act(async () => {
+                await new Promise((resolve) => setImmediate(resolve));
+            });
+            expect(store[method]).toHaveBeenCalledTimes(2);
+            expect(navigation.popTo).not.toHaveBeenCalled();
+
+            // after { success: false }, the guard is also released for retry
+            await press(buttonTitle);
+            await waitFor(() =>
+                expect(navigation.popTo).toHaveBeenCalledWith(
+                    'LightningAddress'
+                )
+            );
+            expect(store[method]).toHaveBeenCalledTimes(3);
+
+            // once saved, another press does not send a duplicate request
+            await act(async () => {
+                await latestButtonOnPress!();
+            });
+            expect(store[method]).toHaveBeenCalledTimes(3);
+        }
+    );
 });

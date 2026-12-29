@@ -56,7 +56,7 @@ export default class CreateNWCLightningAddress extends React.Component<
     focusListener: any = null;
     leaveOnFocus = false;
     private unmounted = false;
-    private testing = false;
+    private submitting = false;
 
     state = {
         nwcConnectionString: '',
@@ -296,9 +296,9 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                   )
                                         }
                                         onPress={async () => {
+                                            if (this.submitting) return;
+                                            this.submitting = true;
                                             if (!tested) {
-                                                if (this.testing) return;
-                                                this.testing = true;
                                                 try {
                                                     if (
                                                         !(await this.checkScope(
@@ -327,13 +327,14 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                         );
                                                     }
                                                 } finally {
-                                                    this.testing = false;
+                                                    this.submitting = false;
                                                 }
                                             } else {
                                                 if (
                                                     switchTo ||
                                                     updateConnection
                                                 ) {
+                                                    let saved = false;
                                                     this.setState({
                                                         loading: true
                                                     });
@@ -346,20 +347,30 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                                 address_type:
                                                                     'nwc'
                                                             });
-                                                        if (
-                                                            response.success &&
-                                                            this.onSaved()
-                                                        ) {
-                                                            return;
+                                                        if (response.success) {
+                                                            saved = true;
+                                                            if (
+                                                                this.onSaved()
+                                                            ) {
+                                                                return;
+                                                            }
                                                         }
                                                         // covered: turn the spinner off below
                                                     } catch (e) {
                                                         console.error(e);
+                                                    } finally {
+                                                        if (!saved) {
+                                                            this.submitting =
+                                                                false;
+                                                        }
                                                     }
-                                                    this.setState({
-                                                        loading: false
-                                                    });
+                                                    if (!this.unmounted) {
+                                                        this.setState({
+                                                            loading: false
+                                                        });
+                                                    }
                                                 } else {
+                                                    let saved = false;
                                                     createNWC(
                                                         nwcConnectionString
                                                     )
@@ -367,6 +378,7 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                             if (
                                                                 response.success
                                                             ) {
+                                                                saved = true;
                                                                 this.onSaved();
                                                             }
                                                         })
@@ -375,7 +387,13 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                                 'Error creating NWC Lightning address',
                                                                 e
                                                             )
-                                                        );
+                                                        )
+                                                        .finally(() => {
+                                                            if (!saved) {
+                                                                this.submitting =
+                                                                    false;
+                                                            }
+                                                        });
                                                 }
                                             }
                                         }}
