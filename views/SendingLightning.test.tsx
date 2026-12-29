@@ -1408,3 +1408,125 @@ describe('SendingLightning note', () => {
         errorSpy.mockRestore();
     });
 });
+
+describe('SendingLightning troubleshooting and routing hints', () => {
+    const TROUBLESHOOTING = 'views.Settings.EmbeddedNode.Troubleshooting.title';
+    const ROUTING_HINT = 'views.SendingLightning.resetRoutingProfileHint';
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('offers Troubleshooting when a local wallet payment is in transit', async () => {
+        jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(true);
+        const navigation = {
+            goBack: jest.fn(),
+            popTo: jest.fn(),
+            navigate: jest.fn(),
+            addListener: jest.fn(() => jest.fn())
+        };
+        await render(
+            <SendingLightning
+                {...({
+                    navigation,
+                    route: {
+                        key: 'SendingLightning',
+                        name: 'SendingLightning'
+                    },
+                    TransactionsStore: {
+                        loading: false,
+                        error: false,
+                        error_msg: null,
+                        payment_hash: null,
+                        payment_preimage: null,
+                        payment_fee: null,
+                        payment_error: null,
+                        noteKey: null,
+                        paymentDuration: null,
+                        status: 'IN_FLIGHT'
+                    },
+                    ContactStore: { contacts: [] },
+                    LnurlPayStore: {},
+                    NodeInfoStore: { nodeInfo: {} }
+                } as any)}
+            />
+        );
+
+        expect(
+            screen.queryByRole('button', { name: TRY_AGAIN })
+        ).not.toBeOnTheScreen();
+        await fireEvent.press(
+            screen.getByRole('button', { name: TROUBLESHOOTING })
+        );
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'EmbeddedNodeTroubleshooting'
+        );
+    });
+
+    it('offers Troubleshooting when local wallet payment outcome is unverified', async () => {
+        jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(true);
+        await renderView({
+            status: 'IN_FLIGHT',
+            paymentOutcomeUnverified: true
+        });
+
+        expect(
+            screen.getByRole('button', { name: TROUBLESHOOTING })
+        ).toBeOnTheScreen();
+    });
+
+    it('does not offer Troubleshooting on a succeeded local wallet payment', async () => {
+        jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(true);
+        await renderView({
+            status: 'SUCCEEDED',
+            payment_route: {},
+            payment_preimage: 'aa'.repeat(32)
+        });
+
+        expect(
+            screen.queryByRole('button', { name: TROUBLESHOOTING })
+        ).not.toBeOnTheScreen();
+    });
+
+    it('does not offer Troubleshooting on a remote wallet in-transit payment', async () => {
+        jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(false);
+        await renderView({ status: 'IN_FLIGHT' });
+
+        expect(
+            screen.queryByRole('button', { name: TROUBLESHOOTING })
+        ).not.toBeOnTheScreen();
+    });
+
+    it.each([
+        'FAILURE_REASON_NO_ROUTE',
+        'error.failureReasonNoRoute',
+        'FAILURE_REASON_TIMEOUT',
+        'error.failureReasonTimeout'
+    ])(
+        'shows the routing profile hint on embedded LND for %s',
+        async (payment_error) => {
+            jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(true);
+            jest.spyOn(BackendUtils, 'isLNDBased').mockReturnValue(true);
+            await renderView({ error: true, payment_error });
+
+            expect(screen.getByText(ROUTING_HINT)).toBeOnTheScreen();
+        }
+    );
+
+    it('hides the routing profile hint on LDK Node and non-routing errors', async () => {
+        jest.spyOn(BackendUtils, 'isLocalWallet').mockReturnValue(true);
+        jest.spyOn(BackendUtils, 'isLNDBased').mockReturnValue(false);
+        await renderView({
+            error: true,
+            payment_error: 'FAILURE_REASON_NO_ROUTE'
+        });
+        expect(screen.queryByText(ROUTING_HINT)).not.toBeOnTheScreen();
+
+        jest.spyOn(BackendUtils, 'isLNDBased').mockReturnValue(true);
+        await renderView({
+            error: true,
+            payment_error: 'FAILURE_REASON_INCORRECT_PAYMENT_DETAILS'
+        });
+        expect(screen.queryByText(ROUTING_HINT)).not.toBeOnTheScreen();
+    });
+});

@@ -1006,6 +1006,7 @@
     "views.SendingLightning.goToWallet": "Go to Wallet",
     "views.Sending.goToSwap": "Go to swap",
     "views.SendingLightning.lowFeeLimitMessage": "This payment may have failed due to a low fee limit. Try again with a higher fee limit",
+    "views.SendingLightning.resetRoutingProfileHint": "If this keeps happening across different payments, try resetting your payment routing profile in Troubleshooting.",
     "views.SendingLightning.tryAgain": "Try Again",
     "views.SendingLightning.checkingPayment": "Checking payment with your node",
     "views.SendingLightning.paymentNotCompleted": "Payment not completed",
