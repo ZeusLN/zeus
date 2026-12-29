@@ -5,6 +5,7 @@ import FeeUtils, {
     reverseClaimMinerFee,
     sanitizeFeeRateInput,
     sanitizeRecommendedFees,
+    satPerKwuToSatPerVbyte,
     satPerVbyteToSatPerKwu,
     MAX_REVERSE_CLAIM_FEE,
     MAX_SAT_PER_VBYTE,
@@ -298,6 +299,8 @@ describe('FeeUtils', () => {
 
         it('keeps the fractional part of larger rates', () => {
             expect(satPerVbyteToSatPerKwu('2.9')).toEqual(725);
+            expect(satPerVbyteToSatPerKwu('2.01')).toEqual(503);
+            expect(satPerVbyteToSatPerKwu(2.01)).toEqual(503);
             expect(satPerVbyteToSatPerKwu(10.01)).toEqual(2503);
         });
 
@@ -327,6 +330,16 @@ describe('FeeUtils', () => {
 
         it('does not impose an upper bound on an explicit rate', () => {
             expect(satPerVbyteToSatPerKwu('5000')).toEqual(1250000);
+        });
+    });
+
+    describe('satPerKwuToSatPerVbyte', () => {
+        it('formats whole and fractional sat/vB rates cleanly', () => {
+            expect(satPerKwuToSatPerVbyte(26)).toEqual('0.104');
+            expect(satPerKwuToSatPerVbyte(25)).toEqual('0.1');
+            expect(satPerKwuToSatPerVbyte(125)).toEqual('0.5');
+            expect(satPerKwuToSatPerVbyte(503)).toEqual('2.012');
+            expect(satPerKwuToSatPerVbyte(1250)).toEqual('5');
         });
     });
 

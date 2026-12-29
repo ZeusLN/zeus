@@ -1983,6 +1983,17 @@ describe('LdkNode on-chain fee rate', () => {
         );
     });
 
+    it('rounds decimal rates half-up without float drift', async () => {
+        await ldk.sendCoins({
+            addr: 'bcrt1q...',
+            amount: '1000',
+            sat_per_vbyte: '2.01'
+        });
+        expect(mockSendToOnchainAddress).toHaveBeenCalledWith(
+            expect.objectContaining({ satPerKwu: 503 })
+        );
+    });
+
     it.each([undefined, '', '0'])(
         'passes no fee rate when sat_per_vbyte is %p',
         async (sat_per_vbyte) => {

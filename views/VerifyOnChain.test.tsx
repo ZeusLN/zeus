@@ -12,7 +12,7 @@ jest.mock('../utils/BackendUtils', () => ({
     default: {
         isLNDBased: () => false,
         supportsOnchainSendMax: () => true,
-        supportsOnchainSendAutoFeeRate: () => false,
+        supportsOnchainSendAutoFeeRate: jest.fn(() => false),
         sendCoins: jest.fn()
     }
 }));
@@ -59,6 +59,8 @@ import TransactionsStore from '../stores/TransactionsStore';
 import BackendUtils from '../utils/BackendUtils';
 
 const sendCoins = BackendUtils.sendCoins as jest.Mock;
+const supportsOnchainSendAutoFeeRate =
+    BackendUtils.supportsOnchainSendAutoFeeRate as jest.Mock;
 
 const newStore = () =>
     new TransactionsStore(
@@ -79,7 +81,12 @@ const navigation = {
 };
 const focus = () => focusListeners.forEach((listener) => listener());
 
-const renderConfirm = (store: TransactionsStore, amount = 5000) =>
+const renderConfirm = (
+    store: TransactionsStore,
+    amount = 5000,
+    fee = '2',
+    implementation = 'lnd'
+) =>
     render(
         <VerifyOnChain
             {...({
@@ -89,7 +96,7 @@ const renderConfirm = (store: TransactionsStore, amount = 5000) =>
                         destination: 'bc1qrecipient',
                         amount: String(amount),
                         satAmount: amount,
-                        fee: '2',
+                        fee,
                         utxos: [],
                         account: 'default',
                         additionalOutputs: [],
@@ -98,7 +105,7 @@ const renderConfirm = (store: TransactionsStore, amount = 5000) =>
                 },
                 TransactionsStore: store,
                 SettingsStore: {
-                    implementation: 'lnd',
+                    implementation,
                     getSettings: async () => ({
                         payments: { slideToPayThreshold: 10000 }
                     })
@@ -111,6 +118,7 @@ const renderConfirm = (store: TransactionsStore, amount = 5000) =>
 describe('VerifyOnChain', () => {
     beforeEach(() => {
         sendCoins.mockReset();
+        supportsOnchainSendAutoFeeRate.mockReset().mockReturnValue(false);
         navigation.navigate.mockReset();
         focusListeners.length = 0;
         mockSwipeProps.current = null;
@@ -237,6 +245,45 @@ describe('VerifyOnChain', () => {
             expect(sendCoins).toHaveBeenCalledTimes(2);
             expect(sendCoins.mock.calls[1][0].addr).toBe('bc1qrecipient');
             expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
+        });
+    });
+
+    describe('fee rate display', () => {
+        const displayedFee = () =>
+            screen.container
+                .queryAll((n) => n.type === 'KeyValue')
+                .find((n) => n.props.keyValue === 'views.Send.feeSatsVbyte')
+                ?.props.value;
+
+        it.each([
+            ['0.102', '0.104'],
+            ['2.01', '2.012'],
+            ['0.5', '0.5'],
+            ['5.', '5']
+        ])(
+            'shows %p as %p sat/vB on LDK to match the sat/kwu conversion',
+            async (input, expected) => {
+                supportsOnchainSendAutoFeeRate.mockReturnValue(true);
+                await renderConfirm(newStore(), 5000, input, 'ldk-node');
+
+                expect(displayedFee()).toBe(expected);
+            }
+        );
+
+        it.each(['', '0', '0.001'])(
+            'shows Automatic on LDK when fee %p falls back to node estimation',
+            async (input) => {
+                supportsOnchainSendAutoFeeRate.mockReturnValue(true);
+                await renderConfirm(newStore(), 5000, input, 'ldk-node');
+
+                expect(displayedFee()).toBe('general.automatic');
+            }
+        );
+
+        it('keeps the entered fee rate on non-LDK backends', async () => {
+            await renderConfirm(newStore(), 5000, '0.102', 'lnd');
+
+            expect(displayedFee()).toBe('0.102');
         });
     });
 });

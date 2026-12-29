@@ -1,3 +1,5 @@
+import BigNumber from 'bignumber.js';
+
 /**
  * Sanity bounds for on-chain fee rates, in sat/vB.
  *
@@ -242,6 +244,20 @@ export function satPerVbyteToSatPerKwu(
     if (satPerVbyte == null || satPerVbyte === '') return NO_FEE_RATE;
     const rate = Number(satPerVbyte);
     if (!Number.isFinite(rate)) return NO_FEE_RATE;
-    const satPerKwu = Math.round(rate * SAT_PER_KWU_PER_SAT_PER_VBYTE);
+    const satPerKwu = new BigNumber(rate)
+        .times(SAT_PER_KWU_PER_SAT_PER_VBYTE)
+        .integerValue(BigNumber.ROUND_HALF_UP)
+        .toNumber();
     return satPerKwu >= 1 ? satPerKwu : NO_FEE_RATE;
+}
+
+/**
+ * Converts a whole sat/kwu rate back to its exact sat/vB string
+ * (1 sat/kwu = 0.004 sat/vB), for displaying the rate the ldk-node bridge
+ * will actually request after rounding.
+ */
+export function satPerKwuToSatPerVbyte(satPerKwu: number): string {
+    return new BigNumber(satPerKwu)
+        .dividedBy(SAT_PER_KWU_PER_SAT_PER_VBYTE)
+        .toFixed();
 }

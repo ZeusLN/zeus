@@ -16,7 +16,11 @@ import OnchainSendInFlightNotice from '../components/OnchainSendInFlightNotice';
 import Text from '../components/Text';
 
 import BackendUtils from '../utils/BackendUtils';
-import { NO_FEE_RATE, satPerVbyteToSatPerKwu } from '../utils/FeeUtils';
+import {
+    NO_FEE_RATE,
+    satPerKwuToSatPerVbyte,
+    satPerVbyteToSatPerKwu
+} from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
@@ -361,14 +365,23 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
     };
 
     render() {
-        const { navigation, route, TransactionsStore } = this.props;
+        const { navigation, route, TransactionsStore, SettingsStore } =
+            this.props;
         const { destination, fee, satAmount, amount, account, fundMax } =
             route?.params;
+        const satPerKwu = satPerVbyteToSatPerKwu(fee);
         // the node picks the rate when the one entered is unusable, so show
         // that instead of the raw input
         const autoFeeRate =
             BackendUtils.supportsOnchainSendAutoFeeRate() &&
-            satPerVbyteToSatPerKwu(fee) === NO_FEE_RATE;
+            satPerKwu === NO_FEE_RATE;
+        // LDK sends whole sat/kwu (0.004 sat/vB steps), so show the rate the
+        // bridge will actually request rather than the unrounded input
+        const displayFee =
+            SettingsStore.implementation === 'ldk-node' &&
+            satPerKwu !== NO_FEE_RATE
+                ? satPerKwuToSatPerVbyte(satPerKwu)
+                : fee;
         const { slideToPayThreshold } = this.state;
 
         const totalAmount = this.getTotalAmount();
@@ -404,12 +417,12 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                             value={localeString('general.automatic')}
                         />
                     ) : (
-                        !!fee && (
+                        !!displayFee && (
                             <KeyValue
                                 keyValue={localeString(
                                     'views.Send.feeSatsVbyte'
                                 )}
-                                value={fee}
+                                value={displayFee}
                             />
                         )
                     )}
