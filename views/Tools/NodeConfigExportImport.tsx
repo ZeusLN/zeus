@@ -31,6 +31,8 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import NodeIdenticon, { NodeTitle } from '../../components/NodeIdenticon';
 import ShowHideToggle from '../../components/ShowHideToggle';
 
+import Info from '../../assets/images/SVG/Info.svg';
+
 import { suppressBackgroundLockDuring } from '../../utils/BackgroundLockUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor, isLightTheme } from '../../utils/ThemeUtils';
@@ -1565,13 +1567,23 @@ export default class NodeConfigExportImport extends React.Component<
                         }}
                         rightComponent={
                             <TouchableOpacity
-                                // eslint-disable-next-line zeus/no-negative-layout-offset -- TODO #2794
-                                style={{ marginRight: 4, marginTop: -4 }}
+                                style={{ marginRight: 4 }}
+                                hitSlop={{
+                                    top: 8,
+                                    bottom: 8,
+                                    left: 8,
+                                    right: 8
+                                }}
+                                accessibilityRole="button"
                                 onPress={() =>
                                     this.setState({ activeModal: 'info' })
                                 }
                             >
-                                <Text style={{ fontSize: 24 }}>ⓘ</Text>
+                                <Info
+                                    width={24}
+                                    height={24}
+                                    color={themeColor('text')}
+                                />
                             </TouchableOpacity>
                         }
                         navigation={this.props.navigation}

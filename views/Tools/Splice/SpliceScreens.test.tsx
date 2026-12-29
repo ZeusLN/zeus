@@ -154,6 +154,7 @@ jest.mock('../../../components/layout/Row', () => {
 jest.mock('../../../assets/images/SVG/Close.svg', () => () => null);
 jest.mock('../../../assets/images/SVG/ErrorIcon.svg', () => () => null);
 jest.mock('../../../assets/images/SVG/Hourglass.svg', () => () => null);
+jest.mock('../../../assets/images/SVG/Info.svg', () => 'InfoIcon');
 jest.mock('../../../assets/images/SVG/wordmark-black.svg', () => () => null);
 
 import React from 'react';
@@ -603,6 +604,10 @@ describe('Splice form', () => {
 
     it('says what Available counts, with the reserve per channel', async () => {
         await renderForm(50000);
+        expect(screen.queryByText(/ⓘ/)).toBeNull();
+        expect(
+            screen.container.queryAll((n: any) => n.type === 'InfoIcon')
+        ).not.toHaveLength(0);
         expect(await infoText('available-info')).toEqual([
             'views.Splice.availableInNote',
             'views.Splice.reserveNote 25,000 50,000'

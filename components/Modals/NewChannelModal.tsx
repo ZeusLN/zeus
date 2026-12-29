@@ -14,6 +14,7 @@ import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
 
+import Info from '../../assets/images/SVG/Info.svg';
 import Olympus from '../../assets/images/SVG/Olympus.svg';
 import OnChain from '../../assets/images/SVG//OnChain.svg';
 
@@ -168,18 +169,19 @@ export default class NewChannelModal extends React.Component<
                                     });
                                 }}
                                 style={styles.infoIcon}
+                                hitSlop={{
+                                    top: 8,
+                                    bottom: 8,
+                                    left: 8,
+                                    right: 8
+                                }}
+                                accessibilityRole="button"
                             >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontWeight: 'bold',
-                                        fontSize: 25,
-                                        textAlign: 'center',
-                                        includeFontPadding: false
-                                    }}
-                                >
-                                    {'ⓘ'}
-                                </Text>
+                                <Info
+                                    width={24}
+                                    height={24}
+                                    color={themeColor('text')}
+                                />
                             </TouchableOpacity>
                         </Row>
                     )}
@@ -273,18 +275,19 @@ export default class NewChannelModal extends React.Component<
                                     });
                                 }}
                                 style={styles.infoIcon}
+                                hitSlop={{
+                                    top: 8,
+                                    bottom: 8,
+                                    left: 8,
+                                    right: 8
+                                }}
+                                accessibilityRole="button"
                             >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontWeight: 'bold',
-                                        fontSize: 25,
-                                        textAlign: 'center',
-                                        includeFontPadding: false
-                                    }}
-                                >
-                                    {'ⓘ'}
-                                </Text>
+                                <Info
+                                    width={24}
+                                    height={24}
+                                    color={themeColor('text')}
+                                />
                             </TouchableOpacity>
                         </Row>
                     )}
@@ -377,18 +380,14 @@ export default class NewChannelModal extends React.Component<
                                 });
                             }}
                             style={styles.infoIcon}
+                            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                            accessibilityRole="button"
                         >
-                            <Text
-                                style={{
-                                    color: themeColor('text'),
-                                    fontWeight: 'bold',
-                                    fontSize: 25,
-                                    textAlign: 'center',
-                                    includeFontPadding: false
-                                }}
-                            >
-                                {'ⓘ'}
-                            </Text>
+                            <Info
+                                width={24}
+                                height={24}
+                                color={themeColor('text')}
+                            />
                         </TouchableOpacity>
                     </Row>
                 </View>

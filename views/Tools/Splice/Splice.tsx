@@ -56,6 +56,7 @@ import UnitsStore from '../../../stores/UnitsStore';
 import { SpliceReviewParams } from './SpliceReview';
 
 import CloseIcon from '../../../assets/images/SVG/Close.svg';
+import Info from '../../../assets/images/SVG/Info.svg';
 
 interface SpliceProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -477,15 +478,7 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
             accessibilityLabel={localeString('general.info')}
             style={styles.infoButton}
         >
-            <Text
-                style={{
-                    ...styles.message,
-                    color: themeColor('secondaryText'),
-                    fontWeight: 'bold'
-                }}
-            >
-                ⓘ
-            </Text>
+            <Info width={16} height={16} color={themeColor('secondaryText')} />
         </TouchableOpacity>
     );
 
@@ -725,7 +718,8 @@ const styles = StyleSheet.create({
         columnGap: 10
     },
     infoButton: {
-        marginLeft: 6
+        marginLeft: 6,
+        marginTop: 5
     },
     button: {
         paddingHorizontal: 20,

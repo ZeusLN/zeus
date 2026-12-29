@@ -62,6 +62,7 @@ jest.mock('../../components/Screen', () => {
     return ({ children }: any) => <View>{children}</View>;
 });
 jest.mock('../../components/ShowHideToggle', () => 'ShowHideToggle');
+jest.mock('../../assets/images/SVG/Info.svg', () => 'InfoIcon');
 jest.mock('../../components/Text', () => {
     const { Text } = require('react-native');
     return Text;

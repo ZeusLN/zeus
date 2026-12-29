@@ -60,6 +60,7 @@ import CaretDown from '../../assets/images/SVG/Caret Down.svg';
 import CaretRight from '../../assets/images/SVG/Caret Right.svg';
 import Edit from '../../assets/images/SVG/Edit.svg';
 import HourglassIcon from '../../assets/images/SVG/Hourglass.svg';
+import Info from '../../assets/images/SVG/Info.svg';
 
 interface ChannelProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -584,15 +585,32 @@ export default class ChannelView extends React.Component<
                                                     'views.Channel.lease.outboundChannel'
                                                 )}
                                             </Text>
-                                            <Text
-                                                style={{
-                                                    color: themeColor('text')
-                                                }}
+                                            <View
+                                                style={styles.lspDiscretionRow}
                                             >
-                                                {`${localeString(
-                                                    'views.Channel.lease.lspDiscretion'
-                                                )} ⓘ`}
-                                            </Text>
+                                                <Text
+                                                    style={[
+                                                        styles.lspDiscretionText,
+                                                        {
+                                                            color: themeColor(
+                                                                'text'
+                                                            )
+                                                        }
+                                                    ]}
+                                                >
+                                                    {localeString(
+                                                        'views.Channel.lease.lspDiscretion'
+                                                    )}
+                                                </Text>
+                                                <Info
+                                                    width={16}
+                                                    height={16}
+                                                    color={themeColor('text')}
+                                                    style={
+                                                        styles.lspDiscretionInfoIcon
+                                                    }
+                                                />
+                                            </View>
                                         </TouchableOpacity>
                                     )}
                                     {leaseDisplay.showExtendButton && (
@@ -1446,5 +1464,15 @@ const styles = StyleSheet.create({
     },
     tappableRowText: {
         fontSize: 16
+    },
+    lspDiscretionRow: {
+        flexDirection: 'row',
+        alignItems: 'center'
+    },
+    lspDiscretionText: {
+        flexShrink: 1
+    },
+    lspDiscretionInfoIcon: {
+        marginLeft: 6
     }
 });

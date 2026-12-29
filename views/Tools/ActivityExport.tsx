@@ -21,6 +21,8 @@ import TextInput from '../../components/TextInput';
 import Text from '../../components/Text';
 import LoadingIndicator from '../../components/LoadingIndicator';
 
+import Info from '../../assets/images/SVG/Info.svg';
+
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import DateTimeUtils from '../../utils/DateTimeUtils';
@@ -602,13 +604,23 @@ export default class ActivityExport extends React.Component<
                                 <></>
                             ) : (
                                 <TouchableOpacity
-                                    // eslint-disable-next-line zeus/no-negative-layout-offset -- TODO #2794
-                                    style={{ marginRight: 4, marginTop: -4 }}
+                                    style={{ marginRight: 4 }}
+                                    hitSlop={{
+                                        top: 8,
+                                        bottom: 8,
+                                        left: 8,
+                                        right: 8
+                                    }}
+                                    accessibilityRole="button"
                                     onPress={() =>
                                         this.setState({ showInfoModal: true })
                                     }
                                 >
-                                    <Text style={{ fontSize: 24 }}>ⓘ</Text>
+                                    <Info
+                                        width={24}
+                                        height={24}
+                                        color={themeColor('text')}
+                                    />
                                 </TouchableOpacity>
                             )
                         }
