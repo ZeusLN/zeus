@@ -129,9 +129,10 @@ export default class LightningAddressStore {
     // a payment)
     private redeemingQuotes = new Map<string, Promise<CashuRedeemResult>>();
     // Per-call outcomes keyed by the promise `redeemCashu` returns, so
-    // `redeemAllOpenPaymentsCashu` can call `this.redeemCashu(...)` directly
-    // (preserving its Promise<boolean> contract) and read each quote's own
-    // credited outcome without touching shared `this.error`.
+    // `redeemAllOpenPaymentsCashu` can keep calling `this.redeemCashu(...)`
+    // (preserving its Promise<boolean> contract and existing tests that spy
+    // on `redeemCashu`) and read each quote's own credited outcome without
+    // touching shared `this.error`.
     private redeemCashuResults = new WeakMap<
         Promise<boolean>,
         CashuRedeemResult

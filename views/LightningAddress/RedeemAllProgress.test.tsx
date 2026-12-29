@@ -95,6 +95,10 @@ describe('RedeemAllProgress', () => {
                 'views.Settings.LightningAddress.redeemAllProgress {"redeemed":3,"total":7}'
             )
         ).toBeTruthy();
+        const liveRegion = screen.getByLabelText(
+            'views.Settings.LightningAddress.redeemAllProgress {"redeemed":3,"total":7}'
+        );
+        expect(liveRegion.props.accessibilityLiveRegion).toBe('polite');
     });
 
     it('starts at the amount it is given', async () => {

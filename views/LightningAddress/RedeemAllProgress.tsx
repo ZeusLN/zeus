@@ -56,6 +56,10 @@ export default function RedeemAllProgress({
     amountMsat
 }: RedeemAllProgressProps) {
     const displayedMsat = useCountUp(amountMsat);
+    const progressLabel = localeString(
+        'views.Settings.LightningAddress.redeemAllProgress',
+        { redeemed, total }
+    );
 
     return (
         <View style={[styles.wrapper, { pointerEvents: 'none' }]}>
@@ -72,17 +76,20 @@ export default function RedeemAllProgress({
                 />
                 <View style={[styles.layer, styles.highlight]} />
                 <Amount sats={displayedMsat / 1000} jumboText sensitive />
-                <Text
-                    style={{
-                        ...styles.count,
-                        color: themeColor('secondaryText')
-                    }}
+                <View
+                    accessible
+                    accessibilityLiveRegion="polite"
+                    accessibilityLabel={progressLabel}
                 >
-                    {localeString(
-                        'views.Settings.LightningAddress.redeemAllProgress',
-                        { redeemed, total }
-                    )}
-                </Text>
+                    <Text
+                        style={{
+                            ...styles.count,
+                            color: themeColor('secondaryText')
+                        }}
+                    >
+                        {progressLabel}
+                    </Text>
+                </View>
             </View>
         </View>
     );
