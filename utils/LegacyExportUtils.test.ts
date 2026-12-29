@@ -3,12 +3,17 @@ import Share from 'react-native-share';
 import { Alert, Platform } from 'react-native';
 import EncryptedStorage from 'react-native-encrypted-storage';
 
+import NavigationService from '../NavigationService';
 import {
     LEGACY_EXPORT_CLEANUP_KEY,
     LEGACY_EXPORT_PROMPT_KEY,
     checkLegacyExportFiles,
+    deleteLegacyExportPaths,
+    deleteLegacyExports,
+    listLegacyExportFiles,
     promptLegacyExportCleanup,
-    resetLegacyExportPromptSession
+    resetLegacyExportPromptSession,
+    shareLegacyExportPaths
 } from './LegacyExportUtils';
 
 jest.mock('react-native-fs', () => ({
@@ -25,6 +30,11 @@ jest.mock('react-native-fs', () => ({
 jest.mock('react-native-share', () => ({
     __esModule: true,
     default: { open: jest.fn() }
+}));
+
+jest.mock('../NavigationService', () => ({
+    __esModule: true,
+    default: { navigate: jest.fn() }
 }));
 
 jest.mock('react-native', () => ({
@@ -62,8 +72,12 @@ const en = require('../locales/en.json');
 const SHARE = en['general.share'];
 const DELETE = en['general.delete'];
 const NOT_NOW = en['views.Wallet.legacyExports.notNow'];
+const REVIEW_FILES = en['views.Wallet.legacyExports.reviewFiles'];
+const DONT_ASK_AGAIN = en['views.Wallet.legacyExports.dontAskAgain'];
 const CONFIG_WARNING = en['views.Wallet.legacyExports.configWarning'];
 const SHARE_FAILED = en['views.Wallet.legacyExports.shareFailed'];
+const DELETE_FAILED = en['views.Wallet.legacyExports.deleteFailed'];
+const SHARE_DELETE_FAILED = en['views.Wallet.legacyExports.shareDeleteFailed'];
 
 // Unlocked and outside the POS till
 const unlocked = { loginRequired: () => false, posViewActive: () => false };
@@ -83,9 +97,9 @@ const LEGACY_ENTRIES = [
     file('20260101-120000.zeus-wallet-config-backup'),
     file('zeus_20250212_140719_ln_invoices.csv'),
     file('zeus_20250212_140719_onchain (1).csv'),
-    // user files that must never be listed, shared or deleted
-    file('zeus_20250212_140719_personal-tax.csv'),
+    // non-export files that must never be listed, shared or deleted
     file('notes.txt'),
+    file('photo_1700000000000.png'),
     { name: 'ldk-node', path: `${DOCS}/ldk-node`, isFile: () => false }
 ];
 
@@ -135,6 +149,32 @@ describe('LegacyExportUtils', () => {
         resetLegacyExportPromptSession();
     });
 
+    describe('listLegacyExportFiles', () => {
+        it('separates confidently identified ZEUS exports from other CSVs and ignores non-CSV files', async () => {
+            mockDocuments([
+                ...LEGACY_ENTRIES,
+                file('tax2025_ln_payments.csv'),
+                file('tax2025.csv'),
+                file('zeus_20250212_140719_personal-tax.csv')
+            ]);
+
+            const result = await listLegacyExportFiles();
+
+            expect(result).toEqual({
+                config: [`${DOCS}/20260101-120000.zeus-wallet-config-backup`],
+                csv: [
+                    `${DOCS}/zeus_20250212_140719_ln_invoices.csv`,
+                    `${DOCS}/zeus_20250212_140719_onchain (1).csv`
+                ],
+                otherCsv: [
+                    `${DOCS}/tax2025_ln_payments.csv`,
+                    `${DOCS}/tax2025.csv`,
+                    `${DOCS}/zeus_20250212_140719_personal-tax.csv`
+                ]
+            });
+        });
+    });
+
     describe('checkLegacyExportFiles (startup migration)', () => {
         it('records a pending prompt with counts and deletes nothing', async () => {
             await checkLegacyExportFiles();
@@ -143,15 +183,38 @@ describe('LegacyExportUtils', () => {
             expect(RNFS.unlink).not.toHaveBeenCalled();
             expect(JSON.parse(mockStore[LEGACY_EXPORT_PROMPT_KEY])).toEqual({
                 config: 1,
-                csv: 2
+                csv: 2,
+                otherCsv: 0
             });
             expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
         });
 
-        it('sets the cleanup flag without a prompt when no legacy files exist', async () => {
+        it('keeps cleanup pending when only custom-named CSVs exist in Documents', async () => {
+            mockDocuments([
+                file('tax2025_ln_payments.csv'),
+                file('tax2025.csv')
+            ]);
+
+            await checkLegacyExportFiles();
+
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+            expect(JSON.parse(mockStore[LEGACY_EXPORT_PROMPT_KEY])).toEqual({
+                config: 0,
+                csv: 0,
+                otherCsv: 2
+            });
+        });
+
+        it('sets the cleanup flag without a prompt when no legacy files or CSVs exist', async () => {
             mockDocuments([
                 file('notes.txt'),
-                file('zeus_20250212_140719_personal-tax.csv')
+                file('photo_1700000000000.png'),
+                {
+                    name: 'ldk-node',
+                    path: `${DOCS}/ldk-node`,
+                    isFile: () => false
+                }
             ]);
 
             await checkLegacyExportFiles();
@@ -233,6 +296,52 @@ describe('LegacyExportUtils', () => {
 
             expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
             expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeUndefined();
+        });
+    });
+
+    describe('deleteLegacyExports and shareLegacyExportPaths helpers', () => {
+        it('deleteLegacyExports never deletes otherCsv and keeps cleanup pending while otherCsv is non-empty', async () => {
+            const result = await deleteLegacyExports({
+                config: [LEGACY_PATHS[0]],
+                csv: [],
+                otherCsv: [`${DOCS}/tax2025_ln_payments.csv`]
+            });
+
+            expect(unlinkedPaths()).toEqual([LEGACY_PATHS[0]]);
+            expect(result).toEqual({
+                deleted: [LEGACY_PATHS[0]],
+                remaining: []
+            });
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+        });
+
+        it('deleteLegacyExportPaths treats an exists() error as remaining', async () => {
+            (RNFS.exists as jest.Mock).mockRejectedValueOnce(new Error('EIO'));
+
+            const result = await deleteLegacyExportPaths([LEGACY_PATHS[0]]);
+
+            expect(result).toEqual({
+                deleted: [],
+                remaining: [LEGACY_PATHS[0]]
+            });
+        });
+
+        it('shareLegacyExportPaths shares copies without deleting originals and cleans staging on cancel', async () => {
+            const path = `${DOCS}/tax2025.csv`;
+            const res = await shareLegacyExportPaths([path]);
+
+            expect(res).toEqual({ shared: true, failed: false });
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+
+            jest.clearAllMocks();
+            (Share.open as jest.Mock).mockResolvedValue({
+                dismissedAction: true,
+                success: false
+            });
+            const cancelled = await shareLegacyExportPaths([path]);
+
+            expect(cancelled).toEqual({ shared: false, failed: false });
+            expect(unlinkedPaths()).toEqual([shareDir()]);
         });
     });
 
@@ -372,6 +481,34 @@ describe('LegacyExportUtils', () => {
             expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeUndefined();
         });
 
+        it('Share: keeps cleanup pending and tells the user when post-share deletion fails', async () => {
+            (RNFS.unlink as jest.Mock).mockRejectedValueOnce(
+                new Error('EPERM')
+            );
+            (RNFS.exists as jest.Mock).mockImplementation((p: string) =>
+                Promise.resolve(p === LEGACY_PATHS[0])
+            );
+
+            await promptLegacyExportCleanup(unlocked);
+            await pressButton(SHARE);
+
+            expect(Share.open).toHaveBeenCalledTimes(1);
+            expect(unlinkedPaths()).toEqual(LEGACY_PATHS);
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+            expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeDefined();
+            expect(Alert.alert).toHaveBeenLastCalledWith(
+                en['general.error'],
+                SHARE_DELETE_FAILED
+            );
+
+            // next launch retries for the remaining config backup
+            mockDocuments([file('20260101-120000.zeus-wallet-config-backup')]);
+            resetLegacyExportPromptSession();
+            await checkLegacyExportFiles();
+            await promptLegacyExportCleanup(unlocked);
+            expect(Alert.alert).toHaveBeenCalledTimes(3);
+        });
+
         it('Share cancelled: keeps the files, shows no error and prompts again next launch', async () => {
             // what react-native-share resolves when the sheet is closed
             (Share.open as jest.Mock).mockResolvedValue({
@@ -452,7 +589,7 @@ describe('LegacyExportUtils', () => {
             );
         });
 
-        it('Delete: deletes exactly the legacy files and sets the flag', async () => {
+        it('Delete: deletes exactly the legacy files and sets the flag once verified gone', async () => {
             await promptLegacyExportCleanup(unlocked);
             await pressButton(DELETE);
 
@@ -460,19 +597,151 @@ describe('LegacyExportUtils', () => {
             expect(unlinkedPaths()).toEqual(LEGACY_PATHS);
             expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBe('true');
             expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeUndefined();
+            expect(Alert.alert).toHaveBeenCalledTimes(1);
         });
 
-        it('Delete: sets the flag even when one unlink fails', async () => {
+        it('Delete: keeps cleanup pending, alerts, and prompts again next launch when a file remains after unlink failure', async () => {
             (RNFS.unlink as jest.Mock).mockRejectedValueOnce(
                 new Error('EPERM')
+            );
+            (RNFS.exists as jest.Mock).mockImplementation((p: string) =>
+                Promise.resolve(p === LEGACY_PATHS[0])
             );
 
             await promptLegacyExportCleanup(unlocked);
             await pressButton(DELETE);
 
             expect(unlinkedPaths()).toEqual(LEGACY_PATHS);
-            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBe('true');
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+            expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeDefined();
+            expect(Alert.alert).toHaveBeenLastCalledWith(
+                en['general.error'],
+                DELETE_FAILED
+            );
+
+            // next launch retries with only the remaining file
+            mockDocuments([file('20260101-120000.zeus-wallet-config-backup')]);
+            resetLegacyExportPromptSession();
+            await checkLegacyExportFiles();
+            await promptLegacyExportCleanup(unlocked);
+            expect(Alert.alert).toHaveBeenCalledTimes(3);
         });
+
+        it('Delete: keeps cleanup pending and alerts if a file still exists even when unlink did not throw', async () => {
+            (RNFS.exists as jest.Mock).mockImplementation((p: string) =>
+                Promise.resolve(p === LEGACY_PATHS[0])
+            );
+
+            await promptLegacyExportCleanup(unlocked);
+            await pressButton(DELETE);
+
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+            expect(Alert.alert).toHaveBeenLastCalledWith(
+                en['general.error'],
+                DELETE_FAILED
+            );
+        });
+
+        it('Delete: marks cleanup done when unlink fails with ENOENT because the file is already gone', async () => {
+            (RNFS.unlink as jest.Mock).mockRejectedValueOnce(
+                new Error('ENOENT')
+            );
+            (RNFS.exists as jest.Mock).mockResolvedValue(false);
+
+            await promptLegacyExportCleanup(unlocked);
+            await pressButton(DELETE);
+
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBe('true');
+            expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeUndefined();
+            expect(Alert.alert).toHaveBeenCalledTimes(1);
+        });
+
+        it("other CSVs only: offers Review files, Don't ask again, and Not now with no automatic delete", async () => {
+            mockDocuments([file('tax2025_ln_payments.csv')]);
+
+            await promptLegacyExportCleanup(unlocked);
+
+            expect(lastMessage()).toBe(
+                'ZEUS found 1 other CSV in the ZEUS folder of the Files app, which this version no longer shows. Review it to choose whether to share or delete it. Nothing will be deleted automatically.'
+            );
+            expect(
+                lastAlertButtons().map(({ text, style }) => ({ text, style }))
+            ).toEqual([
+                { text: REVIEW_FILES, style: undefined },
+                { text: DONT_ASK_AGAIN, style: undefined },
+                { text: NOT_NOW, style: 'cancel' }
+            ]);
+
+            await pressButton(REVIEW_FILES);
+            expect(NavigationService.navigate).toHaveBeenCalledWith(
+                'LegacyExports'
+            );
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+        });
+
+        it("other CSVs only: Don't ask again marks cleanup done without deleting any file", async () => {
+            mockDocuments([
+                file('tax2025_ln_payments.csv'),
+                file('tax2025.csv')
+            ]);
+
+            await promptLegacyExportCleanup(unlocked);
+
+            expect(lastMessage()).toBe(
+                'ZEUS found 2 other CSVs in the ZEUS folder of the Files app, which this version no longer shows. Review the files to select any you want to share or delete. Nothing will be deleted automatically.'
+            );
+
+            await pressButton(DONT_ASK_AGAIN);
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+            expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBe('true');
+            expect(mockStore[LEGACY_EXPORT_PROMPT_KEY]).toBeUndefined();
+        });
+
+        it("mixed exports and other CSVs: sends user to Review files without bulk Delete or Don't ask again", async () => {
+            mockDocuments([
+                file('20260101-120000.zeus-wallet-config-backup'),
+                file('zeus_20250212_140719_ln_invoices.csv'),
+                file('tax2025_ln_payments.csv')
+            ]);
+
+            await promptLegacyExportCleanup(unlocked);
+
+            expect(lastMessage()).toBe(
+                'ZEUS found 3 export files (1 wallet config backup, 1 activity CSV, 1 other CSV) in the ZEUS folder of the Files app, which this version no longer shows. Review the files to select which ones to share or delete. Nothing will be deleted automatically.' +
+                    `\n\n${CONFIG_WARNING}`
+            );
+            expect(
+                lastAlertButtons().map(({ text, style }) => ({ text, style }))
+            ).toEqual([
+                { text: REVIEW_FILES, style: undefined },
+                { text: NOT_NOW, style: 'cancel' }
+            ]);
+
+            await pressButton(REVIEW_FILES);
+            expect(NavigationService.navigate).toHaveBeenCalledWith(
+                'LegacyExports'
+            );
+            expect(RNFS.unlink).not.toHaveBeenCalled();
+        });
+
+        it.each([REVIEW_FILES, DONT_ASK_AGAIN])(
+            'other CSVs prompt: %s does nothing while locked behind the prompt',
+            async (button) => {
+                mockDocuments([file('tax2025.csv')]);
+                let isLocked = false;
+                const session = {
+                    loginRequired: () => isLocked,
+                    posViewActive: () => false
+                };
+                await promptLegacyExportCleanup(session);
+                isLocked = true;
+                await pressButton(button);
+
+                expect(NavigationService.navigate).not.toHaveBeenCalled();
+                expect(mockStore[LEGACY_EXPORT_CLEANUP_KEY]).toBeUndefined();
+            }
+        );
 
         // the alert is a native window above the app, so a background lock
         // pushes the Lockscreen underneath it and the buttons stay pressable

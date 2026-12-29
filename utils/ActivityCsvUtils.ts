@@ -223,13 +223,15 @@ export const shareCsvFiles = async (
     }
 };
 
-// Both CSV export flows name their files zeus_<YYYYMMDD>_<HHMMSS>_<type>.csv
-// (getFormattedDateTime above). The type alternation covers every suffix any
-// released build generated (older builds used _invoice/_payment/
-// _invoice_payment/_transaction before the current names), and older builds
-// also appended " (n)" to avoid collisions. Anchored to exactly those shapes
-// so a user file that merely starts with a ZEUS timestamp (e.g. a renamed
-// export) is not swept up.
+// Both CSV export flows name their default files
+// zeus_<YYYYMMDD>_<HHMMSS>_<type>.csv (getFormattedDateTime above). The
+// type alternation covers every suffix any released build generated (older
+// builds used _invoice/_payment/_invoice_payment/_transaction before the
+// current names), and older builds also appended " (n)" to avoid
+// collisions. Anchored to exactly those shapes so automatic sweeps
+// (clearAllData and the bulk prompt) never touch custom-named or
+// user-created CSVs; iOS users can review and select other CSVs in
+// LegacyExports instead.
 export const LEGACY_CSV_EXPORT_REGEX =
     /^zeus_\d{8}_\d{6}_(ln_invoices|ln_payments|onchain|invoice|payment|invoice_payment|transaction)( \(\d+\))?\.csv$/i;
 
