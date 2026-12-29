@@ -1331,8 +1331,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 if (!isCurrent()) return;
                 NodeInfoStore.getNetworkInfo();
                 await Promise.all([
-                    UTXOsStore.listAccounts(),
-                    BalanceStore.getCombinedBalance(false)
+                    UTXOsStore.listAccounts(undefined, isCurrent),
+                    BalanceStore.getCombinedBalance(false, isCurrent)
                 ]);
                 if (!isCurrent()) return;
                 ChannelsStore.getChannelsWithPolling().then(() => {
@@ -1542,10 +1542,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 if (!isCurrent()) return;
                 await Promise.all([
                     BackendUtils.supportsAccounts()
-                        ? UTXOsStore.listAccounts()
+                        ? UTXOsStore.listAccounts(undefined, isCurrent)
                         : Promise.resolve(),
-                    BalanceStore.getCombinedBalance(),
-                    ChannelsStore.getChannels()
+                    BalanceStore.getCombinedBalance(false, isCurrent),
+                    ChannelsStore.getChannels(isCurrent)
                 ]);
                 if (!isCurrent()) return;
             } catch (connectionError) {

@@ -2,9 +2,14 @@ jest.mock('./BackendUtils', () => ({
     isConnected: jest.fn(),
     checkPerms: jest.fn(),
     supportsAccounts: jest.fn(),
-    supportsChannelManagement: jest.fn()
+    supportsChannelManagement: jest.fn(),
+    supportsOnchainBalance: jest.fn(() => true),
+    supportsUnconfirmedTransactionOrigin: jest.fn(() => false),
+    getLightningBalance: jest.fn(),
+    getBlockchainBalance: jest.fn()
 }));
 
+import BalanceStore from '../stores/BalanceStore';
 import BackendUtils from './BackendUtils';
 import { fetchLncData } from './LncFetchUtils';
 
@@ -197,5 +202,56 @@ describe('fetchLncData', () => {
         resolveBalance({});
         resolveChannels([]);
         expect(await pending).toBe(true);
+    });
+
+    it('keeps Wallet B balance when Wallet A parallel balance resolves after session invalidation', async () => {
+        const balanceStore = new BalanceStore();
+        let resolveWalletAAccounts!: (value: never[]) => void;
+        let resolveWalletALightning!: (value: any) => void;
+
+        backend.getLightningBalance.mockReturnValueOnce(
+            new Promise((res) => {
+                resolveWalletALightning = res;
+            })
+        );
+
+        const stores = {
+            ...makeStores(),
+            BalanceStore: balanceStore
+        };
+        stores.UTXOsStore.listAccounts.mockImplementationOnce(
+            () => new Promise<never[]>((res) => (resolveWalletAAccounts = res))
+        );
+
+        let walletACurrent = true;
+        const walletAPending = fetchLncData(
+            false,
+            stores,
+            () => walletACurrent
+        );
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Invalidate Wallet A, reset the store, and load Wallet B's 222 sats
+        walletACurrent = false;
+        balanceStore.reset();
+        backend.getLightningBalance.mockResolvedValueOnce({
+            balance: '222',
+            pending_open_balance: '0'
+        });
+        backend.getBlockchainBalance.mockResolvedValueOnce({
+            total_balance: '0',
+            confirmed_balance: '0',
+            unconfirmed_balance: '0'
+        });
+        await balanceStore.getCombinedBalance(false, () => true);
+        expect(balanceStore.lightningBalance).toBe(222);
+
+        // Wallet A's delayed balance and accounts resolve
+        resolveWalletALightning({ balance: '111', pending_open_balance: '0' });
+        resolveWalletAAccounts([]);
+
+        expect(await walletAPending).toBe(false);
+        expect(balanceStore.lightningBalance).toBe(222);
+        expect(balanceStore.error).toBe(false);
     });
 });

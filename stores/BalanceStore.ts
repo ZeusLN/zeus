@@ -51,8 +51,13 @@ export default class BalanceStore {
     @observable public lightningBalance: number | string;
     @observable public otherAccounts: any = {};
 
+    private lightningBalanceSeq = 0;
+    private blockchainBalanceSeq = 0;
+    private combinedBalanceSeq = 0;
+
     @action
     public reset = () => {
+        this.combinedBalanceSeq++;
         this.resetLightningBalance();
         this.resetBlockchainBalance();
         this.lightningError = false;
@@ -65,6 +70,7 @@ export default class BalanceStore {
 
     @action
     public resetBlockchainBalance = () => {
+        this.blockchainBalanceSeq++;
         this.hasBlockchainBalanceData = false;
         this.unconfirmedBlockchainBalance = 0;
         this.externalUnconfirmedBalance = 0;
@@ -77,6 +83,7 @@ export default class BalanceStore {
     };
 
     private resetLightningBalance = () => {
+        this.lightningBalanceSeq++;
         this.pendingOpenBalance = 0;
         this.pendingCloseBalance = 0;
         this.cooperativeCloses = [];
@@ -143,11 +150,19 @@ export default class BalanceStore {
     };
 
     @action
-    public getBlockchainBalance = async (set: boolean, reset: boolean) => {
+    public getBlockchainBalance = async (
+        set: boolean,
+        reset: boolean,
+        isCurrent: () => boolean = () => true
+    ) => {
+        if (!isCurrent()) return;
         if (reset) this.resetBlockchainBalance();
+        const seq = ++this.blockchainBalanceSeq;
+        const active = () => seq === this.blockchainBalanceSeq && isCurrent();
         this.loadingBlockchainBalance = true;
         try {
             const data = await BackendUtils.getBlockchainBalance({});
+            if (!active()) return;
             // process external accounts
             const accounts = data?.account_balance;
 
@@ -187,6 +202,7 @@ export default class BalanceStore {
             ) {
                 try {
                     const txData = await BackendUtils.getTransactions();
+                    if (!active()) return;
                     const external = getExternalUnconfirmedBalance(
                         txData?.transactions || [],
                         unconfirmedBlockchainBalance
@@ -201,6 +217,7 @@ export default class BalanceStore {
                 }
             }
 
+            if (!active()) return;
             runInAction(() => {
                 if (set) {
                     if (accounts && accounts.default && data.confirmed_balance)
@@ -234,16 +251,25 @@ export default class BalanceStore {
                 accounts
             };
         } catch {
+            if (!active()) return;
             this.balanceError('blockchain');
         }
     };
 
     @action
-    public getLightningBalance = async (set: boolean, reset?: boolean) => {
+    public getLightningBalance = async (
+        set: boolean,
+        reset?: boolean,
+        isCurrent: () => boolean = () => true
+    ) => {
+        if (!isCurrent()) return;
         if (reset) this.resetLightningBalance();
+        const seq = ++this.lightningBalanceSeq;
+        const active = () => seq === this.lightningBalanceSeq && isCurrent();
         this.loadingLightningBalance = true;
         try {
             const data = await BackendUtils.getLightningBalance();
+            if (!active()) return;
             const pendingOpenBalance = Number(data.pending_open_balance || 0);
             const lightningBalance = Number(data.balance || 0);
 
@@ -262,19 +288,28 @@ export default class BalanceStore {
                 lightningBalance
             };
         } catch {
+            if (!active()) return;
             this.balanceError('lightning');
         }
     };
 
     @action
-    public getCombinedBalance = async (reset: boolean = false) => {
+    public getCombinedBalance = async (
+        reset: boolean = false,
+        isCurrent: () => boolean = () => true
+    ) => {
+        if (!isCurrent()) return;
         if (reset) this.reset();
+        const seq = ++this.combinedBalanceSeq;
+        const active = () => seq === this.combinedBalanceSeq && isCurrent();
         let lightning, onChain: any;
-        lightning = await this.getLightningBalance(false);
+        lightning = await this.getLightningBalance(false, false, active);
+        if (!active()) return;
         const supportsOnchainBalance = BackendUtils.supportsOnchainBalance();
         if (supportsOnchainBalance) {
-            onChain = await this.getBlockchainBalance(false, false);
+            onChain = await this.getBlockchainBalance(false, false, active);
         }
+        if (!active()) return;
 
         // a failed fetch keeps the last known values instead of writing 0:
         // views other than the wallet view don't check `error` and would

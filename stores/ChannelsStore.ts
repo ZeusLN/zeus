@@ -288,6 +288,7 @@ export default class ChannelsStore {
     // it, so a late result (e.g. a timeout lookup) for an earlier open is
     // dropped
     private openChannelSeq = 0;
+    private channelsFetchSeq = 0;
     // opens that have not settled yet: openChannelSync requests, including
     // the lookup after a timeout, and streamed opens until their funding
     // flow ends (opened, failed, or the PSBT handed to the user to sign).
@@ -473,6 +474,7 @@ export default class ChannelsStore {
 
     @action
     public reset = () => {
+        this.channelsFetchSeq++;
         this.resetOpenChannel();
         this.resetPendingChannels();
         this.hasChannelData = false;
@@ -786,7 +788,10 @@ export default class ChannelsStore {
     };
 
     @action
-    public getChannels = () => {
+    public getChannels = (isCurrent: () => boolean = () => true) => {
+        if (!isCurrent()) return Promise.resolve();
+        const seq = ++this.channelsFetchSeq;
+        const active = () => seq === this.channelsFetchSeq && isCurrent();
         this.loading = true;
 
         const loadPromises = [
@@ -796,6 +801,7 @@ export default class ChannelsStore {
             // observers (payment method selection, Receive's inbound checks,
             // the channels header), and refreshes are frequent.
             BackendUtils.getChannels().then((data: any) => {
+                if (!active()) return;
                 const channels = data.channels.map(
                     (channel: any) => new Channel(channel)
                 );
@@ -847,6 +853,7 @@ export default class ChannelsStore {
         if (BackendUtils.supportsClosedChannels()) {
             loadPromises.push(
                 BackendUtils.getClosedChannels().then((data: any) => {
+                    if (!active()) return;
                     const closedChannels = data.channels.map(
                         (channel: any) => new ClosedChannel(channel)
                     );
@@ -858,6 +865,7 @@ export default class ChannelsStore {
         if (BackendUtils.supportsPendingChannels()) {
             loadPromises.push(
                 BackendUtils.getPendingChannels().then((data: any) => {
+                    if (!active()) return;
                     const pendingOpenChannels = data.pending_open_channels.map(
                         (pending: any) => {
                             pending.channel.pendingOpen = true;
@@ -910,13 +918,17 @@ export default class ChannelsStore {
 
         return Promise.all(loadPromises)
             .then(() => {
+                if (!active()) return;
                 runInAction(() => {
                     this.loading = false;
                     this.error = false;
                 });
                 return;
             })
-            .catch(() => this.getChannelsError());
+            .catch(() => {
+                if (!active()) return;
+                this.getChannelsError();
+            });
     };
 
     // For embedded LND: polls getChannels until at least one channel is online

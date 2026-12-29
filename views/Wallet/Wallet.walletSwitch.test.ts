@@ -1919,13 +1919,24 @@ describe('post-getNodeInfo parallel fetches', () => {
         const pending = runner.run(refresh);
         await flush();
 
-        // All three start concurrently once getNodeInfo resolves
+        // All three start concurrently once getNodeInfo resolves and receive isCurrent
         expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
         expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledTimes(1);
+        expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledWith(
+            undefined,
+            expect.any(Function)
+        );
         expect(
             view.props.BalanceStore.getCombinedBalance
         ).toHaveBeenCalledTimes(1);
+        expect(view.props.BalanceStore.getCombinedBalance).toHaveBeenCalledWith(
+            false,
+            expect.any(Function)
+        );
         expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledTimes(1);
+        expect(view.props.ChannelsStore.getChannels).toHaveBeenCalledWith(
+            expect.any(Function)
+        );
 
         accounts.resolve();
         balance.resolve();
@@ -1952,9 +1963,17 @@ describe('post-getNodeInfo parallel fetches', () => {
 
         expect(view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(1);
         expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledTimes(1);
+        expect(view.props.UTXOsStore.listAccounts).toHaveBeenCalledWith(
+            undefined,
+            expect.any(Function)
+        );
         expect(
             view.props.BalanceStore.getCombinedBalance
         ).toHaveBeenCalledTimes(1);
+        expect(view.props.BalanceStore.getCombinedBalance).toHaveBeenCalledWith(
+            false,
+            expect.any(Function)
+        );
 
         accounts.resolve();
         balance.resolve();

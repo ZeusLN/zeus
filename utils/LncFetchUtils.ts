@@ -7,9 +7,18 @@ interface LncFetchStores {
         clearConnectError: () => void;
     };
     NodeInfoStore: { getNodeInfo: () => Promise<any> };
-    UTXOsStore: { listAccounts: () => Promise<any> };
-    BalanceStore: { getCombinedBalance: () => Promise<any> };
-    ChannelsStore: { getChannels: () => Promise<any> };
+    UTXOsStore: {
+        listAccounts: (data?: any, isCurrent?: () => boolean) => Promise<any>;
+    };
+    BalanceStore: {
+        getCombinedBalance: (
+            reset?: boolean,
+            isCurrent?: () => boolean
+        ) => Promise<any>;
+    };
+    ChannelsStore: {
+        getChannels: (isCurrent?: () => boolean) => Promise<any>;
+    };
 }
 
 // The LNC branch of the Wallet's fetchDataCore. Resolves false when
@@ -57,11 +66,11 @@ export const fetchLncData = async (
         if (!isCurrent()) return false;
         await Promise.all([
             BackendUtils.supportsAccounts()
-                ? UTXOsStore.listAccounts()
+                ? UTXOsStore.listAccounts(undefined, isCurrent)
                 : Promise.resolve(),
-            BalanceStore.getCombinedBalance(),
+            BalanceStore.getCombinedBalance(false, isCurrent),
             BackendUtils.supportsChannelManagement()
-                ? ChannelsStore.getChannels()
+                ? ChannelsStore.getChannels(isCurrent)
                 : Promise.resolve()
         ]);
         if (!isCurrent()) return false;

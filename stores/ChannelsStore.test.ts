@@ -181,6 +181,116 @@ describe('ChannelsStore.getChannels', () => {
         expect(store.channels).toEqual([]);
         expect(store.error).toBe(true);
     });
+
+    it('drops stale channel, closed, and pending responses after session invalidation', async () => {
+        const balanceStore = { setPendingCloseBalance: jest.fn() };
+        const scopedStore = new ChannelsStore(
+            { implementation: 'cln-rest' } as any,
+            balanceStore as any
+        );
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(true);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(true);
+
+        let resolveAChannels = (_value: any) => {};
+        let resolveAClosed = (_value: any) => {};
+        let resolveAPending = (_value: any) => {};
+        jest.mocked(BackendUtils.getChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAChannels = resolve;
+            }) as any
+        );
+        jest.mocked(BackendUtils.getClosedChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAClosed = resolve;
+            }) as any
+        );
+        jest.mocked(BackendUtils.getPendingChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAPending = resolve;
+            }) as any
+        );
+
+        let walletACurrent = true;
+        const walletAPending = scopedStore.getChannels(() => walletACurrent);
+
+        // Switch to Wallet B
+        walletACurrent = false;
+        scopedStore.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [channel(22200, 5000, true)]
+        } as any);
+        jest.mocked(BackendUtils.getClosedChannels).mockResolvedValueOnce({
+            channels: []
+        } as any);
+        jest.mocked(BackendUtils.getPendingChannels).mockResolvedValueOnce({
+            total_limbo_balance: '500',
+            pending_open_channels: [],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        } as any);
+        await scopedStore.getChannels(() => true);
+
+        expect(scopedStore.totalOutbound).toBe(22200);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledTimes(1);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledWith(
+            '500',
+            [],
+            []
+        );
+
+        // Delayed Wallet A responses must not overwrite Wallet B
+        resolveAChannels({ channels: [channel(11100, 1000, true)] });
+        resolveAClosed({
+            channels: [{ ...channel(0, 0, false), close_type: 'REMOTE' }]
+        });
+        resolveAPending({
+            total_limbo_balance: '999',
+            pending_open_channels: [],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        });
+        await walletAPending;
+
+        expect(scopedStore.totalOutbound).toBe(22200);
+        expect(scopedStore.channels).toHaveLength(1);
+        expect(scopedStore.closedChannels).toHaveLength(0);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledTimes(1);
+        expect(scopedStore.error).toBe(false);
+
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(false);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(
+            false
+        );
+    });
+
+    it('ignores stale getChannels rejections after session invalidation', async () => {
+        let rejectAChannels = (_error: Error) => {};
+        jest.mocked(BackendUtils.getChannels).mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectAChannels = reject;
+            }) as any
+        );
+
+        let walletACurrent = true;
+        const walletAPending = store.getChannels(() => walletACurrent);
+
+        walletACurrent = false;
+        store.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [channel(22200, 5000, true)]
+        } as any);
+        await store.getChannels(() => true);
+
+        rejectAChannels(new Error('old wallet disconnected'));
+        await walletAPending;
+
+        expect(store.hasChannelData).toBe(true);
+        expect(store.totalOutbound).toBe(22200);
+        expect(store.channels).toHaveLength(1);
+        expect(store.error).toBe(false);
+    });
 });
 
 describe('ChannelsStore pending channel data flag', () => {
