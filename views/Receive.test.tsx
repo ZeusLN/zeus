@@ -1687,7 +1687,7 @@ describe('Receive LNURL-withdraw', () => {
 });
 
 describe('Receive route hint mode label', () => {
-    const renderStrings = (userChannelIds: boolean) => {
+    const renderView = (userChannelIds: boolean) => {
         [
             'isLNDBased',
             'supportsAMP',
@@ -1725,8 +1725,21 @@ describe('Receive route hint mode label', () => {
             routeHints: true,
             lspIsActive: false
         };
-        return strings(view.render());
+        return view.render();
     };
+
+    const renderStrings = (userChannelIds: boolean) =>
+        strings(renderView(userChannelIds));
+
+    it('asks the picker for route hint channels only', () => {
+        const find = (node: any): any => {
+            if (Array.isArray(node)) return node.map(find).find(Boolean);
+            if (!node?.props) return undefined;
+            if (node.type === 'HopPicker') return node;
+            return find(Object.values(node.props));
+        };
+        expect(find(renderView(true)).props.routeHintsOnly).toBe(true);
+    });
 
     it('says what the mode is for when there is no route hints switch', () => {
         const text = renderStrings(true);

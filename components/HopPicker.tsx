@@ -45,6 +45,8 @@ interface ChannelPickerProps {
     selectionMode?: 'single' | 'multiple';
     selectedChannels?: Channel[];
     onChannelValidation?: (channel: Channel) => boolean; // Optional validation callback
+    // Only offer channels the backend can use as invoice route hints
+    routeHintsOnly?: boolean;
 }
 
 interface ChannelPickerState {
@@ -82,12 +84,22 @@ export default class ChannelPicker extends React.Component<
         }
     }
 
+    availableChannels(channels: Channel[]): Channel[] {
+        return this.props.routeHintsOnly
+            ? routeHintChannels(channels)
+            : channels;
+    }
+
     refreshChannels(): void {
         const { ChannelsStore } = this.props;
         ChannelsStore.getChannels().then(() => {
+            // A refresh that finishes after the picker closed must not
+            // change the selection the caller was left with
+            if (!this.state.showChannelModal) return;
+
             // Only keep channels the picker can still show, so a channel
             // that is no longer eligible can't take up the selection limit
-            const available = routeHintChannels(ChannelsStore.channels);
+            const available = this.availableChannels(ChannelsStore.channels);
             const reconcile = (channels: Channel[]) =>
                 channels
                     .map((c1) =>
@@ -162,10 +174,10 @@ export default class ChannelPicker extends React.Component<
     }
 
     openPicker() {
-        this.refreshChannels();
         this.setState({
             showChannelModal: true
         });
+        this.refreshChannels();
     }
 
     clearSelection() {
@@ -284,11 +296,11 @@ export default class ChannelPicker extends React.Component<
         const { showChannelModal, valueSet, selectedChannels } = this.state;
         const { filteredChannels, loading } = ChannelsStore;
 
-        const channels = routeHintChannels(filteredChannels);
+        const channels = this.availableChannels(filteredChannels);
         // Tell "nothing matches the search or filters" apart from "no
         // channel can be used at all"
         const hasAvailableChannels =
-            routeHintChannels(ChannelsStore.channels).length > 0;
+            this.availableChannels(ChannelsStore.channels).length > 0;
 
         return (
             <React.Fragment>
@@ -372,7 +384,8 @@ export default class ChannelPicker extends React.Component<
                                                             'components.HopPicker.noMatchingChannels'
                                                         )}
                                                     </Text>
-                                                ) : backendUtils.supportsRouteHintUserChannelIds() ? (
+                                                ) : this.props.routeHintsOnly &&
+                                                  backendUtils.supportsRouteHintUserChannelIds() ? (
                                                     <Text
                                                         style={[
                                                             styles.text,

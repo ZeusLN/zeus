@@ -3013,6 +3013,7 @@ export default class Receive extends React.Component<
                                                                     clearOnTap={
                                                                         false
                                                                     }
+                                                                    routeHintsOnly
                                                                     selectionMode={
                                                                         'multiple'
                                                                     }

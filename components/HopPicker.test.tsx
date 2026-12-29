@@ -48,6 +48,7 @@ const makePicker = (props: any = {}) => {
         },
         onValueChange: jest.fn(),
         selectionMode: 'multiple',
+        routeHintsOnly: true,
         ...props
     } as any);
     picker.setState = ((update: any, callback?: () => void) => {
@@ -107,6 +108,7 @@ describe('HopPicker refresh', () => {
         });
         picker.state = {
             ...picker.state,
+            showChannelModal: true,
             selectedChannels: [before],
             confirmedChannels: [before]
         };
@@ -136,6 +138,7 @@ describe('HopPicker refresh', () => {
         });
         picker.state = {
             ...picker.state,
+            showChannelModal: true,
             selectedChannels: [a, b, c],
             confirmedChannels: [a, b, c],
             valueSet: 'a, b, c'
@@ -166,6 +169,7 @@ describe('HopPicker refresh', () => {
         });
         picker.state = {
             ...picker.state,
+            showChannelModal: true,
             selectedChannels: [a],
             confirmedChannels: [a]
         };
@@ -261,5 +265,132 @@ describe('HopPicker empty list', () => {
     it('shows nothing on other backends without channels', () => {
         const picker = makePicker();
         expect(emptyText(picker)).toBeNull();
+    });
+});
+
+describe('HopPicker refresh finishing after the picker closed', () => {
+    const openWithPendingRefresh = () => {
+        supportsUserChannelIds.mockReturnValue(true);
+        const a = ldkChannel('a');
+        const onValueChange = jest.fn();
+        let finishRefresh = () => {};
+        const picker = makePicker({
+            onValueChange,
+            ChannelsStore: {
+                channels: [ldkChannel('a', false)],
+                nodes: {},
+                getChannels: () =>
+                    new Promise<void>((resolve) => {
+                        finishRefresh = resolve;
+                    })
+            }
+        });
+        picker.state = {
+            ...picker.state,
+            selectedChannels: [a],
+            confirmedChannels: [a],
+            valueSet: 'a'
+        };
+        picker.openPicker();
+        return {
+            a,
+            picker,
+            onValueChange,
+            finish: async () => {
+                finishRefresh();
+                await Promise.resolve();
+            }
+        };
+    };
+
+    it('keeps the confirmed selection after Cancel', async () => {
+        const { a, picker, onValueChange, finish } = openWithPendingRefresh();
+
+        picker.cancel();
+        await finish();
+
+        expect(onValueChange).not.toHaveBeenCalled();
+        expect(picker.state.confirmedChannels).toEqual([a]);
+        expect(picker.state.selectedChannels).toEqual([a]);
+        expect(picker.state.valueSet).toBe('a');
+    });
+
+    it('does not empty the selection that was just confirmed', async () => {
+        const { a, picker, onValueChange, finish } = openWithPendingRefresh();
+
+        picker.confirm();
+        await finish();
+
+        expect(onValueChange.mock.calls).toEqual([[[a]]]);
+        expect(picker.state.confirmedChannels).toEqual([a]);
+    });
+
+    it('still drops the channel while the picker is open', async () => {
+        const { picker, onValueChange, finish } = openWithPendingRefresh();
+
+        await finish();
+
+        expect(onValueChange).toHaveBeenCalledWith([]);
+        expect(picker.state.confirmedChannels).toEqual([]);
+    });
+});
+
+describe('HopPicker without routeHintsOnly on LDK Node', () => {
+    const notHintable = ldkChannel('a', false);
+
+    const makeSplicePicker = (channelsStore: any = {}, props: any = {}) =>
+        makePicker({
+            routeHintsOnly: undefined,
+            selectionMode: 'single',
+            ChannelsStore: {
+                channels: [notHintable],
+                filteredChannels: [notHintable],
+                nodes: {},
+                loading: false,
+                getChannels: () => Promise.resolve(),
+                ...channelsStore
+            },
+            ...props
+        });
+
+    beforeEach(() => {
+        supportsUserChannelIds.mockReturnValue(true);
+    });
+
+    it('lists channels that cannot be route hints', () => {
+        const list = findWithProp(
+            makeSplicePicker().render(),
+            'ListEmptyComponent'
+        );
+        expect(list.props.data).toEqual([notHintable]);
+    });
+
+    it('keeps such a channel selected after a refresh', async () => {
+        const onValueChange = jest.fn();
+        const picker = makeSplicePicker({}, { onValueChange });
+        picker.state = {
+            ...picker.state,
+            showChannelModal: true,
+            selectedChannels: [notHintable],
+            confirmedChannels: [notHintable]
+        };
+
+        picker.refreshChannels();
+        await Promise.resolve();
+
+        expect(picker.state.selectedChannels).toEqual([notHintable]);
+        expect(onValueChange).not.toHaveBeenCalled();
+    });
+
+    it('does not mention route hints when there are no channels', () => {
+        const picker = makeSplicePicker({ channels: [], filteredChannels: [] });
+        expect(emptyText(picker)).toBeNull();
+    });
+
+    it('asks to clear the search when no channel matches', () => {
+        const picker = makeSplicePicker({ filteredChannels: [] });
+        expect(emptyText(picker)).toBe(
+            'components.HopPicker.noMatchingChannels'
+        );
     });
 });
