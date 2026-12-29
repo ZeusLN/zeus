@@ -8,6 +8,7 @@ import { Icon } from '@rneui/themed';
 
 import Button from '../components/Button';
 
+import { duringShareSheet } from '../utils/BackgroundLockUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { sleep } from '../utils/SleepUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -51,10 +52,12 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
                 quality: 1
             });
 
-            await Share.open({
-                message: value,
-                url: base64Data
-            });
+            await duringShareSheet(() =>
+                Share.open({
+                    message: value,
+                    url: base64Data
+                })
+            );
         } catch (error) {
             // Share API throws error when share sheet closes, regardless of success
             console.log('Error in shareContent:', error);
@@ -66,9 +69,11 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
     shareText = async () => {
         const { value, onShareComplete } = this.props;
         try {
-            await Share.open({
-                message: value
-            });
+            await duringShareSheet(() =>
+                Share.open({
+                    message: value
+                })
+            );
         } catch (error) {
             // Share API throws error when share sheet closes, regardless of success
             console.log('Error in shareContent:', error);

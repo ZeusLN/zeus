@@ -20,6 +20,7 @@ import {
     getPresetImage,
     getPresetNames
 } from '../../utils/PhotoUtils';
+import { duringSystemDialog } from '../../utils/BackgroundLockUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 
 import Screen from '../../components/Screen';
@@ -51,46 +52,48 @@ export default class SetWalletPicture extends React.Component<
         };
     }
 
-    selectPhoto = () => {
-        launchImageLibrary(
-            {
-                mediaType: 'photo',
-                quality: 1.0,
-                maxWidth: 500,
-                maxHeight: 500,
-                includeBase64: true
-            },
-            async (response: any) => {
-                if (!response.didCancel) {
-                    const asset = response?.assets[0];
-                    if (asset.base64) {
-                        // Generate a unique name for the image
-                        const timestamp = new Date().getTime(); // Timestamp
-                        const fileName = `photo_${timestamp}.png`;
+    private selectingPhoto = false;
 
-                        const filePath =
-                            RNFS.DocumentDirectoryPath + '/' + fileName;
+    selectPhoto = async () => {
+        if (this.selectingPhoto) return;
+        this.selectingPhoto = true;
+        try {
+            const response = await duringSystemDialog(() =>
+                launchImageLibrary({
+                    mediaType: 'photo',
+                    quality: 1.0,
+                    maxWidth: 500,
+                    maxHeight: 500,
+                    includeBase64: true
+                })
+            );
+            if (!response?.didCancel) {
+                const asset = response?.assets?.[0];
+                if (asset?.base64) {
+                    // Generate a unique name for the image
+                    const timestamp = new Date().getTime(); // Timestamp
+                    const fileName = `photo_${timestamp}.png`;
 
-                        try {
-                            // Write the base64 data to the file
-                            await RNFS.writeFile(
-                                filePath,
-                                asset.base64,
-                                'base64'
-                            );
-                            console.log('File saved to ', filePath);
+                    const filePath =
+                        RNFS.DocumentDirectoryPath + '/' + fileName;
 
-                            // Set the local file path in the state
-                            this.setState({
-                                photo: 'rnfs://' + fileName
-                            });
-                        } catch (error) {
-                            console.error('Error saving file: ', error);
-                        }
+                    try {
+                        // Write the base64 data to the file
+                        await RNFS.writeFile(filePath, asset.base64, 'base64');
+                        console.log('File saved to ', filePath);
+
+                        // Set the local file path in the state
+                        this.setState({
+                            photo: 'rnfs://' + fileName
+                        });
+                    } catch (error) {
+                        console.error('Error saving file: ', error);
                     }
                 }
             }
-        );
+        } finally {
+            this.selectingPhoto = false;
+        }
     };
 
     handleImageTap = (name: string) => {
