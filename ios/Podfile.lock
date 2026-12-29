@@ -16,7 +16,7 @@ PODS:
     - hermes-engine/Pre-built (= 260318099.0.9)
   - hermes-engine/Pre-built (260318099.0.9)
   - lottie-ios (4.6.0)
-  - lottie-react-native (7.5.2):
+  - lottie-react-native (7.5.3):
     - hermes-engine
     - lottie-ios (= 4.6.0)
     - RCTRequired
@@ -1808,7 +1808,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-netinfo (12.1.2):
+  - react-native-netinfo (12.1.5):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1936,7 +1936,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-slider (5.2.1):
+  - react-native-slider (5.2.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -1950,7 +1950,7 @@ PODS:
     - React-graphics
     - React-ImageManager
     - React-jsi
-    - react-native-slider/common (= 5.2.1)
+    - react-native-slider/common (= 5.2.3)
     - React-NativeModulesApple
     - React-RCTFabric
     - React-renderercss
@@ -1960,7 +1960,7 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - react-native-slider/common (5.2.1):
+  - react-native-slider/common (5.2.3):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2473,7 +2473,7 @@ PODS:
     - React-perflogger (= 0.89.1)
     - ReactNativeDependencies
   - ReactNativeDependencies (0.89.1)
-  - ReactNativeNitroTor (1.1.1):
+  - ReactNativeNitroTor (1.1.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2592,7 +2592,7 @@ PODS:
     - React-Core
   - RNFS (2.20.0):
     - React-Core
-  - RNGestureHandler (3.5.1):
+  - RNGestureHandler (3.5.2):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -3398,7 +3398,7 @@ SPEC CHECKSUMS:
   glog: 3cf7cb46f743c4bc758ae3e6d9c15bd1b4cfd6d4
   hermes-engine: 319297c29f3f1ae72ab9c015de2a23b212be4cc2
   lottie-ios: 8f959969761e9c45d70353667d00af0e5b9cadb3
-  lottie-react-native: a95b6fb7e42c8b788170d49fbb5b89a8207c4642
+  lottie-react-native: 2b23d15a4f9450a0e1d275f43eee0fbefed53c00
   RCT-Folly: 82921e585c0400eda46fac1068297aa9dfb035e4
   RCTDeprecation: 699c4a150ac91ed0be303ecc2e87085a69c36e08
   RCTRequired: 4de1da97f483440ba1068023fa1edafda632639f
@@ -3445,7 +3445,7 @@ SPEC CHECKSUMS:
   react-native-get-random-values: aed063a3fb9ac87d21a1dbaed86b62b0fdf8a4d1
   react-native-hce: ad5462e792d84e87924308dda1ee516757f1c0eb
   react-native-image-picker: 4a734809453413edba0715e127e124da161bca4e
-  react-native-netinfo: 1557bd9c3eec2de37e2d4a1cbce475a452e224f2
+  react-native-netinfo: 59d38be4b5e3905fb81c56d09f01c5fde62525d5
   react-native-nfc-manager: 2949055c7321cd7776455b3c5860cf7cc3cd8c28
   react-native-notifications: e2d3c022d6077de7e420ba5c01b4bd9464f3941d
   react-native-print: 692e8782bc89872ea01738c6759631388e77358c
@@ -3453,7 +3453,7 @@ SPEC CHECKSUMS:
   react-native-randombytes: 4eeddad82d1fd57adda1cd5beffe67d041c9d6de
   react-native-restart: 5f2a14c85aeccc3c6a8ba596e853e71fef7804ec
   react-native-safe-area-context: b5f8115eaad362e482964310a82f55b545ac1b04
-  react-native-slider: 1bbb03cb30eb080a3b241cb2b5ea7f925ddbbfd4
+  react-native-slider: 802965a8b89caa07726ce2e28352f850d736abff
   react-native-udp: 806f16ab890dd838bc073afcebd6a221d4965572
   react-native-vector-icons-feather: b7803717bd0da65cc6f229f3165d997a3a9ecb97
   react-native-vector-icons-fontawesome: 09efe31cee0bbb8b82d32206924f7daa41921c0b
@@ -3497,14 +3497,14 @@ SPEC CHECKSUMS:
   ReactCodegen: b22a4714c3e518f38d14d2912a76c062287f0ee5
   ReactCommon: 95738279d16283ef15b80a9211182ee3841ccc90
   ReactNativeDependencies: 890532ff89b1599792ad71429ec6a2b4f47a5907
-  ReactNativeNitroTor: 78ebef11a96893e08bb7e21e4f515ec73e5fe5f7
+  ReactNativeNitroTor: e220168d80abce8a577d784b35e0399253ebbe98
   RNCAsyncStorage: 523652d5d7ed3c886cde086330f7393a6e108507
   RNCClipboard: 44a11da8c4caa9b667fc20bed9f1d45cc6f589fe
   RNCPicker: 09d084b6bdce3f3e0f29dd39b3a40a6a01ccfa00
   RNDateTimePicker: 610ce566df998e7edbaeec09c2a2f2ead235875f
   RNDeviceInfo: 4c852998208b60dc192ae3529e5867817719ad1e
   RNFS: 89de7d7f4c0f6bafa05343c578f61118c8282ed8
-  RNGestureHandler: 445d36648fa7fc344c4472d16be203315706b380
+  RNGestureHandler: 06f61116d960ced752139c5f7efd7fe2c26ac102
   RNKeychain: b35f0d636a11705022b564fd6cc2d47d7f191f9d
   RNReactNativeHapticFeedback: 81ced2cc731211fe72efabc62a21355ded35e51d
   RNReanimated: ba9cb2abb67325979e6b3311f6f0f85e747bc027
