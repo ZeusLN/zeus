@@ -1139,14 +1139,21 @@ class CashuDevKit {
     /**
      * Close the wallet/database handles and delete the proof database (and its
      * WAL/SHM sidecars) from disk. Used by "Delete Cashu data" so plaintext
-     * bearer proofs do not survive deletion. Resolves false if no database was
-     * opened this session.
+     * bearer proofs do not survive deletion. When `dbFileName` is provided,
+     * native atomically verifies the open database matches by basename under
+     * its lock before disposing handles or unlinking files. Resolves false if
+     * no database was opened this session or a different wallet's database is
+     * open.
      */
-    async deleteWalletDatabase(): Promise<boolean> {
-        this.walletGeneration++;
+    async deleteWalletDatabase(dbFileName?: string): Promise<boolean> {
         try {
-            const deleted = await CashuDevKitModule.deleteWalletDatabase();
-            this.initialized = false;
+            const deleted = await CashuDevKitModule.deleteWalletDatabase(
+                dbFileName ?? null
+            );
+            if (deleted) {
+                this.walletGeneration++;
+                this.initialized = false;
+            }
             return deleted;
         } catch (error) {
             throw mapCDKError(error);

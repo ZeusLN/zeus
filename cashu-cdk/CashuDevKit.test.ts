@@ -15,7 +15,9 @@ jest.mock('react-native', () => {
         'receive',
         'decodeToken',
         'restore',
-        'restoreFromSeed'
+        'restoreFromSeed',
+        'deleteWalletDatabase',
+        'closeWalletDatabase'
     ];
     return {
         NativeModules: {
@@ -681,5 +683,36 @@ describe('mapCDKError', () => {
             message:
                 'Http transport error None: error sending request for url (https://mint.test/v1/keys)'
         });
+    });
+});
+
+describe('CashuDevKit.deleteWalletDatabase', () => {
+    let cdk: CashuDevKit;
+
+    beforeEach(() => {
+        Object.values(mockNative).forEach((fn) => fn.mockReset());
+        cdk = new CashuDevKit();
+    });
+
+    it('passes null for full-wipe deletion and resets initialized when native deletes', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        mockNative.deleteWalletDatabase.mockResolvedValue(true);
+
+        await expect(cdk.deleteWalletDatabase()).resolves.toBe(true);
+        expect(mockNative.deleteWalletDatabase).toHaveBeenCalledWith(null);
+        expect(cdk.isInitialized()).toBe(false);
+    });
+
+    it('forwards dbFileName and leaves initialized intact when native refuses a mismatched wallet', async () => {
+        await cdk.initializeWallet('wallet two', 'sat');
+        mockNative.deleteWalletDatabase.mockResolvedValue(false);
+
+        await expect(
+            cdk.deleteWalletDatabase('cashu_wallet_aaaaaaaaaaaaaaaa.db')
+        ).resolves.toBe(false);
+        expect(mockNative.deleteWalletDatabase).toHaveBeenCalledWith(
+            'cashu_wallet_aaaaaaaaaaaaaaaa.db'
+        );
+        expect(cdk.isInitialized()).toBe(true);
     });
 });

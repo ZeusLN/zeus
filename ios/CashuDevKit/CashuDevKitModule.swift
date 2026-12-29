@@ -1921,17 +1921,30 @@ class CashuDevKitModule: RCTEventEmitter {
     /// its WAL/SHM sidecars) from disk. Used by "Delete Cashu data" so
     /// plaintext bearer proofs do not survive the user's deletion. Dropping
     /// the repository, db, and per-mint wallet references releases the
-    /// underlying SQLite connection before the files are unlinked. Resolves
-    /// false if no database was opened this session (nothing to delete).
-    @objc(deleteWalletDatabase:rejecter:)
-    func deleteWalletDatabase(_ resolve: @escaping RCTPromiseResolveBlock,
+    /// underlying SQLite connection before the files are unlinked.
+    ///
+    /// When `dbFileName` is non-empty, the open database's basename is
+    /// compared inside walletQueue before dropping handles or unlinking files,
+    /// closing the wallet-switch race where a stale deletion targets a newly
+    /// opened wallet's database. Full-wipe paths pass nil to delete whichever
+    /// database is open. Resolves false if no database was opened this session
+    /// or if a different wallet's database is open.
+    @objc(deleteWalletDatabase:resolver:rejecter:)
+    func deleteWalletDatabase(_ dbFileName: String?,
+                              resolve: @escaping RCTPromiseResolveBlock,
                               reject: @escaping RCTPromiseRejectBlock) {
+        let expected = (dbFileName?.isEmpty == false) ? dbFileName : nil
         // Read the path in the same queue block that drops the handles:
         // read outside it, a concurrent initializeWallet could swap wallets
         // in between, disposing one wallet's handles and unlinking another's
         // files
         let path: String? = walletQueue.sync {
-            let open = self.currentDbPath
+            guard let open = self.currentDbPath else {
+                return nil
+            }
+            if let expected, (open as NSString).lastPathComponent != expected {
+                return nil
+            }
             self.repo = nil
             self.db = nil
             self.wallets.removeAll()

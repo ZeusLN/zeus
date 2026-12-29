@@ -45,7 +45,11 @@ jest.mock('@nostr-dev-kit/ndk', () => ({
         jest.requireActual('@nostr-dev-kit/ndk').normalizeRelayUrl
 }));
 jest.mock('../utils/NostrUtils', () => ({}));
-jest.mock('../utils/NostrMintBackup', () => ({}));
+jest.mock('../utils/NostrMintBackup', () => ({
+    deriveMintBackupKeypair: jest.fn(),
+    backupMintsToNostr: jest.fn(),
+    restoreMintsFromNostr: jest.fn()
+}));
 jest.mock('../utils/MigrationUtils', () => ({
     migrateCashuSeedVersion: jest.fn().mockResolvedValue(undefined)
 }));
@@ -63,7 +67,8 @@ jest.mock('../cashu-cdk', () => ({
     addMint: jest.fn(),
     getMintUrls: jest.fn(),
     removeMint: jest.fn().mockResolvedValue(undefined),
-    deleteWalletDatabase: jest.fn().mockResolvedValue(undefined),
+    getDatabasePath: jest.fn().mockResolvedValue(''),
+    deleteWalletDatabase: jest.fn().mockResolvedValue(true),
     getBalances: jest.fn().mockResolvedValue({}),
     getTotalBalance: jest.fn().mockResolvedValue(0),
     listTransactions: jest.fn().mockResolvedValue([]),
@@ -77,6 +82,7 @@ jest.mock('../storage', () => ({
     getItem: jest.fn(),
     removeItem: jest.fn().mockResolvedValue(true),
     getRawItem: jest.fn(),
+    removeRawItem: jest.fn().mockResolvedValue(undefined),
     KEY_PREFIX: 'zeus:'
 }));
 
@@ -91,6 +97,11 @@ import CashuToken from '../models/CashuToken';
 import { activityStore, connectivityStore, nodeInfoStore } from './Stores';
 import Storage, { getRawItem } from '../storage';
 import CashuDevKit from '../cashu-cdk';
+import {
+    backupMintsToNostr,
+    deriveMintBackupKeypair
+} from '../utils/NostrMintBackup';
+import { sha256StringToHex } from '../utils/HashingUtils';
 import { BIP39_WORD_LIST } from '../utils/Bip39Utils';
 import Bolt11Utils from '../utils/Bolt11Utils';
 import * as SchedulingUtils from '../utils/SchedulingUtils';
@@ -6759,5 +6770,251 @@ describe('CashuStore.createInvoice LNURL-withdraw callback host', () => {
             { cancelable: false }
         );
         alertSpy.mockRestore();
+    });
+});
+
+describe('CashuStore.deleteCashuData wallet isolation', () => {
+    const MINT_A = 'https://a.mint';
+    const MINT_B = 'https://b.mint';
+    const MNEMONIC_A = `${'abandon '.repeat(11)}about`;
+    const EXPECTED_DB_A = `cashu_wallet_${sha256StringToHex(MNEMONIC_A).slice(
+        0,
+        16
+    )}.db`;
+
+    const makeStore = () => {
+        const settings = {
+            implementation: 'embedded-lnd',
+            lndDir: 'walletA',
+            settings: {}
+        } as any;
+        const store = new CashuStore(settings, {} as any, {} as any, {} as any);
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_A];
+        store.selectedMintUrl = MINT_A;
+        store.seedPhrase = MNEMONIC_A.split(' ');
+        store.invoices = [];
+        store.sentTokens = [];
+        jest.spyOn(store, 'stopConnectivityMonitoring').mockImplementation(
+            () => {}
+        );
+        return { store, settings };
+    };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        Platform.OS = 'android';
+        (CashuDevKit.isAvailable as jest.Mock).mockReturnValue(true);
+        (CashuDevKit.getDatabasePath as jest.Mock).mockResolvedValue('');
+        (CashuDevKit.removeMint as jest.Mock).mockResolvedValue(undefined);
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockResolvedValue(true);
+        (Storage.setItem as jest.Mock).mockResolvedValue(true);
+        (Storage.removeItem as jest.Mock).mockResolvedValue(true);
+        (deriveMintBackupKeypair as jest.Mock).mockImplementation(
+            (seed: Uint8Array) => ({
+                privateKeyHex: `priv_${seed[0]}`,
+                publicKeyHex: `pub_${seed[0]}`
+            })
+        );
+        (backupMintsToNostr as jest.Mock).mockResolvedValue(1234567890);
+        jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        jest.spyOn(console, 'warn').mockImplementation(() => {});
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('passes the wallet-specific db basename and publishes empty backup for wallet A when no switch occurs', async () => {
+        const { store } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledWith(
+            EXPECTED_DB_A
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv_1',
+            'pub_1',
+            [],
+            expect.any(Array)
+        );
+        expect(store.loading).toBe(false);
+        expect(store.cdkInitialized).toBe(false);
+        expect(Alert.alert).toHaveBeenCalled();
+    });
+
+    it('aborts before deleting native db or publishing backup when switching wallets during removeMint', async () => {
+        const { store, settings } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockImplementation(() =>
+            new Uint8Array(32).fill(settings.lndDir === 'walletA' ? 1 : 2)
+        );
+        let releaseRemove = () => {};
+        (CashuDevKit.removeMint as jest.Mock).mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    releaseRemove = resolve;
+                })
+        );
+
+        const pending = store.deleteCashuData();
+        for (
+            let i = 0;
+            i < 8 &&
+            (CashuDevKit.removeMint as jest.Mock).mock.calls.length === 0;
+            i++
+        ) {
+            await new Promise(setImmediate);
+        }
+
+        // User navigates back and switches to wallet B
+        settings.lndDir = 'walletB';
+        store.reset();
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_B];
+        store.selectedMintUrl = MINT_B;
+
+        releaseRemove();
+        await pending;
+
+        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(store.cdkInitialized).toBe(true);
+        expect(store.mintUrls).toEqual([MINT_B]);
+        expect(store.loading).toBe(false);
+        expect(Alert.alert).not.toHaveBeenCalled();
+    });
+
+    it('aborts before deleting native db when switching wallets during Storage.removeItem', async () => {
+        const { store, settings } = makeStore();
+        let releaseStorage = () => {};
+        (Storage.removeItem as jest.Mock).mockImplementation((key: string) => {
+            if (key === `walletA==${MINT_A}-mintInfo`) {
+                return new Promise<boolean>((resolve) => {
+                    releaseStorage = () => resolve(true);
+                });
+            }
+            return Promise.resolve(true);
+        });
+
+        const pending = store.deleteCashuData();
+        for (
+            let i = 0;
+            i < 8 && (Storage.removeItem as jest.Mock).mock.calls.length === 0;
+            i++
+        ) {
+            await new Promise(setImmediate);
+        }
+
+        settings.lndDir = 'walletB';
+        store.reset();
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_B];
+
+        releaseStorage();
+        await pending;
+
+        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(store.cdkInitialized).toBe(true);
+        expect(store.mintUrls).toEqual([MINT_B]);
+    });
+
+    it('aborts without wiping wallet A seed or wallet B state when native refuses mismatched db', async () => {
+        const { store, settings } = makeStore();
+        let releaseDelete = () => {};
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockImplementation(
+            () =>
+                new Promise<boolean>((resolve) => {
+                    releaseDelete = () => resolve(false);
+                })
+        );
+
+        const pending = store.deleteCashuData();
+        for (
+            let i = 0;
+            i < 16 &&
+            (CashuDevKit.deleteWalletDatabase as jest.Mock).mock.calls
+                .length === 0;
+            i++
+        ) {
+            await new Promise(setImmediate);
+        }
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledWith(
+            EXPECTED_DB_A
+        );
+
+        // Wallet switch landed before native locked handleLock, so native
+        // resolved false without deleting wallet B's db
+        settings.lndDir = 'walletB';
+        store.reset();
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_B];
+
+        releaseDelete();
+        await pending;
+
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(store.cdkInitialized).toBe(true);
+        expect(store.mintUrls).toEqual([MINT_B]);
+    });
+
+    it('uses pre-captured wallet A seed for Nostr backup and does not reset wallet B if switched during backup publish', async () => {
+        const { store, settings } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockImplementation(() =>
+            new Uint8Array(32).fill(settings.lndDir === 'walletA' ? 1 : 2)
+        );
+        let releaseBackup = () => {};
+        (backupMintsToNostr as jest.Mock).mockImplementation(
+            () =>
+                new Promise<number>((resolve) => {
+                    releaseBackup = () => resolve(42);
+                })
+        );
+
+        const pending = store.deleteCashuData();
+        for (
+            let i = 0;
+            i < 20 && (backupMintsToNostr as jest.Mock).mock.calls.length === 0;
+            i++
+        ) {
+            await new Promise(setImmediate);
+        }
+
+        // Wallet switch happens during the 10-second Nostr relay publish
+        settings.lndDir = 'walletB';
+        store.reset();
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_B];
+        store.selectedMintUrl = MINT_B;
+
+        releaseBackup();
+        await pending;
+
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv_1',
+            'pub_1',
+            [],
+            expect.any(Array)
+        );
+        expect(backupMintsToNostr).not.toHaveBeenCalledWith(
+            'priv_2',
+            'pub_2',
+            [],
+            expect.any(Array)
+        );
+        expect(store.cdkInitialized).toBe(true);
+        expect(store.mintUrls).toEqual([MINT_B]);
+        expect(store.selectedMintUrl).toBe(MINT_B);
+        expect(Alert.alert).not.toHaveBeenCalled();
     });
 });

@@ -72,6 +72,7 @@ import CashuUtils, {
     selectUntrackedCdkMelts
 } from '../utils/CashuUtils';
 import { cashuErrorForDisplay, errorToUserFriendly } from '../utils/ErrorUtils';
+import { sha256StringToHex } from '../utils/HashingUtils';
 import { isLnurlCallbackAllowed } from '../utils/LnurlPayUtils';
 import { fetchLnurlUrl } from '../utils/LnurlFetchUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -455,6 +456,9 @@ export default class CashuStore {
     // Bumped by reset() so background work started for one wallet session
     // can tell that the wallet changed while it ran
     private walletSession = 0;
+    // True while deleteCashuData owns this.loading, so reset() on a wallet
+    // switch releases the button lock without disturbing fetchMints loading
+    private deletingCashuData = false;
     // The offline-token sweep in flight for each wallet (node dir), or the
     // last one reset() stopped. reset() also runs when the same wallet
     // reconnects, and a sweep started then waits for this one and reads the
@@ -2620,6 +2624,10 @@ export default class CashuStore {
         this.reconcileRun = undefined;
         this.walletNodeDir = undefined;
         this.nostrMintRestorePending = false;
+        if (this.deletingCashuData) {
+            this.loading = false;
+            this.deletingCashuData = false;
+        }
         this.stopConnectivityMonitoring();
         // Mint discovery reads public Nostr events, not wallet data, and each
         // discovery call releases the NDK instance when it ends. Disconnecting
@@ -8358,6 +8366,48 @@ export default class CashuStore {
         }
     };
 
+    /**
+     * Computes the per-wallet CDK SQLite basename (`cashu_wallet_<hash>.db`)
+     * for the currently active wallet without mutating store or keychain state.
+     * Mirrors getCDKMnemonic() and DataClearUtils.clearCDKDatabaseForNode().
+     */
+    private getExpectedCdkDbFileName = (): string | undefined => {
+        let mnemonic: string | undefined;
+        if (this.seedPhrase && this.seedPhrase.length > 0) {
+            const candidate = this.seedPhrase.join(' ');
+            if (bip39scure.validateMnemonic(candidate, BIP39_WORD_LIST)) {
+                mnemonic = candidate;
+            }
+        }
+        if (!mnemonic) {
+            const ldkMnemonic = this.settingsStore.ldkMnemonic;
+            const lndSeedPhrase = this.settingsStore.seedPhrase;
+            if (ldkMnemonic) {
+                const ldkWordCount = ldkMnemonic.trim().split(/\s+/).length;
+                if (ldkWordCount === 12) {
+                    mnemonic = ldkMnemonic;
+                } else {
+                    const seedFromMnemonic =
+                        bip39scure.mnemonicToSeedSync(ldkMnemonic);
+                    mnemonic = bip39scure.entropyToMnemonic(
+                        seedFromMnemonic.slice(48, 64),
+                        BIP39_WORD_LIST
+                    );
+                }
+            } else if (lndSeedPhrase && lndSeedPhrase.length > 0) {
+                const seedFromMnemonic = bip39scure.mnemonicToSeedSync(
+                    lndSeedPhrase.join(' ')
+                );
+                mnemonic = bip39scure.entropyToMnemonic(
+                    seedFromMnemonic.slice(48, 64),
+                    BIP39_WORD_LIST
+                );
+            }
+        }
+        if (!mnemonic) return undefined;
+        return `cashu_wallet_${sha256StringToHex(mnemonic).slice(0, 16)}.db`;
+    };
+
     @action
     public deleteCashuData = async () => {
         // Deletion can block on the empty-backup publish below (up to 10s
@@ -8365,11 +8415,35 @@ export default class CashuStore {
         // repeated taps
         if (this.loading) return;
         this.loading = true;
+        this.deletingCashuData = true;
+        const session = this.walletSession;
         const lndDir = this.getNodeDir();
+        const mintsToDelete = [...this.mintUrls];
+        const backupSeed = this.getNostrBackupSeed();
+        let targetDbFileName = this.getExpectedCdkDbFileName();
 
         try {
+            if (
+                !targetDbFileName &&
+                CashuDevKit.isAvailable() &&
+                typeof CashuDevKit.getDatabasePath === 'function'
+            ) {
+                try {
+                    const openPath = await CashuDevKit.getDatabasePath();
+                    if (!this.walletChangedSince(session, lndDir) && openPath) {
+                        const base = openPath.split('/').pop();
+                        if (base) targetDbFileName = base;
+                    }
+                } catch (e) {
+                    console.warn('CDK: Failed to read database path:', e);
+                }
+            }
+
             // Remove all mints from CDK
-            for (const mintUrl of this.mintUrls) {
+            for (const mintUrl of mintsToDelete) {
+                if (this.walletChangedSince(session, lndDir)) {
+                    return;
+                }
                 try {
                     await CashuDevKit.removeMint(mintUrl);
                     if (__DEV__) {
@@ -8388,29 +8462,43 @@ export default class CashuStore {
                 await Storage.removeItem(`${walletId}-pubkey`);
             }
 
+            // Stop before touching the native database, Nostr backup, or seed
+            // keys if another wallet became active while removing mints or
+            // storage items. Wallet B stays untouched and Wallet A remains
+            // retryable.
+            if (this.walletChangedSince(session, lndDir)) {
+                return;
+            }
+
             // Close the CDK handles and delete the proof database file itself.
             // removeMint above only clears rows; the plaintext SQLite file (with
             // its bearer proofs) must be unlinked or it survives "Delete Cashu
-            // data". Native uses the tracked db path, so this is independent of
-            // the seed-phrase key removed below. A failure here must not abort
-            // the rest of the cleanup.
+            // data". Passing targetDbFileName lets the native module atomically
+            // compare the open database basename under its lock so a wallet
+            // switch landing between the check above and the native call cannot
+            // delete the newly opened wallet's database.
+            let dbDeleted = false;
             try {
-                await CashuDevKit.deleteWalletDatabase();
+                dbDeleted = await CashuDevKit.deleteWalletDatabase(
+                    targetDbFileName
+                );
             } catch (e) {
                 console.warn('CDK: Failed to delete wallet database:', e);
             }
 
+            // If a wallet switch landed right before native ran and native
+            // refused to delete (because Wallet B was already open), abort
+            // rather than clearing Wallet A's seed without deleting its db.
+            if (this.walletChangedSince(session, lndDir) && !dbDeleted) {
+                return;
+            }
+
             // Overwrite the relay backup with an empty one before the seed
-            // (which derives the backup keypair) is removed below. Without
-            // this, reinstalling and restoring from the same seed would pull
-            // the stale non-empty backup and resurrect every mint deleted
-            // here. Calls backupMintsToNostr directly rather than
-            // nostrBackupMints so nothing is persisted mid-delete: a publish
-            // outlasting the race below would otherwise re-create the
-            // timestamp key after it is removed. Best-effort: bounded so
-            // unreachable relays cannot stall deletion, and failure
-            // (e.g. offline) must not abort cleanup
-            const backupSeed = this.getNostrBackupSeed();
+            // (which derives the backup keypair) is removed below. Uses the
+            // seed captured before any await so a wallet switch cannot publish
+            // an empty backup under the new wallet's Nostr identity. Best-
+            // effort: bounded so unreachable relays cannot stall deletion, and
+            // failure (e.g. offline) must not abort cleanup
             if (backupSeed) {
                 const { privateKeyHex, publicKeyHex } =
                     deriveMintBackupKeypair(backupSeed);
@@ -8481,29 +8569,43 @@ export default class CashuStore {
             await Storage.removeItem(`${lndDir}-cashu-seed`);
             await Storage.removeItem(`${lndDir}-cashu-randomizeMintSelection`);
 
-            // Reset store state
-            this.reset();
-            this.cdkInitialized = false;
+            // Reset store state only if this wallet is still active; a switch
+            // during the awaits above means another wallet now owns the store.
+            if (!this.walletChangedSince(session, lndDir)) {
+                this.reset();
+                this.cdkInitialized = false;
 
-            runInAction(() => {
-                this.loading = false;
-            });
+                runInAction(() => {
+                    this.loading = false;
+                    this.deletingCashuData = false;
+                });
 
-            Alert.alert(
-                localeString('general.success'),
-                localeString('stores.CashuStore.dataDeletedMessage')
-            );
+                Alert.alert(
+                    localeString('general.success'),
+                    localeString('stores.CashuStore.dataDeletedMessage')
+                );
+            }
         } catch (error: any) {
             console.error('Error deleting Cashu data:', error);
-            runInAction(() => {
-                this.loading = false;
-                this.error = true;
-            });
-            Alert.alert(
-                localeString('general.error'),
-                localeString('stores.CashuStore.errorDeletingData') +
-                    `: ${error.message}`
-            );
+            if (!this.walletChangedSince(session, lndDir)) {
+                runInAction(() => {
+                    this.loading = false;
+                    this.deletingCashuData = false;
+                    this.error = true;
+                });
+                Alert.alert(
+                    localeString('general.error'),
+                    localeString('stores.CashuStore.errorDeletingData') +
+                        `: ${error.message}`
+                );
+            }
+        } finally {
+            if (this.walletSession === session) {
+                runInAction(() => {
+                    this.loading = false;
+                    this.deletingCashuData = false;
+                });
+            }
         }
     };
 }

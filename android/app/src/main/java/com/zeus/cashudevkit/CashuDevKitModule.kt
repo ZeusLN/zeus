@@ -2311,16 +2311,28 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      * destroys the uniffi handles rather than only dropping the references, so
      * the SQLite connection is closed before the files are unlinked: unlinking
      * under a live connection succeeds but leaves the blocks allocated to it.
-     * Resolves false if no database was opened this session.
+     *
+     * When [dbFileName] is non-empty, the open database's basename is compared
+     * inside handleLock before taking handles or unlinking files, closing the
+     * wallet-switch race where a stale deletion targets a newly opened wallet's
+     * database. Full-wipe paths pass null to delete whichever database is open.
+     * Resolves false if no database was opened this session or if a different
+     * wallet's database is open.
      */
     @ReactMethod
-    fun deleteWalletDatabase(promise: Promise) {
+    fun deleteWalletDatabase(dbFileName: String?, promise: Promise) {
+        val expected = dbFileName?.takeIf { it.isNotEmpty() }
         // Read the path in the same critical section that takes the handles:
         // read outside it, a concurrent initializeWallet could swap wallets
         // in between, disposing one wallet's handles and unlinking another's
         // files
         val (path, taken) = synchronized(handleLock) {
-            Pair(currentDbPath, takeHandlesLocked())
+            val open = currentDbPath
+            if (open == null || (expected != null && File(open).name != expected)) {
+                Pair(null, emptyList())
+            } else {
+                Pair(open, takeHandlesLocked())
+            }
         }
         destroyHandles(taken)
         if (path == null) {

@@ -14,8 +14,9 @@
 RCT_EXTERN_METHOD(getDatabasePath:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
-// Database Deletion (close handles + unlink db/wal/shm)
-RCT_EXTERN_METHOD(deleteWalletDatabase:(RCTPromiseResolveBlock)resolve
+// Database Deletion (close handles + unlink db/wal/shm; optional basename guard)
+RCT_EXTERN_METHOD(deleteWalletDatabase:(NSString * _Nullable)dbFileName
+                  resolver:(RCTPromiseResolveBlock)resolve
                   rejecter:(RCTPromiseRejectBlock)reject)
 
 // Atomic check-and-dispose of the handles for one wallet's db (no unlink)
