@@ -203,6 +203,7 @@ export default class ActivityStore {
     private loadedFilters?: Filter;
 
     private loadsInFlight = 0;
+    private invoiceRefreshSeq = 0;
     private spliceRebuildSeq = 0;
     private spliceRebuildSkipped = false;
 
@@ -749,12 +750,12 @@ export default class ActivityStore {
             // shorten the load when the link is the bottleneck, and the
             // largest response can then run past the request timeout.
             const nodeTask = (async () => {
-                let activityPayments: Array<Payment | any> | undefined;
                 if (paymentDateRange) {
-                    [activityPayments] = await Promise.all([
+                    const [activityPayments] = await Promise.all([
                         this.paymentsStore.fetchPayments(paymentDateRange),
                         this.paymentsStore.getPayments()
                     ]);
+                    this.activityPayments = activityPayments;
                 } else {
                     await this.paymentsStore.getPayments();
                 }
@@ -762,9 +763,10 @@ export default class ActivityStore {
                 if (BackendUtils.supportsOnchainSends())
                     await this.transactionsStore.getTransactions();
 
-                let activityInvoices: Array<Invoice> | undefined;
+                const invoiceSeq = ++this.invoiceRefreshSeq;
                 if (invoiceDateRange) {
                     const canonicalRefresh = this.invoicesStore.getInvoices();
+                    let activityInvoices: Array<Invoice>;
                     try {
                         const { invoices } =
                             await this.invoicesStore.fetchInvoices(
@@ -774,12 +776,16 @@ export default class ActivityStore {
                     } catch {
                         activityInvoices = [];
                     }
+                    if (invoiceSeq === this.invoiceRefreshSeq) {
+                        this.activityInvoices = activityInvoices;
+                    }
                     await canonicalRefresh;
                 } else {
                     await this.invoicesStore.getInvoices();
+                    if (invoiceSeq === this.invoiceRefreshSeq) {
+                        this.activityInvoices = undefined;
+                    }
                 }
-
-                return { activityPayments, activityInvoices };
             })();
 
             // Cashu and swaps do not call the node, so they load alongside it
@@ -793,14 +799,7 @@ export default class ActivityStore {
 
             const swapsTask = this.swapStore.fetchAndUpdateSwaps();
 
-            const [{ activityPayments, activityInvoices }] = await Promise.all([
-                nodeTask,
-                cashuTask,
-                swapsTask
-            ]);
-
-            this.activityPayments = activityPayments;
-            this.activityInvoices = activityInvoices;
+            await Promise.all([nodeTask, cashuTask, swapsTask]);
 
             const sortedActivity = await this.getSortedActivity();
             if (sessionId !== this.activeSessionId) return;
@@ -1430,22 +1429,31 @@ export default class ActivityStore {
             if (canonicalRefresh) await canonicalRefresh;
             return;
         }
+        const invoiceSeq = ++this.invoiceRefreshSeq;
         if (invoiceDateRange) {
             const canonicalRefresh = this.invoicesStore.getInvoices();
+            let activityInvoices: Array<Invoice>;
             try {
                 const { invoices } = await this.invoicesStore.fetchInvoices(
                     invoiceDateRange
                 );
-                this.activityInvoices = invoices;
+                activityInvoices = invoices;
             } catch {
-                this.activityInvoices = [];
+                activityInvoices = [];
+            }
+            if (invoiceSeq === this.invoiceRefreshSeq) {
+                this.activityInvoices = activityInvoices;
             }
             await canonicalRefresh;
         } else {
             await this.invoicesStore.getInvoices();
-            this.activityInvoices = undefined;
+            if (invoiceSeq === this.invoiceRefreshSeq) {
+                this.activityInvoices = undefined;
+            }
         }
+        if (invoiceSeq !== this.invoiceRefreshSeq) return;
         const sortedActivity = await this.getSortedActivity();
+        if (invoiceSeq !== this.invoiceRefreshSeq) return;
         runInAction(() => {
             this.activity = sortedActivity;
             this.setFilters(this.filters, locale);

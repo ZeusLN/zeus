@@ -539,6 +539,150 @@ describe('ActivityStore scoped LND fetches', () => {
         await pending;
         expect(settled).toBe(true);
     });
+
+    it('keeps a newer updateInvoices snapshot when swaps finish later', async () => {
+        const canonicalPayment = activityItem(1);
+        const scopedPayment = activityItem(3);
+        const initialInvoice = activityItem(4);
+        const newerInvoice = activityItem(5);
+        const fetchAndUpdateSwaps = deferred();
+        const fetchInvoices = jest
+            .fn()
+            .mockResolvedValueOnce({ invoices: [initialInvoice], count: 1 })
+            .mockResolvedValueOnce({ invoices: [newerInvoice], count: 1 });
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [canonicalPayment],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([scopedPayment])
+            } as any,
+            {
+                invoices: [],
+                getInvoices: jest.fn(),
+                fetchInvoices
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            {
+                swaps: [],
+                fetchAndUpdateSwaps: fetchAndUpdateSwaps.fn
+            } as any,
+            { splices: [] } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+        const scopedFilters = {
+            ...DEFAULT_FILTERS,
+            startDate: new Date(2024, 4, 10),
+            endDate: new Date(2024, 4, 12)
+        };
+        store.filters = scopedFilters;
+
+        const pending = store.getActivityAndFilter(undefined, scopedFilters);
+        await flushPromises();
+        expect(fetchInvoices).toHaveBeenCalledTimes(1);
+
+        await store.updateInvoices(undefined);
+        expect(store.activity).toEqual([newerInvoice, scopedPayment]);
+
+        fetchAndUpdateSwaps.resolve();
+        await pending;
+
+        expect(store.activity).toEqual([newerInvoice, scopedPayment]);
+    });
+
+    it('does not let an in-flight scoped invoice fetch overwrite a newer updateInvoices snapshot', async () => {
+        const initialInvoice = activityItem(4);
+        const newerInvoice = activityItem(5);
+        const initialInvoiceFetch = deferred({
+            invoices: [initialInvoice],
+            count: 1
+        });
+        const fetchInvoices = jest
+            .fn()
+            .mockImplementationOnce(() => initialInvoiceFetch.fn())
+            .mockResolvedValueOnce({ invoices: [newerInvoice], count: 1 });
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: jest.fn(),
+                fetchPayments: jest.fn().mockResolvedValue([])
+            } as any,
+            {
+                invoices: [],
+                getInvoices: jest.fn(),
+                fetchInvoices
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+        const scopedFilters = {
+            ...DEFAULT_FILTERS,
+            endDate: new Date(2024, 4, 12)
+        };
+        store.filters = scopedFilters;
+
+        const pending = store.getActivityAndFilter(undefined, scopedFilters);
+        await flushPromises();
+        expect(fetchInvoices).toHaveBeenCalledTimes(1);
+
+        await store.updateInvoices(undefined);
+        expect(store.activity).toEqual([newerInvoice]);
+
+        initialInvoiceFetch.resolve();
+        await pending;
+
+        expect(store.activity).toEqual([newerInvoice]);
+    });
+
+    it('keeps a later load invoice fetch when updateInvoices ran during payments', async () => {
+        const earlierInvoice = activityItem(4);
+        const laterInvoice = activityItem(5);
+        const getPayments = deferred();
+        const fetchInvoices = jest
+            .fn()
+            .mockResolvedValueOnce({ invoices: [earlierInvoice], count: 1 })
+            .mockResolvedValueOnce({ invoices: [laterInvoice], count: 1 });
+        const store = new ActivityStore(
+            { implementation: 'lnd', settings: {} } as any,
+            {
+                payments: [],
+                getPayments: getPayments.fn,
+                fetchPayments: jest.fn().mockResolvedValue([])
+            } as any,
+            {
+                invoices: [],
+                getInvoices: jest.fn(),
+                fetchInvoices
+            } as any,
+            { transactions: [] } as any,
+            { checkPendingItems: jest.fn() } as any,
+            { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+            { splices: [] } as any,
+            { nodeInfo: { version: '0.20.0-beta' } } as any
+        );
+        const scopedFilters = {
+            ...DEFAULT_FILTERS,
+            endDate: new Date(2024, 4, 12)
+        };
+        store.filters = scopedFilters;
+
+        const pending = store.getActivityAndFilter(undefined, scopedFilters);
+        await flushPromises();
+        expect(fetchInvoices).not.toHaveBeenCalled();
+
+        await store.updateInvoices(undefined);
+        expect(store.activity).toEqual([earlierInvoice]);
+
+        getPayments.resolve();
+        await pending;
+
+        expect(store.activity).toEqual([laterInvoice]);
+    });
 });
 
 describe('ActivityStore refreshActivity', () => {
