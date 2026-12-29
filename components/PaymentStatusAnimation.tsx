@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Dimensions } from 'react-native';
+import { AccessibilityInfo, useWindowDimensions } from 'react-native';
 import Lottie from 'lottie-react-native';
 
 export interface PaymentStatusAnimationProps {
@@ -15,40 +15,22 @@ function PaymentStatusAnimation({
     loop,
     size
 }: PaymentStatusAnimationProps) {
-    const windowSize = Dimensions.get('window');
+    const windowSize = useWindowDimensions();
     const dimension =
         size ?? Math.min(windowSize.width * 0.4, windowSize.height * 0.2);
     const animationRef = useRef<Lottie>(null);
-    const [reduceMotion, setReduceMotion] = useState(false);
+    const [reduceMotion, setReduceMotion] = useState<boolean | null>(null);
 
     useEffect(() => {
         let mounted = true;
         let receivedChange = false;
-        let timer: ReturnType<typeof setTimeout> | undefined;
-
-        const clearTimer = () => {
-            if (timer !== undefined) {
-                clearTimeout(timer);
-                timer = undefined;
-            }
-        };
-
-        const start = () => {
-            clearTimer();
-            // Start the animation only when desired
-            timer = setTimeout(() => {
-                animationRef.current?.play();
-            }, 1);
-        };
 
         const subscription = AccessibilityInfo.addEventListener?.(
             'reduceMotionChanged',
             (enabled) => {
                 if (!mounted) return;
                 receivedChange = true;
-                clearTimer();
                 setReduceMotion(enabled);
-                if (!enabled) start();
             }
         );
 
@@ -57,25 +39,29 @@ function PaymentStatusAnimation({
             check
                 .then((enabled) => {
                     if (!mounted || receivedChange) return;
-                    if (enabled) {
-                        setReduceMotion(true);
-                    } else {
-                        start();
-                    }
+                    setReduceMotion(enabled);
                 })
                 .catch(() => {
-                    if (mounted && !receivedChange) start();
+                    if (mounted && !receivedChange) setReduceMotion(false);
                 });
         } else if (!receivedChange) {
-            start();
+            setReduceMotion(false);
         }
 
         return () => {
             mounted = false;
-            clearTimer();
             subscription?.remove();
         };
     }, []);
+
+    useEffect(() => {
+        if (reduceMotion !== false) return;
+        // Start the animation only after the Lottie view has mounted
+        const timer = setTimeout(() => {
+            animationRef.current?.play();
+        }, 1);
+        return () => clearTimeout(timer);
+    }, [reduceMotion]);
 
     if (reduceMotion) {
         return <FallbackIcon width={dimension} height={dimension} />;

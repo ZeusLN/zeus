@@ -27,6 +27,7 @@ describe('PaymentStatusAnimation', () => {
     });
 
     afterEach(() => {
+        jest.useRealTimers();
         jest.restoreAllMocks();
     });
 
@@ -234,5 +235,142 @@ describe('PaymentStatusAnimation', () => {
             width: expected,
             height: expected
         });
+    });
+
+    it('plays after Lottie mounts when reduce motion turns off with a delayed commit', async () => {
+        jest.useFakeTimers();
+        let listener: ((enabled: boolean) => void) | undefined;
+
+        jest.spyOn(
+            AccessibilityInfo,
+            'isReduceMotionEnabled'
+        ).mockResolvedValue(true);
+        jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+            event: string,
+            handler: (enabled: boolean) => void
+        ) => {
+            if (event === 'reduceMotionChanged') {
+                listener = handler;
+            }
+            return { remove: jest.fn() };
+        }) as any);
+
+        await render(
+            <PaymentStatusAnimation
+                source={mockSource}
+                FallbackIcon={FallbackIcon}
+                loop={false}
+            />
+        );
+
+        expect(ofType('FallbackSvg')).toHaveLength(1);
+        expect(ofType('LottieView')).toHaveLength(0);
+        expect(mockPlay).not.toHaveBeenCalled();
+
+        // Advance timers before act commits setReduceMotion(false) so any
+        // timer scheduled synchronously in the listener fires while the
+        // Lottie ref is still null.
+        await act(async () => {
+            listener?.(false);
+            jest.advanceTimersByTime(5);
+        });
+
+        await act(async () => {
+            jest.advanceTimersByTime(5);
+        });
+
+        expect(ofType('LottieView')).toHaveLength(1);
+        expect(ofType('FallbackSvg')).toHaveLength(0);
+        expect(mockPlay).toHaveBeenCalledTimes(1);
+    });
+
+    it('updates Lottie and fallback sizes on window resize without replaying', async () => {
+        const originalWindow = Dimensions.get('window');
+        const originalScreen = Dimensions.get('screen');
+        let listener: ((enabled: boolean) => void) | undefined;
+
+        jest.spyOn(
+            AccessibilityInfo,
+            'isReduceMotionEnabled'
+        ).mockResolvedValue(false);
+        jest.spyOn(AccessibilityInfo, 'addEventListener').mockImplementation(((
+            event: string,
+            handler: (enabled: boolean) => void
+        ) => {
+            if (event === 'reduceMotionChanged') {
+                listener = handler;
+            }
+            return { remove: jest.fn() };
+        }) as any);
+
+        let unmount: (() => Promise<void>) | undefined;
+        try {
+            const portrait = {
+                width: 768,
+                height: 1024,
+                scale: 2,
+                fontScale: 1
+            };
+            const landscape = {
+                width: 1024,
+                height: 768,
+                scale: 2,
+                fontScale: 1
+            };
+            const portraitExpected = 1024 * 0.2;
+            const landscapeExpected = 768 * 0.2;
+
+            Dimensions.set({ window: portrait, screen: portrait });
+
+            ({ unmount } = await render(
+                <PaymentStatusAnimation
+                    source={mockSource}
+                    FallbackIcon={FallbackIcon}
+                    loop={false}
+                />
+            ));
+
+            await waitFor(() => {
+                expect(mockPlay).toHaveBeenCalledTimes(1);
+            });
+            expect(ofType('LottieView')[0].props.style).toEqual({
+                width: portraitExpected,
+                height: portraitExpected
+            });
+
+            await act(async () => {
+                Dimensions.set({ window: landscape, screen: landscape });
+            });
+
+            expect(ofType('LottieView')[0].props.style).toEqual({
+                width: landscapeExpected,
+                height: landscapeExpected
+            });
+            expect(mockPlay).toHaveBeenCalledTimes(1);
+
+            await act(async () => {
+                listener?.(true);
+            });
+
+            expect(ofType('FallbackSvg')[0].props).toMatchObject({
+                width: landscapeExpected,
+                height: landscapeExpected
+            });
+
+            await act(async () => {
+                Dimensions.set({ window: portrait, screen: portrait });
+            });
+
+            expect(ofType('FallbackSvg')[0].props).toMatchObject({
+                width: portraitExpected,
+                height: portraitExpected
+            });
+        } finally {
+            await unmount?.();
+            Dimensions.set({
+                window: originalWindow,
+                screen: originalScreen
+            });
+        }
     });
 });
