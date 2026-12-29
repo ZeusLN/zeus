@@ -455,8 +455,9 @@ export default class InvoicesStore {
                     let availableIds: Set<string | undefined>;
                     try {
                         const { channels } = await BackendUtils.getChannels();
+                        if (!isCurrent()) return;
                         availableIds = new Set(
-                            channels
+                            (channels || [])
                                 .map((channel: any) => new Channel(channel))
                                 .filter(
                                     (channel: Channel) => channel.canBeRouteHint

@@ -2548,6 +2548,59 @@ describe('InvoicesStore.createInvoice route hints', () => {
         expect(store.error_msg).toBe('Error: Node not initialized');
     });
 
+    it('creates no invoice for a request superseded while reading the channel list', async () => {
+        let sendChannels: (data: any) => void = () => {};
+        (BackendUtils.getChannels as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                sendChannels = resolve;
+            })
+        );
+        const store = newHintStore();
+        const params = { value: '1000', expirySeconds: '3600' };
+        const superseded = store.createInvoice({
+            ...params,
+            memo: 'old',
+            routeHints: true,
+            routeHintChannels: [hintChannel('a')]
+        } as any);
+        await store.createInvoice({ ...params, memo: 'new' });
+        const shownError = store.error_msg;
+
+        sendChannels({
+            channels: [
+                {
+                    user_channel_id: 'a',
+                    is_channel_ready: true,
+                    has_counterparty_forwarding_info: true
+                }
+            ]
+        });
+        await superseded;
+
+        expect(
+            (BackendUtils.createInvoice as jest.Mock).mock.calls.map(
+                ([req]) => req.memo
+            )
+        ).toEqual(['new']);
+        expect(store.error_msg).toBe(shownError);
+    });
+
+    it('reports the selection as unavailable when no channel list is returned', async () => {
+        (BackendUtils.getChannels as jest.Mock).mockResolvedValue({});
+        const store = newHintStore();
+        await store.createInvoice({
+            memo: '',
+            value: '1000',
+            expirySeconds: '3600',
+            routeHints: true,
+            routeHintChannels: [hintChannel('a')]
+        } as any);
+        expect(BackendUtils.createInvoice).not.toHaveBeenCalled();
+        expect(store.error_msg).toBe(
+            'stores.InvoicesStore.routeHintChannelUnavailable'
+        );
+    });
+
     it('leaves the Receive screen alone when a silent call has an unavailable channel', async () => {
         const store = newHintStore();
         await store.createInvoice({
