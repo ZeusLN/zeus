@@ -137,6 +137,7 @@ import {
 import InvoicesStore from './InvoicesStore';
 import CashuStore from './CashuStore';
 import TransactionsStore from './TransactionsStore';
+import MessageSignStore from './MessageSignStore';
 import NostrWalletConnectStore, {
     NWC_CLIENT_KEYS,
     NWC_CONNECTIONS_KEY,
@@ -14615,5 +14616,205 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
         });
         expect(response.error).toBeUndefined();
         expect(connection.totalSpendSats).toBe(100);
+    });
+});
+
+describe('NostrWalletConnectStore cross-wallet isolation on wallet switch', () => {
+    it('rejects sign_message when reset lands during first-use markConnectionUsed save', async () => {
+        const nodeInfoStore = {
+            nodeInfo: { nodeId: NODE_PUBKEY },
+            getNodeInfo: jest.fn()
+        };
+        const signMessage = jest.fn(
+            async () => `signature-${nodeInfoStore.nodeInfo.nodeId}`
+        );
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['sign_message'], lastUsed: undefined }],
+            { nodeInfoStore, messageSignStore: { signMessage } }
+        );
+
+        const held = holdNextWrite(NWC_CONNECTIONS_KEY);
+        const pending = clientFor(conn).signMessage({
+            message: 'hello auth-binding'
+        });
+        await held.entered;
+
+        const resetPromise = store.reset(true);
+        nodeInfoStore.nodeInfo = { nodeId: 'wallet-B-pubkey' };
+        held.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(signMessage).not.toHaveBeenCalled();
+        expect(response.error).toEqual({
+            code: 'INTERNAL_ERROR',
+            message: 'stores.NostrWalletConnectStore.error.serviceNotReady'
+        });
+    });
+
+    it('rejects sign_message via MessageSignStore and BackendUtils when reset lands during first-use save', async () => {
+        const activeWallet = { current: 'walletA' };
+        (BackendUtils as any).signMessage = jest.fn(async (msg: string) => ({
+            zbase: `zbase-${activeWallet.current}-${msg}`
+        }));
+        const messageSignStore = new MessageSignStore();
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['sign_message'], lastUsed: undefined }],
+            { messageSignStore }
+        );
+
+        const held = holdNextWrite(NWC_CONNECTIONS_KEY);
+        const pending = clientFor(conn).signMessage({
+            message: 'generic-service-challenge'
+        });
+        await held.entered;
+
+        const resetPromise = store.reset(true);
+        activeWallet.current = 'walletB';
+        held.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect((BackendUtils as any).signMessage).not.toHaveBeenCalled();
+        expect(response.error?.code).toBe('INTERNAL_ERROR');
+    });
+
+    it('rejects sign_message when SettingsStore switches wallets before reset(true) fires', async () => {
+        const signMessage = jest.fn(async () => 'signature-walletB');
+        const {
+            settingsStore,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['sign_message'], lastUsed: undefined }],
+            { messageSignStore: { signMessage } }
+        );
+
+        const held = holdNextWrite(NWC_CONNECTIONS_KEY);
+        const pending = clientFor(conn).signMessage({
+            message: 'pre-reset-switch'
+        });
+        await held.entered;
+
+        // Simulate SettingsStore.updateNodeProperties flipping the target
+        // wallet before setConnectingStatus(true) triggers reset(true)
+        settingsStore.connectionSeq++;
+        held.release();
+
+        const response = (await pending) as any;
+
+        expect(signMessage).not.toHaveBeenCalled();
+        expect(response.error).toEqual({
+            code: 'INTERNAL_ERROR',
+            message:
+                'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
+        });
+    });
+
+    it('rejects get_balance when reset lands during first-use markConnectionUsed save', async () => {
+        const activeWallet = { current: 'walletA' };
+        const balanceStore = {
+            getLightningBalance: jest.fn(async () => ({
+                lightningBalance:
+                    activeWallet.current === 'walletA' ? 100 : 99000
+            }))
+        };
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['get_balance'], lastUsed: undefined }],
+            { balanceStore }
+        );
+
+        const held = holdNextWrite(NWC_CONNECTIONS_KEY);
+        const pending = clientFor(conn).getBalance();
+        await held.entered;
+
+        const resetPromise = store.reset(true);
+        activeWallet.current = 'walletB';
+        held.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(balanceStore.getLightningBalance).not.toHaveBeenCalled();
+        expect(response.error?.code).toBe('INTERNAL_ERROR');
+    });
+
+    it('rejects make_invoice when reset lands during first-use markConnectionUsed save', async () => {
+        const createUnifiedInvoice = jest.fn(async () => ({
+            paymentRequest: 'lnbc100n1walletb',
+            rHash: 'hash-b'
+        }));
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['make_invoice'], lastUsed: undefined }],
+            {
+                invoicesStore: {
+                    invoices: [],
+                    createUnifiedInvoice,
+                    getInvoices: jest.fn().mockResolvedValue([])
+                }
+            }
+        );
+
+        const held = holdNextWrite(NWC_CONNECTIONS_KEY);
+        const pending = clientFor(conn).makeInvoice({
+            amount: 10_000,
+            description: 'cross-wallet'
+        });
+        await held.entered;
+
+        const resetPromise = store.reset(true);
+        held.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(createUnifiedInvoice).not.toHaveBeenCalled();
+        expect(response.error?.code).toBe('INTERNAL_ERROR');
+    });
+
+    it('rejects get_info if a wallet switch lands while getNodeInfo is awaiting the backend', async () => {
+        const infoHold = createHold<void>();
+        const nodeInfoStore: any = {
+            nodeInfo: { nodeId: NODE_PUBKEY },
+            getNodeInfo: jest.fn(() => infoHold.wait())
+        };
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [{ permissions: ['get_info'], lastUsed: new Date() }],
+            { nodeInfoStore }
+        );
+        (BackendUtils.supportsNodeInfo as jest.Mock).mockReturnValue(true);
+
+        const pending = clientFor(conn).getInfo();
+        await infoHold.entered;
+
+        const resetPromise = store.reset(true);
+        nodeInfoStore.nodeInfo = {
+            nodeId: 'wallet-B-pubkey',
+            identity_pubkey: 'wallet-B-pubkey',
+            alias: 'Wallet B'
+        };
+        infoHold.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(response.result).toBeUndefined();
+        expect(response.error?.code).toBe('INTERNAL_ERROR');
     });
 });
