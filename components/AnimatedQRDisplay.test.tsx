@@ -8,27 +8,32 @@ jest.mock('../hooks/useQRAnimation', () => ({
     useQRAnimation: (...args: any[]) => mockUseQRAnimation(...args)
 }));
 
+const formatSelectorProps: any[] = [];
 jest.mock('./QRFormatSelector', () => {
     const {
         Pressable: RNPressable,
         Text: RNText,
         View
     } = require('react-native');
-    return ({ onSelect, hideSingleFrame }: any) => (
-        <View>
-            {!hideSingleFrame && (
-                <RNPressable onPress={() => onSelect(0)}>
-                    <RNText>Single</RNText>
+    return (props: any) => {
+        formatSelectorProps.push(props);
+        const { onSelect, hideSingleFrame } = props;
+        return (
+            <View>
+                {!hideSingleFrame && (
+                    <RNPressable onPress={() => onSelect(0)}>
+                        <RNText>Single</RNText>
+                    </RNPressable>
+                )}
+                <RNPressable onPress={() => onSelect(hideSingleFrame ? 0 : 1)}>
+                    <RNText>BC-ur</RNText>
                 </RNPressable>
-            )}
-            <RNPressable onPress={() => onSelect(hideSingleFrame ? 0 : 1)}>
-                <RNText>BC-ur</RNText>
-            </RNPressable>
-            <RNPressable onPress={() => onSelect(hideSingleFrame ? 1 : 2)}>
-                <RNText>BBQr</RNText>
-            </RNPressable>
-        </View>
-    );
+                <RNPressable onPress={() => onSelect(hideSingleFrame ? 1 : 2)}>
+                    <RNText>BBQr</RNText>
+                </RNPressable>
+            </View>
+        );
+    };
 });
 
 const collapsedQRProps: any[] = [];
@@ -38,10 +43,27 @@ jest.mock('./CollapsedQR', () => (props: any) => {
 });
 
 import AnimatedQRDisplay from './AnimatedQRDisplay';
+import { SINGLE_FRAME_QR_MAX_LEN } from '../utils/QRAnimationUtils';
+
+const actualUseQRAnimation = jest.requireActual(
+    '../hooks/useQRAnimation'
+).useQRAnimation;
+
+const makeIncompressiblePsbt = (byteLength: number): string => {
+    const buf = Buffer.alloc(byteLength);
+    let seed = 0x12345678;
+    for (let i = 0; i < byteLength; i++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+        buf[i] = (seed >>> 24) & 0xff;
+    }
+    return buf.toString('base64');
+};
 
 describe('AnimatedQRDisplay', () => {
     beforeEach(() => {
         collapsedQRProps.length = 0;
+        formatSelectorProps.length = 0;
+        mockUseQRAnimation.mockReset();
         mockUseQRAnimation.mockReturnValue({
             frameIndex: 1,
             bbqrParts: ['B$2P0200FRAME0', 'B$2P0201FRAME1'],
@@ -145,5 +167,143 @@ describe('AnimatedQRDisplay', () => {
         expect(latest().value).toBe('B$2P0201FRAME1');
         expect(latest().displayValue).toBe('cashu:cashuAtokenPayload');
         expect(latest().copyValue).toBe('cashu:cashuAtokenPayload');
+    });
+
+    it('keeps BC-ur selected and falls back from Single to BC-ur across SINGLE_FRAME_QR_MAX_LEN', async () => {
+        const smallPsbt = 'cHNidP8BASmall';
+        const largePsbt = 'A'.repeat(SINGLE_FRAME_QR_MAX_LEN + 10);
+
+        const latestQR = () => collapsedQRProps[collapsedQRProps.length - 1];
+        const latestSelector = () =>
+            formatSelectorProps[formatSelectorProps.length - 1];
+
+        // Start on Single frame and replace with a payload above the threshold
+        const rendered = await render(
+            <AnimatedQRDisplay
+                data={smallPsbt}
+                encoderType="psbt"
+                fileType="P"
+                copyValue={smallPsbt}
+            />
+        );
+        expect(latestSelector().selectedIndex).toBe(0);
+        expect(latestSelector().hideSingleFrame).toBe(false);
+        expect(latestQR().value).toBe(smallPsbt);
+
+        await rendered.rerender(
+            <AnimatedQRDisplay
+                data={largePsbt}
+                encoderType="psbt"
+                fileType="P"
+                copyValue={largePsbt}
+            />
+        );
+        expect(latestSelector().hideSingleFrame).toBe(true);
+        expect(latestSelector().selectedIndex).toBe(0);
+        expect(latestQR().value).toBe('UR:CRYPTO-PSBT/1-2/ENCODED');
+        expect(latestQR().hideShareQR).toBe(true);
+        expect(latestQR().showSpeed).toBe(true);
+
+        // Shrink back below threshold, select BC-ur, then grow above threshold
+        await rendered.rerender(
+            <AnimatedQRDisplay
+                data={smallPsbt}
+                encoderType="psbt"
+                fileType="P"
+                copyValue={smallPsbt}
+            />
+        );
+        await fireEvent.press(screen.getByText('BC-ur'));
+        expect(latestSelector().selectedIndex).toBe(1);
+        expect(latestQR().value).toBe('UR:CRYPTO-PSBT/1-2/ENCODED');
+
+        await rendered.rerender(
+            <AnimatedQRDisplay
+                data={largePsbt}
+                encoderType="psbt"
+                fileType="P"
+                copyValue={largePsbt}
+            />
+        );
+        // BC-ur stays selected (now at index 0) instead of jumping to BBQr
+        expect(latestSelector().hideSingleFrame).toBe(true);
+        expect(latestSelector().selectedIndex).toBe(0);
+        expect(latestQR().value).toBe('UR:CRYPTO-PSBT/1-2/ENCODED');
+        expect(latestQR().hideShareQR).toBe(true);
+        expect(latestQR().showSpeed).toBe(true);
+    });
+
+    it('keeps BBQr selected and hides Share QR across SINGLE_FRAME_QR_MAX_LEN with real useQRAnimation', async () => {
+        jest.useFakeTimers();
+        mockUseQRAnimation.mockImplementation(actualUseQRAnimation);
+
+        try {
+            const smallPsbt = makeIncompressiblePsbt(100);
+            const largePsbt = makeIncompressiblePsbt(3000);
+            expect(smallPsbt.length).toBeLessThanOrEqual(
+                SINGLE_FRAME_QR_MAX_LEN
+            );
+            expect(largePsbt.length).toBeGreaterThan(SINGLE_FRAME_QR_MAX_LEN);
+
+            const latestQR = () =>
+                collapsedQRProps[collapsedQRProps.length - 1];
+            const latestSelector = () =>
+                formatSelectorProps[formatSelectorProps.length - 1];
+
+            const rendered = await render(
+                <AnimatedQRDisplay
+                    data={smallPsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={smallPsbt}
+                />
+            );
+
+            // Select BBQr at index 2 while Single Frame is visible
+            await fireEvent.press(screen.getByText('BBQr'));
+            expect(latestSelector().hideSingleFrame).toBe(false);
+            expect(latestSelector().selectedIndex).toBe(2);
+            expect(latestQR().value.startsWith('B$')).toBe(true);
+            expect(latestQR().displayValue).toBe(smallPsbt);
+            expect(latestQR().hideShareQR).toBe(false);
+            expect(latestQR().showSpeed).toBe(false);
+
+            // Replace with a multipart PSBT above SINGLE_FRAME_QR_MAX_LEN without unmounting
+            await rendered.rerender(
+                <AnimatedQRDisplay
+                    data={largePsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={largePsbt}
+                />
+            );
+            expect(latestSelector().hideSingleFrame).toBe(true);
+            expect(latestSelector().selectedIndex).toBe(1);
+            expect(latestQR().value.startsWith('B$')).toBe(true);
+            expect(latestQR().displayValue).toBe(largePsbt);
+            expect(latestQR().copyValue).toBe(largePsbt);
+            expect(latestQR().hideShareQR).toBe(true);
+            expect(latestQR().showSpeed).toBe(true);
+
+            // Replace back with a small PSBT: BBQr stays selected at index 2
+            await rendered.rerender(
+                <AnimatedQRDisplay
+                    data={smallPsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={smallPsbt}
+                />
+            );
+            expect(latestSelector().hideSingleFrame).toBe(false);
+            expect(latestSelector().selectedIndex).toBe(2);
+            expect(latestQR().value.startsWith('B$')).toBe(true);
+            expect(latestQR().displayValue).toBe(smallPsbt);
+            expect(latestQR().hideShareQR).toBe(false);
+            expect(latestQR().showSpeed).toBe(false);
+
+            await rendered.unmount();
+        } finally {
+            jest.useRealTimers();
+        }
     });
 });
