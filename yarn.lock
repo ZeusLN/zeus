@@ -1709,17 +1709,17 @@
   dependencies:
     eslint-scope "5.1.1"
 
-"@noble/ciphers@2.1.1":
-  version "2.1.1"
-  resolved "https://registry.yarnpkg.com/@noble/ciphers/-/ciphers-2.1.1.tgz#c8c74fcda8c3d1f88797d0ecda24f9fc8b92b052"
-  integrity sha512-bysYuiVfhxNJuldNXlFEitTVdNnYUc+XNJZd7Qm2a5j1vZHgY+fazadNFWFaMK/2vye0JVlxV3gHmC0WDfAOQw==
+"@noble/ciphers@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@noble/ciphers/-/ciphers-2.4.0.tgz#04cf9e0f1cd3d521e8e5ca92dc0c02238180f676"
+  integrity sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw==
 
-"@noble/curves@2.0.1":
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/@noble/curves/-/curves-2.0.1.tgz#64ba8bd5e8564a02942655602515646df1cdb3ad"
-  integrity sha512-vs1Az2OOTBiP4q0pwjW5aF0xp9n4MxVrmkFBxc6EKZc6ddYx5gaZiAsZoq0uRRXWbi3AT/sBqn05eRPtn1JCPw==
+"@noble/curves@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@noble/curves/-/curves-2.4.0.tgz#367c869bfd790c3a2248152562f255b5f8898b74"
+  integrity sha512-P4/62zrgfH33CneE3Dn4WhJVA22YUU0eR51wKIan4NVRvwsA0YnPTwWGpNbpuacSujmSFLvyzpyuR30+fbq2Ew==
   dependencies:
-    "@noble/hashes" "2.0.1"
+    "@noble/hashes" "2.4.0"
 
 "@noble/curves@2.5.0":
   version "2.5.0"
@@ -1728,10 +1728,10 @@
   dependencies:
     "@noble/hashes" "2.5.0"
 
-"@noble/curves@2.5.1":
-  version "2.5.1"
-  resolved "https://registry.yarnpkg.com/@noble/curves/-/curves-2.5.1.tgz#b482bf4cdde2fd5ee30d98b57de0dbb7597041ff"
-  integrity sha512-1FShlPp+nntgIrpGmAShGLiF/hOJGFV7oP99Wckc1VQEXnt9NURZQqXwdAe9f/1lC3tbYs30ca3tiGI/Kg0wdQ==
+"@noble/curves@2.5.2":
+  version "2.5.2"
+  resolved "https://registry.yarnpkg.com/@noble/curves/-/curves-2.5.2.tgz#0427265961ffc78f789b8d95e787ce3cf6b365d3"
+  integrity sha512-3bU/EFdhd0MOqZOtnbY3LleUMT4ZFoGJxSWo8vZkmDnsxcQ3iUPHJ0F9PV6nQHo3RAaAG9VGy/OJYQUCk93meQ==
   dependencies:
     "@noble/hashes" "2.5.1"
 
@@ -1747,10 +1747,10 @@
   resolved "https://registry.yarnpkg.com/@noble/hashes/-/hashes-1.8.0.tgz#cee43d801fcef9644b11b8194857695acd5f815a"
   integrity sha512-jCs9ldd7NwzpgXDIf6P3+NrHh9/sD6CQdxHyjQI+h/6rDNo88ypBxxz45UDuZHz9r3tNz7N/VInSVoVdtXEI4A==
 
-"@noble/hashes@2.0.1":
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/@noble/hashes/-/hashes-2.0.1.tgz#fc1a928061d1232b0a52bb754393c37a5216c89e"
-  integrity sha512-XlOlEbQcE9fmuXxrVTXCTlG2nlRXa9Rj3rr5Ue/+tX+nmkgbX720YHh0VR3hBF9xDvwnb8D2shVGOwNx+ulArw==
+"@noble/hashes@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@noble/hashes/-/hashes-2.4.0.tgz#e6a3e98edbed3c8659b28bb8f9b18ca02ec8ea4b"
+  integrity sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA==
 
 "@noble/hashes@2.5.0":
   version "2.5.0"
@@ -1997,15 +1997,15 @@
   dependencies:
     invariant "^2.2.4"
 
-"@react-native-community/netinfo@12.1.2":
-  version "12.1.2"
-  resolved "https://registry.yarnpkg.com/@react-native-community/netinfo/-/netinfo-12.1.2.tgz#2ea8bb7d9032252d8e4a33110fef7c7e85df40a6"
-  integrity sha512-2pRcNkcd7ztQBIvwlLKnZdSBTTE6SiiL0qnmr1btjZemazyZGyOG/nxWZLVJx5bOKZfvt8fF2j8h+saYeN/gew==
+"@react-native-community/netinfo@12.1.5":
+  version "12.1.5"
+  resolved "https://registry.yarnpkg.com/@react-native-community/netinfo/-/netinfo-12.1.5.tgz#8bb0fea8d47b894da7efee7b24285e49e5a5748b"
+  integrity sha512-qh6L+3q8NFS0qXOw4UB9+YCNjJm2qDJQQ6qGV8FdkZtxluGV+EQQQlkseXj7YoAwBpJXDI53SWv4wtAnjyEkMg==
 
-"@react-native-community/slider@5.2.1":
-  version "5.2.1"
-  resolved "https://registry.yarnpkg.com/@react-native-community/slider/-/slider-5.2.1.tgz#163243898394256af76dcaabde994a9ff1464717"
-  integrity sha512-HBDPRFRIN47hRtd5tdDWZp3kkVN1z98jGbK9wHOfUfVO+PbBDZzD7xjiiyBqNpg6Rom2QPFOpBZzsB2bHy4yAQ==
+"@react-native-community/slider@5.2.3":
+  version "5.2.3"
+  resolved "https://registry.yarnpkg.com/@react-native-community/slider/-/slider-5.2.3.tgz#42ee995bf1a51393d6fd47c693494ae96b510ad4"
+  integrity sha512-1ds1OG+F0z75a23M14TA5eCPAGkfCWWrtR001FKIO6dAP1mNnpprhr+LUeCaP1nHbnQQCO8fVeDo6X+dQv99Dg==
 
 "@react-native-documents/picker@12.1.0":
   version "12.1.0"
@@ -2240,16 +2240,16 @@
     invariant "^2.2.4"
     nullthrows "^1.1.1"
 
-"@react-navigation/bottom-tabs@7.23.0":
-  version "7.23.0"
-  resolved "https://registry.yarnpkg.com/@react-navigation/bottom-tabs/-/bottom-tabs-7.23.0.tgz#514c41e1170fc6ad674f61ecc584db2447fd9969"
-  integrity sha512-YbLOunotVJpgPsk40FbxdrY21LSEUrACW4njmc0/x0V20mcmJJORNfwRYQ5yKnKVb67ksOC/k6BOsaymDflw6g==
+"@react-navigation/bottom-tabs@7.24.0":
+  version "7.24.0"
+  resolved "https://registry.yarnpkg.com/@react-navigation/bottom-tabs/-/bottom-tabs-7.24.0.tgz#887b06e8c2ddada39c45fcba4c34025e1b7552e4"
+  integrity sha512-Y4Q2EzpK5B+qAfoOdZRCCFnsX88eyvWGDQ70YCI0CeylrwVAedAEF7E4G3dp1hzR/BPa8iL3cNx9vVo5GYr8Jg==
   dependencies:
-    "@react-navigation/elements" "^2.9.48"
+    "@react-navigation/elements" "^2.9.49"
     color "^4.2.3"
     sf-symbols-typescript "^2.1.0"
 
-"@react-navigation/core@^7.25.2":
+"@react-navigation/core@^7.25.3":
   version "7.25.3"
   resolved "https://registry.yarnpkg.com/@react-navigation/core/-/core-7.25.3.tgz#2866ec6ece26b9e96acf8eba81395c002d44d6a8"
   integrity sha512-4Q5lvwzI9TShdTZe2VjyneNjYeWyPJxJZ2Yxtixg12Cnn5l4FyMkE9oQYr6BXxobXmMLO/AJsdLGWg4UJEQfgA==
@@ -2260,7 +2260,7 @@
     react-is "^19.3.1"
     use-latest-callback "^0.2.4"
 
-"@react-navigation/elements@^2.9.48":
+"@react-navigation/elements@^2.9.49":
   version "2.9.49"
   resolved "https://registry.yarnpkg.com/@react-navigation/elements/-/elements-2.9.49.tgz#5b7e3e2fa851f69e008e1e6501d5acbd49ef67dc"
   integrity sha512-8oBX4NFdTTN6hpJ4zep45aEuTMXX/qDn7W2qphSA6yKzlWTSwiragfJ4mEtctonuK9lZZTT2E83h+bhdfqR1oA==
@@ -2268,21 +2268,21 @@
     color "^4.2.3"
     use-latest-callback "^0.2.4"
 
-"@react-navigation/native-stack@7.21.3":
-  version "7.21.3"
-  resolved "https://registry.yarnpkg.com/@react-navigation/native-stack/-/native-stack-7.21.3.tgz#789075ce0cb66886b08c9633046f95ff997f686a"
-  integrity sha512-l1tibqJ/FgCUrEn1VBND7CAEm5pqIr5OMRU0UvD+ljK5QCIrho4/13loFTnJz/scZgmJfnWBSxSMzttCYbHPQg==
+"@react-navigation/native-stack@7.22.0":
+  version "7.22.0"
+  resolved "https://registry.yarnpkg.com/@react-navigation/native-stack/-/native-stack-7.22.0.tgz#9c9ee17d2dc84daa5463b2e178c6491f847512bf"
+  integrity sha512-jAvijG+iHf91UmumHw1zQo5i9deFhZhSBaadFgsHpRmJHRLKiAf6RPZryZfKKr9TA7R8JhrWAl+BduT5Y7Q0sQ==
   dependencies:
-    "@react-navigation/elements" "^2.9.48"
+    "@react-navigation/elements" "^2.9.49"
     color "^4.2.3"
     sf-symbols-typescript "^2.1.0"
 
-"@react-navigation/native@7.5.4":
-  version "7.5.4"
-  resolved "https://registry.yarnpkg.com/@react-navigation/native/-/native-7.5.4.tgz#1a260ba7bba1edb020a8d444a7f1e66a167cb687"
-  integrity sha512-MRKXDQBcz5EHFB9ky9sP8DRzNSQTsPNfz53NVYU+MPockb6yCsqGao+v6Fl96jA6H+SARPlJo4kd+QwFn1hBgA==
+"@react-navigation/native@7.5.5":
+  version "7.5.5"
+  resolved "https://registry.yarnpkg.com/@react-navigation/native/-/native-7.5.5.tgz#5eaec7c946d344d86402783fbef861b5f6b48021"
+  integrity sha512-bGjzZTr71a0dB+b+sG63e1CdJYTcNouc64qDNVJxjQ7ynt78YQyCIybm1Z6nEHGZCJeN61yVbJiSgrGLl8uPbA==
   dependencies:
-    "@react-navigation/core" "^7.25.2"
+    "@react-navigation/core" "^7.25.3"
     escape-string-regexp "^4.0.0"
     fast-deep-equal "^3.1.3"
     nanoid "^3.3.20"
@@ -2321,10 +2321,10 @@
   resolved "https://registry.yarnpkg.com/@scure/base/-/base-1.1.1.tgz#ebb651ee52ff84f420097055f4bf46cfba403938"
   integrity sha512-ZxOhsSyxYwLJj3pLZCefNitxsj093tb2vq90mp2txoYeBqbcjDjqFhyM8eUjq/uFm6zJ+mUuqxlS2FkuSY1MTA==
 
-"@scure/base@2.0.0":
-  version "2.0.0"
-  resolved "https://registry.yarnpkg.com/@scure/base/-/base-2.0.0.tgz#ba6371fddf92c2727e88ad6ab485db6e624f9a98"
-  integrity sha512-3E1kpuZginKkek01ovG8krQ0Z44E3DHPjc5S2rjJw9lZn3KSQOs8S7wqikF/AH7iRanHypj85uGyxk0XAyC37w==
+"@scure/base@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@scure/base/-/base-2.4.0.tgz#61e4ed7d4447afc247f2bff9aeb8fca53267db86"
+  integrity sha512-thZ1TuJwFwBblOhgsjDKvvGirBxNp+wSvY/DR6tJBJOTDhdAAcHJ8Vbr2eFnqaxeca4+t0i9KBf+uHYGWwZORg==
 
 "@scure/base@2.5.1":
   version "2.5.1"
@@ -2336,14 +2336,14 @@
   resolved "https://registry.yarnpkg.com/@scure/base/-/base-1.2.6.tgz#ca917184b8231394dd8847509c67a0be522e59f6"
   integrity sha512-g/nm5FgUa//MCj1gV09zTJTaM6KBAHqLN907YVQqf7zC49+DcO4B1so4ZX07Ef10Twr6nuqYEH9GEggFXA4Fmg==
 
-"@scure/bip32@2.0.1":
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/@scure/bip32/-/bip32-2.0.1.tgz#4ceea207cee8626d3fe8f0b6ab68b6af8f81c482"
-  integrity sha512-4Md1NI5BzoVP+bhyJaY3K6yMesEFzNS1sE/cP+9nuvE7p/b0kx9XbpDHHFl8dHtufcbdHRUUQdRqLIPHN/s7yA==
+"@scure/bip32@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@scure/bip32/-/bip32-2.4.0.tgz#4b13d0e5f60f776f17cbf5528893ee03839acb6a"
+  integrity sha512-i3DS0CptAocyvqE4n3SUkpzeQK4vJMFwWLofTwRiiKo2aWojBOfyMCgfKw9HVpO6fSY5AK86sHS/Uzn8kK9Few==
   dependencies:
-    "@noble/curves" "2.0.1"
-    "@noble/hashes" "2.0.1"
-    "@scure/base" "2.0.0"
+    "@noble/curves" "2.4.0"
+    "@noble/hashes" "2.4.0"
+    "@scure/base" "2.4.0"
 
 "@scure/bip32@2.5.0":
   version "2.5.0"
@@ -2354,13 +2354,12 @@
     "@noble/hashes" "2.5.0"
     "@scure/base" "2.5.1"
 
-"@scure/bip39@2.0.1":
-  version "2.0.1"
-  resolved "https://registry.yarnpkg.com/@scure/bip39/-/bip39-2.0.1.tgz#47a6dc15e04faf200041239d46ae3bb7c3c96add"
-  integrity sha512-PsxdFj/d2AcJcZDX1FXN3dDgitDDTmwf78rKZq1a6c1P1Nan1X/Sxc7667zU3U+AN60g7SxxP0YCVw2H/hBycg==
+"@scure/bip39@2.4.0":
+  version "2.4.0"
+  resolved "https://registry.yarnpkg.com/@scure/bip39/-/bip39-2.4.0.tgz#7b19a76d4dd2f4591c07b446a0f9695f9b1d9545"
+  integrity sha512-82dxFbZUYboyOf0AXiydsQrFQ5Q4h9mX+O2UkE91ROYmsc0BKMGZLwDmy96Jpa2+vrtoxomjUhy1RPIgH/r2nA==
   dependencies:
-    "@noble/hashes" "2.0.1"
-    "@scure/base" "2.0.0"
+    "@noble/hashes" "2.4.0"
 
 "@scure/bip39@2.5.0":
   version "2.5.0"
@@ -2818,29 +2817,29 @@
   dependencies:
     "@types/yargs-parser" "*"
 
-"@typescript-eslint/eslint-plugin@8.76.0", "@typescript-eslint/eslint-plugin@^8.59.2":
-  version "8.76.0"
-  resolved "https://registry.yarnpkg.com/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.76.0.tgz#7978bc7c121910c774cd2dee4c7d437688cd3fd8"
-  integrity sha512-zZlTnZBaPtAuFcbFsFjUU5DcAj47rn4YH6I1gmIt9KqWYwsSjVDM6Sw/HlahpynfX/a2tTu3ybRCqUeuLMWS2g==
+"@typescript-eslint/eslint-plugin@8.77.0", "@typescript-eslint/eslint-plugin@^8.59.2":
+  version "8.77.0"
+  resolved "https://registry.yarnpkg.com/@typescript-eslint/eslint-plugin/-/eslint-plugin-8.77.0.tgz#bed806f1612150d4bd7699252c5ebaa0308b8f27"
+  integrity sha512-qmuBlHsAtV301V38eoukXa5A61kTrAk3RCl0CDdoHryCo3z0Sq0+o8KqtYoLFSX5BtSYprI8BabtDa9CYXjyLA==
   dependencies:
     "@eslint-community/regexpp" "^4.12.2"
-    "@typescript-eslint/scope-manager" "8.76.0"
-    "@typescript-eslint/type-utils" "8.76.0"
-    "@typescript-eslint/utils" "8.76.0"
-    "@typescript-eslint/visitor-keys" "8.76.0"
+    "@typescript-eslint/scope-manager" "8.77.0"
+    "@typescript-eslint/type-utils" "8.77.0"
+    "@typescript-eslint/utils" "8.77.0"
+    "@typescript-eslint/visitor-keys" "8.77.0"
     ignore "^7.0.5"
     natural-compare "^1.4.0"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/parser@8.76.0", "@typescript-eslint/parser@^8.59.2":
-  version "8.76.0"
-  resolved "https://registry.yarnpkg.com/@typescript-eslint/parser/-/parser-8.76.0.tgz#a4f0caf854c169eb84229986c6d6e9d9d2d93b7c"
-  integrity sha512-3eGOjslPhz/9Z+UMVI7G/4zPc1PseTX6OufRtD9kdEOyTLNgisAAMFs/3AdMUHzigs+Cdnqz74CsOKJcSouk6g==
+"@typescript-eslint/parser@8.77.0", "@typescript-eslint/parser@^8.59.2":
+  version "8.77.0"
+  resolved "https://registry.yarnpkg.com/@typescript-eslint/parser/-/parser-8.77.0.tgz#f555063d2dec92eca2b394bb12440150188801dc"
+  integrity sha512-9M/kEOFLgqgTYZTymcJHmv/lt7+sF5dcvgr31AJkuM3aEPVpEzm7QFa+FnzbdhEAk6ZFWbMCClMwWKVUKTuKjQ==
   dependencies:
-    "@typescript-eslint/scope-manager" "8.76.0"
-    "@typescript-eslint/types" "8.76.0"
-    "@typescript-eslint/typescript-estree" "8.76.0"
-    "@typescript-eslint/visitor-keys" "8.76.0"
+    "@typescript-eslint/scope-manager" "8.77.0"
+    "@typescript-eslint/types" "8.77.0"
+    "@typescript-eslint/typescript-estree" "8.77.0"
+    "@typescript-eslint/visitor-keys" "8.77.0"
     debug "^4.4.3"
 
 "@typescript-eslint/project-service@8.76.0":
@@ -2852,7 +2851,7 @@
     "@typescript-eslint/types" "^8.76.0"
     debug "^4.4.3"
 
-"@typescript-eslint/scope-manager@8.76.0":
+"@typescript-eslint/scope-manager@8.76.0", "@typescript-eslint/scope-manager@8.77.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/scope-manager/-/scope-manager-8.76.0.tgz#71e9acd48ef97c39ff410126233ba95a274c0feb"
   integrity sha512-KVbsme1Zf4klZYq/1gzE3J2jtE/k34FrFv/Fx7il62SkIaL+d+nMOKDK8fe4wuaDpcAFMWsV5lZQeCdpV6AKfA==
@@ -2865,7 +2864,7 @@
   resolved "https://registry.yarnpkg.com/@typescript-eslint/tsconfig-utils/-/tsconfig-utils-8.76.0.tgz#a45114b42d6a01bc97083abdd0f22120e0cee11c"
   integrity sha512-YMfqFYyL+K7X+yE2n+NTgDbctdSfZUF4WkAb0KUFskdY59JSxLWfes7H891oRsDnUbG2RJR3IOy/krOlUsvr4A==
 
-"@typescript-eslint/type-utils@8.76.0":
+"@typescript-eslint/type-utils@8.76.0", "@typescript-eslint/type-utils@8.77.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/type-utils/-/type-utils-8.76.0.tgz#1278c6fa8a460c7cd8fe8b92ae1d054254104285"
   integrity sha512-Jg1Ssxg6AwIv9oHJ3KjH2UPM00SwCg457s2cVxRcdsuE6Mh1ufdpRgnjOlpKNaitfUHIcPreu1UVD2ZhVZLiEg==
@@ -2876,12 +2875,12 @@
     debug "^4.4.3"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/types@8.76.0", "@typescript-eslint/types@^8.76.0":
+"@typescript-eslint/types@8.76.0", "@typescript-eslint/types@8.77.0", "@typescript-eslint/types@^8.76.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/types/-/types-8.76.0.tgz#36d520c0bc722bd506ead95fee46f5a7876cf502"
   integrity sha512-24hyaXm6fNuSu0vsfyRuhVRqh0EVlKEu0cSswcC2+j/1TwZgEkiP7ubE+u9D4NRO0HyUpdC/I6K+BrFfG4VU+g==
 
-"@typescript-eslint/typescript-estree@8.76.0":
+"@typescript-eslint/typescript-estree@8.76.0", "@typescript-eslint/typescript-estree@8.77.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/typescript-estree/-/typescript-estree-8.76.0.tgz#7dd14d3d362c4f5bdf0f1a32b27f40c2897513c8"
   integrity sha512-EMNEt7arO9LBf2STCerEOuEmw8MPdIt3LDBAbvPM3w4vSrJomCto6p2kZ4QGUvPH8dEV86FyHLeZ5hEJ3Yoj7g==
@@ -2896,7 +2895,7 @@
     tinyglobby "^0.2.15"
     ts-api-utils "^2.5.0"
 
-"@typescript-eslint/utils@8.76.0", "@typescript-eslint/utils@^8.0.0":
+"@typescript-eslint/utils@8.76.0", "@typescript-eslint/utils@8.77.0", "@typescript-eslint/utils@^8.0.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/utils/-/utils-8.76.0.tgz#4e7be3cd4086834c5ba9a3c3df7cfb3855c5480d"
   integrity sha512-jFiCteg98LbMXBmGG9/5LKd2o9YrM030MzvxST6mWAIZcVCAIqIqWq9R3OhUiglBWujn4DVwJid5dG3Afckq6g==
@@ -2906,7 +2905,7 @@
     "@typescript-eslint/types" "8.76.0"
     "@typescript-eslint/typescript-estree" "8.76.0"
 
-"@typescript-eslint/visitor-keys@8.76.0":
+"@typescript-eslint/visitor-keys@8.76.0", "@typescript-eslint/visitor-keys@8.77.0":
   version "8.76.0"
   resolved "https://registry.yarnpkg.com/@typescript-eslint/visitor-keys/-/visitor-keys-8.76.0.tgz#17a9d43aed71d2775309fbacc50e679701e8e801"
   integrity sha512-6UpwGN+GRJHab+ultfBzfKzUMZL4yaRAWvcpZt/l8ZavFItPL25s+c+NmhkodlvngWmvVcrWMG6/g+aRClQmjg==
@@ -4919,17 +4918,10 @@ eslint-plugin-import@2.32.0:
     string.prototype.trimend "^1.0.9"
     tsconfig-paths "^3.15.0"
 
-eslint-plugin-jest@29.18.2:
-  version "29.18.2"
-  resolved "https://registry.yarnpkg.com/eslint-plugin-jest/-/eslint-plugin-jest-29.18.2.tgz#b6de0e78a88317ade3acd40c12a249d2970b22aa"
-  integrity sha512-qUHXKI7VsmsyZonLY9EBUuTePtfWQTQpcE19c6J6sB+Af6BddpXSD6XKvxtn7IWLPYtuab8KsB3utbX1dBl0qw==
-  dependencies:
-    "@typescript-eslint/utils" "^8.0.0"
-
-eslint-plugin-jest@^29.0.1:
-  version "29.17.1"
-  resolved "https://registry.yarnpkg.com/eslint-plugin-jest/-/eslint-plugin-jest-29.17.1.tgz#42f8430f2cf8b03b3b7dfaed8a7657bbe457ed53"
-  integrity sha512-Ec5MnIgjAGAHwXQ0sMeEqXGzEe1jtBe6r52Iw7AquulmI92ldRWQNITBFvnCwPxz6s+89zTViQr49gSH/aGiXA==
+eslint-plugin-jest@29.18.3, eslint-plugin-jest@^29.0.1:
+  version "29.18.3"
+  resolved "https://registry.yarnpkg.com/eslint-plugin-jest/-/eslint-plugin-jest-29.18.3.tgz#4e8d8873147a743fc6c919cfcfaa9e1a489eb2d6"
+  integrity sha512-XO6gTY6cy2u3/loe9efN1g5bvJ95nBZZQGCmQDh1wNetHeLIpmNUxAlqNR4w/KZZgv2iV5EdfdV37XvQCBlK1w==
   dependencies:
     "@typescript-eslint/utils" "^8.0.0"
 
@@ -6855,10 +6847,10 @@ loose-envify@^1.0.0, loose-envify@^1.4.0:
   dependencies:
     js-tokens "^3.0.0 || ^4.0.0"
 
-lottie-react-native@7.5.2:
-  version "7.5.2"
-  resolved "https://registry.yarnpkg.com/lottie-react-native/-/lottie-react-native-7.5.2.tgz#a26a0f91d49aa8341d82e914ba84c652049590ae"
-  integrity sha512-PE6SJLCX/6uPci9iCjhQ2UqJ7HbmM1XU+zTJRSWXAot+u8E0H2RBrDgx98kHRWAqM7YBhncpimHdZmdGROoT8A==
+lottie-react-native@7.5.3:
+  version "7.5.3"
+  resolved "https://registry.yarnpkg.com/lottie-react-native/-/lottie-react-native-7.5.3.tgz#80c5a6a0fec4c3472bebadb33c68ce8960536554"
+  integrity sha512-i782JgJX16Oizfrt3uYopsiq8656gyST8SNcxQEvOSfviSx8VHkGlBBSVeYFrNpO2/dOklJIugCfX/7PC5CmwA==
 
 lower-case@^2.0.2:
   version "2.0.2"
@@ -7445,17 +7437,17 @@ normalize-svg-path@^1.0.1:
   dependencies:
     svg-arc-to-cubic-bezier "^3.0.0"
 
-nostr-tools@2.26.1, nostr-tools@^2.23.3:
-  version "2.26.1"
-  resolved "https://registry.yarnpkg.com/nostr-tools/-/nostr-tools-2.26.1.tgz#6f14a2c57e1618a44915ae350d15fa85149be568"
-  integrity sha512-PMsQ80lMeLhb9t6GiCWG0YkwaOy0GiLZI7Ag1BalG0SqU9g/sqxwvBrnZZpnCEVK7WDcc6rVYV5GmPDeg+g8yA==
+nostr-tools@2.27.0, nostr-tools@^2.23.3:
+  version "2.27.0"
+  resolved "https://registry.yarnpkg.com/nostr-tools/-/nostr-tools-2.27.0.tgz#3aa6417bc4a4f5066a4eb0ac337bf96062ad4578"
+  integrity sha512-3YLgn1S6q2hz7ikUgacV0bYaT3mKghzq8c/LufgfmxgBzCZ7w0i1N30l2Yw0BzQ+UGyjq+NKWK/C5cXNdmXa7Q==
   dependencies:
-    "@noble/ciphers" "2.1.1"
-    "@noble/curves" "2.0.1"
-    "@noble/hashes" "2.0.1"
-    "@scure/base" "2.0.0"
-    "@scure/bip32" "2.0.1"
-    "@scure/bip39" "2.0.1"
+    "@noble/ciphers" "2.4.0"
+    "@noble/curves" "2.4.0"
+    "@noble/hashes" "2.4.0"
+    "@scure/base" "2.4.0"
+    "@scure/bip32" "2.4.0"
+    "@scure/bip39" "2.4.0"
 
 npm-run-path@^4.0.1:
   version "4.0.1"
@@ -8128,10 +8120,10 @@ react-native-device-info@15.0.2:
   resolved "https://registry.yarnpkg.com/react-native-device-info/-/react-native-device-info-15.0.2.tgz#c7de1bb6baeb07e1bab70159ad540c5705cb8dc0"
   integrity sha512-dd71eXG2l3Cwp66IvKNadMTB8fhU3PEjyVddI97sYan+D4bgIAUmgGDhbSOFvHcGavksb2U17kiQYaDiK2WK2g==
 
-react-native-draglist@3.11.1:
-  version "3.11.1"
-  resolved "https://registry.yarnpkg.com/react-native-draglist/-/react-native-draglist-3.11.1.tgz#6824431edcf8e6281451a9c9c95d660549199dd4"
-  integrity sha512-sic4qwUS7jRdWG+4/OWGbBOF2ZMVwNyWAu2FVImVUPkD+sujhl1uHABHOkLbAav81NRQixPydsLzr7JxJMr5cA==
+react-native-draglist@3.11.2:
+  version "3.11.2"
+  resolved "https://registry.yarnpkg.com/react-native-draglist/-/react-native-draglist-3.11.2.tgz#4916acb1b656597c60a2db299ec11e41f5105653"
+  integrity sha512-G3twGFmKZvtfst9qIu+ddD/q+5g34h2oQJT2gRvVqXuQovhs6kXT3MEXDnmHxbIp36tpuTi6ehXFnt3a+18GVw==
 
 react-native-encrypted-storage@4.0.3:
   version "4.0.3"
@@ -8146,10 +8138,10 @@ react-native-fs@2.20.0:
     base-64 "^0.1.0"
     utf8 "^3.0.0"
 
-react-native-gesture-handler@3.5.1:
-  version "3.5.1"
-  resolved "https://registry.yarnpkg.com/react-native-gesture-handler/-/react-native-gesture-handler-3.5.1.tgz#45644672176b31b2c6fd2ed2de4ecd80cce0dd97"
-  integrity sha512-2zkQx6LSoYX8Bvw/TM+E5VoCjrH6i7xaaZoK8lASinZy57JbGFf6UYNjwt/57crefvGoqwX5oXIZiHeZ4QlAqg==
+react-native-gesture-handler@3.5.2:
+  version "3.5.2"
+  resolved "https://registry.yarnpkg.com/react-native-gesture-handler/-/react-native-gesture-handler-3.5.2.tgz#09cbd8a863acaba9a5b22744af235a1abaf5e042"
+  integrity sha512-+mwEQdtan708O+5ohbcqfy1oUM4QbVRbbD2nuXovqHJ2hA+9Dasxd/zX2Vhi2g/Bk4Bny3zpq1PqOcUxSIijSg==
   dependencies:
     "@types/react-test-renderer" "^19.1.0"
     invariant "^2.2.4"
@@ -8196,10 +8188,10 @@ react-native-nfc-manager@3.17.5:
   resolved "https://registry.yarnpkg.com/react-native-nfc-manager/-/react-native-nfc-manager-3.17.5.tgz#3ceb54791c174afa90037721a64ef094806ba5e9"
   integrity sha512-gQNI6scRPxFGWoTgV2zbbh+ORJtfivnctfT3F1+DgrDpHqbPQNC8pp8BGRxPKzJrsjKcKmW+uIYugVNgMb3wJg==
 
-react-native-nitro-tor@1.1.1:
-  version "1.1.1"
-  resolved "https://registry.yarnpkg.com/react-native-nitro-tor/-/react-native-nitro-tor-1.1.1.tgz#5c04ab1dc887c145a607795bfea9758c9c326c86"
-  integrity sha512-dfEFoBeaIN9zsdGHBXIjxwWAgsixZFKpxZ7WbqaBZcZrDx7POPKbEuXP2+yBg329PWIea2i6tsdrnnnyXCoC/Q==
+react-native-nitro-tor@1.1.2:
+  version "1.1.2"
+  resolved "https://registry.yarnpkg.com/react-native-nitro-tor/-/react-native-nitro-tor-1.1.2.tgz#787d99e95cf7ca2fe3212307e0f1d9b34ffda2e3"
+  integrity sha512-d1etFficUf7HvhH3+2RwNGLG/BFOfXGyhD1WgHu/Nm8mMW5Aejowzd8v6NBiBo1+GIciSRwEEWjaNTuycNbblw==
   dependencies:
     craby-modules "^0.1.0-rc.8"
 
@@ -8218,10 +8210,10 @@ react-native-qr-kit@1.1.6:
   resolved "https://registry.yarnpkg.com/react-native-qr-kit/-/react-native-qr-kit-1.1.6.tgz#004a440bca19fd25ec1e2039ae05ed46c42af13a"
   integrity sha512-QYcWX9IjPN1nHAjNfikL93Kvc5aDtof79Vl3n9V0+V3vVwehtmtRYFyR+nKdPSL9LT7IxFCTRLHXdrI0V5YDjw==
 
-react-native-qrcode-svg@6.3.59:
-  version "6.3.59"
-  resolved "https://registry.yarnpkg.com/react-native-qrcode-svg/-/react-native-qrcode-svg-6.3.59.tgz#1925b66e221e9c27a287c55e161f9fca669cdcf5"
-  integrity sha512-zTJhuY9T9N7BgdlldeqGBktsyuKi6C5FTPD1ZlLoQwTZo7r7GjyZX8DELPvTRf4hU4DlaUli1hpxyGNqZ/cVJQ==
+react-native-qrcode-svg@6.3.60:
+  version "6.3.60"
+  resolved "https://registry.yarnpkg.com/react-native-qrcode-svg/-/react-native-qrcode-svg-6.3.60.tgz#9015f270afa60b7a4ab4a444bd8fa029759d7bb0"
+  integrity sha512-hLt8ROtRxvdyq3LLZwHVFPN9AAeV++l6Qcxo/iEgjB39BjYDyunMtSdacbRXTaLvrn+pBRo2Hr+qbjtkpYKcCA==
   dependencies:
     prop-types "^15.8.0"
     qrcode "^1.5.4"
@@ -9437,10 +9429,10 @@ test-exclude@^6.0.0:
     glob "^7.1.4"
     minimatch "^3.0.4"
 
-test-renderer@1.3.3:
-  version "1.3.3"
-  resolved "https://registry.yarnpkg.com/test-renderer/-/test-renderer-1.3.3.tgz#fab65b24f61041836354a0ba12dac4c6d28bca0e"
-  integrity sha512-iQeneUQbkrebpBvJotJMhPKYuRyxyTm1m5iMPSfeimlNgiS3rG4F3xRKSHyXmcw7BjNjGMZmB8SY5V3bnw00pw==
+test-renderer@1.3.4:
+  version "1.3.4"
+  resolved "https://registry.yarnpkg.com/test-renderer/-/test-renderer-1.3.4.tgz#a488594f7e62a3916d0cd033bd9609015e3139ff"
+  integrity sha512-qUBJBgDZE/BjppGju52qBHZwuhPtjrz7zWYAb7r3I67rQPg7mjBOi3ZKbLGD1W+ih2rjNZ6rmg0UbXeUDpTphQ==
   dependencies:
     "@types/react-reconciler" "~0.34.1"
     react-reconciler "~0.34.0"
