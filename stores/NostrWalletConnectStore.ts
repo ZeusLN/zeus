@@ -308,6 +308,9 @@ export default class NostrWalletConnectStore {
     private pendingMakeInvoiceCheckedThisCycle = new WeakSet<object>();
     private pendingMakeInvoiceRefreshQueued = false;
     private makeInvoiceTimestampsByConnection = new Map<string, number[]>();
+    // make_invoice requests past the limit checks and not yet recorded,
+    // counted by the limits so a burst cannot all pass them together
+    private inFlightMakeInvoicesByConnection = new Map<string, number>();
     // A list, not a single slot: overlapping mutations of the same kind
     // (e.g. two updates, or two rotations) on one connection must each keep
     // their own marker alive for the duration of their own critical section.
@@ -3476,10 +3479,12 @@ export default class NostrWalletConnectStore {
     private checkMakeInvoiceLimits(
         connection: NWCConnection
     ): ReturnType<typeof NostrConnectUtils.createNip47Error> | null {
+        const inFlight =
+            this.inFlightMakeInvoicesByConnection.get(connection.id) ?? 0;
         const pending = connection.activity.filter((a) =>
             this.isActivePendingMakeInvoice(a)
         ).length;
-        if (pending >= MAX_PENDING_MAKE_INVOICES_PER_CONNECTION) {
+        if (pending + inFlight >= MAX_PENDING_MAKE_INVOICES_PER_CONNECTION) {
             return NostrConnectUtils.createNip47Error(
                 localeString(
                     'stores.NostrWalletConnectStore.error.makeInvoiceRateLimited'
@@ -3494,7 +3499,7 @@ export default class NostrWalletConnectStore {
         const recent = timestamps.filter(
             (t) => now - t < MAKE_INVOICE_RATE_WINDOW_MS
         );
-        if (recent.length >= MAX_MAKE_INVOICE_PER_WINDOW) {
+        if (recent.length + inFlight >= MAX_MAKE_INVOICE_PER_WINDOW) {
             this.makeInvoiceTimestampsByConnection.set(connection.id, recent);
             return NostrConnectUtils.createNip47Error(
                 localeString(
@@ -3575,6 +3580,12 @@ export default class NostrWalletConnectStore {
         if (limitError) {
             return limitError;
         }
+
+        // taken before any await, so the next request sees this one
+        this.inFlightMakeInvoicesByConnection.set(
+            connection.id,
+            (this.inFlightMakeInvoicesByConnection.get(connection.id) ?? 0) + 1
+        );
 
         try {
             if (this.isCashuConfigured) {
@@ -3660,6 +3671,18 @@ export default class NostrWalletConnectStore {
                 errorMessage,
                 Nip47ErrorCode.INTERNAL_ERROR
             );
+        } finally {
+            const remaining =
+                (this.inFlightMakeInvoicesByConnection.get(connection.id) ??
+                    1) - 1;
+            if (remaining > 0) {
+                this.inFlightMakeInvoicesByConnection.set(
+                    connection.id,
+                    remaining
+                );
+            } else {
+                this.inFlightMakeInvoicesByConnection.delete(connection.id);
+            }
         }
     }
 

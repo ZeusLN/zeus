@@ -5704,6 +5704,182 @@ describe('NostrWalletConnectStore make_invoice limits', () => {
     });
 });
 
+describe('NostrWalletConnectStore concurrent make_invoice limits', () => {
+    const deferred = () => {
+        let resolve: (value: any) => void = () => {};
+        let reject: (reason: any) => void = () => {};
+        const promise = new Promise((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return { promise, resolve, reject };
+    };
+
+    const setup = (activity: any[] = []) => {
+        const invoicesStore = new InvoicesStore(
+            { settings: {} } as any,
+            { resetFee: jest.fn(), flow_error: false } as any,
+            {} as any,
+            {} as any
+        );
+        (invoicesStore as any).getInvoices = jest.fn().mockResolvedValue([]);
+        const { store } = createStore({ invoicesStore });
+        const connection = addConnection(store, {
+            permissions: ['make_invoice'],
+            activity
+        });
+        return { store, connection };
+    };
+
+    const request = (store: any, connection: any) =>
+        store.handleMakeInvoice(connection, { amount: 1000_000 });
+
+    const inFlight = (store: any, connection: any) =>
+        store.inFlightMakeInvoicesByConnection.get(connection.id);
+
+    beforeEach(() => {
+        (BackendUtils.createInvoice as jest.Mock).mockReset();
+        (BackendUtils.supportsDescriptionHashInvoices as jest.Mock)
+            .mockReset()
+            .mockReturnValue(false);
+        (BackendUtils.supportsDescriptionHashOnlyInvoices as jest.Mock)
+            .mockReset()
+            .mockReturnValue(true);
+        jest.spyOn(
+            NostrConnectUtils,
+            'decodeInvoiceTagsForMakeInvoice'
+        ).mockImplementation(async (_paymentRequest, rHash) => ({
+            paymentHash: rHash || '',
+            descriptionHash: '',
+            expiryTime: 4_000_000_000
+        }));
+        jest.spyOn(NostrConnectUtils, 'notifyNwcInvoiceReady').mockReturnValue(
+            undefined as any
+        );
+    });
+
+    it('lets only the per-window limit of a burst reach the backend', async () => {
+        const { store, connection } = setup();
+        const pending = Array.from({ length: 8 }, deferred);
+        pending.forEach((d) =>
+            (BackendUtils.createInvoice as jest.Mock).mockReturnValueOnce(
+                d.promise
+            )
+        );
+
+        const responses = Array.from({ length: 8 }, () =>
+            request(store, connection)
+        );
+        await flushMicrotasks();
+
+        expect(BackendUtils.createInvoice).toHaveBeenCalledTimes(5);
+        const refused = await Promise.all(responses.slice(5));
+        refused.forEach((response: any) =>
+            expect(response.error?.code).toBe(Nip47ErrorCode.RATE_LIMITED)
+        );
+
+        pending
+            .slice(0, 5)
+            .forEach((d, i) =>
+                d.resolve({ payment_request: `lnbc-${i}`, r_hash: `0${i}` })
+            );
+        const accepted = await Promise.all(responses.slice(0, 5));
+        accepted.forEach((response: any) =>
+            expect(response.error).toBeUndefined()
+        );
+        expect(inFlight(store, connection)).toBeUndefined();
+    });
+
+    it('counts requests in flight toward the pending invoice cap', async () => {
+        const { store, connection } = setup(
+            Array.from({ length: 9 }, (_, i) =>
+                makePendingMakeInvoiceActivity(
+                    `lnbc-active-${i}`,
+                    new Date('2099-01-01T00:00:00Z')
+                )
+            )
+        );
+        const first = deferred();
+        (BackendUtils.createInvoice as jest.Mock).mockReturnValueOnce(
+            first.promise
+        );
+
+        const a = request(store, connection);
+        const b = request(store, connection);
+        await flushMicrotasks();
+
+        expect(BackendUtils.createInvoice).toHaveBeenCalledTimes(1);
+        expect((await b).error?.code).toBe(Nip47ErrorCode.RATE_LIMITED);
+
+        first.resolve({ payment_request: 'lnbc-first', r_hash: 'aa' });
+        expect((await a).error).toBeUndefined();
+    });
+
+    it('releases the slot when the backend fails', async () => {
+        const { store, connection } = setup();
+        (BackendUtils.createInvoice as jest.Mock).mockRejectedValueOnce(
+            new Error('backend down')
+        );
+
+        const failed = await request(store, connection);
+
+        expect(failed.error?.code).toBe(Nip47ErrorCode.INTERNAL_ERROR);
+        expect(inFlight(store, connection)).toBeUndefined();
+
+        (BackendUtils.createInvoice as jest.Mock).mockResolvedValueOnce({
+            payment_request: 'lnbc-next',
+            r_hash: 'bb'
+        });
+        expect((await request(store, connection)).error).toBeUndefined();
+    });
+
+    it('releases the slot when a request in flight fails later', async () => {
+        const { store, connection } = setup();
+        const held = deferred();
+        (BackendUtils.createInvoice as jest.Mock).mockReturnValueOnce(
+            held.promise
+        );
+
+        const first = request(store, connection);
+        await flushMicrotasks();
+        expect(inFlight(store, connection)).toBe(1);
+
+        held.reject(new Error('timeout'));
+        await first;
+
+        expect(inFlight(store, connection)).toBeUndefined();
+    });
+
+    it('keeps the in-flight counts of connections apart', async () => {
+        const { store, connection } = setup();
+        const other = addConnection(store, {
+            id: 'conn-other',
+            permissions: ['make_invoice']
+        });
+        const held = Array.from({ length: 5 }, deferred);
+        held.forEach((d) =>
+            (BackendUtils.createInvoice as jest.Mock).mockReturnValueOnce(
+                d.promise
+            )
+        );
+        const burst = Array.from({ length: 5 }, () =>
+            request(store, connection)
+        );
+        await flushMicrotasks();
+
+        (BackendUtils.createInvoice as jest.Mock).mockResolvedValueOnce({
+            payment_request: 'lnbc-other',
+            r_hash: 'cc'
+        });
+        expect((await request(store, other)).error).toBeUndefined();
+
+        held.forEach((d, i) =>
+            d.resolve({ payment_request: `lnbc-${i}`, r_hash: `0${i}` })
+        );
+        await Promise.all(burst);
+    });
+});
+
 describe('NostrWalletConnectStore make_invoice invoice isolation', () => {
     const deferred = () => {
         let resolve: (value: any) => void = () => {};
