@@ -15,7 +15,8 @@ import Transaction from '../models/Transaction';
 import Bolt11Utils from './Bolt11Utils';
 import {
     getActivityContactPhoto,
-    getActivityLnurlImage
+    getActivityLnurlImage,
+    MAX_LNURL_IMAGE_BASE64_LENGTH
 } from './ActivityImageUtils';
 
 const contact = (data: Partial<Contact> = {}): Contact =>
@@ -374,6 +375,32 @@ describe('getActivityLnurlImage', () => {
                 ])
             )
         ).toBe('data:image/jpeg;base64,first');
+    });
+
+    it('skips oversized images and falls back to a smaller supported entry', () => {
+        const atLimit = 'a'.repeat(MAX_LNURL_IMAGE_BASE64_LENGTH);
+        const overLimit = 'a'.repeat(MAX_LNURL_IMAGE_BASE64_LENGTH + 1);
+
+        expect(
+            getActivityLnurlImage(
+                JSON.stringify([['image/png;base64', atLimit]])
+            )
+        ).toBe(`data:image/png;base64,${atLimit}`);
+
+        expect(
+            getActivityLnurlImage(
+                JSON.stringify([['image/png;base64', overLimit]])
+            )
+        ).toBeUndefined();
+
+        expect(
+            getActivityLnurlImage(
+                JSON.stringify([
+                    ['image/png;base64', overLimit],
+                    ['image/jpeg;base64', 'small']
+                ])
+            )
+        ).toBe('data:image/jpeg;base64,small');
     });
 
     it('supports contact-first composition without changing inputs', () => {

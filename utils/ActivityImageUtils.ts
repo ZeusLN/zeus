@@ -101,6 +101,9 @@ export function getActivityContactPhoto(
         : undefined;
 }
 
+// LUD-06 limits inline images to 100 KB (~136 KB base64).
+export const MAX_LNURL_IMAGE_BASE64_LENGTH = 136 * 1024;
+
 export function getActivityLnurlImage(metadata?: string): string | undefined {
     if (!metadata) return undefined;
     try {
@@ -112,10 +115,12 @@ export function getActivityLnurlImage(metadata?: string): string | undefined {
                 entry.length === 2 &&
                 (entry[0] === 'image/png;base64' ||
                     entry[0] === 'image/jpeg;base64') &&
-                typeof entry[1] === 'string' &&
-                entry[1].trim()
+                typeof entry[1] === 'string'
             ) {
-                return `data:${entry[0]},${entry[1]}`;
+                const data = entry[1].trim();
+                if (data && data.length <= MAX_LNURL_IMAGE_BASE64_LENGTH) {
+                    return `data:${entry[0]},${data}`;
+                }
             }
         }
     } catch {}
