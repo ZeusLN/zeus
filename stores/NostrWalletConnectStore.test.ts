@@ -11945,6 +11945,28 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         expect(connection.pendingSpendSats).toBe(103);
     });
 
+    it('prefers the payment of the plan quote over an earlier one for the same invoice', async () => {
+        const earlier = new CashuPayment({
+            bolt11: invoice,
+            amount: 100,
+            fee: 0,
+            status: 'IN_FLIGHT',
+            payment_preimage: '',
+            meltResponse: {
+                quote: { quote: 'quote-0', amount: 100, fee_reserve: 9 }
+            }
+        });
+        const { connection, response } = await payInFlight({
+            inFlightPayment: undefined,
+            meltQuote: { quote: 'quote-1' },
+            payments: [earlier, inFlightPayment()]
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(connection.activity[0].feeLimitSats).toBe(3);
+        expect(connection.pendingSpendSats).toBe(103);
+    });
+
     it('does not hold for an in-flight payment of another melt quote', async () => {
         const { connection, response } = await payInFlight({
             paymentErrorMsg: 'melt failed',
