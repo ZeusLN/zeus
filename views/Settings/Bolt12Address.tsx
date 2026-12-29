@@ -37,12 +37,12 @@ interface Bolt12AddressSettingsState {
 }
 
 type CreateOfferResponse = {
-    active: boolean;
+    active?: boolean;
     bolt12: string;
-    created: boolean;
-    offerId: string;
-    singleUse: boolean;
-    used: boolean;
+    created?: boolean;
+    offer_id?: string;
+    single_use?: boolean;
+    used?: boolean;
 };
 
 const HOST = 'twelve.cash';
@@ -146,6 +146,9 @@ export default class Bolt12AddressSettings extends React.Component<
         const { SettingsStore } = this.props;
         const { newLocalPart } = this.state;
         const { updateSettings } = SettingsStore;
+        const isConnectionCurrent = SettingsStore.getConnectionGuard
+            ? SettingsStore.getConnectionGuard()
+            : () => true;
 
         this.setState({
             loading: true,
@@ -160,7 +163,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 description: address,
                 label: address
             });
-            if (!data.bolt12)
+            if (!data?.bolt12)
                 throw localeString(
                     'views.Settings.Bolt12Address.error.noBolt12'
                 );
@@ -175,6 +178,25 @@ export default class Bolt12AddressSettings extends React.Component<
             return;
         }
 
+        const disableCreatedOffer = async () => {
+            if (
+                !data.offer_id ||
+                data.created === false ||
+                !isConnectionCurrent()
+            ) {
+                return;
+            }
+            try {
+                await BackendUtils.disableOffer({ offer_id: data.offer_id });
+            } catch (cleanupErr) {
+                console.error(
+                    'Failed to disable orphaned BOLT 12 offer:',
+                    cleanupErr
+                );
+            }
+        };
+
+        let registered = false;
         try {
             const res = await fetch(`https://${HOST}/record`, {
                 method: 'POST',
@@ -185,6 +207,7 @@ export default class Bolt12AddressSettings extends React.Component<
             });
 
             if (res.status === 409) {
+                await disableCreatedOffer();
                 this.setState({
                     loading: false,
                     error: localeString(
@@ -193,6 +216,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 });
                 return;
             } else if (res.status !== 201) {
+                await disableCreatedOffer();
                 this.setState({
                     loading: false,
                     error: localeString(
@@ -202,6 +226,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 return;
             }
 
+            registered = true;
             await updateSettings({
                 bolt12Address: {
                     localPart: this.state.newLocalPart,
@@ -218,6 +243,9 @@ export default class Bolt12AddressSettings extends React.Component<
             });
         } catch (e) {
             console.error(e);
+            if (!registered) {
+                await disableCreatedOffer();
+            }
             this.setState({
                 loading: false,
                 error: localeString(

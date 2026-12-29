@@ -23,7 +23,8 @@ jest.mock('../../utils/BackendUtils', () => ({
     __esModule: true,
     default: {
         listOffers: jest.fn(),
-        createOffer: jest.fn()
+        createOffer: jest.fn(),
+        disableOffer: jest.fn()
     }
 }));
 jest.mock('../../components/Button', () => {
@@ -68,11 +69,13 @@ import Bolt12AddressSettings from './Bolt12Address';
 
 const listOffersMock = BackendUtils.listOffers as jest.Mock;
 const createOfferMock = BackendUtils.createOffer as jest.Mock;
+const disableOfferMock = BackendUtils.disableOffer as jest.Mock;
 const originalFetch = global.fetch;
 
 describe('Bolt12AddressSettings', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        disableOfferMock.mockResolvedValue({ active: false });
     });
 
     afterEach(() => {
@@ -369,5 +372,341 @@ describe('Bolt12AddressSettings', () => {
                 'views.Settings.Bolt12Address.error.failedToCreate'
             )
         ).toBeNull();
+    });
+
+    it('disables a newly created offer when the handle is taken (409)', async () => {
+        createOfferMock.mockResolvedValue({
+            bolt12: 'lno1taken',
+            offer_id: 'offer-taken'
+        });
+        global.fetch = jest.fn().mockResolvedValue({ status: 409 }) as any;
+
+        const SettingsStore = {
+            getSettings: jest.fn(async () => ({})),
+            updateSettings: jest.fn(async () => {})
+        };
+
+        const screen = await render(
+            <Bolt12AddressSettings
+                {...({
+                    navigation: { goBack: jest.fn() },
+                    SettingsStore
+                } as any)}
+            />
+        );
+
+        await fireEvent.changeText(screen.getByTestId('handle-input'), 'alice');
+        await fireEvent.press(
+            screen.getByRole('button', {
+                name: 'views.Settings.Bolt12Address.requestButton'
+            })
+        );
+
+        await waitFor(() => {
+            expect(
+                screen.getByText(
+                    'views.Settings.Bolt12Address.error.handleTaken'
+                )
+            ).toBeTruthy();
+        });
+        expect(disableOfferMock).toHaveBeenCalledWith({
+            offer_id: 'offer-taken'
+        });
+    });
+
+    it('disables a newly created offer on non-201 response and fetch rejection', async () => {
+        const consoleErrorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        try {
+            createOfferMock
+                .mockResolvedValueOnce({
+                    bolt12: 'lno1servererr',
+                    offer_id: 'offer-500'
+                })
+                .mockResolvedValueOnce({
+                    bolt12: 'lno1neterr',
+                    offer_id: 'offer-net'
+                });
+            global.fetch = jest
+                .fn()
+                .mockResolvedValueOnce({ status: 500 })
+                .mockRejectedValueOnce(new Error('network down')) as any;
+
+            const SettingsStore = {
+                getSettings: jest.fn(async () => ({})),
+                updateSettings: jest.fn(async () => {})
+            };
+
+            const screen = await render(
+                <Bolt12AddressSettings
+                    {...({
+                        navigation: { goBack: jest.fn() },
+                        SettingsStore
+                    } as any)}
+                />
+            );
+
+            await fireEvent.changeText(
+                screen.getByTestId('handle-input'),
+                'alice'
+            );
+            await fireEvent.press(
+                screen.getByRole('button', {
+                    name: 'views.Settings.Bolt12Address.requestButton'
+                })
+            );
+
+            await waitFor(() => {
+                expect(
+                    screen.getByText(
+                        'views.Settings.Bolt12Address.error.failedToCreate'
+                    )
+                ).toBeTruthy();
+            });
+            expect(disableOfferMock).toHaveBeenNthCalledWith(1, {
+                offer_id: 'offer-500'
+            });
+
+            await fireEvent.press(
+                screen.getByRole('button', {
+                    name: 'views.Settings.Bolt12Address.requestButton'
+                })
+            );
+
+            await waitFor(() => {
+                expect(disableOfferMock).toHaveBeenCalledTimes(2);
+            });
+            expect(disableOfferMock).toHaveBeenNthCalledWith(2, {
+                offer_id: 'offer-net'
+            });
+            expect(
+                screen.getByText(
+                    'views.Settings.Bolt12Address.error.failedToCreate'
+                )
+            ).toBeTruthy();
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it('does not disable a pre-existing CLN offer (created: false) on 409', async () => {
+        createOfferMock.mockResolvedValue({
+            bolt12: 'lno1existing',
+            offer_id: 'offer-existing',
+            created: false
+        });
+        global.fetch = jest.fn().mockResolvedValue({ status: 409 }) as any;
+
+        const SettingsStore = {
+            getSettings: jest.fn(async () => ({})),
+            updateSettings: jest.fn(async () => {})
+        };
+
+        const screen = await render(
+            <Bolt12AddressSettings
+                {...({
+                    navigation: { goBack: jest.fn() },
+                    SettingsStore
+                } as any)}
+            />
+        );
+
+        await fireEvent.changeText(screen.getByTestId('handle-input'), 'alice');
+        await fireEvent.press(
+            screen.getByRole('button', {
+                name: 'views.Settings.Bolt12Address.requestButton'
+            })
+        );
+
+        await waitFor(() => {
+            expect(
+                screen.getByText(
+                    'views.Settings.Bolt12Address.error.handleTaken'
+                )
+            ).toBeTruthy();
+        });
+        expect(disableOfferMock).not.toHaveBeenCalled();
+    });
+
+    it('still shows the registration error if disabling the orphaned offer fails or returns false', async () => {
+        const consoleErrorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        try {
+            createOfferMock
+                .mockResolvedValueOnce({
+                    bolt12: 'lno1taken',
+                    offer_id: 'offer-reject'
+                })
+                .mockResolvedValueOnce({
+                    bolt12: 'lno1taken2',
+                    offer_id: 'offer-false'
+                });
+            disableOfferMock
+                .mockRejectedValueOnce(new Error('rpc failed'))
+                .mockReturnValueOnce(false);
+            global.fetch = jest.fn().mockResolvedValue({ status: 409 }) as any;
+
+            const SettingsStore = {
+                getSettings: jest.fn(async () => ({})),
+                updateSettings: jest.fn(async () => {})
+            };
+
+            const screen = await render(
+                <Bolt12AddressSettings
+                    {...({
+                        navigation: { goBack: jest.fn() },
+                        SettingsStore
+                    } as any)}
+                />
+            );
+
+            await fireEvent.changeText(
+                screen.getByTestId('handle-input'),
+                'alice'
+            );
+            await fireEvent.press(
+                screen.getByRole('button', {
+                    name: 'views.Settings.Bolt12Address.requestButton'
+                })
+            );
+
+            await waitFor(() => {
+                expect(
+                    screen.getByText(
+                        'views.Settings.Bolt12Address.error.handleTaken'
+                    )
+                ).toBeTruthy();
+            });
+            expect(disableOfferMock).toHaveBeenNthCalledWith(1, {
+                offer_id: 'offer-reject'
+            });
+
+            await fireEvent.press(
+                screen.getByRole('button', {
+                    name: 'views.Settings.Bolt12Address.requestButton'
+                })
+            );
+
+            await waitFor(() => {
+                expect(disableOfferMock).toHaveBeenCalledTimes(2);
+            });
+            expect(
+                screen.getByText(
+                    'views.Settings.Bolt12Address.error.handleTaken'
+                )
+            ).toBeTruthy();
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it('does not disable the offer when updateSettings fails after a 201 registration', async () => {
+        const consoleErrorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+
+        try {
+            createOfferMock.mockResolvedValue({
+                bolt12: 'lno1registered',
+                offer_id: 'offer-registered'
+            });
+            global.fetch = jest.fn().mockResolvedValue({ status: 201 }) as any;
+
+            const SettingsStore = {
+                getSettings: jest.fn(async () => ({})),
+                updateSettings: jest.fn(async () => {
+                    throw new Error('storage write failed');
+                })
+            };
+
+            const screen = await render(
+                <Bolt12AddressSettings
+                    {...({
+                        navigation: { goBack: jest.fn() },
+                        SettingsStore
+                    } as any)}
+                />
+            );
+
+            await fireEvent.changeText(
+                screen.getByTestId('handle-input'),
+                'alice'
+            );
+            await fireEvent.press(
+                screen.getByRole('button', {
+                    name: 'views.Settings.Bolt12Address.requestButton'
+                })
+            );
+
+            await waitFor(() => {
+                expect(
+                    screen.getByText(
+                        'views.Settings.Bolt12Address.error.failedToCreate'
+                    )
+                ).toBeTruthy();
+            });
+            expect(disableOfferMock).not.toHaveBeenCalled();
+        } finally {
+            consoleErrorSpy.mockRestore();
+        }
+    });
+
+    it('skips disabling the orphaned offer if the wallet switches while registration is in flight', async () => {
+        let connectionSeq = 0;
+        let resolveFetch!: (value: any) => void;
+        const fetchPromise = new Promise((resolve) => {
+            resolveFetch = resolve;
+        });
+
+        createOfferMock.mockResolvedValue({
+            bolt12: 'lno1walleta',
+            offer_id: 'offer-wallet-a'
+        });
+        global.fetch = jest.fn().mockReturnValue(fetchPromise) as any;
+
+        const SettingsStore = {
+            getSettings: jest.fn(async () => ({})),
+            updateSettings: jest.fn(async () => {}),
+            getConnectionGuard: jest.fn(() => {
+                const seq = connectionSeq;
+                return () => connectionSeq === seq;
+            })
+        };
+
+        const screen = await render(
+            <Bolt12AddressSettings
+                {...({
+                    navigation: { goBack: jest.fn() },
+                    SettingsStore
+                } as any)}
+            />
+        );
+
+        await fireEvent.changeText(screen.getByTestId('handle-input'), 'alice');
+        await fireEvent.press(
+            screen.getByRole('button', {
+                name: 'views.Settings.Bolt12Address.requestButton'
+            })
+        );
+
+        await waitFor(() => {
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+        });
+
+        connectionSeq += 1;
+        resolveFetch({ status: 409 });
+
+        await waitFor(() => {
+            expect(
+                screen.getByText(
+                    'views.Settings.Bolt12Address.error.handleTaken'
+                )
+            ).toBeTruthy();
+        });
+        expect(disableOfferMock).not.toHaveBeenCalled();
     });
 });
