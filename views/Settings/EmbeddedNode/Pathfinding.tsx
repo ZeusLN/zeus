@@ -24,7 +24,9 @@ interface PathfindingProps {
 
 interface PathfindingState {
     bimodalPathfinding: boolean | undefined;
-    resetMissionControlSuccess: boolean | undefined;
+    resetMissionControlLoading: boolean;
+    resetMissionControlSuccess: boolean;
+    resetMissionControlError: string | null;
 }
 
 @inject('SettingsStore')
@@ -33,15 +35,28 @@ export default class Pathfinding extends React.Component<
     PathfindingProps,
     PathfindingState
 > {
+    private resetMissionControlTimer?: ReturnType<typeof setTimeout>;
+
     state = {
         bimodalPathfinding:
             this.props.SettingsStore.settings.bimodalPathfinding ?? false,
-        resetMissionControlSuccess: false
+        resetMissionControlLoading: false,
+        resetMissionControlSuccess: false,
+        resetMissionControlError: null
     };
+
+    componentWillUnmount() {
+        clearTimeout(this.resetMissionControlTimer);
+    }
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const { bimodalPathfinding, resetMissionControlSuccess } = this.state;
+        const {
+            bimodalPathfinding,
+            resetMissionControlLoading,
+            resetMissionControlSuccess,
+            resetMissionControlError
+        } = this.state;
         const { updateSettings }: any = SettingsStore;
 
         return (
@@ -121,34 +136,73 @@ export default class Pathfinding extends React.Component<
                             <View style={{ margin: 10 }}>
                                 <Button
                                     title={
-                                        resetMissionControlSuccess
+                                        resetMissionControlLoading
+                                            ? localeString('general.loading')
+                                            : resetMissionControlSuccess
                                             ? localeString('general.success')
                                             : localeString(
                                                   'views.Settings.EmbeddedNode.resetMissionControl'
                                               )
                                     }
+                                    disabled={resetMissionControlLoading}
                                     onPress={async () => {
+                                        clearTimeout(
+                                            this.resetMissionControlTimer
+                                        );
+                                        this.setState({
+                                            resetMissionControlLoading: true,
+                                            resetMissionControlSuccess: false,
+                                            resetMissionControlError: null
+                                        });
                                         try {
                                             await resetMissionControl();
                                             this.setState({
+                                                resetMissionControlLoading:
+                                                    false,
                                                 resetMissionControlSuccess: true
                                             });
 
-                                            setTimeout(() => {
-                                                this.setState({
-                                                    resetMissionControlSuccess:
-                                                        false
-                                                });
-                                            }, 5000);
-                                        } catch (e) {
+                                            this.resetMissionControlTimer =
+                                                setTimeout(() => {
+                                                    this.setState({
+                                                        resetMissionControlSuccess:
+                                                            false
+                                                    });
+                                                }, 5000);
+                                        } catch (e: any) {
                                             console.log(
                                                 'Error on resetMissionControl:',
                                                 e
                                             );
+                                            this.setState({
+                                                resetMissionControlLoading:
+                                                    false,
+                                                resetMissionControlError:
+                                                    e?.message ||
+                                                    localeString(
+                                                        'general.error'
+                                                    )
+                                            });
                                         }
                                     }}
                                 />
                             </View>
+                            {resetMissionControlError && (
+                                <View
+                                    style={{
+                                        margin: 10,
+                                        marginTop: 5
+                                    }}
+                                >
+                                    <Text
+                                        style={{
+                                            color: themeColor('error')
+                                        }}
+                                    >
+                                        {resetMissionControlError}
+                                    </Text>
+                                </View>
+                            )}
                             <View
                                 style={{
                                     margin: 10
