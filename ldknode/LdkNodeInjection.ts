@@ -468,7 +468,7 @@ const receiveBolt11 = async ({
         amountMsat,
         description,
         expirySecs,
-        routeHintsMode || 'automatic',
+        routeHintsMode ?? 'automatic',
         customRouteHintUserChannelIds ?? null
     );
     return result.invoice;
@@ -488,7 +488,7 @@ const receiveVariableAmountBolt11 = async ({
     const result = await LdkNodeModule.receiveVariableAmountBolt11(
         description,
         expirySecs,
-        routeHintsMode || 'automatic',
+        routeHintsMode ?? 'automatic',
         customRouteHintUserChannelIds ?? null
     );
     return result.invoice;
