@@ -3467,6 +3467,168 @@ describe('CashuStore payment plans belong to the invoice they were quoted for', 
         }
     );
 
+    // The mint keeps the melt after payLnInvoiceFromEcash has returned, and
+    // may still pay it. Other mints don't know that
+    describe('while the mint has not settled an earlier payment', () => {
+        const otherMint = 'https://mint.other';
+        // Ends with the melt of lnbc1second left pending at the first mint
+        // and another mint selected, which would not refuse the invoice
+        const leftPending = async (multiMint: boolean) => {
+            const wallet = storeWithMint(multiMint);
+            const { store } = wallet;
+            const plan = await load(wallet, 'lnbc1second');
+            const stale = await load(wallet, 'lnbc1second');
+            (CashuDevKit.melt as jest.Mock).mockResolvedValueOnce({
+                state: 'Pending',
+                amount: 100,
+                fee_paid: 0
+            });
+            await store.payLnInvoiceFromEcash({ plan });
+            expect(CashuDevKit.melt).toHaveBeenCalledTimes(1);
+            expect(store.pendingMelts).toEqual([
+                expect.objectContaining({
+                    source: 'payment',
+                    request: 'lnbc1second'
+                })
+            ]);
+
+            store.mintUrls = [mints[0], otherMint];
+            store.selectedMintUrl = otherMint;
+            store.multiMintSelectedUrls = [mints[0], otherMint];
+            store.cashuWallets = {
+                [mints[0]]: {} as any,
+                [otherMint]: {} as any
+            };
+            store.mintBalances = { [mints[0]]: 0, [otherMint]: 100000 };
+            (CashuDevKit.getBalances as jest.Mock).mockResolvedValue({
+                [otherMint]: 100000
+            });
+            (store.createMeltQuoteCDK as jest.Mock).mockClear();
+            return { ...wallet, stale };
+        };
+
+        it.each([false, true])(
+            'does not quote the invoice again (multi-mint: %p)',
+            async (multiMint) => {
+                const { store } = await leftPending(multiMint);
+
+                const requoted = await store.getPayReq('lnbc1second');
+
+                expect(requoted.error).toBe(
+                    'stores.CashuStore.paymentInFlight'
+                );
+                expect(requoted.payReq?.payment_hash).toBe(
+                    'hash of lnbc1second'
+                );
+                expect(requoted.meltQuote).toBeUndefined();
+                expect(requoted.meltQuotes).toEqual([]);
+                expect(store.createMeltQuoteCDK).not.toHaveBeenCalled();
+            }
+        );
+
+        it.each([false, true])(
+            'does not pay the invoice with a plan quoted before (multi-mint: %p)',
+            async (multiMint) => {
+                const { store, stale } = await leftPending(multiMint);
+                const payments = store.payments;
+                (store.syncCDKBalances as jest.Mock).mockClear();
+
+                await expect(
+                    store.payLnInvoiceFromEcash({ plan: stale })
+                ).resolves.toBeUndefined();
+
+                expect(CashuDevKit.melt).toHaveBeenCalledTimes(1);
+                // no proofs moved
+                expect(store.syncCDKBalances).not.toHaveBeenCalled();
+                // the first attempt has ended, so the screen of this one
+                // needs an outcome to show
+                expect(store.paymentError).toBe(true);
+                expect(store.paymentErrorMsg).toBe(
+                    'stores.CashuStore.paymentInFlight'
+                );
+                expect(store.payments).toEqual(payments);
+                expect(store.pendingMelts).toHaveLength(1);
+                expect((store as any).paymentHashesInFlight.size).toBe(0);
+            }
+        );
+
+        it('does not re-quote an expired plan for the invoice', async () => {
+            const { store, stale } = await leftPending(false);
+            stale.meltQuote!.expiry = 1;
+
+            await store.payLnInvoiceFromEcash({ plan: stale });
+
+            expect(store.createMeltQuoteCDK).not.toHaveBeenCalled();
+            expect(CashuDevKit.melt).toHaveBeenCalledTimes(1);
+            expect(store.paymentErrorMsg).toBe(
+                'stores.CashuStore.paymentInFlight'
+            );
+        });
+
+        it('refuses the invoice in upper case, as QR codes hold it', async () => {
+            const { store } = await leftPending(false);
+            amounts.LNBC1SECOND = amounts.lnbc1second;
+
+            const requoted = await store.getPayReq('LNBC1SECOND');
+            delete amounts.LNBC1SECOND;
+
+            expect(requoted.error).toBe('stores.CashuStore.paymentInFlight');
+            expect(store.createMeltQuoteCDK).not.toHaveBeenCalled();
+        });
+
+        it('still quotes and pays another invoice', async () => {
+            const wallet = await leftPending(false);
+            const plan = await load(wallet, 'lnbc1first');
+
+            expect(plan.error).toBeUndefined();
+            await wallet.store.payLnInvoiceFromEcash({ plan });
+            expect(CashuDevKit.melt).toHaveBeenLastCalledWith(
+                otherMint,
+                'quote for lnbc1first'
+            );
+            expect(wallet.store.paymentSuccess).toBe(true);
+        });
+
+        it('quotes and pays the invoice again once reconcile finds the mint did not pay it', async () => {
+            const wallet = await leftPending(false);
+            const { store } = wallet;
+            store.cdkInitialized = true;
+            (CashuDevKit.checkMeltQuote as jest.Mock).mockResolvedValueOnce({
+                state: 'Unpaid'
+            });
+
+            await store.reconcilePendingMelts();
+
+            expect(store.pendingMelts).toEqual([]);
+            const plan = await load(wallet, 'lnbc1second');
+            expect(plan.error).toBeUndefined();
+            await store.payLnInvoiceFromEcash({ plan });
+            expect(CashuDevKit.melt).toHaveBeenLastCalledWith(
+                otherMint,
+                'quote for lnbc1second'
+            );
+            expect(store.paymentSuccess).toBe(true);
+        });
+
+        // Those pay invoices of the user's own node
+        it.each(['sweep', 'claim'] as const)(
+            'does not refuse the invoice for a pending %s',
+            async (source) => {
+                const wallet = await leftPending(false);
+                const { store } = wallet;
+                store.pendingMelts = store.pendingMelts.map((melt) => ({
+                    ...melt,
+                    source
+                }));
+
+                const plan = await load(wallet, 'lnbc1second');
+
+                expect(plan.error).toBeUndefined();
+                expect(plan.meltQuote?.quote).toBe('quote for lnbc1second');
+            }
+        );
+    });
+
     it('quotes the invoice again once its payment has ended', async () => {
         const wallet = storeWithMint(true);
         const { store } = wallet;
@@ -3680,6 +3842,8 @@ describe('CashuStore single-mint melt state', () => {
             plan: testPlan()
         });
         expect(store.inFlightPayment).toBeDefined();
+        // the mint has settled it since, or the invoice would be refused
+        store.pendingMelts = [];
 
         (CashuDevKit.melt as jest.Mock).mockResolvedValueOnce({
             state: 'Unpaid',

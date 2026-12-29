@@ -1278,6 +1278,29 @@ describe('CashuStore multi-mint payment (payLnInvoiceFromEcash)', () => {
         ]);
     });
 
+    it('refuses the invoice while one part is still in flight', async () => {
+        const { store, plan } = await plannedStore();
+        cdk.melt.mockImplementation(async (mintUrl: string) => {
+            if (mintUrl === B) throw new Error('connection lost');
+            return paid(546, 1);
+        });
+        cdk.checkMeltQuote.mockImplementation(async (_m: string, id: string) =>
+            heldQuote(id)
+        );
+        await store.payLnInvoiceFromEcash({ plan });
+        expect(pendingQuotes(store)).toEqual([`cdk-mpp-${B}`]);
+        cdk.createMeltQuote.mockClear();
+        cdk.melt.mockClear();
+
+        const requoted = await store.getPayReq(INVOICE);
+        await store.payLnInvoiceFromEcash({ plan });
+
+        expect(requoted.error).toBe('stores.CashuStore.paymentInFlight');
+        expect(requoted.meltQuotes).toEqual([]);
+        expect(cdk.createMeltQuote).not.toHaveBeenCalled();
+        expect(cdk.melt).not.toHaveBeenCalled();
+    });
+
     it('records a regular-melt part whose melt throws while the mint holds the quote as in flight, and settles it on reconcile', async () => {
         const { store, plan } = await regularPlannedStore();
         cdk.melt.mockRejectedValue(new Error('connection lost'));

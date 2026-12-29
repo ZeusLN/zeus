@@ -4108,6 +4108,20 @@ export default class CashuStore {
     };
 
     /**
+     * Whether a mint took the ecash for a payment of this invoice and has not
+     * settled it. That mint may still pay the invoice, and another mint would
+     * not know, so the invoice must not be paid again until
+     * reconcilePendingMelts stops tracking the melt. Invoices are compared
+     * without case: QR codes often hold them in upper case.
+     */
+    private hasUnsettledPayment = (bolt11: string) =>
+        this.pendingMelts.some(
+            ({ source, request }) =>
+                source === 'payment' &&
+                request?.toLowerCase() === bolt11.toLowerCase()
+        );
+
+    /**
      * Tracks a melt and executes it. The quote is marked in progress before
      * it is tracked: a reconcile pass that saw it tracked but not yet in
      * progress would find a quote no melt saga holds yet, read it as settled
@@ -5812,6 +5826,10 @@ export default class CashuStore {
                 plan.error = localeString('stores.CashuStore.pending');
                 return plan;
             }
+            if (this.hasUnsettledPayment(bolt11Invoice)) {
+                plan.error = localeString('stores.CashuStore.paymentInFlight');
+                return plan;
+            }
 
             const rawPaymentAmt = payReq.getRequestAmount
                 ? payReq.getRequestAmount
@@ -6044,6 +6062,21 @@ export default class CashuStore {
             let { meltQuote } = plan;
             let feeEstimate = plan.feeEstimate;
             const bolt11 = plan.paymentRequest;
+
+            // The plan may have been quoted before the earlier payment was
+            // left in flight. Unlike in the check above, that attempt has
+            // ended, so this one reports why it did not pay.
+            if (this.hasUnsettledPayment(bolt11)) {
+                if (!isDonationPayment) {
+                    runInAction(() => {
+                        this.paymentError = true;
+                        this.paymentErrorMsg = localeString(
+                            'stores.CashuStore.paymentInFlight'
+                        );
+                    });
+                }
+                return;
+            }
 
             if (payReq?.payment_hash) {
                 paymentHash = payReq.payment_hash;
