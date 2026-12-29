@@ -11930,11 +11930,42 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         expect(connection.pendingSpendSats).toBe(103);
     });
 
+    // An expired-quote re-quote melts a fresh quote the plan never records
+    it('holds from the recorded payment when the melted quote is not the plan quote', async () => {
+        const { connection, response } = await payInFlight({
+            paymentError: false,
+            paymentErrorMsg: '',
+            inFlightPayment: undefined,
+            meltQuote: { quote: 'stale-quote' }
+        });
+
+        expect(response.error).toBeUndefined();
+        expect(response.result).toEqual({ preimage: '', fees_paid: 0 });
+        expect(connection.activity[0].status).toBe('pending');
+        expect(connection.pendingSpendSats).toBe(103);
+    });
+
     it('does not hold for an in-flight payment of another melt quote', async () => {
         const { connection, response } = await payInFlight({
             paymentErrorMsg: 'melt failed',
             inFlightPayment: undefined,
-            meltQuote: { quote: 'quote-2' }
+            meltQuote: { quote: 'quote-2' },
+            payments: [
+                new CashuPayment({
+                    bolt11: 'lnbc1someotherinvoice',
+                    amount: 500,
+                    fee: 0,
+                    status: 'IN_FLIGHT',
+                    payment_preimage: '',
+                    meltResponse: {
+                        quote: {
+                            quote: 'quote-1',
+                            amount: 500,
+                            fee_reserve: 9
+                        }
+                    }
+                })
+            ]
         });
 
         expect(response.error?.code).toBe('FAILED_TO_PAY_INVOICE');

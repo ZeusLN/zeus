@@ -4646,16 +4646,20 @@ export default class NostrWalletConnectStore {
         //
         // inFlightPayment is shared with the send screens, which can clear
         // it while payLnInvoiceFromEcash syncs balances before returning.
-        // The payment recorded for this melt quote is not cleared.
+        // The payment recorded for this melt quote is not cleared. It is
+        // matched by invoice too: an expired-quote re-quote melts a fresh
+        // quote the plan does not carry.
         const storeInFlightPayment = this.cashuStore.inFlightPayment;
         const inFlightPayment =
             storeInFlightPayment?.bolt11 === request.invoice
                 ? storeInFlightPayment
-                : !cashuInvoice && meltQuoteId
+                : !cashuInvoice
                 ? this.cashuStore.payments?.find(
                       (p) =>
                           p.isInTransit &&
-                          p.meltResponse?.quote?.quote === meltQuoteId
+                          (p.bolt11 === request.invoice ||
+                              (!!meltQuoteId &&
+                                  p.meltResponse?.quote?.quote === meltQuoteId))
                   )
                 : undefined;
         if (inFlightPayment) {
