@@ -76,14 +76,14 @@ export default class SwapStatusPoller {
             if (status >= 400 && status < 500 && result?.error) {
                 // The server rejected the request itself (e.g. unknown
                 // swap); retrying will not help
-                responded = true;
                 await this.emit({ id: this.swapId, error: result.error });
-            } else if (status < 300) {
                 responded = true;
+            } else if (status < 300) {
                 if (result?.status && result.status !== this.lastStatus) {
                     await this.emit({ id: this.swapId, ...result });
                     this.lastStatus = result.status;
                 }
+                responded = true;
             }
         } catch (err) {
             // Tor circuits fail now and then; try again on the next tick

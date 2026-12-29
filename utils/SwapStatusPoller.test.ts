@@ -263,6 +263,67 @@ describe('SwapStatusPoller', () => {
             expect(onerror).toHaveBeenCalledTimes(2);
         });
 
+        it('counts rejected message handlers toward the failure threshold while retrying', async () => {
+            mockNetworkFetch.mockResolvedValue(
+                reply(200, { status: 'transaction.claim.pending' })
+            );
+            start();
+            const onopen = jest.fn();
+            const onerror = jest.fn();
+            poller.onopen = onopen;
+            poller.onerror = onerror;
+            onmessage
+                .mockRejectedValueOnce(new Error('claim details fetch failed'))
+                .mockRejectedValueOnce(new Error('claim details fetch failed'))
+                .mockRejectedValueOnce(new Error('claim details fetch failed'))
+                .mockRejectedValueOnce(new Error('claim details fetch failed'))
+                .mockResolvedValue(undefined);
+
+            await pollTimes(2);
+            expect(onerror).not.toHaveBeenCalled();
+
+            await pollTimes(2);
+            expect(onmessage).toHaveBeenCalledTimes(4);
+            expect(onerror).toHaveBeenCalledTimes(1);
+            expect(onerror).toHaveBeenCalledWith({
+                message: 'views.SwapDetails.statusUnavailable'
+            });
+            expect(onopen).toHaveBeenCalledTimes(1);
+
+            await pollTimes(2);
+            expect(onmessage).toHaveBeenCalledTimes(5);
+            expect(onopen).toHaveBeenCalledTimes(2);
+        });
+
+        it('does not reopen after an outage when the message handler rejects', async () => {
+            fail();
+            fail();
+            fail();
+            mockNetworkFetch.mockResolvedValue(
+                reply(200, { status: 'transaction.claim.pending' })
+            );
+            start();
+            const onopen = jest.fn();
+            const onerror = jest.fn();
+            poller.onopen = onopen;
+            poller.onerror = onerror;
+            onmessage
+                .mockRejectedValueOnce(new Error('claim details fetch failed'))
+                .mockResolvedValue(undefined);
+
+            await pollTimes(3);
+            expect(onerror).toHaveBeenCalledTimes(1);
+            expect(onopen).toHaveBeenCalledTimes(1);
+
+            await pollTimes(1);
+            expect(onmessage).toHaveBeenCalledTimes(1);
+            expect(onopen).toHaveBeenCalledTimes(1);
+
+            await pollTimes(1);
+            expect(onmessage).toHaveBeenCalledTimes(2);
+            expect(onopen).toHaveBeenCalledTimes(2);
+        });
+
         it('does not report after being closed', async () => {
             mockNetworkFetch.mockRejectedValue(new Error('tor down'));
             start();
