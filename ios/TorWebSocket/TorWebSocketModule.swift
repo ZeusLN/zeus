@@ -11,8 +11,10 @@ import Foundation
  * headers, but the CFNetwork proxy layer honors them on iOS (this is the
  * standard Tor integration approach). Hostnames are resolved by the proxy,
  * so .onion hosts work. TLS for wss URLs is negotiated end-to-end through
- * the tunnel with standard certificate validation, matching the direct
- * WebSocket path's behavior.
+ * the tunnel. Clearnet hosts get standard certificate validation, since an
+ * exit node can MITM. For .onion hosts any certificate is accepted, as
+ * doTorRequest does for REST: the address itself authenticates the node,
+ * and lnd's own certificate does not name it.
  */
 @objc(TorWebSocketModule)
 class TorWebSocketModule: RCTEventEmitter, URLSessionWebSocketDelegate {
@@ -200,6 +202,26 @@ class TorWebSocketModule: RCTEventEmitter, URLSessionWebSocketDelegate {
         lock.lock()
         defer { lock.unlock() }
         return idsByTask[task.taskIdentifier]
+    }
+
+    // Accept the server certificate only for .onion hosts. Everything else
+    // keeps the default handling, so clearnet-over-Tor validates TLS.
+    func urlSession(
+        _ session: URLSession,
+        didReceive challenge: URLAuthenticationChallenge,
+        completionHandler: @escaping (
+            URLSession.AuthChallengeDisposition, URLCredential?
+        ) -> Void
+    ) {
+        let space = challenge.protectionSpace
+        guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
+            space.host.lowercased().hasSuffix(".onion"),
+            let serverTrust = space.serverTrust
+        else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        completionHandler(.useCredential, URLCredential(trust: serverTrust))
     }
 
     // URLSessionWebSocketTask follows a 3xx on the handshake and sends the

@@ -9,8 +9,12 @@ import com.facebook.react.bridge.WritableMap
 import com.facebook.react.modules.core.DeviceEventManagerModule
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.security.cert.X509Certificate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.SSLContext
+import javax.net.ssl.X509TrustManager
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -25,8 +29,10 @@ import okhttp3.WebSocketListener
  * OkHttp hands SOCKS proxies an unresolved hostname (RouteSelector creates
  * InetSocketAddress.createUnresolved for Proxy.Type.SOCKS), so DNS
  * resolution happens inside Tor and .onion hosts work. TLS for wss URLs is
- * negotiated end-to-end through the tunnel with standard certificate
- * validation, matching the direct WebSocket path's behavior.
+ * negotiated end-to-end through the tunnel. Clearnet hosts get standard
+ * certificate validation, since an exit node can MITM. For .onion hosts any
+ * certificate is accepted, as doTorRequest does for REST: the address itself
+ * authenticates the node, and lnd's own certificate does not name it.
  */
 class TorWebSocketModule(private val reactContext: ReactApplicationContext) :
     ReactContextBaseJavaModule(reactContext) {
@@ -34,6 +40,8 @@ class TorWebSocketModule(private val reactContext: ReactApplicationContext) :
     private val sockets = ConcurrentHashMap<String, WebSocket>()
     private var client: OkHttpClient? = null
     private var clientSocksPort: Int = -1
+    // accepts any certificate, so getClient only returns it for .onion hosts
+    private var onionClient: OkHttpClient? = null
 
     // Set when React tears this module down (JS reload, in-app restart).
     // A new module instance serves the next JS runtime, but under the new
@@ -43,8 +51,31 @@ class TorWebSocketModule(private val reactContext: ReactApplicationContext) :
 
     override fun getName(): String = "TorWebSocketModule"
 
+    // OkHttp's HttpUrl.host is already lowercase
+    private fun isOnionHost(host: String): Boolean = host.endsWith(".onion")
+
     @Synchronized
-    private fun getClient(socksPort: Int): OkHttpClient {
+    private fun getClient(socksPort: Int, host: String): OkHttpClient {
+        val base = getBaseClient(socksPort)
+        if (!isOnionHost(host)) return base
+        return onionClient ?: createOnionClient(base).also { onionClient = it }
+    }
+
+    private fun createOnionClient(base: OkHttpClient): OkHttpClient {
+        val trustManager = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun checkServerTrusted(chain: Array<X509Certificate>, authType: String) {}
+            override fun getAcceptedIssuers(): Array<X509Certificate> = arrayOf()
+        }
+        val sslContext = SSLContext.getInstance("TLS")
+        sslContext.init(null, arrayOf(trustManager), null)
+        return base.newBuilder()
+            .sslSocketFactory(sslContext.socketFactory, trustManager)
+            .hostnameVerifier(HostnameVerifier { host, _ -> isOnionHost(host) })
+            .build()
+    }
+
+    private fun getBaseClient(socksPort: Int): OkHttpClient {
         val existing = client
         if (existing != null && clientSocksPort == socksPort) return existing
         val created = OkHttpClient.Builder()
@@ -69,6 +100,7 @@ class TorWebSocketModule(private val reactContext: ReactApplicationContext) :
             .build()
         client = created
         clientSocksPort = socksPort
+        onionClient = null
         return created
     }
 
@@ -92,8 +124,9 @@ class TorWebSocketModule(private val reactContext: ReactApplicationContext) :
             headers.getString(key)?.let { builder.addHeader(key, it) }
         }
 
-        val socket = getClient(socksPort).newWebSocket(
-            builder.build(),
+        val request = builder.build()
+        val socket = getClient(socksPort, request.url.host).newWebSocket(
+            request,
             object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
                     emit("TorWebSocketOpen", id)
