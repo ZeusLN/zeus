@@ -37,6 +37,7 @@ jest.mock('../storage', () => ({
             mockBacking[key] =
                 typeof value === 'string' ? value : JSON.stringify(value);
             mockCallLog.push(`setItem:${key}`);
+            return true;
         }),
         removeItem: jest.fn(async (key: string) => {
             delete mockBacking[key];
@@ -584,6 +585,20 @@ describe('CashuStore offline send safety', () => {
             expect(getPendingRecords()).toEqual([]);
         });
 
+        it('refuses the send when persisting the pending record returns false', async () => {
+            mockProofPool.current = [proof(16, 'a')];
+            const store = buildStore();
+            mockSetItem.mockResolvedValueOnce(false);
+
+            await expect(store.sendTokenCDK(MINT_URL, 16)).rejects.toThrow(
+                'Failed to persist pending offline sends'
+            );
+
+            expect(mockRemoveProofs).not.toHaveBeenCalled();
+            expect(mockProofPool.current.map((p) => p.y)).toEqual(['y-a']);
+            expect(getPendingRecords()).toEqual([]);
+        });
+
         it('fails the second concurrent send when the pool is exhausted', async () => {
             mockProofPool.current = [proof(16, 'a')];
             const store = buildStore();
@@ -733,6 +748,57 @@ describe('CashuStore offline send safety', () => {
                 result!.token
             ]);
             expect(getPendingRecords()).toEqual([]);
+        });
+    });
+
+    describe('sendTokenForRequest', () => {
+        it('clears the pending record only after the sent token is persisted', async () => {
+            mockProofPool.current = [proof(16, 'a')];
+            const store = buildStore();
+
+            const result = await store.sendTokenForRequest(
+                MINT_URL,
+                16,
+                'nfc tap'
+            );
+
+            expect(result.token).toMatch(/^cashuA/);
+            expect(getSentTokens()).toHaveLength(1);
+            expect(getSentTokens()[0].encodedToken).toBe(result.token);
+            expect(getPendingRecords()).toEqual([]);
+
+            const sentWrite = mockCallLog.indexOf(`setItem:${SENT_KEY}`);
+            const finalizeWrite = mockCallLog.lastIndexOf(
+                `setItem:${PENDING_KEY}`
+            );
+            expect(sentWrite).toBeGreaterThanOrEqual(0);
+            expect(finalizeWrite).toBeGreaterThan(sentWrite);
+        });
+
+        it('keeps all writes in the initiating wallet namespace when the wallet switches mid-send', async () => {
+            mockProofPool.current = [proof(16, 'a')];
+            const store = buildStore();
+            mockRemoveProofs.mockImplementationOnce(async (ys: string[]) => {
+                mockCallLog.push(`removeProofs:${ys.join(',')}`);
+                mockProofPool.current = mockProofPool.current.filter(
+                    (p) => !ys.includes(p.y)
+                );
+                (store as any).settingsStore.lndDir = OTHER_DIR;
+            });
+
+            const result = await store.sendTokenForRequest(
+                MINT_URL,
+                16,
+                'nfc tap'
+            );
+
+            expect(getSentTokens()).toHaveLength(1);
+            expect(getSentTokens()[0].encodedToken).toBe(result.token);
+            expect(
+                mockBacking[`${OTHER_DIR}-cashu-sent-tokens`]
+            ).toBeUndefined();
+            expect(getPendingRecords()).toEqual([]);
+            expect(store.sentTokens).toHaveLength(0);
         });
     });
 
@@ -890,6 +956,87 @@ describe('CashuStore offline send safety', () => {
             await store.reconcilePendingOfflineSends();
 
             expect(getSentTokens()).toHaveLength(1);
+            expect(getPendingRecords()).toEqual([]);
+        });
+
+        it('keeps the record and persists on retry when the sent-tokens write returns false', async () => {
+            seedPendingRecord([proof(16, 'a')]);
+            const store = buildStore();
+            mockSetItem.mockImplementationOnce(async (key: string) => {
+                if (key === SENT_KEY) return false;
+                return true;
+            });
+
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens()).toEqual([]);
+            expect(store.sentTokens).toHaveLength(0);
+            expect(getPendingRecords()).toHaveLength(1);
+            expect(getPendingRecords()[0].attempts).toBe(1);
+
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens().map((t: any) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
+            expect(store.sentTokens!.map((t) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
+            expect(getPendingRecords()).toEqual([]);
+        });
+
+        it('keeps the record and persists on retry when the sent-tokens write rejects', async () => {
+            seedPendingRecord([proof(16, 'a')]);
+            const store = buildStore();
+            mockSetItem.mockRejectedValueOnce(new Error('keychain full'));
+
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens()).toEqual([]);
+            expect(store.sentTokens).toHaveLength(0);
+            expect(getPendingRecords()).toHaveLength(1);
+            expect(getPendingRecords()[0].attempts).toBe(1);
+
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens().map((t: any) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
+            expect(store.sentTokens!.map((t) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
+            expect(getPendingRecords()).toEqual([]);
+        });
+
+        it('keeps the record and persists on retry when the switched-wallet sent-tokens write returns false', async () => {
+            seedPendingRecord([proof(16, 'a')]);
+            const store = buildStore();
+            mockGetUnspentProofs.mockImplementationOnce(async () => {
+                (store as any).settingsStore.lndDir = OTHER_DIR;
+                return [];
+            });
+            mockSetItem.mockImplementationOnce(async (key: string) => {
+                if (key === SENT_KEY) return false;
+                return true;
+            });
+
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens()).toEqual([]);
+            expect(store.sentTokens).toHaveLength(0);
+            expect(getPendingRecords()).toHaveLength(1);
+            expect(getPendingRecords()[0].attempts).toBe(1);
+
+            // Switch back to the reconciled wallet and retry.
+            (store as any).settingsStore.lndDir = NODE_DIR;
+            await store.reconcilePendingOfflineSends();
+
+            expect(getSentTokens().map((t: any) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
+            expect(store.sentTokens!.map((t) => t.encodedToken)).toEqual([
+                'cashuAtest'
+            ]);
             expect(getPendingRecords()).toEqual([]);
         });
 

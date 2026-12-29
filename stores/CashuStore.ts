@@ -2352,16 +2352,28 @@ export default class CashuStore {
         const sentKey = `${nodeDir}-cashu-sent-tokens`;
         if (this.getNodeDir() === nodeDir && this.sentTokens) {
             if (
-                this.sentTokens?.some(
+                this.sentTokens.some(
                     (t) => t.encodedToken === token.encodedToken
                 )
             ) {
                 return;
             }
-            runInAction(() => {
-                this.sentTokens?.push(token);
-            });
-            await Storage.setItem(sentKey, this.sentTokens);
+            const updatedTokens = [...this.sentTokens, token];
+            const stored = await Storage.setItem(sentKey, updatedTokens);
+            if (!stored) {
+                throw new Error('Failed to persist sent tokens');
+            }
+            if (this.getNodeDir() === nodeDir && this.sentTokens) {
+                runInAction(() => {
+                    if (
+                        !this.sentTokens?.some(
+                            (t) => t.encodedToken === token.encodedToken
+                        )
+                    ) {
+                        this.sentTokens?.push(token);
+                    }
+                });
+            }
             return;
         }
 
@@ -2378,7 +2390,10 @@ export default class CashuStore {
             return;
         }
         storedTokens.push(token);
-        await Storage.setItem(sentKey, storedTokens);
+        const saved = await Storage.setItem(sentKey, storedTokens);
+        if (!saved) {
+            throw new Error('Failed to persist sent tokens');
+        }
     };
 
     private pendingOfflineSendsKey = (lndDir?: string) =>
@@ -2405,7 +2420,10 @@ export default class CashuStore {
         key: string,
         records: PendingOfflineSend[]
     ): Promise<void> => {
-        await Storage.setItem(key, records);
+        const saved = await Storage.setItem(key, records);
+        if (!saved) {
+            throw new Error('Failed to persist pending offline sends');
+        }
     };
 
     /**
@@ -2641,13 +2659,12 @@ export default class CashuStore {
             }
             // Capture the storage key before queueing so a wallet switch
             // can't redirect a queued send to another node's namespace.
-            // mintToken passes the dir it pinned before its first await;
-            // fall back to the current dir for direct callers. The caller
-            // owns finalizePendingOfflineSend once it has recorded the
-            // token (mintToken is the only one). An unfinalized record is
-            // promoted into sentTokens at next startup, deduped by
-            // encodedToken, since the token is then the only handle on
-            // the deleted proofs.
+            // Callers (mintToken, sendTokenForRequest via sendAndRecordToken)
+            // pin the dir up front and own finalizePendingOfflineSend once
+            // they have recorded the token; direct callers fall back to the
+            // current dir. An unfinalized record is promoted into sentTokens
+            // at next startup, deduped by encodedToken, since the token is
+            // then the only handle on the deleted proofs.
             const sendNodeDir = nodeDir ?? this.getNodeDir();
             const pendingKey = this.pendingOfflineSendsKey(sendNodeDir);
             // The critical section is serialized so overlapping sends can't
@@ -8451,6 +8468,57 @@ export default class CashuStore {
     };
 
     /**
+     * Send a token via CDK, durably record it in the initiating wallet's
+     * sent-token history, and drop any offline pending record.
+     */
+    private sendAndRecordToken = async (
+        mintUrl: string,
+        amount: number,
+        memo?: string,
+        {
+            pubkey,
+            lockTime,
+            nodeDir = this.getNodeDir()
+        }: {
+            pubkey?: string;
+            lockTime?: number;
+            nodeDir?: string;
+        } = {}
+    ): Promise<{ token: string; decoded: CashuToken }> => {
+        const cdkToken = await this.sendTokenCDK(
+            mintUrl,
+            amount,
+            memo,
+            pubkey,
+            lockTime,
+            undefined,
+            undefined,
+            nodeDir
+        );
+
+        const token = cdkToken.encoded;
+
+        // Record sent token activity
+        const decoded = await this.recordSentToken(
+            mintUrl,
+            cdkToken,
+            memo,
+            nodeDir
+        );
+
+        // The token is now durably recorded; drop the offline pending
+        // record. Must never fail the send at this point: a leftover
+        // record is cleaned up at next startup.
+        try {
+            await this.finalizePendingOfflineSend(token, nodeDir);
+        } catch (e) {
+            console.warn('Failed to finalize pending offline send:', e);
+        }
+
+        return { token, decoded };
+    };
+
+    /**
      * Create a token for a Cashu payment request (CREQ) from a given mint and
      * record it like a token from mintToken
      */
@@ -8458,11 +8526,8 @@ export default class CashuStore {
         mintUrl: string,
         amount: number,
         memo?: string
-    ): Promise<{ token: string; decoded: CashuToken }> => {
-        const cdkToken = await this.sendTokenCDK(mintUrl, amount, memo);
-        const decoded = await this.recordSentToken(mintUrl, cdkToken, memo);
-        return { token: cdkToken.encoded, decoded };
-    };
+    ): Promise<{ token: string; decoded: CashuToken }> =>
+        this.sendAndRecordToken(mintUrl, amount, memo);
 
     public mintToken = async ({
         memo,
@@ -8555,35 +8620,12 @@ export default class CashuStore {
                     isOffline: this.isOffline
                 });
             }
-            const cdkToken = await this.sendTokenCDK(
+            const { token, decoded } = await this.sendAndRecordToken(
                 mintUrl,
                 Number(value),
                 memo,
-                pubkey,
-                lockTime,
-                undefined,
-                undefined,
-                nodeDir
+                { pubkey, lockTime, nodeDir }
             );
-
-            const token = cdkToken.encoded;
-
-            // Record sent token activity
-            const decoded = await this.recordSentToken(
-                mintUrl,
-                cdkToken,
-                memo,
-                nodeDir
-            );
-
-            // The token is now durably recorded; drop the offline pending
-            // record. Must never fail the send at this point: a leftover
-            // record is cleaned up at next startup.
-            try {
-                await this.finalizePendingOfflineSend(token, nodeDir);
-            } catch (e) {
-                console.warn('Failed to finalize pending offline send:', e);
-            }
 
             // CDK handles balance updates internally
             await this.syncCDKBalances();
