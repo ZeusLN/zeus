@@ -48,8 +48,17 @@ jest.mock('../utils/ThemeUtils', () => ({
 }));
 
 import GlassButtonGroup, {
+    getGlassCapsuleInset,
     getGlassSelectedButtonStyle
 } from './GlassButtonGroup';
+
+describe('getGlassCapsuleInset', () => {
+    it('uses 3pt inset for standard bars and 4pt for tall bars', () => {
+        expect(getGlassCapsuleInset(30)).toBe(3);
+        expect(getGlassCapsuleInset(40)).toBe(3);
+        expect(getGlassCapsuleInset(64)).toBe(4);
+    });
+});
 
 describe('getGlassSelectedButtonStyle', () => {
     it('keeps a background color the caller passed', () => {
@@ -116,11 +125,12 @@ describe('GlassButtonGroup', () => {
 
     const triggerTrackLayout = async (
         tree: Awaited<ReturnType<typeof render>>,
-        width: number
+        width: number,
+        height = 40
     ) => {
-        const glassView = findByType(tree, 'LiquidGlassView')[0];
-        await fireEvent(glassView, 'layout', {
-            nativeEvent: { layout: { x: 0, y: 0, width, height: 40 } }
+        const track = tree.getByTestId('glass-button-group-track');
+        await fireEvent(track, 'layout', {
+            nativeEvent: { layout: { x: 0, y: 0, width, height } }
         });
     };
 
@@ -135,7 +145,7 @@ describe('GlassButtonGroup', () => {
 
         const tree = await render(<StaticParent />);
         expect(parentRenders).toBe(1);
-        expect((tree.toJSON() as any).type).toBe('LiquidGlassView');
+        expect(findByType(tree, 'LiquidGlassView')).toHaveLength(1);
 
         await act(async () => {
             runInAction(() => {
@@ -146,6 +156,7 @@ describe('GlassButtonGroup', () => {
         });
 
         expect(parentRenders).toBe(1);
+        expect(findByType(tree, 'LiquidGlassView')).toHaveLength(0);
         expect((tree.toJSON() as any).type).toBe('ButtonGroup');
 
         await act(async () => {
@@ -157,10 +168,47 @@ describe('GlassButtonGroup', () => {
         });
 
         expect(parentRenders).toBe(1);
-        expect((tree.toJSON() as any).type).toBe('LiquidGlassView');
+        expect(findByType(tree, 'LiquidGlassView')).toHaveLength(1);
     });
 
-    it('slides the capsule on selectedIndex changes after layout and clears the button fill', async () => {
+    it('renders a solid secondary backing behind LiquidGlassView and preserves default margins', async () => {
+        const tree = await render(
+            <GlassButtonGroup buttons={['One', 'Two']} selectedIndex={0} />
+        );
+
+        const track = tree.getByTestId('glass-button-group-track');
+        const trackStyle = StyleSheet.flatten(track.props.style);
+        expect(trackStyle.backgroundColor).toBe('theme-secondary');
+        expect(trackStyle.marginHorizontal).toBe(10);
+        expect(trackStyle.marginVertical).toBe(5);
+        expect(trackStyle.borderRadius).toBe(20);
+
+        const glassView = findByType(tree, 'LiquidGlassView')[0];
+        expect(glassView.props.pointerEvents).toBe('none');
+        expect(StyleSheet.flatten(glassView.props.style)).toMatchObject({
+            position: 'absolute',
+            top: 0,
+            right: 0,
+            bottom: 0,
+            left: 0,
+            borderRadius: 20
+        });
+
+        await tree.rerender(
+            <GlassButtonGroup
+                buttons={['One', 'Two']}
+                selectedIndex={0}
+                containerStyle={{ height: 64, marginHorizontal: 21 }}
+            />
+        );
+        const updatedStyle = StyleSheet.flatten(
+            tree.getByTestId('glass-button-group-track').props.style
+        );
+        expect(updatedStyle.marginHorizontal).toBe(21);
+        expect(updatedStyle.borderRadius).toBe(32);
+    });
+
+    it('slides the inset capsule on selectedIndex changes after layout and clears the button fill', async () => {
         const timingSpy = jest.spyOn(Animated, 'timing');
         const tree = await render(
             <GlassButtonGroup
@@ -173,29 +221,33 @@ describe('GlassButtonGroup', () => {
             />
         );
 
-        // Before layout, the static button style paints the selection so frame 0 isn't blank
+        // Before layout, the static button style paints the inset selection so frame 0 isn't blank
         expect(tree.queryByTestId('glass-button-group-capsule')).toBeNull();
         expect(
             findByType(tree, 'ButtonGroup')[0].props.selectedButtonStyle
         ).toEqual({
             backgroundColor: 'white',
             alignItems: 'center',
-            borderRadius: 20
+            borderRadius: 17,
+            margin: 3
         });
 
         await triggerTrackLayout(tree, 300);
 
         const capsule = tree.getByTestId('glass-button-group-capsule');
         const capsuleStyle = StyleSheet.flatten(capsule.props.style);
-        expect(capsuleStyle.width).toBe(100);
+        expect(capsuleStyle.width).toBe(94);
+        expect(capsuleStyle.top).toBe(3);
+        expect(capsuleStyle.bottom).toBe(3);
+        expect(capsuleStyle.left).toBe(3);
         expect(capsuleStyle.backgroundColor).toBe('white');
-        expect(capsuleStyle.borderRadius).toBe(20);
+        expect(capsuleStyle.borderRadius).toBe(17);
         expect(
             findByType(tree, 'ButtonGroup')[0].props.selectedButtonStyle
         ).toEqual({
             backgroundColor: 'transparent',
             alignItems: 'center',
-            borderRadius: 20
+            borderRadius: 17
         });
         expect(timingSpy).not.toHaveBeenCalled();
 

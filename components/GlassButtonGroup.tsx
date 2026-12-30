@@ -5,6 +5,7 @@ import {
     LayoutChangeEvent,
     StyleProp,
     StyleSheet,
+    View,
     ViewStyle
 } from 'react-native';
 import { ButtonGroup, ButtonGroupProps } from '@rneui/themed';
@@ -19,6 +20,9 @@ import {
 import { themeColor } from '../utils/ThemeUtils';
 
 const SLIDE_DURATION_MS = 200;
+
+export const getGlassCapsuleInset = (height: number): number =>
+    height >= 50 ? 4 : 3;
 
 export const getGlassSelectedButtonStyle = (
     selectedButtonStyle: StyleProp<ViewStyle>,
@@ -46,6 +50,8 @@ const GlassButtonGroupTrack = observer((props: ButtonGroupProps) => {
     const flattened = StyleSheet.flatten(containerStyle) || {};
     const height = typeof flattened.height === 'number' ? flattened.height : 40;
     const borderRadius = height / 2;
+    const capsuleInset = getGlassCapsuleInset(height);
+    const capsuleBorderRadius = Math.max(0, borderRadius - capsuleInset);
     const buttonCount = rest.buttons?.length ?? 0;
     const selectedIndex = rest.selectedIndex;
     const useSlidingCapsule = !rest.vertical && !rest.selectMultiple;
@@ -97,10 +103,11 @@ const GlassButtonGroupTrack = observer((props: ButtonGroupProps) => {
 
     const capsuleStyle = getGlassSelectedButtonStyle(
         selectedButtonStyle,
-        borderRadius
+        capsuleBorderRadius
     );
     const showSlidingCapsule = hasSelection && hasLayout;
     const segmentWidth = buttonCount > 0 ? trackWidth / buttonCount : 0;
+    const capsuleWidth = Math.max(0, segmentWidth - capsuleInset * 2);
     const translateX =
         buttonCount > 1
             ? slideAnim.interpolate({
@@ -117,23 +124,39 @@ const GlassButtonGroupTrack = observer((props: ButtonGroupProps) => {
               ...capsuleStyle,
               backgroundColor: 'transparent'
           }
-        : capsuleStyle;
+        : {
+              ...capsuleStyle,
+              margin: capsuleInset
+          };
 
     return (
-        <LiquidGlassView
-            effect="regular"
-            colorScheme={getLiquidGlassColorScheme()}
+        <View
+            testID="glass-button-group-track"
             onLayout={handleLayout}
             style={[
+                // preserve RNE ButtonGroup's default margins when callers do
+                // not override them, since the inner ButtonGroup zeroes them
+                ...(flattened.margin === undefined
+                    ? [styles.trackDefaults]
+                    : []),
                 flattened,
                 {
-                    backgroundColor: 'transparent',
+                    // solid secondary backing keeps the track visible when an
+                    // opacity-0 ancestor (fade-in form step, collapsed
+                    // Accordion) prevents UIKit from drawing UIGlassEffect
+                    backgroundColor: themeColor('secondary'),
                     borderWidth: 0,
                     borderRadius,
                     overflow: 'hidden'
                 }
             ]}
         >
+            <LiquidGlassView
+                pointerEvents="none"
+                effect="regular"
+                colorScheme={getLiquidGlassColorScheme()}
+                style={[StyleSheet.absoluteFill, { borderRadius }]}
+            />
             {showSlidingCapsule && (
                 <Animated.View
                     pointerEvents="none"
@@ -141,7 +164,10 @@ const GlassButtonGroupTrack = observer((props: ButtonGroupProps) => {
                     style={[
                         styles.capsule,
                         {
-                            width: segmentWidth,
+                            top: capsuleInset,
+                            bottom: capsuleInset,
+                            left: capsuleInset,
+                            width: capsuleWidth,
                             borderRadius: capsuleStyle.borderRadius,
                             backgroundColor: capsuleStyle.backgroundColor,
                             ...(capsuleStyle.opacity !== undefined && {
@@ -169,7 +195,7 @@ const GlassButtonGroupTrack = observer((props: ButtonGroupProps) => {
                 }
                 innerBorderStyle={{ width: 0, ...innerBorderStyle }}
             />
-        </LiquidGlassView>
+        </View>
     );
 });
 
@@ -186,11 +212,12 @@ const GlassButtonGroup = observer((props: ButtonGroupProps) => {
 });
 
 const styles = StyleSheet.create({
+    trackDefaults: {
+        marginHorizontal: 10,
+        marginVertical: 5
+    },
     capsule: {
-        position: 'absolute',
-        top: 0,
-        bottom: 0,
-        left: 0
+        position: 'absolute'
     }
 });
 
