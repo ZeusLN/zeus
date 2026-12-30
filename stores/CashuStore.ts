@@ -1174,9 +1174,11 @@ export default class CashuStore {
      * one that was never read. Throws if either write fails or is refused,
      * leaving the list unstored when the pending key could not be written.
      */
-    private storeMintUrls = async () => {
-        const nodeDir = this.getNodeDir();
-        const serialized = JSON.stringify(this.mintUrls);
+    private storeMintUrls = async (
+        nodeDir: string = this.getNodeDir(),
+        mintUrls: string[] = this.mintUrls
+    ) => {
+        const serialized = JSON.stringify(mintUrls);
         if (this.nostrMintRestorePending) {
             await this.setNostrRestorePending(nodeDir, true);
         }
@@ -2913,6 +2915,7 @@ export default class CashuStore {
         this.walletSession++;
         this.initializeRunId++;
         this.initializing = false;
+        this.loading = false;
         this.loadingMsg = undefined;
         this.cashuWallets = {};
         this.totalBalanceSats = 0;
@@ -3921,6 +3924,8 @@ export default class CashuStore {
         mintUrl: string,
         checkForExistingProofs?: boolean
     ) => {
+        const session = this.walletSession;
+        const nodeDir = this.getNodeDir();
         this.loading = true;
         this.errorAddingMint = false;
         this.error = false;
@@ -3936,6 +3941,9 @@ export default class CashuStore {
             // Ensure CDK is initialized
             if (!this.cdkInitialized) {
                 const initialized = await this.initializeCDK();
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
                 if (!initialized) {
                     throw this.cdkNotInitializedError();
                 }
@@ -3943,21 +3951,30 @@ export default class CashuStore {
             if (this.mintUrls.length === 0 && this.seedVersion !== 'v1') {
                 const seedVersion = 'v2-bip39';
                 await Storage.setItem(
-                    `${this.getNodeDir()}-cashu-seed-version`,
+                    `${nodeDir}-cashu-seed-version`,
                     seedVersion
                 );
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
                 this.seedVersion = seedVersion;
             }
 
             // Add mint to CDK (CDK persists mints internally)
             try {
                 await CashuDevKit.addMint(mintUrl);
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
                 this.addedMintsCache.add(this.normalizeMintUrl(mintUrl));
                 if (__DEV__) {
                     console.log(`CDK: Added mint ${mintUrl}`);
                 }
             } catch (e: any) {
                 console.error(`CDK: Failed to add mint ${mintUrl}:`, e);
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
                 runInAction(() => {
                     this.loading = false;
                     this.errorAddingMint = true;
@@ -3971,32 +3988,53 @@ export default class CashuStore {
 
             // Initialize wallet UI state
             await this.initializeWallet(mintUrl);
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
 
             // Fetch mint info
             await this.fetchMintInfo(mintUrl);
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
 
             if (checkForExistingProofs) {
                 await this.restoreMintProofs(mintUrl);
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
             }
 
             // Sync balances from CDK
             await this.syncCDKBalances();
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
 
             // Update local mintUrls from CDK (source of truth)
             const updatedMintUrls = await this.approvedCdkMintUrls([
                 ...this.mintUrls,
                 mintUrl
             ]);
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
             runInAction(() => {
                 this.mintUrls = updatedMintUrls;
             });
 
             // Backup to local storage for migration on restart
-            await this.storeMintUrls();
+            await this.storeMintUrls(nodeDir, updatedMintUrls);
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
 
             // set mint as selected if it's the first one
             if (this.mintUrls.length === 1) {
                 await this.setSelectedMint(mintUrl);
+                if (this.walletChangedSince(session, nodeDir)) {
+                    return;
+                }
             }
 
             // Backup mint list to Nostr (fire and forget)
@@ -4010,6 +4048,9 @@ export default class CashuStore {
             return this.cashuWallets;
         } catch (e) {
             console.error('Error adding mint:', e);
+            if (this.walletChangedSince(session, nodeDir)) {
+                return;
+            }
             runInAction(() => {
                 this.loading = false;
                 this.errorAddingMint = true;
@@ -4023,6 +4064,8 @@ export default class CashuStore {
 
     @action
     public removeMint = async (mintUrl: string) => {
+        const session = this.walletSession;
+        const nodeDir = this.getNodeDir();
         const normalizedUrl = this.normalizeMintUrl(mintUrl);
         // Marked before the first await so a background restore retry that
         // has not reached this mint skips it, and one that is restoring it
@@ -4030,24 +4073,50 @@ export default class CashuStore {
         this.removingMints.add(normalizedUrl);
         this.loading = true;
         try {
-            return await this.removeMintFromWallet(mintUrl);
+            return await this.removeMintFromWallet(mintUrl, session, nodeDir);
         } finally {
             this.removingMints.delete(normalizedUrl);
             // Any step after the native removal can throw, and the mint
             // screens stay disabled while loading is set
-            runInAction(() => {
-                this.loading = false;
-            });
+            if (!this.walletChangedSince(session, nodeDir)) {
+                runInAction(() => {
+                    this.loading = false;
+                });
+            }
         }
     };
 
-    private removeMintFromWallet = async (mintUrl: string) => {
+    private cleanupRemovedMintStorage = async (
+        mintUrl: string,
+        nodeDir: string
+    ) => {
+        // Clean up any legacy local storage for this mint
+        const walletId = `${nodeDir}==${mintUrl}`;
+        await Storage.removeItem(`${walletId}-counter`);
+        await Storage.removeItem(`${walletId}-proofs`);
+        await Storage.removeItem(`${walletId}-balance`);
+        await Storage.removeItem(`${walletId}-pubkey`);
+        await this.setRestorePending(mintUrl, false, nodeDir);
+    };
+
+    private removeMintFromWallet = async (
+        mintUrl: string,
+        session: number,
+        nodeDir: string
+    ) => {
         // A CDK call the retry makes after the removal would add the
         // mint back
         await this.waitForRestoreRetry(mintUrl);
+        if (this.walletChangedSince(session, nodeDir)) {
+            return;
+        }
         await CashuDevKit.removeMint(mintUrl);
         if (__DEV__) {
             console.log(`CDK: Removed mint ${mintUrl}`);
+        }
+        if (this.walletChangedSince(session, nodeDir)) {
+            await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+            return;
         }
 
         delete this.cashuWallets[mintUrl];
@@ -4061,11 +4130,19 @@ export default class CashuStore {
                     this.normalizeMintUrl(mintUrl)
             )
         );
+        if (this.walletChangedSince(session, nodeDir)) {
+            await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+            return;
+        }
         runInAction(() => {
             this.mintUrls = updatedMintUrls;
         });
 
-        await this.storeMintUrls();
+        await this.storeMintUrls(nodeDir, updatedMintUrls);
+        if (this.walletChangedSince(session, nodeDir)) {
+            await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+            return;
+        }
 
         if (
             this.selectedMintUrl === mintUrl ||
@@ -4075,9 +4152,11 @@ export default class CashuStore {
                 await this.setSelectedMint(this.mintUrls[0]);
             } else {
                 this.selectedMintUrl = '';
-                await Storage.removeItem(
-                    `${this.getNodeDir()}-cashu-selectedMintUrl`
-                );
+                await Storage.removeItem(`${nodeDir}-cashu-selectedMintUrl`);
+            }
+            if (this.walletChangedSince(session, nodeDir)) {
+                await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+                return;
             }
         }
 
@@ -4093,9 +4172,13 @@ export default class CashuStore {
                 ? [this.selectedMintUrl]
                 : [];
         await Storage.setItem(
-            `${this.getNodeDir()}-cashu-selectedMintUrls`,
+            `${nodeDir}-cashu-selectedMintUrls`,
             JSON.stringify(this.selectedMintUrls)
         );
+        if (this.walletChangedSince(session, nodeDir)) {
+            await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+            return;
+        }
 
         // Remove from multi-mint selection
         const filteredMultiMint = (this.multiMintSelectedUrls || []).filter(
@@ -4105,19 +4188,19 @@ export default class CashuStore {
         );
         this.multiMintSelectedUrls = filteredMultiMint;
         await Storage.setItem(
-            `${this.getNodeDir()}-cashu-multiMintSelectedUrls`,
+            `${nodeDir}-cashu-multiMintSelectedUrls`,
             JSON.stringify(this.multiMintSelectedUrls)
         );
 
-        // Clean up any legacy local storage for this mint
-        const walletId = `${this.getNodeDir()}==${mintUrl}`;
-        await Storage.removeItem(`${walletId}-counter`);
-        await Storage.removeItem(`${walletId}-proofs`);
-        await Storage.removeItem(`${walletId}-balance`);
-        await Storage.removeItem(`${walletId}-pubkey`);
-        await this.setRestorePending(mintUrl, false);
+        await this.cleanupRemovedMintStorage(mintUrl, nodeDir);
+        if (this.walletChangedSince(session, nodeDir)) {
+            return;
+        }
 
         await this.calculateTotalBalance();
+        if (this.walletChangedSince(session, nodeDir)) {
+            return;
+        }
 
         // Backup updated mint list to Nostr (fire and forget)
         this.nostrBackupMints().catch((e) =>

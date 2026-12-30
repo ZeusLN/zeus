@@ -869,6 +869,154 @@ describe('CashuStore startup restore of the mint list from Nostr', () => {
             expect(nextWalletKeys()).toEqual([]);
         });
 
+        it('stops addMint before selection or backup when the wallet switches during the pending key write', async () => {
+            const NEXT_WALLET_MINT = 'https://mint.next.example';
+            const pendingWriteStarted = deferred<void>();
+            const pendingWrite = deferred<boolean>();
+            const defaultSetItem = (
+                Storage.setItem as jest.Mock
+            ).getMockImplementation()!;
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === PENDING_KEY) {
+                        pendingWriteStarted.resolve();
+                        const ok = await pendingWrite.promise;
+                        if (ok) storage.set(key, value);
+                        return ok;
+                    }
+                    return defaultSetItem(key, value);
+                }
+            );
+            (CashuDevKit.getMintUrls as jest.Mock).mockResolvedValue([
+                OTHER_MINT
+            ]);
+
+            const store = newStore();
+            store.cdkInitialized = true;
+            (store as any).nostrMintRestorePending = true;
+            const run = store.addMint(OTHER_MINT);
+            await pendingWriteStarted.promise;
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            expect(store.loading).toBe(false);
+            store.mintUrls = [NEXT_WALLET_MINT];
+            store.selectedMintUrl = NEXT_WALLET_MINT;
+            store.loading = true;
+
+            pendingWrite.resolve(true);
+            await run;
+
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            expect(storage.get(MINT_URLS_KEY)).toEqual(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(store.selectedMintUrl).toBe(NEXT_WALLET_MINT);
+            expect(store.loading).toBe(true);
+            expect(nextWalletKeys()).toEqual([]);
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+        });
+
+        it('stops removeMint after a wallet switch during the pending key write and cleans up only the originating wallet', async () => {
+            const pendingWriteStarted = deferred<void>();
+            const pendingWrite = deferred<boolean>();
+            const defaultSetItem = (
+                Storage.setItem as jest.Mock
+            ).getMockImplementation()!;
+            (Storage.setItem as jest.Mock).mockImplementation(
+                async (key: string, value: string) => {
+                    if (key === PENDING_KEY) {
+                        pendingWriteStarted.resolve();
+                        const ok = await pendingWrite.promise;
+                        if (ok) storage.set(key, value);
+                        return ok;
+                    }
+                    return defaultSetItem(key, value);
+                }
+            );
+
+            storage.set(`lnd==${OTHER_MINT}-counter`, '1');
+            storage.set(`lnd==${OTHER_MINT}-proofs`, '[]');
+            storage.set(`lnd==${OTHER_MINT}-balance`, '50');
+            storage.set(`lnd==${OTHER_MINT}-pubkey`, 'pub-a');
+            storage.set(
+                'lnd-cashu-pendingRestoreMints',
+                JSON.stringify([OTHER_MINT])
+            );
+
+            storage.set('lnd2-cashu-selectedMintUrl', OTHER_MINT);
+            storage.set(
+                'lnd2-cashu-selectedMintUrls',
+                JSON.stringify([OTHER_MINT])
+            );
+            storage.set(
+                'lnd2-cashu-multiMintSelectedUrls',
+                JSON.stringify([OTHER_MINT])
+            );
+            storage.set(`lnd2==${OTHER_MINT}-counter`, '2');
+            storage.set(`lnd2==${OTHER_MINT}-proofs`, '["p"]');
+            storage.set(`lnd2==${OTHER_MINT}-balance`, '100');
+            storage.set(`lnd2==${OTHER_MINT}-pubkey`, 'pub-b');
+            storage.set(
+                'lnd2-cashu-pendingRestoreMints',
+                JSON.stringify([OTHER_MINT])
+            );
+
+            const store = newStore();
+            const calculateTotalBalance = jest
+                .spyOn(store, 'calculateTotalBalance')
+                .mockResolvedValue(0);
+            store.mintUrls = [OTHER_MINT];
+            store.selectedMintUrl = OTHER_MINT;
+            store.selectedMintUrls = [OTHER_MINT];
+            store.multiMintSelectedUrls = [OTHER_MINT];
+            (store as any).nostrMintRestorePending = true;
+
+            const run = store.removeMint(OTHER_MINT);
+            await pendingWriteStarted.promise;
+
+            (store as any).settingsStore.lndDir = 'lnd2';
+            store.reset();
+            expect(store.loading).toBe(false);
+            store.mintUrls = [OTHER_MINT];
+            store.selectedMintUrl = OTHER_MINT;
+            store.selectedMintUrls = [OTHER_MINT];
+            store.multiMintSelectedUrls = [OTHER_MINT];
+            store.loading = true;
+
+            pendingWrite.resolve(true);
+            await run;
+
+            expect(storage.get(PENDING_KEY)).toEqual('true');
+            expect(storage.get(MINT_URLS_KEY)).toEqual(JSON.stringify([]));
+            expect(storage.has(`lnd==${OTHER_MINT}-counter`)).toBe(false);
+            expect(storage.has(`lnd==${OTHER_MINT}-proofs`)).toBe(false);
+            expect(storage.has(`lnd==${OTHER_MINT}-balance`)).toBe(false);
+            expect(storage.has(`lnd==${OTHER_MINT}-pubkey`)).toBe(false);
+            expect(storage.has('lnd-cashu-pendingRestoreMints')).toBe(false);
+
+            expect(store.selectedMintUrl).toBe(OTHER_MINT);
+            expect(store.selectedMintUrls).toEqual([OTHER_MINT]);
+            expect(store.multiMintSelectedUrls).toEqual([OTHER_MINT]);
+            expect(store.loading).toBe(true);
+            expect(storage.get('lnd2-cashu-selectedMintUrl')).toBe(OTHER_MINT);
+            expect(storage.get('lnd2-cashu-selectedMintUrls')).toBe(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(storage.get('lnd2-cashu-multiMintSelectedUrls')).toBe(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(storage.get(`lnd2==${OTHER_MINT}-counter`)).toBe('2');
+            expect(storage.get(`lnd2==${OTHER_MINT}-proofs`)).toBe('["p"]');
+            expect(storage.get(`lnd2==${OTHER_MINT}-balance`)).toBe('100');
+            expect(storage.get(`lnd2==${OTHER_MINT}-pubkey`)).toBe('pub-b');
+            expect(storage.get('lnd2-cashu-pendingRestoreMints')).toBe(
+                JSON.stringify([OTHER_MINT])
+            );
+            expect(calculateTotalBalance).not.toHaveBeenCalled();
+            expect(backupMintsToNostr).not.toHaveBeenCalled();
+        });
+
         // Another wallet is opened while the first restored mint is added
         // to CDK (step 'addMint') or restored (step 'restore'). Each wallet
         // has its own CDK database, and CDK calls go to the one open when
