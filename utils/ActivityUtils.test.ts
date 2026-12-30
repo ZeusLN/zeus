@@ -11,6 +11,7 @@ import CashuToken from '../models/CashuToken';
 import Invoice from '../models/Invoice';
 import { LSPOrderState } from '../models/LSP';
 import Payment from '../models/Payment';
+import Splice from '../models/Splice';
 import Transaction from '../models/Transaction';
 import Swap, { SwapType } from '../models/Swap';
 import {
@@ -202,6 +203,27 @@ describe('ActivityUtils', () => {
                 new Swap({ type: SwapType.Reverse }),
                 'onchain'
             ],
+            [
+                'splice-out destination',
+                new Splice({ direction: 'out' }),
+                'onchain'
+            ],
+            [
+                'splice-in destination',
+                new Splice({ direction: 'in' }),
+                'lightning'
+            ],
+            [
+                'peer splice-out destination',
+                new Splice({ capacityBefore: 200000, capacityAfter: 100000 }),
+                'onchain'
+            ],
+            [
+                'peer splice-in destination',
+                new Splice({ capacityBefore: 100000, capacityAfter: 200000 }),
+                'lightning'
+            ],
+            ['splice with unknown direction', new Splice({}), 'lightning'],
             ['invoice', new Invoice({}), 'lightning'],
             ['payment', new Payment({}), 'lightning'],
             ['LSPS1 order', { model: 'LSPS1Order' }, 'lightning'],

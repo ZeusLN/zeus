@@ -3,6 +3,7 @@ import { LSPOrderState } from '../models/LSP';
 import CashuInvoice from '../models/CashuInvoice';
 import CashuPayment from '../models/CashuPayment';
 import CashuToken from '../models/CashuToken';
+import Splice from '../models/Splice';
 import Transaction from '../models/Transaction';
 import Swap from '../models/Swap';
 
@@ -97,6 +98,10 @@ export function getActivityLayer(item: any): 'onchain' | 'lightning' | 'ecash' {
 
     if (item instanceof Swap) {
         return item.isSubmarineSwap ? 'lightning' : 'onchain';
+    }
+
+    if (item instanceof Splice) {
+        return item.getDirection === 'out' ? 'onchain' : 'lightning';
     }
 
     return 'lightning';
