@@ -1,7 +1,7 @@
 ---
 name: zeus-config-and-flags
 description: >-
-  Catalog of every Zeus configuration axis and the add-a-setting checklist. Load when you need to add/change/remove a user setting or flag, find where a setting lives (settings blob key, per-node vs global, nested group vs top-level), look up a default value (theme, routing fee, LSP/swap/esplora/RGS/VSS URLs, neutrino peers, invoice expiry), change a default for existing users, work in views/Settings/* or stores/SettingsStore.ts, or answer "why does a fresh install behave differently from a migrated one" (bimodalPathfinding, showMillisatoshiAmounts). Keywords: settings, defaults, updateSettings, zeus-settings-v2, certVerification, enableLSP, DropdownSetting, feature flag, deprecated setting, MOD_KEY, per-node config, embeddedLndNetwork, ldkNetwork, mutinynet.
+  Catalog of every Zeus configuration axis and the add-a-setting checklist. Load when you need to add/change/remove a user setting or flag, find where a setting lives (settings blob key, per-node vs global, nested group vs top-level), look up a default value (theme, routing fee, LSP/swap/esplora/RGS/VSS URLs, neutrino peers, invoice expiry), change a default for existing users, work in views/Settings/* or stores/SettingsStore.ts, or answer "why does a fresh install behave differently from a migrated one" (showMillisatoshiAmounts, historical bimodalPathfinding). Keywords: settings, defaults, updateSettings, zeus-settings-v2, certVerification, enableLSP, DropdownSetting, feature flag, deprecated setting, MOD_KEY, per-node config, embeddedLndNetwork, ldkNetwork, mutinynet.
 ---
 
 # Zeus Config and Flags
@@ -199,7 +199,7 @@ The three toggles are also read with `??` and their defaults (`privateChannel ??
 | `automaticDisasterRecoveryBackup` | bool (channel-backup upload) | `true` |
 | `expressGraphSync` | bool (EGS download) | `false` |
 | `resetExpressGraphSyncOnStartup` | bool | `false` |
-| `bimodalPathfinding` | bool (LND bimodal payment-probability model) | `true` fresh — but forced `false` for legacy-migrated users (read-only legacy flag `bimodal-bug-9085`, read as `mod7` in `legacySettingsMigrations`, lnd issue #9085); see §5 |
+| `bimodalPathfinding` | bool (LND bimodal payment-probability model) | `false` (`apriori` for both fresh installs and legacy-migrated users; read-only legacy flag `bimodal-bug-9085` is still read as `mod7` in `legacySettingsMigrations`, lnd issue #9085); see §5 |
 | `graphSyncPromptNeverAsk` / `graphSyncPromptIgnoreOnce` | bool | `false` / `false` |
 | `dontAllowOtherPeers` | bool (restrict neutrino to listed peers) | `false` |
 | `neutrinoPeersMainnet` | string[] | `DEFAULT_NEUTRINO_PEERS_MAINNET` (5 peers: `btcd1.lnolymp.us`, `btcd2.lnolymp.us`, `btcd-mainnet.lightning.computer`, `node.eldamar.icu`, `noad.sathoarder.com`); regional alternates in `SECONDARY_NEUTRINO_PEERS_MAINNET` |
@@ -327,8 +327,9 @@ Because the MOD_KEY blocks in `MigrationUtils.legacySettingsMigrations` run only
 
 | Setting | Fresh install | Legacy-migrated | Cause |
 |---|---|---|---|
-| `bimodalPathfinding` | `true` (inline default) | `false` | MOD_KEY `bimodal-bug-9085` disables it for existing users while lnd issue #9085 stands |
 | `display.showMillisatoshiAmounts` | `false` (inline default) | `true` | MOD_KEY `millisat_amounts` opted existing users in |
+
+Historical note: `bimodalPathfinding` previously defaulted to `true` on fresh installs while `bimodal-bug-9085` forced it `false` for legacy-migrated users. Fresh installs now default to `false` (`apriori`), though existing installs created while the default was `true` keep their stored value unless changed in `Advanced > Pathfinding`.
 
 If your change creates such a divergence, it must be stated in the PR description and added to this table.
 

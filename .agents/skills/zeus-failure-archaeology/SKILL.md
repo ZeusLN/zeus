@@ -237,15 +237,15 @@ Background: **Cashu** is a Chaumian ecash protocol; Zeus embeds the CDK (Cashu D
 
 ---
 
-## FA-12 — Bimodal pathfinding: default diverges for new vs migrated users (upstream lnd bug)
+## FA-12 - Bimodal pathfinding: default diverged for new vs migrated users (upstream lnd bug)
 
-**Dates:** standing config quirk. **Status: policy (tracks upstream).**
+**Dates:** standing config quirk (2024-09-16 to 2026-12-30). **Status: settled (fresh-install default flipped to `false`).**
 
 Background: **bimodal pathfinding** is an lnd payment-routing probability model (alternative to the default "apriori" estimator).
 
-- **Root cause:** upstream bug lightningnetwork/lnd#9085 made bimodal mode unsafe for users who had it enabled; rather than change the fresh-install default, Zeus force-disabled it only for existing users.
-- **Evidence (verified in source):** `stores/SettingsStore.ts` default `bimodalPathfinding: true` (fresh installs); `utils/MigrationUtils.ts` `legacySettingsMigrations` reads the flag `'bimodal-bug-9085'` as `mod7` and, when it is unset, sets `bimodalPathfinding = false` for users upgrading from the legacy blob, with the lnd issue URL in a comment. Since #4477 the flag is never written.
-- **Consequence:** new and upgraded installs behave differently by design. Same divergence pattern exists for `showMillisatoshiAmounts` (see zeus-config-and-flags for the full new-vs-migrated list).
+- **Root cause:** upstream bug lightningnetwork/lnd#9085 made bimodal mode unsafe for users who had it enabled; initially Zeus force-disabled it only for existing users while leaving the fresh-install default at `true`. Fresh installs later experienced repeated `TemporaryChannelFailure` / 60s payment timeouts under bimodal's 7-day (`168h`) penalty decay until Mission Control was reset.
+- **Evidence (verified in source):** `stores/SettingsStore.ts` now defaults `bimodalPathfinding: false` (`apriori`, matching upstream LND and legacy-migrated installs); `utils/MigrationUtils.ts` `legacySettingsMigrations` still reads the flag `'bimodal-bug-9085'` as `mod7` and, when it is unset, sets `bimodalPathfinding = false` for users upgrading from the legacy blob, with the lnd issue URL in a comment. Since #4477 the flag is never written.
+- **Consequence:** fresh and legacy-migrated installs now both default to `false` (`apriori`), while existing installs created while the default was `true` remain untouched unless changed under `Advanced > Pathfinding`. The fresh-vs-migrated divergence pattern still exists for `showMillisatoshiAmounts` (see zeus-config-and-flags).
 
 **Lesson:** when an upstream bug forces a behavior change, decide explicitly whether fresh installs and migrated users should diverge, and record the upstream issue number in the migration function's comment (MOD_KEY flag names did this before #4477).
 
@@ -354,7 +354,7 @@ Re-verification one-liners for volatile facts:
 | Orphan-retention comment intact | `grep -n 'DISABLED' utils/MigrationUtils.ts` |
 | `zeus:`-prefix + `cloudSync: false` writes | `grep -n 'cloudSync' storage/index.ts` |
 | Merchant-QR length cap (500) | `grep -n MERCHANT_QR_MAX_LEN utils/handleAnything.ts` |
-| Bimodal default (true) + migration off-switch | `grep -n bimodalPathfinding stores/SettingsStore.ts utils/MigrationUtils.ts` |
+| Bimodal default (false) + migration off-switch | `grep -n bimodalPathfinding stores/SettingsStore.ts utils/MigrationUtils.ts` |
 | Cashu node-dir logic | `grep -n -A6 'getNodeDir = ' stores/CashuStore.ts` |
 | Expiry-repair MOD key (`...-fix-v2`) | `grep -n 'invoices-expiry-display-fix' utils/MigrationUtils.ts` |
 | New reverts since this was written | `git log --oneline -i --grep='revert' --since=2026-10-24` |
