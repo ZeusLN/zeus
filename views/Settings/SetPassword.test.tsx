@@ -61,7 +61,7 @@ const renderSetPassword = async (
             },
             isBiometryEnabled
         })),
-        disableBiometry: jest.fn(() => Promise.resolve()),
+        disableBiometry: jest.fn(() => Promise.resolve(true)),
         updateSettings
     };
     const ModalStore = { toggleInfoModal: jest.fn() };
@@ -168,6 +168,21 @@ describe('SetPassword deletePassword', () => {
 
         await pressDelete();
 
+        expect(navigation.popTo).not.toHaveBeenCalled();
+        expect(screen.getByText(DELETE_FAILED)).toBeOnTheScreen();
+        expect(errorSpy).toHaveBeenCalled();
+    });
+
+    it('does not clear the password when disabling biometrics is refused', async () => {
+        const updateSettings = jest.fn(() => Promise.resolve());
+        const { SettingsStore, navigation } = await renderSetPassword(
+            updateSettings
+        );
+        SettingsStore.disableBiometry.mockResolvedValueOnce(false);
+
+        await pressDelete();
+
+        expect(updateSettings).not.toHaveBeenCalled();
         expect(navigation.popTo).not.toHaveBeenCalled();
         expect(screen.getByText(DELETE_FAILED)).toBeOnTheScreen();
         expect(errorSpy).toHaveBeenCalled();

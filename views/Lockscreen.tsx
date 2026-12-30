@@ -662,7 +662,9 @@ export default class Lockscreen extends React.Component<
         // disabled first, so an interrupted delete never leaves biometrics
         // enabled without a password
         try {
-            await disableBiometry();
+            if (!(await disableBiometry())) {
+                throw new Error('Failed to disable biometrics');
+            }
             await updateSettings({
                 passphraseVerifier: undefined,
                 duressPassphraseVerifier: undefined,
@@ -707,7 +709,9 @@ export default class Lockscreen extends React.Component<
         // disabled first, so an interrupted delete never leaves biometrics
         // enabled without a PIN
         try {
-            await disableBiometry();
+            if (!(await disableBiometry())) {
+                throw new Error('Failed to disable biometrics');
+            }
             await updateSettings({
                 pinVerifier: undefined,
                 duressPinVerifier: undefined,

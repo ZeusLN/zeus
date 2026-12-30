@@ -106,7 +106,7 @@ const renderPrompt = async (params: any) => {
         setLoginStatus: jest.fn(),
         setPosStatus: jest.fn(),
         bindLegacyBiometryKey: jest.fn(),
-        disableBiometry: jest.fn(() => Promise.resolve()),
+        disableBiometry: jest.fn(() => Promise.resolve(true)),
         getSettings: jest.fn(() => Promise.resolve({})),
         // Like SettingsStore.updateSettings: resolves a function patch
         // against the saved settings and resolves with the saved settings

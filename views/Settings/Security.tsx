@@ -251,8 +251,26 @@ export default class Security extends React.Component<
         // key stops working without being reported as invalidated.
         const result = await verifyBiometry(promptMessage);
         if (result === 'cancelled') return;
-        await SettingsStore.disableBiometry();
-        this.setState({ isBiometryEnabled: false });
+
+        let disabled = false;
+        try {
+            disabled = await SettingsStore.disableBiometry();
+        } catch (error) {
+            console.error('Failed to disable biometrics', error);
+        }
+
+        if (disabled) {
+            this.setState({ isBiometryEnabled: false });
+        } else {
+            this.setState({
+                isBiometryEnabled: Boolean(
+                    SettingsStore.settings?.isBiometryEnabled
+                )
+            });
+            this.showBiometryError(
+                'views.Settings.Security.Biometrics.disableFailed'
+            );
+        }
     }
 
     showBiometryError = (localeKey: string) =>

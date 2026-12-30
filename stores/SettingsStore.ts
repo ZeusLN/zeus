@@ -3154,12 +3154,24 @@ export default class SettingsStore {
         return 'success';
     };
 
-    public disableBiometry = async () => {
+    public disableBiometry = async (): Promise<boolean> => {
+        try {
+            const updated = await this.updateSettings({
+                isBiometryEnabled: false,
+                biometryKeyBound: false
+            });
+            if (
+                updated?.isBiometryEnabled !== false ||
+                updated?.biometryKeyBound !== false
+            ) {
+                return false;
+            }
+        } catch (error) {
+            console.error('Failed to persist biometric settings', error);
+            return false;
+        }
         await deleteBiometryKey();
-        await this.updateSettings({
-            isBiometryEnabled: false,
-            biometryKeyBound: false
-        });
+        return true;
     };
 
     // Unlock with biometrics. If the enrolled biometrics changed since they

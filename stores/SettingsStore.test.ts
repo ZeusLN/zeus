@@ -2903,7 +2903,7 @@ describe('SettingsStore biometrics', () => {
         it('deletes the key and clears both flags', async () => {
             const store = await loadStore(enabled);
 
-            await store.disableBiometry();
+            await expect(store.disableBiometry()).resolves.toBe(true);
 
             expect(BiometricMock.deleteBiometryKey).toHaveBeenCalled();
             expect(persistedSettings()).toMatchObject({
@@ -2911,6 +2911,47 @@ describe('SettingsStore biometrics', () => {
                 biometryKeyBound: false
             });
             expect(store.triggerSettingsRefresh).toBe(false);
+        });
+
+        it('keeps the key and returns false when setSettings refuses the write', async () => {
+            const store = await loadStore(enabled);
+            jest.spyOn(store, 'setSettings').mockResolvedValue(false);
+
+            await expect(store.disableBiometry()).resolves.toBe(false);
+
+            expect(BiometricMock.deleteBiometryKey).not.toHaveBeenCalled();
+            expect(store.settings.isBiometryEnabled).toBe(true);
+            expect(store.settings.biometryKeyBound).toBe(true);
+        });
+
+        it('keeps the key and returns false when biometryKeyBound is not cleared', async () => {
+            const store = await loadStore(enabled);
+            jest.spyOn(store, 'updateSettings').mockResolvedValue({
+                ...store.settings,
+                isBiometryEnabled: false,
+                biometryKeyBound: true
+            });
+
+            await expect(store.disableBiometry()).resolves.toBe(false);
+
+            expect(BiometricMock.deleteBiometryKey).not.toHaveBeenCalled();
+        });
+
+        it('keeps the key and returns false when updateSettings rejects', async () => {
+            const errorSpy = jest
+                .spyOn(console, 'error')
+                .mockImplementation(() => {});
+            const store = await loadStore(enabled);
+            jest.spyOn(store, 'updateSettings').mockRejectedValue(
+                new Error('keychain locked')
+            );
+
+            await expect(store.disableBiometry()).resolves.toBe(false);
+
+            expect(BiometricMock.deleteBiometryKey).not.toHaveBeenCalled();
+            expect(persistedSettings().isBiometryEnabled).toBe(true);
+            expect(persistedSettings().biometryKeyBound).toBe(true);
+            errorSpy.mockRestore();
         });
     });
 

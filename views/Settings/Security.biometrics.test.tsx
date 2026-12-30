@@ -38,8 +38,13 @@ const mockedVerifyBiometry = verifyBiometry as jest.Mock;
 
 const renderSecurity = async ({
     enableResult = 'success',
+    disableResult = true,
     isBiometryEnabled = false
-}: { enableResult?: string; isBiometryEnabled?: boolean } = {}) => {
+}: {
+    enableResult?: string;
+    disableResult?: boolean;
+    isBiometryEnabled?: boolean;
+} = {}) => {
     const SettingsStore = {
         settings: {
             // biometrics need a saved PIN or password verifier
@@ -48,7 +53,7 @@ const renderSecurity = async ({
             supportedBiometryType: 'FaceID'
         },
         enableBiometry: jest.fn(async () => enableResult),
-        disableBiometry: jest.fn(() => Promise.resolve())
+        disableBiometry: jest.fn(async () => disableResult)
     };
     const ModalStore = { toggleInfoModal: jest.fn() };
     const navigation = { addListener: jest.fn(), navigate: jest.fn() };
@@ -148,5 +153,43 @@ describe('Security biometrics toggle', () => {
         expect(SettingsStore.disableBiometry).not.toHaveBeenCalled();
         expect(biometricsSwitch()).toBeChecked();
         expect(ModalStore.toggleInfoModal).not.toHaveBeenCalled();
+    });
+
+    it('keeps the toggle on and shows an error when disabling is refused', async () => {
+        mockedVerifyBiometry.mockResolvedValue('success');
+        const { SettingsStore, ModalStore } = await renderSecurity({
+            isBiometryEnabled: true,
+            disableResult: false
+        });
+
+        await toggleBiometrics(false);
+
+        expect(SettingsStore.disableBiometry).toHaveBeenCalled();
+        expect(biometricsSwitch()).toBeChecked();
+        expect(ModalStore.toggleInfoModal).toHaveBeenCalledWith({
+            text: 'views.Settings.Security.Biometrics.disableFailed'
+        });
+    });
+
+    it('keeps the toggle on and shows an error when disabling rejects', async () => {
+        const errorSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        mockedVerifyBiometry.mockResolvedValue('success');
+        const { SettingsStore, ModalStore } = await renderSecurity({
+            isBiometryEnabled: true
+        });
+        SettingsStore.disableBiometry.mockRejectedValueOnce(
+            new Error('keychain locked')
+        );
+
+        await toggleBiometrics(false);
+
+        expect(SettingsStore.disableBiometry).toHaveBeenCalled();
+        expect(biometricsSwitch()).toBeChecked();
+        expect(ModalStore.toggleInfoModal).toHaveBeenCalledWith({
+            text: 'views.Settings.Security.Biometrics.disableFailed'
+        });
+        errorSpy.mockRestore();
     });
 });

@@ -157,7 +157,9 @@ export default class SetPassphrase extends React.Component<
         // A failed settings write leaves the password in place, so stay
         // here and tell the user to try again
         try {
-            await disableBiometry();
+            if (!(await disableBiometry())) {
+                throw new Error('Failed to disable biometrics');
+            }
             await updateSettings({
                 duressPassphraseVerifier: undefined,
                 passphraseVerifier: undefined,

@@ -56,7 +56,7 @@ const renderSecurity = async (settings: any) => {
                     settings,
                     updateSettings: jest.fn(),
                     enableBiometry: jest.fn(async () => 'success'),
-                    disableBiometry: jest.fn(async () => {})
+                    disableBiometry: jest.fn(async () => true)
                 } as any
             }
             ModalStore={ModalStore as any}

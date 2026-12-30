@@ -165,7 +165,7 @@ const renderLockscreen = async (
         isBiometryConfigured: jest.fn(() => biometry),
         authenticateWithBiometry: jest.fn(async () => biometryResult),
         bindLegacyBiometryKey: jest.fn(),
-        disableBiometry: jest.fn(() => Promise.resolve()),
+        disableBiometry: jest.fn(() => Promise.resolve(true)),
         isPosEnabled: jest.fn(() => false),
         loginRequired: jest.fn(() => true),
         setLoginStatus: jest.fn(),
@@ -998,6 +998,31 @@ describe('Lockscreen biometrics', () => {
         ).toBe(false);
         expect(navigation.popTo).not.toHaveBeenCalled();
     });
+
+    it('does not clear the PIN when disabling biometrics is refused', async () => {
+        const updateSettings = makeUpdateSettings({ pinVerifier });
+        const { SettingsStore, navigation } = await renderLockscreen(
+            updateSettings,
+            { params: { deletePin: true } }
+        );
+        SettingsStore.disableBiometry.mockResolvedValueOnce(false);
+        await submitPin();
+
+        await waitFor(
+            () =>
+                expect(
+                    screen.getByText('views.Settings.Security.deleteFailed')
+                ).toBeOnTheScreen(),
+            { timeout: 5000 }
+        );
+        expect(
+            updateSettings.mock.calls.some(
+                ([update]: any) =>
+                    typeof update === 'object' && 'pinVerifier' in update
+            )
+        ).toBe(false);
+        expect(navigation.popTo).not.toHaveBeenCalled();
+    });
 });
 
 // The attempt count is saved before the entry is checked, so only the write
@@ -1420,7 +1445,7 @@ describe('Lockscreen delete handlers', () => {
             setLoginStatus: jest.fn(),
             setPosStatus: jest.fn(),
             getSettings: jest.fn(),
-            disableBiometry: jest.fn(() => Promise.resolve()),
+            disableBiometry: jest.fn(() => Promise.resolve(true)),
             updateSettings
         };
         const navigation = {
