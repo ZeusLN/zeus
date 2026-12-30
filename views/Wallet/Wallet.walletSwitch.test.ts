@@ -1894,6 +1894,24 @@ describe('connect timeout', () => {
     });
 });
 
+it('lets startLnd see that its connect was cancelled', async () => {
+    const { settings, runner, refresh, lnd } = setup(2);
+    const { promise, reject } = deferred();
+    lnd.startLnd.mockReturnValue(promise);
+    const initial = runner.run(refresh);
+    await flush();
+    const { isCurrent } = lnd.startLnd.mock.calls[0][0];
+    expect(isCurrent()).toBe(true);
+
+    settings.connectionSeq++;
+    expect(isCurrent()).toBe(false);
+
+    reject(new Error('LND failed to start'));
+    await initial;
+    // the cancelled run ends without a restart prompt or an error
+    expect(settings.error).toBe(false);
+});
+
 describe('embedded LND connect phase', () => {
     const run = async (startLnd: (args: any) => Promise<void>) => {
         const ctx = setup(2);

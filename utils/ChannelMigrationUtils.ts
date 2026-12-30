@@ -156,7 +156,12 @@ export const graphDataExists = async (
 const stopLndSafely = async (): Promise<void> => {
     try {
         await stopLnd();
+        // The wallet can still be connecting, or waiting to retry. Cancel
+        // that, or it starts lnd again while its files are being read
+        settingsStore.invalidateConnection();
         await sleep(5000);
+        // Stop a start that was already on its way to lnd
+        await stopLnd();
     } catch (e: any) {
         if (e?.message?.includes?.('closed')) return;
         throw e;

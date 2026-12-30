@@ -77,8 +77,12 @@ jest.mock('../stores/ChannelBackupStore', () => ({
     BACKUPS_HOST: 'https://backups.example.com'
 }));
 const mockLoginRequired = jest.fn().mockReturnValue(false);
+const mockInvalidateConnection = jest.fn();
 jest.mock('../stores/Stores', () => ({
-    settingsStore: { loginRequired: () => mockLoginRequired() }
+    settingsStore: {
+        loginRequired: () => mockLoginRequired(),
+        invalidateConnection: () => mockInvalidateConnection()
+    }
 }));
 jest.mock('../storage', () => ({
     setItem: jest.fn().mockResolvedValue(undefined),
@@ -100,6 +104,7 @@ import { signMessageNodePubkey } from '../lndmobile/wallet';
 import { LNURLAUTH_CANONICAL_PHRASE } from './LnurlAuthUtils';
 import { OLYMPUS_AUTH_TAG, ZEUS_PAY_AUTH_TAG } from './AuthChallengeUtils';
 import { stopLnd } from './LndMobileUtils';
+import { sleep } from './SleepUtils';
 import Storage from '../storage';
 
 import {
@@ -858,6 +863,73 @@ describe('ChannelMigrationUtils', () => {
             );
             expect(Share.open).not.toHaveBeenCalled();
             expect(Storage.setItem).toHaveBeenCalledTimes(1);
+        });
+    });
+
+    // #6153: the export can run while the wallet is still connecting, and lnd
+    // must stay down while its files are read
+    describe('stopping lnd before an export', () => {
+        const recordSteps = () => {
+            const steps: string[] = [];
+            mockStopLnd.mockImplementation(async () => {
+                steps.push('stop');
+            });
+            mockInvalidateConnection.mockImplementation(() => {
+                steps.push('cancel connect');
+            });
+            (sleep as jest.Mock).mockImplementation(async (ms: number) => {
+                steps.push(`wait ${ms}`);
+            });
+            mockZipFolder.mockImplementation(async () => {
+                steps.push('zip');
+            });
+            return steps;
+        };
+
+        beforeEach(() => jest.spyOn(console, 'log').mockImplementation());
+
+        afterEach(() => {
+            jest.restoreAllMocks();
+            mockInvalidateConnection.mockReset();
+            (sleep as jest.Mock).mockReset().mockResolvedValue(undefined);
+        });
+
+        it.each([
+            ['a file', () => exportChannelDb('lnd', false)],
+            [
+                'Olympus',
+                () => {
+                    mockOlympusServer({ lastBackupAt: null });
+                    return uploadChannelBackupToOlympus(
+                        'lnd',
+                        false,
+                        'pubkey',
+                        'seed'
+                    );
+                }
+            ]
+        ])('cancels a running connect (to %s)', async (_, runExport) => {
+            const steps = recordSteps();
+
+            await runExport();
+
+            expect(steps).toEqual([
+                'stop',
+                'cancel connect',
+                'wait 5000',
+                'stop',
+                'zip'
+            ]);
+        });
+
+        it('leaves the connect alone when lnd does not stop', async () => {
+            jest.spyOn(console, 'error').mockImplementation();
+            const steps = recordSteps();
+            mockStopLnd.mockRejectedValue(new Error('still running'));
+
+            await exportChannelDb('lnd', false);
+
+            expect(steps).toEqual([]);
         });
     });
 

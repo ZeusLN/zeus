@@ -507,6 +507,25 @@ describe('startLnd while another LND cannot be stopped', () => {
         expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(11);
         expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
     });
+
+    it('stops trying once the connect is cancelled', async () => {
+        jest.mocked(lndMobile.index.startLnd).mockRejectedValue(
+            new Error('unable to start')
+        );
+        const isCurrent = jest
+            .fn()
+            .mockReturnValueOnce(true)
+            .mockReturnValue(false);
+
+        const error = await startLnd({ ...startArgs, isCurrent }).catch(
+            (e) => e
+        );
+
+        expect(isLndError(error, LndErrorCode.LND_START_FAILED)).toBe(true);
+        // the first try and one retry
+        expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(2);
+        expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
+    });
 });
 
 describe('startLnd progress', () => {

@@ -544,6 +544,8 @@ export type LndStartPhase = 'unlocking' | 'waitingForRpc';
  * @param isRecovery - Whether this is a wallet recovery (skips folder existence check)
  * @param onProgress - Called as startup reaches each slow phase, so a caller can
  *   show it. Must not throw; an error it throws is logged and ignored.
+ * @param isCurrent - False once the connect was cancelled; LND is then not
+ *   started again
  * @throws Error if LND folder is missing, startup fails, or timeout occurs
  */
 export async function startLnd({
@@ -552,7 +554,8 @@ export async function startLnd({
     isTorEnabled = false,
     isTestnet = false,
     isRecovery = false,
-    onProgress
+    onProgress,
+    isCurrent
 }: {
     lndDir: string;
     walletPassword: string;
@@ -560,6 +563,7 @@ export async function startLnd({
     isTestnet: boolean;
     isRecovery?: boolean;
     onProgress?: (phase: LndStartPhase) => void;
+    isCurrent?: () => boolean;
 }) {
     assertValidNodeDir(lndDir);
     const { startLnd, decodeState, subscribeState } = lndMobile.index;
@@ -599,7 +603,8 @@ export async function startLnd({
         isTorEnabled,
         isTestnet,
         walletPassword,
-        unlockWallet
+        unlockWallet,
+        isCurrent
     });
     // Wait for state subscription to be ready
     await sleep(STATE_SUBSCRIPTION_SETTLE_MS);
@@ -621,7 +626,8 @@ async function startLndWithRetry({
     isTorEnabled,
     isTestnet,
     walletPassword,
-    unlockWallet
+    unlockWallet,
+    isCurrent
 }: {
     startLnd: (opts: {
         args: string;
@@ -634,6 +640,7 @@ async function startLndWithRetry({
     isTestnet: boolean;
     walletPassword: string;
     unlockWallet: (password: string) => Promise<void>;
+    isCurrent?: () => boolean;
 }) {
     const startArgs = { args: '', lndDir, isTorEnabled, isTestnet };
 
@@ -698,7 +705,8 @@ async function startLndWithRetry({
             startLnd,
             startArgs,
             walletPassword,
-            unlockWallet
+            unlockWallet,
+            isCurrent
         });
     }
 }
@@ -707,7 +715,8 @@ async function retryStartLnd({
     startLnd,
     startArgs,
     walletPassword,
-    unlockWallet
+    unlockWallet,
+    isCurrent = () => true
 }: {
     startLnd: (opts: {
         args: string;
@@ -723,10 +732,15 @@ async function retryStartLnd({
     };
     walletPassword: string;
     unlockWallet: (password: string) => Promise<void>;
+    isCurrent?: () => boolean;
 }) {
     for (let attempt = 1; attempt <= MAX_START_LND_RETRIES; attempt++) {
+        await sleep(LND_RETRY_DELAY_MS);
+        if (!isCurrent()) {
+            log.d('Connect cancelled - not starting LND again');
+            throw createLndError(LndErrorCode.LND_START_FAILED);
+        }
         try {
-            await sleep(LND_RETRY_DELAY_MS);
             await startLnd(startArgs);
             log.d('LND started successfully after retry');
             return;

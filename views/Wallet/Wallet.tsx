@@ -1145,7 +1145,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             isTorEnabled: embeddedTor,
                             isTestnet: embeddedLndNetwork === 'Testnet',
                             isRecovery: recovery,
-                            onProgress: showLndPhase
+                            onProgress: showLndPhase,
+                            isCurrent
                         });
                         // startLnd resolves once RPC is ready
                         showLndPhase(undefined);
