@@ -20,7 +20,11 @@ jest.mock('../../utils/BackendUtils', () => ({
     }
 }));
 jest.mock('../../utils/LocaleUtils', () => ({
-    localeString: (key: string) => key
+    localeString: (
+        key: string,
+        substitutions?: Record<string, string | number>
+    ) =>
+        substitutions ? `${key} ${Object.values(substitutions).join(' ')}` : key
 }));
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: (key: string) => `theme:${key}`
@@ -80,21 +84,41 @@ describe('NewChannelModal', () => {
         });
     });
 
-    it('closes the modal and opens the info modal when an info button is pressed', async () => {
+    it('provides distinct localized accessibility labels for each channel info button', async () => {
         const props = makeProps();
         await render(<NewChannelModal {...props} />);
 
-        const buttons = screen.getAllByRole('button');
-        expect(buttons).toHaveLength(3);
+        const jitButton = screen.getByRole('button', {
+            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.jit'
+        });
+        const lsps1Button = screen.getByRole('button', {
+            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.lsps1'
+        });
+        const onchainButton = screen.getByRole('button', {
+            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.onchain'
+        });
 
-        await fireEvent.press(buttons[0]);
-
+        await fireEvent.press(jitButton);
         expect(props.ModalStore.closeVisibleModalDialog).toHaveBeenCalledTimes(
             1
         );
         expect(props.ModalStore.toggleInfoModal).toHaveBeenCalledWith(
             expect.objectContaining({
                 title: 'components.NewChannelModal.jit'
+            })
+        );
+
+        await fireEvent.press(lsps1Button);
+        expect(props.ModalStore.toggleInfoModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'components.NewChannelModal.lsps1'
+            })
+        );
+
+        await fireEvent.press(onchainButton);
+        expect(props.ModalStore.toggleInfoModal).toHaveBeenCalledWith(
+            expect.objectContaining({
+                title: 'components.NewChannelModal.onchain'
             })
         );
     });

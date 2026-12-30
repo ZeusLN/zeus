@@ -8,7 +8,7 @@ jest.mock('../utils/ThemeUtils', () => ({
 jest.mock('../assets/images/SVG/Info.svg', () => 'InfoIcon');
 
 import * as React from 'react';
-import { StyleSheet } from 'react-native';
+import { Dimensions, StyleSheet } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
 import ZeusText from './Text';
@@ -17,9 +17,22 @@ const makeStore = () => ({
     ModalStore: { toggleInfoModal: jest.fn() } as any
 });
 
+const mockWindowFontScale = (fontScale: number) =>
+    jest.spyOn(Dimensions, 'get').mockReturnValue({
+        width: 400,
+        height: 800,
+        scale: 2,
+        fontScale
+    });
+
 describe('ZeusText', () => {
     beforeEach(() => {
         jest.clearAllMocks();
+        mockWindowFontScale(1);
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
     });
 
     it('renders plain text without an Info icon when infoModalText is absent', async () => {
@@ -101,6 +114,27 @@ describe('ZeusText', () => {
         expect((labelStyle as any).flex).toBeUndefined();
         expect((labelStyle as any).top).toBeUndefined();
         expect((labelStyle as any).marginTop).toBeUndefined();
+    });
+
+    it('scales the Info icon with the system fontScale', async () => {
+        mockWindowFontScale(1.5);
+        await render(
+            <ZeusText
+                style={{ fontSize: 17 }}
+                infoModalText="Explainer text"
+                {...makeStore()}
+            >
+                Scaled label
+            </ZeusText>
+        );
+
+        const infoIcon = screen.container.queryAll(
+            (n: any) => n.type === 'InfoIcon'
+        )[0];
+        expect(infoIcon.props).toMatchObject({
+            width: 26,
+            height: 26
+        });
     });
 
     it('opens the info modal with text, link, and additional buttons when pressed', async () => {

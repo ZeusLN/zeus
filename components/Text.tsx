@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+    Dimensions,
     StyleProp,
     StyleSheet,
     Text,
@@ -96,10 +97,12 @@ export default class ZeusText extends React.Component<TextProps, {}> {
                 splitTextAndContainerStyle(style);
             const labelColor =
                 (textStyle.color as string) || themeColor('text');
-            const iconSize =
+            const baseIconSize =
                 typeof textStyle.fontSize === 'number'
                     ? textStyle.fontSize
                     : 16;
+            const fontScale = Dimensions.get('window').fontScale || 1;
+            const iconSize = Math.round(baseIconSize * fontScale);
 
             return (
                 <TouchableOpacity

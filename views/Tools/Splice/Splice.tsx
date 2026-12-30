@@ -1,6 +1,7 @@
 import * as React from 'react';
 import {
     Alert,
+    Dimensions,
     ScrollView,
     StyleSheet,
     TouchableOpacity,
@@ -19,6 +20,7 @@ import Button from '../../../components/Button';
 import { ChannelItem } from '../../../components/Channels/ChannelItem';
 import Header from '../../../components/Header';
 import HopPicker from '../../../components/HopPicker';
+import InfoButton from '../../../components/InfoButton';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import OnchainFeeInput from '../../../components/OnchainFeeInput';
 import Screen from '../../../components/Screen';
@@ -56,7 +58,6 @@ import UnitsStore from '../../../stores/UnitsStore';
 import { SpliceReviewParams } from './SpliceReview';
 
 import CloseIcon from '../../../assets/images/SVG/Close.svg';
-import Info from '../../../assets/images/SVG/Info.svg';
 
 interface SpliceProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -469,18 +470,20 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         </View>
     );
 
-    private renderInfoButton = (testID: string, text: Array<string>) => (
-        <TouchableOpacity
-            testID={testID}
-            onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={localeString('general.info')}
-            style={styles.infoButton}
-        >
-            <Info width={16} height={16} color={themeColor('secondaryText')} />
-        </TouchableOpacity>
-    );
+    private renderInfoButton = (testID: string, text: Array<string>) => {
+        const fontScale = Dimensions.get('window').fontScale || 1;
+        return (
+            <InfoButton
+                testID={testID}
+                onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
+                hitSlop={10}
+                accessibilityLabel={localeString('general.info')}
+                size={Math.round(16 * fontScale)}
+                color={themeColor('secondaryText')}
+                style={styles.infoButton}
+            />
+        );
+    };
 
     private renderAvailableAndMax = () => {
         const {

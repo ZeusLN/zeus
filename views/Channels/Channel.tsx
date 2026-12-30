@@ -1,5 +1,11 @@
 import * as React from 'react';
-import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
+import {
+    Dimensions,
+    ScrollView,
+    StyleSheet,
+    TouchableOpacity,
+    View
+} from 'react-native';
 
 import { Button as ElementButton, Divider } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
@@ -323,6 +329,9 @@ export default class ChannelView extends React.Component<
             isLspChannel: remotePubkey === LSPStore.getLSPSPubkey()
         });
 
+        const lspDiscretionIconSize = Math.round(
+            16 * (Dimensions.get('window').fontScale || 1)
+        );
         const privateChannel = channel.private;
         const confs = channel.getConfirmations(
             NodeInfoStore.nodeInfo.currentBlockHeight
@@ -603,8 +612,12 @@ export default class ChannelView extends React.Component<
                                                     )}
                                                 </Text>
                                                 <Info
-                                                    width={16}
-                                                    height={16}
+                                                    width={
+                                                        lspDiscretionIconSize
+                                                    }
+                                                    height={
+                                                        lspDiscretionIconSize
+                                                    }
                                                     color={themeColor('text')}
                                                     style={
                                                         styles.lspDiscretionInfoIcon

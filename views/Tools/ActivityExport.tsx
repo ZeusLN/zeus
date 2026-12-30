@@ -14,14 +14,13 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { CheckBox } from '@rneui/themed';
 
 import Header from '../../components/Header';
+import InfoButton from '../../components/InfoButton';
 import Modal from '../../components/Modal';
 import Screen from '../../components/Screen';
 import Button from '../../components/Button';
 import TextInput from '../../components/TextInput';
 import Text from '../../components/Text';
 import LoadingIndicator from '../../components/LoadingIndicator';
-
-import Info from '../../assets/images/SVG/Info.svg';
 
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
@@ -603,25 +602,15 @@ export default class ActivityExport extends React.Component<
                             isActivityFetching ? (
                                 <></>
                             ) : (
-                                <TouchableOpacity
+                                <InfoButton
                                     style={{ marginRight: 4 }}
-                                    hitSlop={{
-                                        top: 8,
-                                        bottom: 8,
-                                        left: 8,
-                                        right: 8
-                                    }}
-                                    accessibilityRole="button"
+                                    accessibilityLabel={localeString(
+                                        'general.info'
+                                    )}
                                     onPress={() =>
                                         this.setState({ showInfoModal: true })
                                     }
-                                >
-                                    <Info
-                                        width={24}
-                                        height={24}
-                                        color={themeColor('text')}
-                                    />
-                                </TouchableOpacity>
+                                />
                             )
                         }
                         navigation={this.props.navigation}

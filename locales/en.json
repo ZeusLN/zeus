@@ -2391,6 +2391,7 @@
     "components.NewChannelModal.onchain.info1": "Open a channel with your on-chain balance to a node of your choosing.",
     "components.NewChannelModal.onchain.info2": "Only good for spending until you start sending payments.",
     "components.NewChannelModal.learnMore": "Learn more about ZEUS' channel types",
+    "components.NewChannelModal.infoAccessibilityLabel": "{{option}} info",
     "views.PendingHTLCs.title": "Pending HTLCs",
     "views.PendingHTLCs.noPendingHTLCs": "No pending HTLCs",
     "views.PendingHTLCs.incoming": "Incoming",

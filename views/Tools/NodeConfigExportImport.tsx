@@ -22,6 +22,7 @@ import {
 } from '@react-native-documents/picker';
 
 import Header from '../../components/Header';
+import InfoButton from '../../components/InfoButton';
 import Modal from '../../components/Modal';
 import Screen from '../../components/Screen';
 import Button from '../../components/Button';
@@ -30,8 +31,6 @@ import Text from '../../components/Text';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import NodeIdenticon, { NodeTitle } from '../../components/NodeIdenticon';
 import ShowHideToggle from '../../components/ShowHideToggle';
-
-import Info from '../../assets/images/SVG/Info.svg';
 
 import { suppressBackgroundLockDuring } from '../../utils/BackgroundLockUtils';
 import { localeString } from '../../utils/LocaleUtils';
@@ -1566,25 +1565,15 @@ export default class NodeConfigExportImport extends React.Component<
                             }
                         }}
                         rightComponent={
-                            <TouchableOpacity
+                            <InfoButton
                                 style={{ marginRight: 4 }}
-                                hitSlop={{
-                                    top: 8,
-                                    bottom: 8,
-                                    left: 8,
-                                    right: 8
-                                }}
-                                accessibilityRole="button"
+                                accessibilityLabel={localeString(
+                                    'general.info'
+                                )}
                                 onPress={() =>
                                     this.setState({ activeModal: 'info' })
                                 }
-                            >
-                                <Info
-                                    width={24}
-                                    height={24}
-                                    color={themeColor('text')}
-                                />
-                            </TouchableOpacity>
+                            />
                         }
                         navigation={this.props.navigation}
                     />

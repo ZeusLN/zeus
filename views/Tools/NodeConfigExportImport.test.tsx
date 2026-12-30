@@ -359,6 +359,9 @@ describe('NodeConfigExportImport', () => {
         await render(header.props.rightComponent);
 
         expect(screen.queryByText(/ⓘ/)).toBeNull();
+        expect(
+            screen.getByRole('button', { name: 'general.info' })
+        ).toBeTruthy();
         const infoIcons = screen.container.queryAll(
             (n: any) => n.type === 'InfoIcon'
         );
