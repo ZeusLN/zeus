@@ -2934,6 +2934,28 @@ export default class NostrWalletConnectStore {
         ) as T;
     }
 
+    private walletIdentityUnavailableResponse<T>(): T {
+        return NostrConnectUtils.createNip47Error(
+            localeString(
+                'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
+            ),
+            Nip47ErrorCode.INTERNAL_ERROR
+        ) as T;
+    }
+
+    private sessionRejection<T>(
+        generation?: number,
+        isCurrent?: () => boolean
+    ): T | undefined {
+        if (generation !== undefined && this.wasResetSince(generation)) {
+            return this.serviceStoppedResponse<T>();
+        }
+        if (isCurrent !== undefined && !isCurrent()) {
+            return this.walletIdentityUnavailableResponse<T>();
+        }
+        return undefined;
+    }
+
     // Adds one occurrence of `kind` to the connection's pending-mutation
     // list. See the field declaration for why this is a list, not a slot.
     private pushPendingMutation(
@@ -3199,26 +3221,17 @@ export default class NostrWalletConnectStore {
             const { connection } = this.getConnection({ connectionId });
             if (!connection) {
                 if (!this.hasWalletContext()) {
-                    return NostrConnectUtils.createNip47Error(
-                        localeString(
-                            'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
-                        ),
-                        Nip47ErrorCode.INTERNAL_ERROR
-                    ) as T;
+                    return this.walletIdentityUnavailableResponse<T>();
                 }
                 this.unsubscribeFromConnection(connectionId);
                 return this.unauthorizedConnectionResponse<T>();
             }
-            if (generation !== undefined && this.wasResetSince(generation)) {
-                return this.serviceStoppedResponse<T>();
-            }
-            if (isCurrent !== undefined && !isCurrent()) {
-                return NostrConnectUtils.createNip47Error(
-                    localeString(
-                        'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
-                    ),
-                    Nip47ErrorCode.INTERNAL_ERROR
-                ) as T;
+            const sessionRejection = this.sessionRejection<T>(
+                generation,
+                isCurrent
+            );
+            if (sessionRejection !== undefined) {
+                return sessionRejection;
             }
             const mutationRejection = this.mutationRejection<T>(connectionId);
             if (mutationRejection !== undefined) {
@@ -3241,28 +3254,19 @@ export default class NostrWalletConnectStore {
             // have landed while markConnectionUsed awaited its first-use save,
             // or a wallet switch/deletion may have updated SettingsStore
             // before reset(true) fired.
-            if (generation !== undefined && this.wasResetSince(generation)) {
-                return this.serviceStoppedResponse<T>();
-            }
-            if (isCurrent !== undefined && !isCurrent()) {
-                return NostrConnectUtils.createNip47Error(
-                    localeString(
-                        'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
-                    ),
-                    Nip47ErrorCode.INTERNAL_ERROR
-                ) as T;
+            const sessionRejectionAfterMark = this.sessionRejection<T>(
+                generation,
+                isCurrent
+            );
+            if (sessionRejectionAfterMark !== undefined) {
+                return sessionRejectionAfterMark;
             }
             const { connection: currentConnection } = this.getConnection({
                 connectionId
             });
             if (!currentConnection) {
                 if (!this.hasWalletContext()) {
-                    return NostrConnectUtils.createNip47Error(
-                        localeString(
-                            'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
-                        ),
-                        Nip47ErrorCode.INTERNAL_ERROR
-                    ) as T;
+                    return this.walletIdentityUnavailableResponse<T>();
                 }
                 return this.unauthorizedConnectionResponse<T>();
             }
