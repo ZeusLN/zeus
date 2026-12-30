@@ -63,8 +63,9 @@ export const ACTIVITY_FILTERS_KEY = 'zeus-activity-filters-v2';
 // items shown by activity previews such as the home view
 export const RECENT_ACTIVITY_COUNT = 4;
 // newest items fetched per source for a preview; the headroom covers
-// items the default filters hide, such as failed payments
-export const RECENT_ACTIVITY_FETCH_LIMIT = 20;
+// items hidden from the preview, such as failed payments and expired
+// requests
+export const RECENT_ACTIVITY_FETCH_LIMIT = 50;
 
 export const SERVICES_CONFIG = {
     swaps: 'swapFilter',
@@ -95,6 +96,16 @@ type ActivityItem =
     | Swap
     | Splice
     | LSPActivity;
+
+const isExpiredRequest = (item: ActivityItem): boolean => {
+    if (item instanceof Invoice) {
+        return !item.isPaid && item.isExpiredNow();
+    }
+    if (item instanceof CashuInvoice) {
+        return !item.isPaid && item.isExpired;
+    }
+    return false;
+};
 
 export interface Filter {
     [index: string]: any;
@@ -567,8 +578,9 @@ export default class ActivityStore {
             sorted,
             DEFAULT_FILTERS
         );
-        const visible =
-            ActivityFilterUtils.hideTransactionsShownAsSplices(filtered);
+        const visible = ActivityFilterUtils.hideTransactionsShownAsSplices(
+            filtered
+        ).filter((item) => !isExpiredRequest(item));
         const recent = visible.slice(0, count);
         recent.forEach((item) => {
             if (item instanceof Invoice) {

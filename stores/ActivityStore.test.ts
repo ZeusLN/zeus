@@ -44,6 +44,8 @@ jest.mock('../utils/ActivityFilterUtils', () => ({
 
 import Storage from '../storage';
 import Swap from '../models/Swap';
+import Invoice from '../models/Invoice';
+import CashuInvoice from '../models/CashuInvoice';
 import ActivityStore, {
     DEFAULT_FILTERS,
     RECENT_ACTIVITY_COUNT,
@@ -2880,7 +2882,15 @@ describe('ActivityStore.getRecentActivity', () => {
     let swapStore: any;
     let cashuStore: any;
 
-    const makeStore = ({ swaps = [] }: { swaps?: any[] } = {}) => {
+    const makeStore = ({
+        swaps = [],
+        cashuInvoices = [],
+        enableCashu = false
+    }: {
+        swaps?: any[];
+        cashuInvoices?: any[];
+        enableCashu?: boolean;
+    } = {}) => {
         paymentsStore = {
             payments: [],
             channelsStore: { nodes: {} },
@@ -2899,7 +2909,7 @@ describe('ActivityStore.getRecentActivity', () => {
             cdkInvoices: [],
             payments: [],
             cdkPayments: [],
-            invoices: [],
+            invoices: cashuInvoices,
             sentTokens: [],
             offlinePendingTokens: [],
             loadTransactions: jest.fn().mockResolvedValue(undefined)
@@ -2909,7 +2919,10 @@ describe('ActivityStore.getRecentActivity', () => {
             fetchAndUpdateSwaps: jest.fn().mockResolvedValue(undefined)
         };
         return new ActivityStore(
-            { implementation: 'lnd', settings: {} } as any,
+            {
+                implementation: 'lnd',
+                settings: enableCashu ? { ecash: { enableCashu: true } } : {}
+            } as any,
             paymentsStore,
             invoicesStore,
             { transactions: [], getTransactions: jest.fn() } as any,
@@ -3041,6 +3054,111 @@ describe('ActivityStore.getRecentActivity', () => {
         expect(
             store.recentActivity.map((i: any) => Number(i.getTimestamp))
         ).toEqual([999]);
+    });
+
+    it('hides expired unpaid Lightning and Cashu requests while keeping paid and active requests', async () => {
+        const nowSeconds = Math.floor(Date.now() / 1000);
+        const makeInvoice = ({
+            timestamp,
+            isPaid,
+            expired
+        }: {
+            timestamp: number;
+            isPaid: boolean;
+            expired: boolean;
+        }) => {
+            const inv = new Invoice({
+                creation_date: String(timestamp),
+                settled: isPaid
+            });
+            jest.spyOn(inv, 'isExpiredNow').mockReturnValue(expired);
+            jest.spyOn(
+                inv,
+                'determineFormattedRemainingTimeUntilExpiry'
+            ).mockImplementation(() => {});
+            return inv;
+        };
+        const makeCashuInvoice = ({
+            quote,
+            timestamp,
+            isPaid,
+            expired
+        }: {
+            quote: string;
+            timestamp: number;
+            isPaid: boolean;
+            expired: boolean;
+        }) => {
+            const inv = new CashuInvoice({
+                quote,
+                state: isPaid ? 'PAID' : 'UNPAID',
+                paid: isPaid,
+                expires_at: timestamp
+            });
+            jest.spyOn(inv as any, 'getExpiryUnixTimestamp').mockReturnValue(
+                expired ? nowSeconds - 60 : nowSeconds + 3600
+            );
+            return inv;
+        };
+
+        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
+
+        const expiredLn = makeInvoice({
+            timestamp: 900,
+            isPaid: false,
+            expired: true
+        });
+        const expiredCashu = makeCashuInvoice({
+            quote: 'cashu-expired',
+            timestamp: 850,
+            isPaid: false,
+            expired: true
+        });
+        const activeCashu = makeCashuInvoice({
+            quote: 'cashu-active',
+            timestamp: 800,
+            isPaid: false,
+            expired: false
+        });
+        const paidOldLn = makeInvoice({
+            timestamp: 700,
+            isPaid: true,
+            expired: true
+        });
+        const activeLn = makeInvoice({
+            timestamp: 600,
+            isPaid: false,
+            expired: false
+        });
+        const olderPayment = activityItem(500);
+        const oldestPayment = activityItem(400);
+
+        const store = makeStore({
+            cashuInvoices: [expiredCashu, activeCashu],
+            enableCashu: true
+        });
+        invoicesStore.fetchInvoices.mockResolvedValue({
+            invoices: [expiredLn, paidOldLn, activeLn],
+            count: 3
+        });
+        paymentsStore.fetchPayments.mockResolvedValue([
+            olderPayment,
+            oldestPayment
+        ]);
+
+        const result = await store.getRecentActivity('en', 4);
+
+        expect(result).toEqual([
+            activeCashu,
+            paidOldLn,
+            activeLn,
+            olderPayment
+        ]);
+        expect(result).not.toContain(expiredLn);
+        expect(result).not.toContain(expiredCashu);
+        expect(
+            activeLn.determineFormattedRemainingTimeUntilExpiry
+        ).toHaveBeenCalledWith('en');
     });
 
     it('clears state and cancels in-flight writes on resetRecentActivity', async () => {
