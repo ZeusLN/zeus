@@ -5,7 +5,7 @@ import RNRestart from 'react-native-restart';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 
 import { localeString } from './LocaleUtils';
-import { stopLnd } from './LndMobileUtils';
+import { stopLnd, waitForGraphWrites } from './LndMobileUtils';
 import BackendUtils from './BackendUtils';
 import DateTimeUtils from './DateTimeUtils';
 import {
@@ -162,6 +162,8 @@ const stopLndSafely = async (): Promise<void> => {
         // The graph sync before a start writes to the same files
         syncStore.setExpressGraphSyncStatus(false);
         await sleep(5000);
+        // A repair, reset or download of the graph can still be ending
+        await waitForGraphWrites();
         // Stop a start that was already on its way to lnd
         await stopLnd();
     } catch (e: any) {

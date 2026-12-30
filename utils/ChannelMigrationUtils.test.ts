@@ -61,8 +61,10 @@ jest.mock('./LocaleUtils', () => ({
     localeString: (key: string, params?: any) =>
         params?.date ? `${key} ${params.date}` : key
 }));
+const mockWaitForGraphWrites = jest.fn();
 jest.mock('./LndMobileUtils', () => ({
-    stopLnd: jest.fn().mockResolvedValue(undefined)
+    stopLnd: jest.fn().mockResolvedValue(undefined),
+    waitForGraphWrites: async () => mockWaitForGraphWrites()
 }));
 jest.mock('./BackendUtils', () => ({
     signMessage: jest.fn().mockResolvedValue({ signature: 'sig123' })
@@ -885,6 +887,9 @@ describe('ChannelMigrationUtils', () => {
             mockSetExpressGraphSyncStatus.mockImplementation((syncing) => {
                 steps.push(`graph sync ${syncing}`);
             });
+            mockWaitForGraphWrites.mockImplementation(() => {
+                steps.push('graph writes ended');
+            });
             (sleep as jest.Mock).mockImplementation(async (ms: number) => {
                 steps.push(`wait ${ms}`);
             });
@@ -900,6 +905,7 @@ describe('ChannelMigrationUtils', () => {
             jest.restoreAllMocks();
             mockInvalidateConnection.mockReset();
             mockSetExpressGraphSyncStatus.mockReset();
+            mockWaitForGraphWrites.mockReset();
             (sleep as jest.Mock).mockReset().mockResolvedValue(undefined);
         });
 
@@ -927,9 +933,26 @@ describe('ChannelMigrationUtils', () => {
                 'cancel connect',
                 'graph sync false',
                 'wait 5000',
+                'graph writes ended',
                 'stop',
                 'zip'
             ]);
+        });
+
+        it('does not zip while the graph files are still written to', async () => {
+            jest.spyOn(console, 'error').mockImplementation();
+            const steps = recordSteps();
+            mockWaitForGraphWrites.mockImplementation(() => {
+                throw new Error('The graph files are still being written to');
+            });
+
+            await exportChannelDb('lnd', false);
+
+            expect(steps).not.toContain('zip');
+            expect(Alert.alert).toHaveBeenCalledWith(
+                'general.error',
+                'views.Tools.migration.export.failedToStopLnd'
+            );
         });
 
         it('leaves the connect alone when lnd does not stop', async () => {

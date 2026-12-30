@@ -73,6 +73,7 @@ export const STOP_LND_MAX_RETRIES = 10; // Stop LND: max polling attempts to ver
 export const STOP_LND_POLL_DELAY_MS = 500; // Stop LND: delay between polling attempts (ms)
 const MAX_START_LND_RETRIES = 10; // Maximum start attempts for LND
 const LND_READY_TIMEOUT_MS = 60000; // Max wait for LND to reach ready state (wallet/RPC)
+const GRAPH_WRITES_TIMEOUT_MS = 60000; // Max wait for the writes to the graph files to end
 
 // ~4GB
 const NEUTRINO_PERSISTENT_FILTER_THRESHOLD = 400000000;
@@ -291,16 +292,65 @@ export async function deleteNeutrinoFiles(
     );
 }
 
+// Native calls that write to the graph files before LND starts
+const graphWrites = new Set<Promise<unknown>>();
+
+const trackGraphWrite = async <T>(write: Promise<T>): Promise<T> => {
+    graphWrites.add(write);
+    try {
+        return await write;
+    } finally {
+        graphWrites.delete(write);
+    }
+};
+
+/**
+ * Waits until the repair, the reset and the download of the graph no longer
+ * write to its files. Cancelling a start does not stop a write that is
+ * already running. Writes of LND itself are not covered.
+ * @throws Error if a write does not end in time
+ */
+export async function waitForGraphWrites(
+    timeoutMs = GRAPH_WRITES_TIMEOUT_MS
+): Promise<void> {
+    let timeoutId: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timeoutId = setTimeout(
+            () =>
+                reject(new Error('The graph files are still being written to')),
+            timeoutMs
+        );
+    });
+    try {
+        await Promise.race([
+            Promise.allSettled(Array.from(graphWrites)),
+            timeout
+        ]);
+    } finally {
+        clearTimeout(timeoutId);
+    }
+}
+
+/**
+ * @returns resetFailed - True if the graph reset failed or was cancelled
+ *   before it began, so it has to run on the next startup
+ */
 export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
     const lndDir = settingsStore?.lndDir || 'lnd';
     assertValidNodeDir(lndDir);
 
     return await new Promise(async (resolve) => {
         let resetFailed = false;
+        let cancelled = false;
+        let preparing = true;
         syncStore.setExpressGraphSyncStatus(true);
         const start = new Date();
 
         syncStore.waitForExpressGraphSyncEnd().then(() => {
+            cancelled = true;
+            // A running reset cannot be stopped. The steps below resolve
+            // once it has ended, with its result
+            if (preparing) return;
             // call cancellation to LND here
             console.log('Express graph sync cancelling...');
             cancelGossipSync();
@@ -317,18 +367,21 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
                 log.e('Gossip files deletion failed', [error]);
             }
 
-            if (settingsStore?.isSqlite) {
+            if (settingsStore?.isSqlite && cancelled) {
+                resetFailed = true;
+            } else if (settingsStore?.isSqlite) {
                 log.d('Resetting native SQL graph database');
                 try {
                     const network =
                         settingsStore?.embeddedLndNetwork === 'Mainnet'
                             ? 'mainnet'
                             : 'testnet';
-                    const status =
-                        await NativeModules.LndMobileTools.resetGraphDb(
+                    const status = await trackGraphWrite(
+                        NativeModules.LndMobileTools.resetGraphDb(
                             lndDir,
                             network
-                        );
+                        )
+                    );
                     log.d(`Graph database reset: ${status}`);
                 } catch (error) {
                     // The reset runs in a single transaction, so a failure
@@ -340,14 +393,23 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
             }
         }
 
+        preparing = false;
+        if (cancelled) {
+            log.d('Express graph sync cancelled before the download');
+            resolve({ resetFailed });
+            return;
+        }
+
         try {
-            const gossipStatus = await gossipSync(
-                settingsStore?.settings?.speedloader === 'Custom'
-                    ? settingsStore?.settings?.customSpeedloader
-                    : settingsStore?.settings?.speedloader ||
-                          DEFAULT_SPEEDLOADER,
-                lndDir,
-                settingsStore?.isSqlite || false
+            const gossipStatus = await trackGraphWrite(
+                gossipSync(
+                    settingsStore?.settings?.speedloader === 'Custom'
+                        ? settingsStore?.settings?.customSpeedloader
+                        : settingsStore?.settings?.speedloader ||
+                              DEFAULT_SPEEDLOADER,
+                    lndDir,
+                    settingsStore?.isSqlite || false
+                )
             );
 
             const completionTime =
@@ -387,9 +449,11 @@ export async function initializeLnd({
         // Repair graph databases damaged by the pre-v13.2.1 EGS reset
         // (issue #4524) before anything opens lnd.sqlite.
         try {
-            const status = await NativeModules.LndMobileTools.repairGraphDb(
-                lndDir,
-                isTestnet ? 'testnet' : 'mainnet'
+            const status = await trackGraphWrite(
+                NativeModules.LndMobileTools.repairGraphDb(
+                    lndDir,
+                    isTestnet ? 'testnet' : 'mainnet'
+                )
             );
             if (status === 'repaired') {
                 log.i('Repaired damaged graph database');
@@ -545,7 +609,7 @@ export type LndStartPhase = 'unlocking' | 'waitingForRpc';
  * @param onProgress - Called as startup reaches each slow phase, so a caller can
  *   show it. Must not throw; an error it throws is logged and ignored.
  * @param isCurrent - False once the connect was cancelled; LND is then not
- *   started again
+ *   started
  * @throws Error if LND folder is missing, startup fails, or timeout occurs
  */
 export async function startLnd({
@@ -589,6 +653,11 @@ export async function startLnd({
             }
             // Other errors during check - continue and let startLnd handle it
             log.e('Error checking LND folder', [error]);
+        }
+        // The connect can be cancelled while the folder is checked
+        if (isCurrent && !isCurrent()) {
+            log.d('Connect cancelled - not starting LND');
+            throw createLndError(LndErrorCode.LND_START_FAILED);
         }
     }
 

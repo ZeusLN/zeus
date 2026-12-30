@@ -29,7 +29,10 @@ jest.mock('../lndmobile/log', () => () => ({
     e: jest.fn()
 }));
 jest.mock('../lndmobile/index', () => ({
-    ELndMobileStatusCodes: { STATUS_PROCESS_STARTED: 2 }
+    ELndMobileStatusCodes: { STATUS_PROCESS_STARTED: 2 },
+    gossipSync: jest.fn(),
+    cancelGossipSync: jest.fn(),
+    checkLndFolderExists: jest.fn()
 }));
 jest.mock('../lndmobile/LndMobileInjection', () => ({
     index: {
@@ -48,14 +51,23 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
         unlockWallet: jest.fn()
     }
 }));
-jest.mock('../stores/Stores', () => ({
-    settingsStore: {
-        settings: { neutrinoPeersMainnet: [] },
-        embeddedLndStarted: false,
-        justCreatedNodeDir: undefined as string | undefined
-    },
-    syncStore: {}
-}));
+jest.mock('../stores/Stores', () => {
+    const { observable, when } = jest.requireActual('mobx');
+    const sync = observable({ running: false });
+    return {
+        settingsStore: {
+            settings: { neutrinoPeersMainnet: [] },
+            embeddedLndStarted: false,
+            justCreatedNodeDir: undefined as string | undefined
+        },
+        // the same as in SyncStore
+        syncStore: {
+            setExpressGraphSyncStatus: (syncing: boolean) =>
+                (sync.running = syncing),
+            waitForExpressGraphSyncEnd: () => when(() => !sync.running)
+        }
+    };
+});
 jest.mock('../stores/SettingsStore', () => ({
     DEFAULT_NEUTRINO_PEERS_MAINNET: [],
     SECONDARY_NEUTRINO_PEERS_MAINNET: [],
@@ -70,7 +82,12 @@ jest.mock('./SleepUtils', () => ({
     sleep: jest.fn().mockResolvedValue(undefined)
 }));
 
-import { NativeModules } from 'react-native';
+import { NativeModules, Platform } from 'react-native';
+import {
+    cancelGossipSync,
+    checkLndFolderExists,
+    gossipSync
+} from '../lndmobile/index';
 import lndMobile from '../lndmobile/LndMobileInjection';
 import { lnrpc } from '../proto/lightning';
 import { settingsStore, syncStore } from '../stores/Stores';
@@ -83,7 +100,8 @@ import {
     expressGraphSync,
     initializeLnd,
     LndMobileEventEmitter,
-    startLnd
+    startLnd,
+    waitForGraphWrites
 } from './LndMobileUtils';
 
 const mockRandomBytes = jest.fn<Uint8Array, [number]>();
@@ -525,6 +543,200 @@ describe('startLnd while another LND cannot be stopped', () => {
         // the first try and one retry
         expect(lndMobile.index.startLnd).toHaveBeenCalledTimes(2);
         expect(lndMobile.index.subscribeState).not.toHaveBeenCalled();
+    });
+});
+
+// #6153: a channel export cancels the start and then reads the graph files
+describe('a start that is cancelled while the graph is prepared', () => {
+    const originalLndMobileTools = NativeModules.LndMobileTools;
+    const deleteLastrun = jest.fn();
+    const resetGraphDb = jest.fn();
+    const repairGraphDb = jest.fn();
+
+    const deferred = () => {
+        let resolve!: (value?: any) => void;
+        let reject!: (error: Error) => void;
+        const promise = new Promise<any>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        return { promise, resolve, reject };
+    };
+    const settle = () => new Promise((resolve) => setImmediate(resolve));
+    const isDone = async (promise: Promise<unknown>) => {
+        let done = false;
+        promise.then(
+            () => (done = true),
+            () => (done = true)
+        );
+        await settle();
+        return done;
+    };
+    const cancelSync = () => syncStore.setExpressGraphSyncStatus(false);
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.spyOn(console, 'log').mockImplementation();
+        deleteLastrun.mockReset().mockResolvedValue(true);
+        resetGraphDb.mockReset().mockResolvedValue('reset');
+        repairGraphDb.mockReset().mockResolvedValue('ok');
+        jest.mocked(gossipSync).mockReset().mockResolvedValue({ data: '' });
+        NativeModules.LndMobileTools = {
+            DEBUG_deleteSpeedloaderLastrunFile: deleteLastrun,
+            DEBUG_deleteSpeedloaderDgraphDirectory: jest.fn(),
+            resetGraphDb,
+            repairGraphDb
+        } as any;
+        Object.assign(settingsStore, {
+            isSqlite: true,
+            embeddedLndStarted: false
+        });
+        settingsStore.settings.resetExpressGraphSyncOnStartup = true;
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        NativeModules.LndMobileTools = originalLndMobileTools;
+        Platform.OS = 'android';
+        delete (settingsStore as any).isSqlite;
+        delete (settingsStore.settings as any).resetExpressGraphSyncOnStartup;
+    });
+
+    it('resets the graph, then downloads it, when nothing is cancelled', async () => {
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: false
+        });
+
+        expect(resetGraphDb).toHaveBeenCalledTimes(1);
+        expect(gossipSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not start the download after a cancel during the reset', async () => {
+        const reset = deferred();
+        resetGraphDb.mockReturnValue(reset.promise);
+        const sync = expressGraphSync();
+        await settle();
+        expect(resetGraphDb).toHaveBeenCalledTimes(1);
+
+        cancelSync();
+        // the reset still writes, so lnd must not start yet
+        expect(await isDone(sync)).toBe(false);
+
+        reset.resolve('reset');
+        await expect(sync).resolves.toEqual({ resetFailed: false });
+        await settle();
+        expect(gossipSync).not.toHaveBeenCalled();
+    });
+
+    it('reports a reset that fails after the cancel, so it is retried', async () => {
+        const reset = deferred();
+        resetGraphDb.mockReturnValue(reset.promise);
+        const sync = expressGraphSync();
+        await settle();
+
+        cancelSync();
+        await settle();
+        reset.reject(new Error('database is locked'));
+
+        await expect(sync).resolves.toEqual({ resetFailed: true });
+    });
+
+    it('does not start the reset after a cancel, and keeps it for the next start', async () => {
+        const files = deferred();
+        deleteLastrun.mockReturnValue(files.promise);
+        const sync = expressGraphSync();
+        await settle();
+
+        cancelSync();
+        await settle();
+        files.resolve(true);
+
+        await expect(sync).resolves.toEqual({ resetFailed: true });
+        expect(resetGraphDb).not.toHaveBeenCalled();
+        expect(gossipSync).not.toHaveBeenCalled();
+    });
+
+    it('cancels a running download without waiting for it', async () => {
+        const download = deferred();
+        jest.mocked(gossipSync).mockReturnValue(download.promise);
+        const sync = expressGraphSync();
+        await settle();
+        expect(cancelGossipSync).not.toHaveBeenCalled();
+
+        cancelSync();
+
+        await expect(sync).resolves.toEqual({ resetFailed: false });
+        expect(cancelGossipSync).toHaveBeenCalledTimes(1);
+        download.resolve({ data: '' });
+        await settle();
+    });
+
+    it.each([
+        [
+            'repair',
+            repairGraphDb,
+            () => initializeLnd({ lndDir: 'lnd', isSqlite: true })
+        ],
+        ['reset', resetGraphDb, () => expressGraphSync()],
+        ['download', gossipSync as jest.Mock, () => expressGraphSync()]
+    ])(
+        'waits for the %s to end, also when it fails',
+        async (_, native, run) => {
+            const write = deferred();
+            native.mockReturnValue(write.promise);
+            const start = run();
+            await settle();
+            cancelSync();
+
+            const wait = waitForGraphWrites();
+            expect(await isDone(wait)).toBe(false);
+
+            write.reject(new Error('context canceled'));
+            await expect(wait).resolves.toBeUndefined();
+            await start;
+            await expect(waitForGraphWrites()).resolves.toBeUndefined();
+        }
+    );
+
+    it('fails when a write does not end in time', async () => {
+        const write = deferred();
+        repairGraphDb.mockReturnValue(write.promise);
+        const start = initializeLnd({ lndDir: 'lnd', isSqlite: true });
+        await settle();
+
+        await expect(waitForGraphWrites(10)).rejects.toThrow(
+            'The graph files are still being written to'
+        );
+
+        write.resolve('ok');
+        await start;
+    });
+
+    it('does not start lnd after a cancel during the folder check on iOS', async () => {
+        Platform.OS = 'ios';
+        const folderCheck = deferred();
+        jest.mocked(checkLndFolderExists).mockReturnValue(folderCheck.promise);
+        let current = true;
+        const start = startLnd({
+            lndDir: 'lnd',
+            walletPassword: password,
+            isTorEnabled: false,
+            isTestnet: false,
+            isCurrent: () => current
+        }).catch((e) => e);
+        await settle();
+        expect(checkLndFolderExists).toHaveBeenCalledTimes(1);
+
+        current = false;
+        folderCheck.resolve(true);
+
+        // without the check startLnd goes on and never settles here
+        await settle();
+        expect(lndMobile.index.startLnd).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(false);
+        expect(isLndError(await start, LndErrorCode.LND_START_FAILED)).toBe(
+            true
+        );
     });
 });
 
