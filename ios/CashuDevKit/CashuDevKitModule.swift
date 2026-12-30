@@ -696,7 +696,16 @@ class CashuDevKitModule: RCTEventEmitter {
     func removeMint(_ mintUrl: String,
                     resolve: @escaping RCTPromiseResolveBlock,
                     reject: @escaping RCTPromiseRejectBlock) {
-        guard let repo = getInitializedRepo(reject: reject) else { return }
+        let handles: (WalletRepository, WalletDatabase)? = walletQueue.sync {
+            guard self.isInitialized, let r = self.repo, let d = self.db else {
+                return nil
+            }
+            return (r, d)
+        }
+        guard let (repo, dbHandle) = handles else {
+            reject("NO_WALLET", "Wallet not initialized", nil)
+            return
+        }
 
         Task {
             do {
@@ -717,18 +726,16 @@ class CashuDevKitModule: RCTEventEmitter {
                         currencyUnit: wallet.unit()
                     )
                 }
-                _ = walletQueue.sync { wallets.removeValue(forKey: normalized) }
-                let dbHandle: WalletDatabase? = walletQueue.sync { self.db }
-                if let db = dbHandle {
-                    try await db.removeMint(mintUrl: url)
-                } else {
-                    reject(
-                        "DATABASE_NOT_INITIALIZED",
-                        "Database not initialized",
-                        nil
-                    )
+                let stillActive: Bool = walletQueue.sync {
+                    guard self.repo === repo else { return false }
+                    self.wallets.removeValue(forKey: normalized)
+                    return true
+                }
+                guard stillActive else {
+                    reject("NO_WALLET", "Wallet not initialized", nil)
                     return
                 }
+                try await dbHandle.removeMint(mintUrl: url)
                 resolve(nil)
             } catch let error as FfiError {
                 let (code, message) = mapFfiError(error)
@@ -1926,24 +1933,69 @@ class CashuDevKitModule: RCTEventEmitter {
     /// When `dbFileName` is non-empty, the open database's basename is
     /// compared inside walletQueue before dropping handles or unlinking files,
     /// closing the wallet-switch race where a stale deletion targets a newly
-    /// opened wallet's database. Full-wipe paths pass nil to delete whichever
-    /// database is open. Resolves false if no database was opened this session
-    /// or if a different wallet's database is open.
+    /// opened wallet's database. Rejects with DATABASE_MISMATCH if a different
+    /// wallet's database is open, or DELETE_DB_ERROR if any file fails to
+    /// unlink. If no database is open this session and `dbFileName` is
+    /// provided, removes any matching on-disk files for that wallet inside
+    /// walletQueue (resolving false if none exist). Full-wipe paths pass nil
+    /// to delete whichever database is open.
     @objc(deleteWalletDatabase:resolver:rejecter:)
     func deleteWalletDatabase(_ dbFileName: String?,
                               resolve: @escaping RCTPromiseResolveBlock,
                               reject: @escaping RCTPromiseRejectBlock) {
         let expected = (dbFileName?.isEmpty == false) ? dbFileName : nil
+        if let expected,
+           expected.contains("/") ||
+           expected.contains("\\") ||
+           expected == "." ||
+           expected == ".." ||
+           (expected as NSString).lastPathComponent != expected {
+            reject("INVALID_DB_NAME", "Invalid database filename", nil)
+            return
+        }
+
+        enum DeleteOutcome {
+            case notOpen
+            case mismatch
+            case deleted
+            case failed(Error)
+            case unlinkOpen(String)
+        }
+
+        let fm = FileManager.default
         // Read the path in the same queue block that drops the handles:
         // read outside it, a concurrent initializeWallet could swap wallets
         // in between, disposing one wallet's handles and unlinking another's
         // files
-        let path: String? = walletQueue.sync {
+        let outcome: DeleteOutcome = walletQueue.sync {
             guard let open = self.currentDbPath else {
-                return nil
+                guard let expected,
+                      let appSupport = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
+                    return .notOpen
+                }
+                let targetBase = appSupport.appendingPathComponent(expected).path
+                var deletedAny = false
+                var firstError: Error?
+                for p in [targetBase, targetBase + "-wal", targetBase + "-shm"] {
+                    if fm.fileExists(atPath: p) {
+                        do {
+                            try fm.removeItem(atPath: p)
+                            deletedAny = true
+                        } catch {
+                            print("CashuDevKit: failed to delete \(p): \(error)")
+                            if firstError == nil {
+                                firstError = error
+                            }
+                        }
+                    }
+                }
+                if let err = firstError {
+                    return .failed(err)
+                }
+                return deletedAny ? .deleted : .notOpen
             }
             if let expected, (open as NSString).lastPathComponent != expected {
-                return nil
+                return .mismatch
             }
             self.repo = nil
             self.db = nil
@@ -1951,23 +2003,38 @@ class CashuDevKitModule: RCTEventEmitter {
             self.preparedSends.removeAll()
             self.isInitialized = false
             self.currentDbPath = nil
-            return open
+            return .unlinkOpen(open)
         }
-        guard let dbPath = path else {
+
+        switch outcome {
+        case .mismatch:
+            reject("DATABASE_MISMATCH", "Open Cashu database does not match target wallet", nil)
+        case .notOpen:
             resolve(false)
-            return
-        }
-        let fm = FileManager.default
-        for p in [dbPath, dbPath + "-wal", dbPath + "-shm"] {
-            if fm.fileExists(atPath: p) {
-                do {
-                    try fm.removeItem(atPath: p)
-                } catch {
-                    print("CashuDevKit: failed to delete \(p): \(error)")
+        case .deleted:
+            resolve(true)
+        case .failed(let error):
+            reject("DELETE_DB_ERROR", error.localizedDescription, error)
+        case .unlinkOpen(let dbPath):
+            var firstError: Error?
+            for p in [dbPath, dbPath + "-wal", dbPath + "-shm"] {
+                if fm.fileExists(atPath: p) {
+                    do {
+                        try fm.removeItem(atPath: p)
+                    } catch {
+                        print("CashuDevKit: failed to delete \(p): \(error)")
+                        if firstError == nil {
+                            firstError = error
+                        }
+                    }
                 }
             }
+            if let err = firstError {
+                reject("DELETE_DB_ERROR", err.localizedDescription, err)
+                return
+            }
+            resolve(true)
         }
-        resolve(true)
     }
 
     /// Disposes the open CDK handles if, and only if, the database currently

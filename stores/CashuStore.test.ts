@@ -6827,17 +6827,51 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         jest.restoreAllMocks();
     });
 
-    it('passes the wallet-specific db basename and publishes empty backup for wallet A when no switch occurs', async () => {
+    it('passes the wallet-specific db basename, skips unbound removeMint, clears storage before backup, and publishes empty backup for wallet A', async () => {
         const { store } = makeStore();
         jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
             new Uint8Array(32).fill(1)
         );
+        const events: string[] = [];
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockImplementation(
+            async () => {
+                events.push('deleteDb');
+                return true;
+            }
+        );
+        (Storage.setItem as jest.Mock).mockImplementation(
+            async (key: string) => {
+                if (key === 'walletA-cashu-mintUrls') {
+                    events.push('clearMintUrls');
+                }
+                return true;
+            }
+        );
+        (Storage.removeItem as jest.Mock).mockImplementation(
+            async (key: string) => {
+                if (key === 'walletA-cashu-seed-phrase') {
+                    events.push('removeSeed');
+                }
+                return true;
+            }
+        );
+        (backupMintsToNostr as jest.Mock).mockImplementation(async () => {
+            events.push('nostrBackup');
+            return 1234567890;
+        });
 
         await store.deleteCashuData();
 
+        expect(CashuDevKit.removeMint).not.toHaveBeenCalled();
         expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledWith(
             EXPECTED_DB_A
         );
+        expect(events).toEqual([
+            'deleteDb',
+            'clearMintUrls',
+            'removeSeed',
+            'nostrBackup'
+        ]);
         expect(backupMintsToNostr).toHaveBeenCalledWith(
             'priv_1',
             'pub_1',
@@ -6849,24 +6883,25 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         expect(Alert.alert).toHaveBeenCalled();
     });
 
-    it('aborts before deleting native db or publishing backup when switching wallets during removeMint', async () => {
+    it('aborts before deleting native db or publishing backup when switching wallets while loading stored seed', async () => {
         const { store, settings } = makeStore();
-        jest.spyOn(store, 'getNostrBackupSeed').mockImplementation(() =>
-            new Uint8Array(32).fill(settings.lndDir === 'walletA' ? 1 : 2)
-        );
-        let releaseRemove = () => {};
-        (CashuDevKit.removeMint as jest.Mock).mockImplementation(
-            () =>
-                new Promise<void>((resolve) => {
-                    releaseRemove = resolve;
-                })
-        );
+        store.seedPhrase = undefined;
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(null);
+        let releaseSeedRead = () => {};
+        (Storage.getItem as jest.Mock).mockImplementation((key: string) => {
+            if (key === 'walletA-cashu-seed-phrase') {
+                return new Promise<string>((resolve) => {
+                    releaseSeedRead = () =>
+                        resolve(JSON.stringify(MNEMONIC_A.split(' ')));
+                });
+            }
+            return Promise.resolve(null);
+        });
 
         const pending = store.deleteCashuData();
         for (
             let i = 0;
-            i < 8 &&
-            (CashuDevKit.removeMint as jest.Mock).mock.calls.length === 0;
+            i < 8 && (Storage.getItem as jest.Mock).mock.calls.length === 0;
             i++
         ) {
             await new Promise(setImmediate);
@@ -6879,10 +6914,11 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         store.mintUrls = [MINT_B];
         store.selectedMintUrl = MINT_B;
 
-        releaseRemove();
+        releaseSeedRead();
         await pending;
 
         expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalled();
         expect(backupMintsToNostr).not.toHaveBeenCalled();
         expect(store.cdkInitialized).toBe(true);
         expect(store.mintUrls).toEqual([MINT_B]);
@@ -6890,48 +6926,13 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         expect(Alert.alert).not.toHaveBeenCalled();
     });
 
-    it('aborts before deleting native db when switching wallets during Storage.removeItem', async () => {
+    it('aborts without wiping wallet A seed or wallet B state when native rejects mismatched db during switch', async () => {
         const { store, settings } = makeStore();
-        let releaseStorage = () => {};
-        (Storage.removeItem as jest.Mock).mockImplementation((key: string) => {
-            if (key === `walletA==${MINT_A}-mintInfo`) {
-                return new Promise<boolean>((resolve) => {
-                    releaseStorage = () => resolve(true);
-                });
-            }
-            return Promise.resolve(true);
-        });
-
-        const pending = store.deleteCashuData();
-        for (
-            let i = 0;
-            i < 8 && (Storage.removeItem as jest.Mock).mock.calls.length === 0;
-            i++
-        ) {
-            await new Promise(setImmediate);
-        }
-
-        settings.lndDir = 'walletB';
-        store.reset();
-        store.cdkInitialized = true;
-        store.mintUrls = [MINT_B];
-
-        releaseStorage();
-        await pending;
-
-        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
-        expect(backupMintsToNostr).not.toHaveBeenCalled();
-        expect(store.cdkInitialized).toBe(true);
-        expect(store.mintUrls).toEqual([MINT_B]);
-    });
-
-    it('aborts without wiping wallet A seed or wallet B state when native refuses mismatched db', async () => {
-        const { store, settings } = makeStore();
-        let releaseDelete = () => {};
+        let rejectDelete: (err: Error) => void = () => {};
         (CashuDevKit.deleteWalletDatabase as jest.Mock).mockImplementation(
             () =>
-                new Promise<boolean>((resolve) => {
-                    releaseDelete = () => resolve(false);
+                new Promise<boolean>((_resolve, reject) => {
+                    rejectDelete = reject;
                 })
         );
 
@@ -6951,13 +6952,15 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         );
 
         // Wallet switch landed before native locked handleLock, so native
-        // resolved false without deleting wallet B's db
+        // rejected DATABASE_MISMATCH without touching wallet B's db
         settings.lndDir = 'walletB';
         store.reset();
         store.cdkInitialized = true;
         store.mintUrls = [MINT_B];
 
-        releaseDelete();
+        rejectDelete(
+            new Error('Open Cashu database does not match target wallet')
+        );
         await pending;
 
         expect(backupMintsToNostr).not.toHaveBeenCalled();
@@ -6966,9 +6969,117 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         );
         expect(store.cdkInitialized).toBe(true);
         expect(store.mintUrls).toEqual([MINT_B]);
+        expect(Alert.alert).not.toHaveBeenCalled();
     });
 
-    it('uses pre-captured wallet A seed for Nostr backup and does not reset wallet B if switched during backup publish', async () => {
+    it('preserves recovery data and shows error when deleteWalletDatabase returns false with wallet unchanged', async () => {
+        const { store } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockResolvedValue(
+            false
+        );
+
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledWith(
+            EXPECTED_DB_A
+        );
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(Storage.setItem).not.toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(store.cdkInitialized).toBe(true);
+        expect(Alert.alert).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.stringContaining('Failed to delete Cashu database')
+        );
+    });
+
+    it('preserves recovery data and shows error when native rejects DATABASE_MISMATCH even if cdkInitialized is false', async () => {
+        const { store } = makeStore();
+        store.cdkInitialized = false;
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockRejectedValue(
+            new Error('Open Cashu database does not match target wallet')
+        );
+
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledWith(
+            EXPECTED_DB_A
+        );
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(Alert.alert).toHaveBeenCalled();
+    });
+
+    it('never calls unscoped deleteWalletDatabase or reads getDatabasePath when seed is unavailable', async () => {
+        const { store } = makeStore();
+        store.seedPhrase = undefined;
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(null);
+        (Storage.getItem as jest.Mock).mockResolvedValue(null);
+        (CashuDevKit.getDatabasePath as jest.Mock).mockResolvedValue(
+            '/data/files/cashu_wallet_bbbbbbbbbbbbbbbb.db'
+        );
+
+        // When cdkInitialized is true, missing db identity must abort before
+        // any destructive action instead of passing undefined/null
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.getDatabasePath).not.toHaveBeenCalled();
+        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalled();
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(Alert.alert).toHaveBeenCalled();
+
+        // When cdkInitialized is false (no CDK db opened and no seed stored),
+        // storage cleanup proceeds without calling deleteWalletDatabase
+        jest.clearAllMocks();
+        store.cdkInitialized = false;
+        store.error = false;
+        (Storage.getItem as jest.Mock).mockResolvedValue(null);
+
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.getDatabasePath).not.toHaveBeenCalled();
+        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(store.loading).toBe(false);
+    });
+
+    it('catches invalid stored seed word count inside try, shows error alert, and resets loading', async () => {
+        const { store } = makeStore();
+        store.seedPhrase = ['invalid', 'word', 'count'];
+
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).not.toHaveBeenCalled();
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Storage.removeItem).not.toHaveBeenCalled();
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(Alert.alert).toHaveBeenCalled();
+    });
+
+    it('uses pre-captured wallet A seed for Nostr backup, clears wallet A storage before publish, and does not reset wallet B if switched during publish', async () => {
         const { store, settings } = makeStore();
         jest.spyOn(store, 'getNostrBackupSeed').mockImplementation(() =>
             new Uint8Array(32).fill(settings.lndDir === 'walletA' ? 1 : 2)
@@ -6989,6 +7100,17 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         ) {
             await new Promise(setImmediate);
         }
+
+        // Local storage and seed are already wiped before the 10s relay wait
+        // starts, so reconnecting to wallet A mid-publish will not reload
+        // deleted mints
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(Storage.removeItem).toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
 
         // Wallet switch happens during the 10-second Nostr relay publish
         settings.lndDir = 'walletB';

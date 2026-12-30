@@ -398,9 +398,10 @@ export interface CashuDevKitNativeModule {
     getDatabasePath(): Promise<string>;
     // Closes the wallet/db handles and deletes the proof db (+ WAL/SHM).
     // When dbFileName is non-empty, only disposes and unlinks if the open db
-    // matches by basename (atomic under the native module's lock).
-    // Resolves false if no database was opened this session or if a different
-    // wallet's database is open.
+    // matches by basename (atomic under the native module's lock). Rejects
+    // with DATABASE_MISMATCH if a different wallet's database is open, or
+    // DELETE_DB_ERROR if unlinking fails. Resolves false if no database is
+    // open and no matching on-disk file exists.
     deleteWalletDatabase(dbFileName?: string | null): Promise<boolean>;
     // Disposes the handles iff the open db's basename is dbFileName, with
     // the check and the teardown atomic under the native module's lock.

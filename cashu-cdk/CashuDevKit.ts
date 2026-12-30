@@ -200,6 +200,10 @@ class CashuDevKit {
     // multi-step flows (e.g. restoreLostProofs) stop before acting on another
     // wallet's repository
     private walletGeneration = 0;
+    // Basename (`cashu_wallet_<hash>.db`) of the last wallet initialized via
+    // this bridge, used so a matching deleteWalletDatabase invalidates pending
+    // work before awaiting native without disturbing an unrelated active wallet
+    private currentDbFileName: string | null = null;
 
     /**
      * Check if native module is available
@@ -229,6 +233,7 @@ class CashuDevKit {
         unit: string = 'sat'
     ): Promise<void> {
         this.walletGeneration++;
+        const generation = this.walletGeneration;
         try {
             await CashuDevKitModule.initializeWallet(mnemonic, unit);
             // Operations still running on this wallet's database keep
@@ -240,8 +245,14 @@ class CashuDevKit {
                 gate = new MintOperationGate();
                 this.gates.set(walletKey, gate);
             }
-            this.gate = gate;
-            this.initialized = true;
+            if (this.walletGeneration === generation) {
+                this.gate = gate;
+                this.initialized = true;
+                this.currentDbFileName = `cashu_wallet_${walletKey.slice(
+                    0,
+                    16
+                )}.db`;
+            }
         } catch (error) {
             throw mapCDKError(error);
         }
@@ -1141,18 +1152,25 @@ class CashuDevKit {
      * WAL/SHM sidecars) from disk. Used by "Delete Cashu data" so plaintext
      * bearer proofs do not survive deletion. When `dbFileName` is provided,
      * native atomically verifies the open database matches by basename under
-     * its lock before disposing handles or unlinking files. Resolves false if
-     * no database was opened this session or a different wallet's database is
-     * open.
+     * its lock before disposing handles or unlinking files, rejecting with
+     * DATABASE_MISMATCH if a different wallet's database is open or
+     * DELETE_DB_ERROR if unlinking fails. Resolves false if no database is
+     * open and no matching on-disk file exists.
      */
     async deleteWalletDatabase(dbFileName?: string): Promise<boolean> {
+        const target = dbFileName ?? null;
+        if (target === null || target === this.currentDbFileName) {
+            this.walletGeneration++;
+        }
+        const genBefore = this.walletGeneration;
         try {
             const deleted = await CashuDevKitModule.deleteWalletDatabase(
-                dbFileName ?? null
+                target
             );
-            if (deleted) {
+            if (deleted && this.walletGeneration === genBefore) {
                 this.walletGeneration++;
                 this.initialized = false;
+                this.currentDbFileName = null;
             }
             return deleted;
         } catch (error) {
@@ -1169,13 +1187,15 @@ class CashuDevKit {
      * whether the handles were disposed.
      */
     async closeWalletDatabase(dbFileName: string): Promise<boolean> {
+        const genBefore = this.walletGeneration;
         try {
             const disposed = await CashuDevKitModule.closeWalletDatabase(
                 dbFileName
             );
-            if (disposed) {
+            if (disposed && this.walletGeneration === genBefore) {
                 this.walletGeneration++;
                 this.initialized = false;
+                this.currentDbFileName = null;
             }
             return disposed;
         } catch (error) {
