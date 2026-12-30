@@ -89,6 +89,7 @@ import {
     signMessageNodePubkey,
     bumpFee,
     bumpForceCloseFee,
+    estimateFeeRate,
     fundPsbt,
     releaseOutput,
     signPsbt,
@@ -484,6 +485,9 @@ export interface ILndMobileInjections {
             starting_feerate?: Long;
             budget?: Long;
         }) => Promise<walletrpc.BumpForceCloseFeeResponse>;
+        estimateFeeRate: (
+            conf_target: number
+        ) => Promise<walletrpc.EstimateFeeResponse>;
         fundPsbt: ({
             account,
             psbt,
@@ -740,6 +744,7 @@ export default {
         signMessageNodePubkey,
         bumpFee,
         bumpForceCloseFee,
+        estimateFeeRate,
         fundPsbt,
         releaseOutput,
         signPsbt,

@@ -104,7 +104,10 @@ const isOpen = () => toggle()!.props.accessibilityState.expanded;
 // Renders the picker in a host that keeps the rate the way Send does,
 // passing each reported rate back in. Unless `closed`, it then opens the
 // card the way a tap on its title does, so the presets can be pressed.
-const renderPicker = async (fee = '', { closed = false } = {}) => {
+const renderPicker = async (
+    fee = '',
+    { closed = false, requireWholeRate = false } = {}
+) => {
     const onChangeFee = jest.fn();
     let setFee: (value: string) => void = () => {};
     function Host() {
@@ -117,6 +120,7 @@ const renderPicker = async (fee = '', { closed = false } = {}) => {
                     onChangeFee(rate);
                     setValue(rate);
                 }}
+                requireWholeRate={requireWholeRate}
             />
         );
     }
@@ -400,6 +404,75 @@ describe('OnchainFeePicker custom rate', () => {
             screen.getByText('views.EditFee.customFeeOutOfRange')
         ).toBeOnTheScreen();
     });
+
+    it.each(['1.5', '2.0'])(
+        'warns about non-whole rate %p when requireWholeRate is true',
+        async (rate) => {
+            await renderPicker('', { requireWholeRate: true });
+            await fireEvent.press(preset(CUSTOM));
+
+            await fireEvent.changeText(rateInput(), rate);
+
+            expect(rateInput().props.error).toBe(true);
+            expect(
+                screen.getByText(
+                    'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+                )
+            ).toBeOnTheScreen();
+        }
+    );
+
+    it('shows range error for sub-1 rates and clears error for whole rates when requireWholeRate is true', async () => {
+        await renderPicker('', { requireWholeRate: true });
+        await fireEvent.press(preset(CUSTOM));
+
+        await fireEvent.changeText(rateInput(), '0.5');
+        expect(rateInput().props.error).toBe(true);
+        expect(
+            screen.getByText('views.EditFee.customFeeOutOfRange')
+        ).toBeOnTheScreen();
+
+        await fireEvent.changeText(rateInput(), '2');
+        expect(rateInput().props.error).toBe(false);
+        expect(
+            screen.queryByText(
+                'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+            )
+        ).toBeNull();
+        expect(
+            screen.queryByText('views.EditFee.customFeeOutOfRange')
+        ).toBeNull();
+    });
+
+    it('shows the whole-rate warning in the closed summary when requireWholeRate is true', async () => {
+        await renderPicker('1.5', { closed: true, requireWholeRate: true });
+
+        expect(
+            screen.getByText(
+                'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+            )
+        ).toBeOnTheScreen();
+    });
+
+    it.each(['1.5', '2.0'])(
+        'allows fractional rate %p when requireWholeRate is false',
+        async (rate) => {
+            await renderPicker('', { requireWholeRate: false });
+            await fireEvent.press(preset(CUSTOM));
+
+            await fireEvent.changeText(rateInput(), rate);
+
+            expect(rateInput().props.error).toBe(false);
+            expect(
+                screen.queryByText(
+                    'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+                )
+            ).toBeNull();
+            expect(
+                screen.queryByText('views.EditFee.customFeeOutOfRange')
+            ).toBeNull();
+        }
+    );
 });
 
 describe('OnchainFeePicker fetch failure', () => {

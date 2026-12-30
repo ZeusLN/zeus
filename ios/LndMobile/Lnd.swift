@@ -110,6 +110,7 @@ open class Lnd {
 
     // onchain
     //
+    "EstimateFee": { bytes, cb in LndmobileEstimateFee(bytes, cb) },
     "GetTransactions": { bytes, cb in LndmobileGetTransactions(bytes, cb) },
     "NewAddress": { bytes, cb in LndmobileNewAddress(bytes, cb) },
     "SendCoins": { bytes, cb in LndmobileSendCoins(bytes, cb) },
@@ -121,6 +122,7 @@ open class Lnd {
     "UnlockWallet": { bytes, cb in LndmobileUnlockWallet(bytes, cb) },
 
     // wallet
+    "WalletKitEstimateFee": { bytes, cb in LndmobileWalletKitEstimateFee(bytes, cb) },
     "WalletKitFundPsbt": { bytes, cb in LndmobileWalletKitFundPsbt(bytes, cb) },
     "WalletKitReleaseOutput": { bytes, cb in LndmobileWalletKitReleaseOutput(bytes, cb) },
     "WalletKitSignPsbt": { bytes, cb in LndmobileWalletKitSignPsbt(bytes, cb) },

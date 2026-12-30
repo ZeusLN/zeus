@@ -1,5 +1,6 @@
 import FeeUtils, {
     isPlausibleSatPerVbyte,
+    isValidOnchainFeeRate,
     isWholeSatPerVbyte,
     presetForFee,
     reverseClaimMinerFee,
@@ -156,6 +157,24 @@ describe('FeeUtils', () => {
             expect(isWholeSatPerVbyte(null)).toBe(false);
             expect(isWholeSatPerVbyte(undefined)).toBe(false);
             expect(isWholeSatPerVbyte(true)).toBe(false);
+        });
+    });
+
+    describe('isValidOnchainFeeRate', () => {
+        it('allows plausible fractional rates when whole rates are not required', () => {
+            expect(isValidOnchainFeeRate('1.5', false)).toBe(true);
+            expect(isValidOnchainFeeRate('2.0', false)).toBe(true);
+            expect(isValidOnchainFeeRate('0.5', false)).toBe(false);
+            expect(isValidOnchainFeeRate('2500', false)).toBe(false);
+        });
+
+        it('requires plausible whole rates when requireWholeRate is true', () => {
+            expect(isValidOnchainFeeRate('1', true)).toBe(true);
+            expect(isValidOnchainFeeRate('25', true)).toBe(true);
+            expect(isValidOnchainFeeRate('1.5', true)).toBe(false);
+            expect(isValidOnchainFeeRate('2.0', true)).toBe(false);
+            expect(isValidOnchainFeeRate('0.5', true)).toBe(false);
+            expect(isValidOnchainFeeRate('2500', true)).toBe(false);
         });
     });
 

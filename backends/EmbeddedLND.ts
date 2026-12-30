@@ -67,7 +67,8 @@ const {
     listAccounts,
     listAddresses,
     importAccount,
-    rescan
+    rescan,
+    estimateFeeRate
 } = lndMobile.wallet;
 const {
     walletBalance,
@@ -124,12 +125,31 @@ export default class EmbeddedLND extends LND {
             data.outpoints,
             data.label
         );
-    estimateOnchainFee = async (data: any) =>
-        await estimateFee(
-            data.addr_to_amount,
-            data.target_conf,
-            data.spend_unconfirmed
-        );
+    estimateOnchainFee = async (data: any) => {
+        const [estimate, rate] = await Promise.all([
+            estimateFee(
+                data.addr_to_amount,
+                data.target_conf,
+                data.spend_unconfirmed
+            ),
+            data.target_conf > 0
+                ? estimateFeeRate(data.target_conf).catch(() => null)
+                : Promise.resolve(null)
+        ]);
+        if (
+            estimate &&
+            typeof estimate === 'object' &&
+            rate?.sat_per_kw != null
+        ) {
+            return {
+                ...estimate,
+                fee_sat: estimate.fee_sat,
+                sat_per_vbyte: estimate.sat_per_vbyte,
+                sat_per_kw: rate.sat_per_kw
+            };
+        }
+        return estimate;
+    };
     sendCustomMessage = async (data: any) =>
         await sendCustomMessage(data.peer, data.type, data.data);
     subscribeCustomMessages = async () => await subscribeCustomMessages();

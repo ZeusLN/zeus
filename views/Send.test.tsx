@@ -317,6 +317,7 @@ describe('Send on-chain fee rate validation', () => {
         await enterAmount('50000', 50000);
 
         const feeInput = hosts('OnchainFeePicker')[0];
+        expect(feeInput.props.requireWholeRate).toBe(true);
         for (const invalidRate of ['1.5', '2.0', '0.5', '1,5', '0', '']) {
             await fireEvent(feeInput, 'changeFee', invalidRate);
             expect(isProceedDisabled()).toBe(true);
@@ -331,7 +332,9 @@ describe('Send on-chain fee rate validation', () => {
         await renderView();
         await enterAmount('50000', 50000);
 
-        await fireEvent(hosts('OnchainFeePicker')[0], 'changeFee', '1.5');
+        const feeInput = hosts('OnchainFeePicker')[0];
+        expect(feeInput.props.requireWholeRate).toBe(false);
+        await fireEvent(feeInput, 'changeFee', '1.5');
         expect(isProceedDisabled()).toBe(false);
     });
 });

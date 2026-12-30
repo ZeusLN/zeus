@@ -139,12 +139,39 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                 spend_unconfirmed: true
             });
             const feeSat = Number(String(result?.fee_sat ?? ''));
+            const hasNodeRate =
+                result?.sat_per_vbyte != null &&
+                String(result.sat_per_vbyte) !== '';
             const nodeRate = Number(String(result?.sat_per_vbyte ?? ''));
-            if (feeSat > 0 && nodeRate > 0) {
-                // the node derives its own rate from target_conf, so
-                // rescale its total by vsize to match the user's rate
+            const satPerKw = Number(String(result?.sat_per_kw ?? ''));
+            const useSatPerKw =
+                Number.isFinite(satPerKw) &&
+                satPerKw > 0 &&
+                (!hasNodeRate ||
+                    (Number.isFinite(nodeRate) &&
+                        Math.floor((satPerKw * 4) / 1000) === nodeRate));
+
+            if (Number.isFinite(feeSat) && feeSat > 0 && useSatPerKw) {
+                // WalletKit.EstimateFee provides the exact sat/kw rate LND
+                // used for fee_sat (Lightning.EstimateFee truncates
+                // sat_per_vbyte to a whole number); multiply before dividing
+                // to avoid floating-point overshoot on exact multiples
                 this.setState({
-                    estimatedFee: Math.ceil((feeSat / nodeRate) * userRate),
+                    estimatedFee: Math.ceil(
+                        (feeSat * userRate * 1000) / (satPerKw * 4)
+                    ),
+                    loadingFeeEstimate: false
+                });
+            } else if (
+                Number.isFinite(feeSat) &&
+                feeSat > 0 &&
+                Number.isFinite(nodeRate) &&
+                nodeRate > 0
+            ) {
+                // Fallback when sat_per_kw is unavailable or changed between
+                // calls; multiply before dividing to avoid floating-point drift
+                this.setState({
+                    estimatedFee: Math.ceil((feeSat * userRate) / nodeRate),
                     loadingFeeEstimate: false
                 });
             } else {

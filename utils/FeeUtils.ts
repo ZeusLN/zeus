@@ -46,6 +46,17 @@ export const isWholeSatPerVbyte = (value: unknown): boolean => {
 };
 
 /**
+ * Shared validation for on-chain fee inputs across Send and OnchainFeePicker.
+ * Backends that take integer sat/vB (LND family) pass requireWholeRate=true.
+ */
+export const isValidOnchainFeeRate = (
+    value: unknown,
+    requireWholeRate = false
+): boolean =>
+    isPlausibleSatPerVbyte(value) &&
+    (!requireWholeRate || isWholeSatPerVbyte(value));
+
+/**
  * Validates a mempool recommended-fees response before any of it can
  * become a fee rate.
  *

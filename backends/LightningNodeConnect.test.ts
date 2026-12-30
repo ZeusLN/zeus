@@ -2078,3 +2078,58 @@ describe('LightningNodeConnect watchtowers', () => {
         ).rejects.toThrow('watchtower client not active');
     });
 });
+
+describe('LightningNodeConnect.estimateOnchainFee', () => {
+    it('attaches sat_per_kw from walletKit.estimateFee alongside lightning.estimateFee', async () => {
+        const backend: any = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        const estimateFee = jest.fn(async () => ({
+            feeSat: '267',
+            satPerVbyte: '1'
+        }));
+        const walletKitEstimateFee = jest.fn(async () => ({
+            satPerKw: '475',
+            minRelayFeeSatPerKw: '253'
+        }));
+        (lnc.lnd.lightning as any).estimateFee = estimateFee;
+        lnc.lnd.walletKit = { estimateFee: walletKitEstimateFee };
+
+        const result = await backend.estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(estimateFee).toHaveBeenCalledWith({
+            AddrToAmount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+        expect(walletKitEstimateFee).toHaveBeenCalledWith({ conf_target: 6 });
+        expect(result).toEqual({
+            fee_sat: '267',
+            sat_per_vbyte: '1',
+            sat_per_kw: '475'
+        });
+    });
+
+    it('falls back to lightning.estimateFee when walletKit.estimateFee fails', async () => {
+        const backend: any = new LightningNodeConnect();
+        const lnc = await openWallet(backend, 'phrase-a');
+        (lnc.lnd.lightning as any).estimateFee = jest.fn(async () => ({
+            feeSat: '280',
+            satPerVbyte: '2'
+        }));
+        lnc.lnd.walletKit = {
+            estimateFee: jest.fn(() => Promise.reject(new Error('denied')))
+        };
+
+        const result = await backend.estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(result).toEqual({ fee_sat: '280', sat_per_vbyte: '2' });
+    });
+});

@@ -556,5 +556,89 @@ describe('VerifyOnChain', () => {
             expect(within(feeRow).getByText('422 sats')).toBeTruthy();
             expect(within(totalRow).getByText('5422 sats')).toBeTruthy();
         });
+
+        it('preserves exact estimate without floating-point overshoot when selected rate matches node rate', async () => {
+            // (984 / 7) * 7 = 984.0000000000001 -> Math.ceil would overshoot to 985
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '984',
+                sat_per_vbyte: '7'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '7' });
+            await flush();
+
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('984 sats')
+            ).toBeTruthy();
+            expect(
+                within(screen.getByTestId('kv-general.totalAmount')).getByText(
+                    '5984 sats'
+                )
+            ).toBeTruthy();
+        });
+
+        it('uses exact sat_per_kw when LND truncates a fractional node fee rate', async () => {
+            // 1.9 sat/vB = 475 sat/kw, which LND floors to sat_per_vbyte = 1.
+            // 141 vB at 1.9 sat/vB -> fee_sat = 267; at 3 sat/vB, dividing by
+            // truncated 1 gives 801, while dividing by 475 sat/kw gives 422.
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '267',
+                sat_per_vbyte: '1',
+                sat_per_kw: '475'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('422 sats')
+            ).toBeTruthy();
+            expect(
+                within(screen.getByTestId('kv-general.totalAmount')).getByText(
+                    '5422 sats'
+                )
+            ).toBeTruthy();
+        });
+
+        it('uses sat_per_kw when a sub-1 sat/vB node rate floors sat_per_vbyte to 0', async () => {
+            // 0.5 sat/vB = 125 sat/kw, which LND floors to sat_per_vbyte = 0
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '71',
+                sat_per_vbyte: '0',
+                sat_per_kw: '125'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            // Math.ceil((71 * 3 * 1000) / (125 * 4)) = Math.ceil(426) = 426
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('426 sats')
+            ).toBeTruthy();
+        });
+
+        it('falls back to sat_per_vbyte when sat_per_kw disagrees with sat_per_vbyte', async () => {
+            // 1000 sat/kw = 4 sat/vB != sat_per_vbyte (2) -> estimator ticked between calls
+            estimateOnchainFee.mockResolvedValueOnce({
+                fee_sat: '280',
+                sat_per_vbyte: '2',
+                sat_per_kw: '1000'
+            });
+            const store = newStore();
+            await renderConfirm(store, 5000, { fee: '3' });
+            await flush();
+
+            expect(
+                within(
+                    screen.getByTestId('kv-views.PaymentRequest.feeEstimate')
+                ).getByText('420 sats')
+            ).toBeTruthy();
+        });
     });
 });
