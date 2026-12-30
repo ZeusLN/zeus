@@ -231,6 +231,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
     // refreshes, and by the second the Lockscreen may be running the wipe,
     // when isWipePending() no longer reports it
     private wipePending = false;
+    // Keyed by normalized lndDir so a transient startLnd retry still resets
+    // Mission Control after resetExpressGraphSyncOnStartup has been cleared
+    private pendingMissionControlResetDirs?: Set<string>;
 
     constructor(props: WalletProps) {
         super(props);
@@ -1094,7 +1097,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     }
                     if (!isCurrent()) return;
 
-                    let shouldResetMissionControl = false;
+                    const normalizedLndDir = lndDir || 'lnd';
 
                     // on initial load, do not run EGS
                     if (initialLoad) {
@@ -1108,7 +1111,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                 '[Performance] Express Graph Sync starting...'
                             );
 
-                            const { resetFailed } = await expressGraphSync();
+                            const { resetCompleted } = await expressGraphSync();
 
                             const expressGraphSyncDuration =
                                 new Date().getTime() - expressGraphSyncStart;
@@ -1116,13 +1119,20 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                 `[Performance] Express Graph Sync completed in ${expressGraphSyncDuration}ms`
                             );
 
-                            // Keep the reset flag if the graph reset failed
-                            // so it is retried on the next startup
+                            // Keep the reset flag if the graph reset did not
+                            // complete (failed or skipped mid-reset) so it is
+                            // retried on the next startup
                             if (
                                 settings.resetExpressGraphSyncOnStartup &&
-                                !resetFailed
+                                resetCompleted
                             ) {
-                                shouldResetMissionControl = true;
+                                if (!this.pendingMissionControlResetDirs) {
+                                    this.pendingMissionControlResetDirs =
+                                        new Set();
+                                }
+                                this.pendingMissionControlResetDirs.add(
+                                    normalizedLndDir
+                                );
                                 await updateSettings({
                                     resetExpressGraphSyncOnStartup: false
                                 });
@@ -1137,7 +1147,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
                     try {
                         await startLnd({
-                            lndDir: lndDir || 'lnd',
+                            lndDir: normalizedLndDir,
                             walletPassword: walletPassword || '',
                             isTorEnabled: embeddedTor,
                             isTestnet: embeddedLndNetwork === 'Testnet',
@@ -1204,7 +1214,14 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     }
                     if (!isCurrent()) return;
 
-                    if (shouldResetMissionControl) {
+                    if (
+                        this.pendingMissionControlResetDirs?.has(
+                            normalizedLndDir
+                        )
+                    ) {
+                        this.pendingMissionControlResetDirs.delete(
+                            normalizedLndDir
+                        );
                         try {
                             await resetMissionControl();
                         } catch (error) {

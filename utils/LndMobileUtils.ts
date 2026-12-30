@@ -293,21 +293,27 @@ export async function deleteNeutrinoFiles(
     );
 }
 
-export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
+export async function expressGraphSync(): Promise<{
+    resetFailed: boolean;
+    resetCompleted: boolean;
+}> {
     const lndDir = settingsStore?.lndDir || 'lnd';
     assertValidNodeDir(lndDir);
 
     return await new Promise(async (resolve) => {
         let resetFailed = false;
+        let resetCompleted = false;
+        let cancelled = false;
         syncStore.setExpressGraphSyncStatus(true);
         const start = new Date();
 
         syncStore.waitForExpressGraphSyncEnd().then(() => {
+            cancelled = true;
             // call cancellation to LND here
             console.log('Express graph sync cancelling...');
             cancelGossipSync();
             console.log('Express graph sync cancelled...');
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         });
 
         if (settingsStore?.settings?.resetExpressGraphSyncOnStartup) {
@@ -340,6 +346,14 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
                     log.e('Graph database reset failed', [error]);
                 }
             }
+
+            if (!resetFailed) {
+                resetCompleted = true;
+            }
+        }
+
+        if (cancelled) {
+            return;
         }
 
         try {
@@ -356,11 +370,11 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
                 (new Date().getTime() - start.getTime()) / 1000 + 's';
             console.log('gossipStatus', `${gossipStatus} - ${completionTime}`);
             syncStore.setExpressGraphSyncStatus(false);
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         } catch (e) {
             log.e('GossipSync exception!', [e]);
             syncStore.setExpressGraphSyncStatus(false);
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         }
     });
 }

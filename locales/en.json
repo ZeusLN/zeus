@@ -1556,7 +1556,7 @@
     "views.Settings.EmbeddedNode.expressGraphSync": "Enable express graph sync (EGS)",
     "views.Settings.EmbeddedNode.expressGraphSync.subtitle": "Download Lightning network's gossip data on startup. This will make pathfinding when trying to make a payment much more reliable. Restart the app to take effect. Also known as Speedloader.",
     "views.Settings.EmbeddedNode.resetExpressGraphSyncOnStartup": "Reset express graph sync on startup",
-    "views.Settings.EmbeddedNode.resetExpressGraphSyncOnStartup.subtitle": "Force a new download of the express graph sync data on startup.",
+    "views.Settings.EmbeddedNode.resetExpressGraphSyncOnStartup.subtitle": "Force a new download of the express graph sync data and reset your payment routing profile on startup.",
     "views.Settings.EmbeddedNode.bimodalPathfinding": "Bimodal Pathfinding",
     "views.Settings.EmbeddedNode.bimodalPathfinding.subtitle": "Use the bimodal probability estimator, instead of the default apriori estimator, when attempting to make payments. Restart the app to take effect.",
     "views.Settings.EmbeddedNode.bimodal": "Bimodal",

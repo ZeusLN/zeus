@@ -29,7 +29,9 @@ jest.mock('../lndmobile/log', () => () => ({
     e: jest.fn()
 }));
 jest.mock('../lndmobile/index', () => ({
-    ELndMobileStatusCodes: { STATUS_PROCESS_STARTED: 2 }
+    ELndMobileStatusCodes: { STATUS_PROCESS_STARTED: 2 },
+    gossipSync: jest.fn(),
+    cancelGossipSync: jest.fn()
 }));
 jest.mock('../lndmobile/LndMobileInjection', () => ({
     index: {
@@ -71,6 +73,7 @@ jest.mock('./SleepUtils', () => ({
 }));
 
 import { NativeModules } from 'react-native';
+import { cancelGossipSync, gossipSync } from '../lndmobile/index';
 import lndMobile from '../lndmobile/LndMobileInjection';
 import { lnrpc } from '../proto/lightning';
 import { settingsStore, syncStore } from '../stores/Stores';
@@ -584,5 +587,132 @@ describe('startLnd progress', () => {
             startLnd({ ...startArgs, onProgress })
         ).resolves.toBeUndefined();
         expect(lndMobile.index.getInfo).toHaveBeenCalled();
+    });
+});
+
+describe('expressGraphSync reset completion', () => {
+    const DEBUG_deleteSpeedloaderLastrunFile = jest.fn();
+    const DEBUG_deleteSpeedloaderDgraphDirectory = jest.fn();
+    const resetGraphDb = jest.fn();
+    let resolveSyncEnd: (() => void) | undefined;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.spyOn(console, 'log').mockImplementation(() => {});
+        resolveSyncEnd = undefined;
+        DEBUG_deleteSpeedloaderLastrunFile.mockReset().mockResolvedValue(true);
+        DEBUG_deleteSpeedloaderDgraphDirectory.mockReset().mockResolvedValue(
+            null
+        );
+        resetGraphDb.mockReset().mockResolvedValue('reset');
+        jest.mocked(gossipSync).mockReset().mockResolvedValue({ data: 'ok' });
+        jest.mocked(cancelGossipSync).mockReset();
+
+        (NativeModules as any).LndMobileTools = {
+            DEBUG_deleteSpeedloaderLastrunFile,
+            DEBUG_deleteSpeedloaderDgraphDirectory,
+            resetGraphDb
+        };
+        Object.assign(settingsStore, {
+            lndDir: 'lnd',
+            isSqlite: true,
+            embeddedLndNetwork: 'Mainnet'
+        });
+        (settingsStore.settings as any).resetExpressGraphSyncOnStartup = true;
+
+        (syncStore as any).setExpressGraphSyncStatus = jest.fn(
+            (syncing: boolean) => {
+                if (!syncing) {
+                    resolveSyncEnd?.();
+                }
+            }
+        );
+        (syncStore as any).waitForExpressGraphSyncEnd = jest.fn(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveSyncEnd = resolve;
+                })
+        );
+    });
+
+    afterEach(() => {
+        jest.restoreAllMocks();
+        delete (NativeModules as any).LndMobileTools;
+        delete (settingsStore as any).lndDir;
+        delete (settingsStore as any).isSqlite;
+        delete (settingsStore as any).embeddedLndNetwork;
+        delete (settingsStore.settings as any).resetExpressGraphSyncOnStartup;
+        delete (syncStore as any).setExpressGraphSyncStatus;
+        delete (syncStore as any).waitForExpressGraphSyncEnd;
+    });
+
+    it('reports resetCompleted when the graph reset succeeds', async () => {
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: true
+        });
+    });
+
+    it('reports resetCompleted false when resetGraphDb fails', async () => {
+        resetGraphDb.mockRejectedValueOnce(new Error('db locked'));
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: true,
+            resetCompleted: false
+        });
+    });
+
+    it('reports resetCompleted false when skipped while resetGraphDb is still pending', async () => {
+        let rejectReset!: (err: Error) => void;
+        resetGraphDb.mockImplementationOnce(
+            () =>
+                new Promise((_resolve, reject) => {
+                    rejectReset = reject;
+                })
+        );
+
+        const syncPromise = expressGraphSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(resetGraphDb).toHaveBeenCalledTimes(1);
+
+        // User taps Skip before the native SQL graph reset settles
+        resolveSyncEnd?.();
+        await expect(syncPromise).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: false
+        });
+
+        rejectReset(new Error('db busy'));
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(gossipSync).not.toHaveBeenCalled();
+    });
+
+    it('reports resetCompleted true when skipped after the graph reset already finished', async () => {
+        jest.mocked(gossipSync).mockImplementationOnce(
+            () => new Promise<{ data: string }>(() => {})
+        );
+
+        const syncPromise = expressGraphSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(resetGraphDb).toHaveBeenCalledTimes(1);
+        expect(gossipSync).toHaveBeenCalledTimes(1);
+
+        // User taps Skip during gossipSync after resetGraphDb succeeded
+        resolveSyncEnd?.();
+        await expect(syncPromise).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: true
+        });
+        expect(cancelGossipSync).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports resetCompleted false on a normal startup without graph reset', async () => {
+        (settingsStore.settings as any).resetExpressGraphSyncOnStartup = false;
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: false
+        });
+        expect(resetGraphDb).not.toHaveBeenCalled();
     });
 });
