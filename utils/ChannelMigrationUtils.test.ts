@@ -78,10 +78,15 @@ jest.mock('../stores/ChannelBackupStore', () => ({
 }));
 const mockLoginRequired = jest.fn().mockReturnValue(false);
 const mockInvalidateConnection = jest.fn();
+const mockSetExpressGraphSyncStatus = jest.fn();
 jest.mock('../stores/Stores', () => ({
     settingsStore: {
         loginRequired: () => mockLoginRequired(),
         invalidateConnection: () => mockInvalidateConnection()
+    },
+    syncStore: {
+        setExpressGraphSyncStatus: (syncing: boolean) =>
+            mockSetExpressGraphSyncStatus(syncing)
     }
 }));
 jest.mock('../storage', () => ({
@@ -877,6 +882,9 @@ describe('ChannelMigrationUtils', () => {
             mockInvalidateConnection.mockImplementation(() => {
                 steps.push('cancel connect');
             });
+            mockSetExpressGraphSyncStatus.mockImplementation((syncing) => {
+                steps.push(`graph sync ${syncing}`);
+            });
             (sleep as jest.Mock).mockImplementation(async (ms: number) => {
                 steps.push(`wait ${ms}`);
             });
@@ -891,6 +899,7 @@ describe('ChannelMigrationUtils', () => {
         afterEach(() => {
             jest.restoreAllMocks();
             mockInvalidateConnection.mockReset();
+            mockSetExpressGraphSyncStatus.mockReset();
             (sleep as jest.Mock).mockReset().mockResolvedValue(undefined);
         });
 
@@ -916,6 +925,7 @@ describe('ChannelMigrationUtils', () => {
             expect(steps).toEqual([
                 'stop',
                 'cancel connect',
+                'graph sync false',
                 'wait 5000',
                 'stop',
                 'zip'

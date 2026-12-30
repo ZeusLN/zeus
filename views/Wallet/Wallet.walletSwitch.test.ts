@@ -1855,33 +1855,55 @@ describe('connect timeout', () => {
     beforeEach(() => jest.useFakeTimers());
     afterEach(() => jest.useRealTimers());
 
-    const startNeverEnds = async () => {
+    const startNeverEnds = async (ms: number) => {
         const ctx = setup(2);
         ctx.lnd.startLnd.mockReturnValue(new Promise(() => {}));
         ctx.runner.run(ctx.refresh);
-        await jest.advanceTimersByTimeAsync(59999);
+        await jest.advanceTimersByTimeAsync(ms);
         expect(ctx.lnd.startLnd).toHaveBeenCalledTimes(1);
-        expect(ctx.settings.connectTimedOut).toBe(false);
         return ctx;
     };
 
-    it('is set after a minute, until the next connect', async () => {
-        const { settings } = await startNeverEnds();
+    it('is set after a minute', async () => {
+        const { settings } = await startNeverEnds(59999);
+        expect(settings.connectTimedOut).toBe(false);
 
         await jest.advanceTimersByTimeAsync(1);
         expect(settings.connecting).toBe(true);
         expect(settings.connectTimedOut).toBe(true);
-
-        settings.setConnectingStatus(true);
-        expect(settings.connectTimedOut).toBe(false);
     });
 
-    it('is not set for the wallet selected meanwhile', async () => {
-        const { settings } = await startNeverEnds();
+    // The connect of the new wallet waits for the one that never ends
+    it.each([
+        ['before', 30000],
+        ['after', 60000]
+    ])('is set when the wallet is switched %s that', async (_, ms) => {
+        const { settings, runner, refresh, lnd } = await startNeverEnds(ms);
 
         select(settings, 1);
-        await jest.advanceTimersByTimeAsync(1);
+        runner.run(refresh);
+        select(settings, 2);
+        runner.run(refresh);
+        await jest.advanceTimersByTimeAsync(60000 - ms);
+
+        expect(lnd.startLnd).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(true);
+        expect(settings.connectTimedOut).toBe(true);
+    });
+
+    it.each([
+        ['before', 30000],
+        ['after', 60000]
+    ])('starts again with a retry %s that', async (_, ms) => {
+        const { settings, view, lnd } = await startNeverEnds(ms);
+
+        view.retryConnection();
+        await jest.advanceTimersByTimeAsync(59999);
+        expect(lnd.startLnd).toHaveBeenCalledTimes(2);
         expect(settings.connectTimedOut).toBe(false);
+
+        await jest.advanceTimersByTimeAsync(1);
+        expect(settings.connectTimedOut).toBe(true);
     });
 
     it('is not set when the connect ended in time', async () => {

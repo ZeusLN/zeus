@@ -25,7 +25,7 @@ import {
 } from './ChannelExportStagingUtils';
 
 import { BACKUPS_HOST } from '../stores/ChannelBackupStore';
-import { settingsStore } from '../stores/Stores';
+import { settingsStore, syncStore } from '../stores/Stores';
 
 import Storage from '../storage';
 
@@ -159,6 +159,8 @@ const stopLndSafely = async (): Promise<void> => {
         // The wallet can still be connecting, or waiting to retry. Cancel
         // that, or it starts lnd again while its files are being read
         settingsStore.invalidateConnection();
+        // The graph sync before a start writes to the same files
+        syncStore.setExpressGraphSyncStatus(false);
         await sleep(5000);
         // Stop a start that was already on its way to lnd
         await stopLnd();

@@ -221,6 +221,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
     private backPressSubscription: NativeEventSubscription;
     private linkingSubscription: EmitterSubscription | undefined;
     private startupTimeoutId?: ReturnType<typeof setTimeout>;
+    private connectTimeoutId?: ReturnType<typeof setTimeout>;
     private refreshRunner: WalletRefreshRunner;
     // Set once this instance replaces itself with the startup wallet
     // selection screen; late focus/AppState triggers must not connect to
@@ -658,11 +659,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         const { connecting } = SettingsStore;
         // An embedded lnd that exits during startup can leave a call without
         // an answer, and this run then never ends
-        const connectTimeoutId = connecting
-            ? setTimeout(() => {
-                  if (isCurrent()) SettingsStore.connectTimedOut = true;
-              }, 60000) // 60 seconds
-            : undefined;
+        let connectTimeoutId: ReturnType<typeof setTimeout> | undefined;
+        if (connecting) {
+            clearTimeout(this.connectTimeoutId);
+            SettingsStore.connectTimedOut = false;
+            connectTimeoutId = setTimeout(() => {
+                SettingsStore.connectTimedOut = true;
+            }, 60000); // 60 seconds
+            this.connectTimeoutId = connectTimeoutId;
+        }
         try {
             await this.fetchDataCore(transientRetryCount, isCurrent);
         } catch (error) {
