@@ -112,4 +112,74 @@ describe('ShareButton', () => {
         });
         expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
     });
+
+    it('shares text directly when hideShareQR becomes true during onPress', async () => {
+        const onShareComplete = jest.fn();
+        let onPressCalls = 0;
+
+        const Harness = () => {
+            const [hideShareQR, setHideShareQR] = React.useState(false);
+            const handlePress = () =>
+                new Promise<void>((resolve) => {
+                    onPressCalls += 1;
+                    setHideShareQR(true);
+                    setTimeout(resolve, 0);
+                });
+            return (
+                <ShareButton
+                    value="02000000oversizedRawTxHex"
+                    qrRef={null}
+                    onPress={handlePress}
+                    onShareComplete={onShareComplete}
+                    hideShareQR={hideShareQR}
+                    iconOnly
+                />
+            );
+        };
+
+        await render(<Harness />);
+        await fireEvent.press(screen.getByText('share'));
+
+        expect(onPressCalls).toBe(1);
+        expect(mockToggleShareModal).not.toHaveBeenCalled();
+        expect(mockShareOpen).toHaveBeenCalledWith({
+            message: '02000000oversizedRawTxHex'
+        });
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('opens ShareModal without QR when hideShareQR becomes true during onPress with gift link', async () => {
+        const onShareGiftLink = jest.fn();
+        let onPressCalls = 0;
+
+        const Harness = () => {
+            const [hideShareQR, setHideShareQR] = React.useState(false);
+            const handlePress = () =>
+                new Promise<void>((resolve) => {
+                    onPressCalls += 1;
+                    setHideShareQR(true);
+                    setTimeout(resolve, 0);
+                });
+            return (
+                <ShareButton
+                    value="cashu:oversizedToken"
+                    qrRef={null}
+                    onPress={handlePress}
+                    onShareGiftLink={onShareGiftLink}
+                    hideShareQR={hideShareQR}
+                    iconOnly
+                />
+            );
+        };
+
+        await render(<Harness />);
+        await fireEvent.press(screen.getByText('share'));
+
+        expect(onPressCalls).toBe(1);
+        expect(mockToggleShareModal).toHaveBeenCalledWith({
+            onShareText: expect.any(Function),
+            onShareGiftLink
+        });
+        expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
+    });
 });

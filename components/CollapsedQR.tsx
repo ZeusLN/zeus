@@ -183,7 +183,7 @@ export default class CollapsedQR extends React.Component<
     handleQRError = () => {
         setTimeout(() => {
             if (!this.unmounted && !this.state.qrError) {
-                this.setState({ qrError: true });
+                this.setState({ qrError: true, tempQRRef: null });
             }
         }, 0);
     };
@@ -507,7 +507,7 @@ export default class CollapsedQR extends React.Component<
                             this.setState({ tempQRRef: null })
                         }
                         onShareGiftLink={onShareGiftLink}
-                        hideShareQR={hideShareQR || qrError}
+                        hideShareQR={hideShareQR || qrError || !value}
                     />
                     {supportsNFC && (
                         <NFCButton

@@ -33,7 +33,10 @@ interface ShareButtonProps {
 
 export default class ShareButton extends React.Component<ShareButtonProps> {
     handlePress = async () => {
-        const { onPress, onShareGiftLink, hideShareQR } = this.props;
+        if (!this.props.hideShareQR) {
+            await this.props.onPress();
+        }
+        const { onShareGiftLink, hideShareQR } = this.props;
         if (hideShareQR) {
             if (onShareGiftLink) {
                 modalStore.toggleShareModal({
@@ -45,7 +48,6 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
             }
             return;
         }
-        await onPress();
         modalStore.toggleShareModal({
             onShareQR: this.shareQR,
             onShareText: this.shareText,

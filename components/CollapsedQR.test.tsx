@@ -119,4 +119,20 @@ describe('CollapsedQR displayValue', () => {
         // rendered once in ValueText and once in the mocked QRCode
         expect(screen.queryAllByText('bc1qaddress')).toHaveLength(2);
     });
+
+    it('hides Share QR when value is empty', async () => {
+        await render(
+            <CollapsedQR
+                value=""
+                displayValue="cHNidP8BANewPsbt"
+                copyValue="cHNidP8BANewPsbt"
+                expanded
+            />
+        );
+        const shareButton = screen.container.queryAll(
+            (n: any) => n.type === 'ShareButton'
+        )[0];
+        expect(shareButton.props.hideShareQR).toBe(true);
+        expect(shareButton.props.value).toBe('cHNidP8BANewPsbt');
+    });
 });
