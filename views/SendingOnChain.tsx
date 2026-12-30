@@ -190,10 +190,7 @@ export default class SendingOnChain extends React.Component<
                                                 ),
                                                 marginTop: 8,
                                                 paddingHorizontal: 20,
-                                                fontSize:
-                                                    windowSize.width *
-                                                    windowSize.scale *
-                                                    0.014,
+                                                fontSize: 14,
                                                 textAlign: 'center'
                                             }}
                                         >
