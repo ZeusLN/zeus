@@ -1885,6 +1885,8 @@ export default class SettingsStore {
     @observable public loggedIn = false;
     @observable public triggerSettingsRefresh: boolean = false;
     @observable public connecting = true;
+    // The current connect has run for a minute and may never end
+    @observable public connectTimedOut = false;
     // false until getSettings completes a load (a fresh install with nothing
     // stored counts). Until then settings holds the in-memory defaults, so
     // readers of privacy settings such as clipboard must not trust it.
@@ -3153,6 +3155,7 @@ export default class SettingsStore {
             this.error = false;
             this.errorMsg = '';
             this.lndFolderMissing = false;
+            this.connectTimedOut = false;
             BackendUtils.clearCachedCalls();
             // remove fetchLock on reconnect
             this.fetchLock = false;

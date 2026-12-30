@@ -198,11 +198,13 @@ export default class Tools extends React.Component<ToolsProps, ToolsState> {
 
         // If the node is up, trust its channel list; if it won't start,
         // fall back to channel data found on disk so migration remains
-        // reachable before disaster recovery
+        // reachable before disaster recovery. A node that is still starting
+        // has that data too, so wait until the start fails or times out
         const nodeConnected = !!NodeInfoStore.nodeInfo.identity_pubkey;
         const canExportChannels = nodeConnected
             ? hasChannels
-            : this.state.graphDataOnDisk;
+            : (!SettingsStore.connecting || SettingsStore.connectTimedOut) &&
+              this.state.graphDataOnDisk;
 
         const selectedNode: any =
             (settings &&

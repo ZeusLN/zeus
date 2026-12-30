@@ -656,6 +656,13 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         // setConnectingStatus(false), which would end the newer connect.
         const isCurrent = SettingsStore.getConnectionGuard();
         const { connecting } = SettingsStore;
+        // An embedded lnd that exits during startup can leave a call without
+        // an answer, and this run then never ends
+        const connectTimeoutId = connecting
+            ? setTimeout(() => {
+                  if (isCurrent()) SettingsStore.connectTimedOut = true;
+              }, 60000) // 60 seconds
+            : undefined;
         try {
             await this.fetchDataCore(transientRetryCount, isCurrent);
         } catch (error) {
@@ -671,6 +678,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             // the next full reconnect. The store ignores the release if this
             // invocation no longer owns the lock.
             SettingsStore.releaseFetchLock(seq);
+            clearTimeout(connectTimeoutId);
             // An embedded LND phase only describes this connect; clear it on
             // every exit (an error or early return included), unless a newer
             // connect owns it now

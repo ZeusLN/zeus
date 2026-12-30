@@ -108,6 +108,7 @@ function setup(
         },
         implementation: nodes[selectedNode].implementation,
         connecting: true,
+        connectTimedOut: false,
         fetchLock: false,
         fetchLockSeq: 0,
         connectionSeq: 0,
@@ -1848,6 +1849,51 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
 // The loading screen shows the embedded LND phase; it must not outlive the
 // connect that reported it
+// #6153: a node that cannot start can leave the connect waiting forever, and
+// the channel export must come back then
+describe('connect timeout', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const startNeverEnds = async () => {
+        const ctx = setup(2);
+        ctx.lnd.startLnd.mockReturnValue(new Promise(() => {}));
+        ctx.runner.run(ctx.refresh);
+        await jest.advanceTimersByTimeAsync(59999);
+        expect(ctx.lnd.startLnd).toHaveBeenCalledTimes(1);
+        expect(ctx.settings.connectTimedOut).toBe(false);
+        return ctx;
+    };
+
+    it('is set after a minute, until the next connect', async () => {
+        const { settings } = await startNeverEnds();
+
+        await jest.advanceTimersByTimeAsync(1);
+        expect(settings.connecting).toBe(true);
+        expect(settings.connectTimedOut).toBe(true);
+
+        settings.setConnectingStatus(true);
+        expect(settings.connectTimedOut).toBe(false);
+    });
+
+    it('is not set for the wallet selected meanwhile', async () => {
+        const { settings } = await startNeverEnds();
+
+        select(settings, 1);
+        await jest.advanceTimersByTimeAsync(1);
+        expect(settings.connectTimedOut).toBe(false);
+    });
+
+    it('is not set when the connect ended in time', async () => {
+        const { settings, runner, refresh } = setup(1);
+        await runner.run(refresh);
+        expect(settings.connecting).toBe(false);
+
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(settings.connectTimedOut).toBe(false);
+    });
+});
+
 describe('embedded LND connect phase', () => {
     const run = async (startLnd: (args: any) => Promise<void>) => {
         const ctx = setup(2);

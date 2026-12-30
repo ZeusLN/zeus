@@ -75,6 +75,7 @@ jest.mock('../../assets/images/SVG/QR.svg', () => 'QR');
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import Storage from '../../storage';
+import { graphDataExists } from '../../utils/ChannelMigrationUtils';
 import Seed from './Seed';
 
 const removeItem = Storage.removeItem as jest.Mock;
@@ -293,5 +294,72 @@ describe('Seed rescue key deletion', () => {
             removeItem.mock.calls.filter(([k]) => k === 'swaps-rescue-key')
         ).toHaveLength(1);
         expect(navigation.popTo).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe('Seed channel export', () => {
+    // An existing wallet always has graph data on disk
+    it.each([
+        [
+            'is hidden while the node starts',
+            { connecting: true },
+            {},
+            [],
+            false
+        ],
+        [
+            'is offered when the node did not start',
+            { connecting: false },
+            {},
+            [],
+            true
+        ],
+        [
+            'is offered when the start timed out',
+            { connecting: true, connectTimedOut: true },
+            {},
+            [],
+            true
+        ],
+        [
+            'is offered once the node has channels, before the connect ends',
+            { connecting: true },
+            { identity_pubkey: '02ab' },
+            [{}],
+            true
+        ]
+    ])('%s', async (_, connection, nodeInfo, channels, offered) => {
+        (graphDataExists as jest.Mock).mockResolvedValueOnce(true);
+
+        await render(
+            <Seed
+                navigation={{} as any}
+                SettingsStore={
+                    {
+                        getSettings: jest.fn(),
+                        implementation: 'embedded-lnd',
+                        seedPhrase: RESCUE_KEY,
+                        ...connection
+                    } as any
+                }
+                NodeInfoStore={{ nodeInfo } as any}
+                SyncStore={{ isSyncing: false } as any}
+                ChannelsStore={
+                    {
+                        channels,
+                        pendingChannels: [],
+                        closedChannels: []
+                    } as any
+                }
+                route={{ params: { skipWarning: true } } as any}
+            />
+        );
+
+        expect(
+            screen.getByText('views.Settings.Seed.backupComplete')
+        ).toBeTruthy();
+        expect(
+            screen.queryAllByText('views.Tools.migration.export')
+        ).toHaveLength(offered ? 1 : 0);
     });
 });
