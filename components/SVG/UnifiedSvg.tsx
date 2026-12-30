@@ -2,10 +2,15 @@ import React from 'react';
 import { Svg, Circle, Path } from 'react-native-svg';
 import { themeColor } from '../../utils/ThemeUtils';
 
-export default function UnifiedSvg({ circle = true, selected = false }) {
+export default function UnifiedSvg({
+    width = 50,
+    height = 50,
+    circle = true,
+    selected = false
+}) {
     const svgProps = {
-        width: '50',
-        height: '50',
+        width: `${width}`,
+        height: `${height}`,
         viewBox: circle ? '0 0 50 50' : '5 5 40 40',
         fill: 'none',
         xmlns: 'http://www.w3.org/2000/svg'

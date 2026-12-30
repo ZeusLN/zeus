@@ -86,6 +86,7 @@ import { localeString } from '../utils/LocaleUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { toWalletrpcAddressTypeName } from '../utils/LndUtils';
 import { isNfcWithdraw, scanNfcTag } from '../utils/NFCUtils';
+import { isGlassEffectEnabled } from '../utils/LiquidGlassUtils';
 import { themeColor } from '../utils/ThemeUtils';
 import { numberWithCommas, roundUpToWholeSats } from '../utils/UnitsUtils';
 import { buildOnChainUri, buildUnifiedUri } from '../utils/Bip21Utils';
@@ -1305,20 +1306,36 @@ export default class Receive extends React.Component<
             });
         }
 
+        const glass = isGlassEffectEnabled();
+        const tabIconSize = glass ? 32 : 50;
+        const tabLabelStyle = (selected: boolean) => ({
+            color: selected ? themeColor('background') : themeColor('text'),
+            fontFamily: 'Roboto-Regular',
+            ...(glass && {
+                fontSize: 11,
+                paddingHorizontal: 6,
+                textAlign: 'center' as const
+            })
+        });
+        const tabLabelProps = glass
+            ? {
+                  numberOfLines: 1,
+                  adjustsFontSizeToFit: true,
+                  minimumFontScale: 0.75
+              }
+            : undefined;
+
         const unifiedButton = () => (
             <React.Fragment>
                 <UnifiedSvg
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 0 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 0
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 0)}
                 >
                     {localeString('general.unified')}
                 </Text>
@@ -1328,19 +1345,14 @@ export default class Receive extends React.Component<
         const lightningButton = () => (
             <React.Fragment>
                 <LightningSvg
-                    width={50}
-                    height={50}
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 1 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 1
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 1)}
                 >
                     {localeString('general.lightning')}
                 </Text>
@@ -1350,19 +1362,14 @@ export default class Receive extends React.Component<
         const onChainButton = () => (
             <React.Fragment>
                 <OnChainSvg
-                    width={50}
-                    height={50}
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 2 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 2
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 2)}
                 >
                     {localeString('general.onchain')}
                 </Text>
@@ -1372,17 +1379,14 @@ export default class Receive extends React.Component<
         const lightningAddressButton = () => (
             <React.Fragment>
                 <AddressSvg
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 3 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 3
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 3)}
                 >
                     {localeString('general.lightningAddressCondensed')}
                 </Text>
@@ -3265,7 +3269,8 @@ export default class Receive extends React.Component<
                                             themeColor('secondary'),
                                         borderRadius: 12,
                                         borderWidth: 0,
-                                        height: 80
+                                        height: glass ? 64 : 80,
+                                        ...(glass && { marginHorizontal: 21 })
                                     }}
                                     innerBorderStyle={{
                                         color: themeColor('secondary')

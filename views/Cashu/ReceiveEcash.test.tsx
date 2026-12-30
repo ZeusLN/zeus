@@ -29,6 +29,9 @@ jest.mock('../../utils/LocaleUtils', () => ({
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: () => '#000000'
 }));
+jest.mock('../../utils/LiquidGlassUtils', () => ({
+    isGlassEffectEnabled: () => false
+}));
 jest.mock('../../components/AmountInput', () => ({
     __esModule: true,
     default: 'AmountInput',

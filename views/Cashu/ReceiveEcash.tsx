@@ -66,6 +66,7 @@ import {
     getSuccessWordmarkTopSpacing
 } from '../../utils/PaymentSuccessLayoutUtils';
 import { isNfcWithdraw, scanNfcTag } from '../../utils/NFCUtils';
+import { isGlassEffectEnabled } from '../../utils/LiquidGlassUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import { getAmountFromSats } from '../../utils/AmountUtils';
 
@@ -606,22 +607,36 @@ export default class ReceiveEcash extends React.Component<
             />
         );
 
+        const glass = isGlassEffectEnabled();
+        const tabIconSize = glass ? 32 : 50;
+        const tabLabelStyle = (selected: boolean) => ({
+            color: selected ? themeColor('background') : themeColor('text'),
+            fontFamily: 'Roboto-Regular',
+            ...(glass && {
+                fontSize: 11,
+                paddingHorizontal: 6,
+                textAlign: 'center' as const
+            })
+        });
+        const tabLabelProps = glass
+            ? {
+                  numberOfLines: 1,
+                  adjustsFontSizeToFit: true,
+                  minimumFontScale: 0.75
+              }
+            : undefined;
+
         const lightningButton = () => (
             <React.Fragment>
                 <LightningSvg
-                    width={50}
-                    height={50}
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 0 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 0
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 0)}
                 >
                     {localeString('general.lightningInvoice')}
                 </Text>
@@ -631,17 +646,14 @@ export default class ReceiveEcash extends React.Component<
         const cashuLightningAddressButton = () => (
             <React.Fragment>
                 <AddressSvg
+                    width={tabIconSize}
+                    height={tabIconSize}
                     circle={false}
                     selected={selectedIndex === 1 ? true : false}
                 />
                 <Text
-                    style={{
-                        color:
-                            selectedIndex === 1
-                                ? themeColor('background')
-                                : themeColor('text'),
-                        fontFamily: 'Roboto-Regular'
-                    }}
+                    {...tabLabelProps}
+                    style={tabLabelStyle(selectedIndex === 1)}
                 >
                     {localeString('general.lightningAddressCondensed')}
                 </Text>
@@ -1185,7 +1197,8 @@ export default class ReceiveEcash extends React.Component<
                                     backgroundColor: themeColor('secondary'),
                                     borderRadius: 12,
                                     borderWidth: 0,
-                                    height: 80
+                                    height: glass ? 64 : 80,
+                                    ...(glass && { marginHorizontal: 21 })
                                 }}
                                 innerBorderStyle={{
                                     color: themeColor('secondary')

@@ -37,6 +37,9 @@ jest.mock('../utils/LocaleUtils', () => ({
 jest.mock('../utils/ThemeUtils', () => ({
     themeColor: () => '#000000'
 }));
+jest.mock('../utils/LiquidGlassUtils', () => ({
+    isGlassEffectEnabled: () => false
+}));
 jest.mock('../utils/LndUtils', () => ({
     toWalletrpcAddressTypeName: jest.fn()
 }));
