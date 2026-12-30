@@ -414,8 +414,8 @@ export default class ActivityStore {
             }
         };
 
-        const swaps = this.swapStore?.swaps || [];
         const lspOrders = await this.getLSPOrders();
+        const swaps = this.swapStore?.swaps || [];
         const splices = (this.spliceStore?.splices || []).map(
             (splice) => new Splice(splice)
         );
@@ -458,10 +458,10 @@ export default class ActivityStore {
             }
         };
 
+        const local = await this.getLocalActivityItems();
         const payments = this.activityPayments ?? this.paymentsStore.payments;
         const transactions = this.transactionsStore.transactions;
         const invoices = this.activityInvoices ?? this.invoicesStore.invoices;
-        const local = await this.getLocalActivityItems();
 
         append(payments);
         append(invoices);

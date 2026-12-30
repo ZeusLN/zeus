@@ -683,6 +683,62 @@ describe('ActivityStore scoped LND fetches', () => {
 
         expect(store.activity).toEqual([laterInvoice]);
     });
+
+    it('keeps a newer updateInvoices snapshot when LSP order storage settles later', async () => {
+        const initialInvoice = activityItem(4);
+        const newerInvoice = activityItem(5);
+        const lspOrdersRead = deferred(null);
+        const fetchInvoices = jest
+            .fn()
+            .mockResolvedValueOnce({ invoices: [initialInvoice], count: 1 })
+            .mockResolvedValueOnce({ invoices: [newerInvoice], count: 1 });
+        (Storage.getItem as jest.Mock).mockImplementationOnce(() =>
+            lspOrdersRead.fn()
+        );
+        try {
+            const store = new ActivityStore(
+                { implementation: 'lnd', settings: {} } as any,
+                {
+                    payments: [],
+                    getPayments: jest.fn(),
+                    fetchPayments: jest.fn().mockResolvedValue([])
+                } as any,
+                {
+                    invoices: [],
+                    getInvoices: jest.fn(),
+                    fetchInvoices
+                } as any,
+                { transactions: [] } as any,
+                { checkPendingItems: jest.fn() } as any,
+                { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+                { splices: [] } as any,
+                { nodeInfo: { version: '0.20.0-beta' } } as any
+            );
+            const scopedFilters = {
+                ...DEFAULT_FILTERS,
+                endDate: new Date(2024, 4, 12)
+            };
+            store.filters = scopedFilters;
+
+            const pending = store.getActivityAndFilter(
+                undefined,
+                scopedFilters
+            );
+            await flushPromises();
+            expect(lspOrdersRead.fn).toHaveBeenCalledTimes(1);
+
+            await store.updateInvoices(undefined);
+            expect(store.activity).toEqual([newerInvoice]);
+
+            lspOrdersRead.resolve();
+            await pending;
+
+            expect(store.activity).toEqual([newerInvoice]);
+        } finally {
+            (Storage.getItem as jest.Mock).mockReset();
+            (Storage.getItem as jest.Mock).mockResolvedValue(null);
+        }
+    });
 });
 
 describe('ActivityStore refreshActivity', () => {
