@@ -3911,6 +3911,7 @@ export default class WalletConfiguration extends React.Component<
                         {!saved &&
                             supportsCertVerification &&
                             certVerification &&
+                            !hasPinnedCerts &&
                             !enableTor && <CertInstallInstructions />}
 
                         {saved && !active && !newEntry && (
