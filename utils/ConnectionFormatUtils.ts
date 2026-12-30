@@ -1,3 +1,4 @@
+import { parseLNSocketConnectUrl } from './LNSocketUtils';
 import Base64Utils from './Base64Utils';
 import { Implementations } from '../stores/SettingsStore';
 
@@ -141,6 +142,11 @@ class ConnectionFormatUtils {
             implementation
         };
     };
+
+    // clncommando://<pubkey>@<host>:<port>?rune=<rune> (commando:// and
+    // lnsocket:// are accepted as aliases)
+    processLNSocketConnectUrl = (input: string) =>
+        parseLNSocketConnectUrl(input);
 
     // For showing a connection string on screen: keeps scheme, host and port
     // and masks the credentials, which the forms only show on request

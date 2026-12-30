@@ -137,7 +137,8 @@ export const mayHaveBeenSent = (
         // proxy's 502/503/504, Cloudflare's 520) or no response at all may
         // have come after the node acted.
         default: {
-            const cln = implementation === 'cln-rest';
+            const cln =
+                implementation === 'cln-rest' || implementation === 'lnsocket';
             // gRPC codes are lnd's; a Core Lightning body's code is a
             // JSON-RPC code even where it falls in the gRPC range
             if (!cln && isNodeResponse(error)) {
@@ -164,7 +165,7 @@ export const isNodeAnswer = (error: any, implementation?: string): boolean => {
     // nitro-tor's own failure: doTorRequest throws the node's (or a
     // proxy's) HTTP answer as a plain Error
     if (error?.name === 'TorError') return false;
-    if (implementation === 'cln-rest') {
+    if (implementation === 'cln-rest' || implementation === 'lnsocket') {
         // clnrest answers a command's own error with a 500 and a JSON-RPC
         // code; a proxy's 5xx has no code
         if (httpStatusOf(error) === 500 && hasJsonRpcCode(error)) return true;

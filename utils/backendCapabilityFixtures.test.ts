@@ -1,3 +1,4 @@
+import LNSocket from '../backends/LNSocket';
 // BACKEND_CAPABILITIES is test data that stands for what each backend
 // reports. This keeps it in step with the backends: a capability a backend
 // changes, or a fixture that drifts, fails here instead of letting the
@@ -59,6 +60,7 @@ const BACKENDS: [string, () => any][] = [
     ['lnd', () => new LND()],
     ['embedded-lnd', () => new EmbeddedLND()],
     ['cln-rest', () => new CLNRest()],
+    ['lnsocket', () => new LNSocket()],
     ['ldk-node', () => new LdkNode()],
     ['lndhub', () => new LndHub()],
     ['nostr-wallet-connect', () => new NostrWalletConnect()]

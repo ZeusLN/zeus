@@ -25,6 +25,13 @@ export const BACKEND_CAPABILITIES: Record<string, BackendCapabilities> = {
         supportsLSPS1rest: true,
         supportsOnchainSends: false
     },
+    lnsocket: {
+        supportsOnchainSends: true,
+        supportsOnchainReceiving: true,
+        supportsKeysend: true,
+        supportsCircularRebalancing: true,
+        supportsLSPS1rest: true
+    },
     'cln-rest': {
         supportsOnchainSends: true,
         supportsOnchainReceiving: true,

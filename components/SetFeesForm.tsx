@@ -148,7 +148,8 @@ export default class SetFeesForm extends React.Component<
                 >
                     {localeString('components.SetFeesForm.outboundFeeRate', {
                         unit:
-                            implementation === 'cln-rest'
+                            implementation === 'cln-rest' ||
+                            implementation === 'lnsocket'
                                 ? localeString(
                                       'components.SetFeesForm.ppmMilliMsat'
                                   )
@@ -158,7 +159,11 @@ export default class SetFeesForm extends React.Component<
                 <TextInput
                     keyboardType="numeric"
                     placeholder={
-                        feeRate || implementation === 'cln-rest' ? '1' : '0.001'
+                        feeRate ||
+                        implementation === 'cln-rest' ||
+                        implementation === 'lnsocket'
+                            ? '1'
+                            : '0.001'
                     }
                     value={newFeeRate}
                     onChangeText={(text: string) =>

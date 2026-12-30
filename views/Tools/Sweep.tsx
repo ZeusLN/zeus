@@ -108,7 +108,7 @@ export default class Sweep extends React.Component<SweepProps, SweepState> {
 
         let request: TransactionRequest;
         request =
-            implementation === 'cln-rest'
+            implementation === 'cln-rest' || implementation === 'lnsocket'
                 ? {
                       addr: destination,
                       sat_per_vbyte: fee,

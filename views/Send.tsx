@@ -1293,7 +1293,9 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                                     newValue,
                                                                 amount:
                                                                     implementation ===
-                                                                    'cln-rest'
+                                                                        'cln-rest' ||
+                                                                    implementation ===
+                                                                        'lnsocket'
                                                                         ? 'all'
                                                                         : '',
                                                                 satAmount:
@@ -1610,34 +1612,35 @@ export default class Send extends React.Component<SendProps, SendState> {
                                     fiatError={fiatError}
                                 />
 
-                                {implementation !== 'cln-rest' && (
-                                    <>
-                                        <Text
-                                            style={{
-                                                ...styles.text,
-                                                marginTop: 10,
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }}
-                                        >
-                                            {`${localeString(
-                                                'views.Send.message'
-                                            )} (${localeString(
-                                                'general.optional'
-                                            )})`}
-                                        </Text>
-                                        <TextInput
-                                            keyboardType="default"
-                                            value={message}
-                                            onChangeText={(text: string) =>
-                                                this.setState({
-                                                    message: text
-                                                })
-                                            }
-                                        />
-                                    </>
-                                )}
+                                {implementation !== 'cln-rest' &&
+                                    implementation !== 'lnsocket' && (
+                                        <>
+                                            <Text
+                                                style={{
+                                                    ...styles.text,
+                                                    marginTop: 10,
+                                                    color: themeColor(
+                                                        'secondaryText'
+                                                    )
+                                                }}
+                                            >
+                                                {`${localeString(
+                                                    'views.Send.message'
+                                                )} (${localeString(
+                                                    'general.optional'
+                                                )})`}
+                                            </Text>
+                                            <TextInput
+                                                keyboardType="default"
+                                                value={message}
+                                                onChangeText={(text: string) =>
+                                                    this.setState({
+                                                        message: text
+                                                    })
+                                                }
+                                            />
+                                        </>
+                                    )}
 
                                 <FeeLimit
                                     satAmount={satAmount}

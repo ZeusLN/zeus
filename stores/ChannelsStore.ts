@@ -694,7 +694,10 @@ export default class ChannelsStore {
         await Promise.all(
             publicKeysOfToBeLoadedNodeInfos.map(
                 async (remotePubKey: string) => {
-                    if (this.settingsStore.implementation !== 'cln-rest') {
+                    if (
+                        this.settingsStore.implementation !== 'cln-rest' &&
+                        this.settingsStore.implementation !== 'lnsocket'
+                    ) {
                         const nodeInfo = await this.getNodeInfo(remotePubKey);
                         if (!nodeInfo) return;
                         this.nodes[remotePubKey] = nodeInfo;
@@ -990,7 +993,7 @@ export default class ChannelsStore {
         let urlParams: Array<any> = [];
         const implementation = this.settingsStore.implementation;
 
-        if (implementation === 'cln-rest') {
+        if (implementation === 'cln-rest' || implementation === 'lnsocket') {
             // Core Lightning
             urlParams = [channelId, forceClose];
         } else if (channelPoint) {

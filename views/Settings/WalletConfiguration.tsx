@@ -128,6 +128,8 @@ interface WalletConfigurationState {
     port: string; // lnd
     macaroonHex: string; // lnd
     rune: string; // CLN-rest
+    pubkey: string; // CLN Commando node id
+    lnsocketPrivateKey?: string;
     lndhubUrl: string; // lndhub
     username: string | undefined; // lndhub
     password: string | undefined; // lndhub
@@ -224,6 +226,7 @@ export default class WalletConfiguration extends React.Component<
         port: '',
         macaroonHex: '',
         rune: '',
+        pubkey: '',
         saved: false,
         index: null as number | null,
         active: false,
@@ -317,6 +320,7 @@ export default class WalletConfiguration extends React.Component<
         port: '',
         macaroonHex: '',
         rune: '',
+        pubkey: '',
         lndhubUrl: '',
         username: '',
         password: '',
@@ -399,6 +403,23 @@ export default class WalletConfiguration extends React.Component<
                 });
                 return;
             }
+        } else if (
+            suggestImport.includes('clncommando://') ||
+            suggestImport.includes('commando://') ||
+            suggestImport.includes('lnsocket://')
+        ) {
+            const { pubkey, host, port, rune, implementation } =
+                ConnectionFormatUtils.processLNSocketConnectUrl(suggestImport);
+            this.setState({
+                ...this.resetConnection(implementation),
+                pubkey,
+                host,
+                port,
+                portError: this.isInvalidPort(port),
+                rune,
+                suggestImport: '',
+                importError: ''
+            });
         } else if (
             suggestImport.includes('clnrest://') ||
             suggestImport.includes('clnrest+')
@@ -530,6 +551,8 @@ export default class WalletConfiguration extends React.Component<
                 port,
                 macaroonHex,
                 rune,
+                pubkey,
+                lnsocketPrivateKey,
                 implementation,
                 certVerification,
                 enableTor,
@@ -572,6 +595,8 @@ export default class WalletConfiguration extends React.Component<
                 portError: this.isInvalidPort(port),
                 macaroonHex,
                 rune,
+                pubkey: pubkey || '',
+                lnsocketPrivateKey,
                 implementation: implementation || 'lnd',
                 certVerification,
                 index,
@@ -694,6 +719,8 @@ export default class WalletConfiguration extends React.Component<
             existingAccount,
             macaroonHex,
             rune,
+            pubkey,
+            lnsocketPrivateKey,
             username,
             password,
             implementation,
@@ -745,6 +772,8 @@ export default class WalletConfiguration extends React.Component<
             existingAccount,
             macaroonHex,
             rune,
+            pubkey,
+            lnsocketPrivateKey,
             username,
             password,
             implementation,
@@ -945,6 +974,8 @@ export default class WalletConfiguration extends React.Component<
             existingAccount,
             macaroonHex,
             rune,
+            pubkey,
+            lnsocketPrivateKey,
             username,
             password,
             implementation,
@@ -965,6 +996,8 @@ export default class WalletConfiguration extends React.Component<
             existingAccount,
             macaroonHex,
             rune,
+            pubkey,
+            lnsocketPrivateKey,
             username,
             password,
             implementation,
@@ -1724,6 +1757,7 @@ export default class WalletConfiguration extends React.Component<
             lndhubUrl,
             macaroonHex,
             rune,
+            pubkey,
             username,
             password,
             saved,
@@ -2694,7 +2728,8 @@ export default class WalletConfiguration extends React.Component<
                                 </>
                             )}
                             {(implementation === 'lnd' ||
-                                implementation === 'cln-rest') && (
+                                implementation === 'cln-rest' ||
+                                implementation === 'lnsocket') && (
                                 <>
                                     <Text
                                         style={{
@@ -2847,7 +2882,8 @@ export default class WalletConfiguration extends React.Component<
                                         locked={loading}
                                     />
 
-                                    {implementation === 'cln-rest' ? (
+                                    {implementation === 'cln-rest' ||
+                                    implementation === 'lnsocket' ? (
                                         <>
                                             <Text
                                                 style={{
@@ -2946,6 +2982,36 @@ export default class WalletConfiguration extends React.Component<
                                                     }
                                                 />
                                             </View>
+                                            {implementation === 'lnsocket' && (
+                                                <>
+                                                    <Text
+                                                        style={{
+                                                            color: themeColor(
+                                                                'secondaryText'
+                                                            )
+                                                        }}
+                                                    >
+                                                        {localeString(
+                                                            'views.Settings.AddEditNode.nodeId'
+                                                        )}
+                                                    </Text>
+                                                    <TextInput
+                                                        placeholder={'02...'}
+                                                        autoCorrect={false}
+                                                        autoCapitalize="none"
+                                                        value={pubkey}
+                                                        onChangeText={(
+                                                            text: string
+                                                        ) => {
+                                                            this.setState({
+                                                                pubkey: text.trim(),
+                                                                saved: false
+                                                            });
+                                                        }}
+                                                        locked={loading}
+                                                    />
+                                                </>
+                                            )}
                                         </>
                                     ) : (
                                         <>
@@ -3789,6 +3855,8 @@ export default class WalletConfiguration extends React.Component<
                                                 !(host && macaroonHex)) ||
                                             (implementation === 'cln-rest' &&
                                                 !(host && rune)) ||
+                                            (implementation === 'lnsocket' &&
+                                                !(host && rune && pubkey)) ||
                                             (implementation ===
                                                 'lightning-node-connect' &&
                                                 (!pairingPhrase ||
