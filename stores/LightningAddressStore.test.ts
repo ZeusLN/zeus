@@ -639,6 +639,212 @@ describe('LightningAddressStore', () => {
                 );
             });
 
+            it('counts confirmed minted sats when callRedeemEndpoint fails after minting', async () => {
+                // Processed in reverse: q2 mints 5 sats and fails at the
+                // server endpoint; q1 mints 2 sats cleanly. Both credited the
+                // wallet, so the batch must report 2 of 2 and 7 sats while
+                // preserving the endpoint error on the failing quote.
+                const { store, checkInvoicePaid, callRedeemEndpoint } = setUp(
+                    payments(2000, 5000)
+                );
+                checkInvoicePaid.mockImplementation(async (quoteId: string) =>
+                    mintQuote(quoteId === 'q2' ? 5 : 2)
+                );
+                callRedeemEndpoint.mockImplementation(async (quoteId: any) => {
+                    if (quoteId === 'q2') throw new Error('endpoint down');
+                    return { success: true };
+                });
+
+                await store.redeemAllOpenPaymentsCashu();
+
+                expect(store.redeemAllTotal).toBe(2);
+                expect(store.redeemAllRedeemed).toBe(2);
+                expect(store.redeemAllAmountMsat).toBe(7000);
+
+                // Error feedback is still surfaced when the endpoint rejects
+                // after minting.
+                const single = setUp(payments(5000));
+                single.checkInvoicePaid.mockResolvedValue(mintQuote(5));
+                single.callRedeemEndpoint.mockRejectedValue(
+                    new Error('endpoint down')
+                );
+                await single.store.redeemAllOpenPaymentsCashu();
+                expect(single.store.redeemAllRedeemed).toBe(1);
+                expect(single.store.redeemAllAmountMsat).toBe(5000);
+                expect(single.store.error).toBe(true);
+                expect(single.store.error_msg).toContain(
+                    'stores.LightningAddressStore.Cashu.redeemErr'
+                );
+            });
+
+            it('counts confirmed minted sats when receiveTokenCDK fails after minting', async () => {
+                const {
+                    store,
+                    checkInvoicePaid,
+                    cashuStore,
+                    callRedeemEndpoint
+                } = setUp(payments(2000, 5000));
+                checkInvoicePaid.mockImplementation(async (quoteId: string) =>
+                    mintQuote(quoteId === 'q2' ? 5 : 2)
+                );
+                callRedeemEndpoint.mockImplementation(async (quoteId: any) =>
+                    quoteId === 'q2'
+                        ? { success: true, token: 'cashuBtoken' }
+                        : { success: true }
+                );
+                cashuStore.decodeTokenCDK.mockResolvedValue({ mint_url: MINT });
+                cashuStore.receiveTokenCDK.mockRejectedValue(
+                    new Error('token receive failed')
+                );
+
+                await store.redeemAllOpenPaymentsCashu();
+
+                expect(store.redeemAllTotal).toBe(2);
+                expect(store.redeemAllRedeemed).toBe(2);
+                expect(store.redeemAllAmountMsat).toBe(7000);
+
+                // Error feedback is still surfaced when token receipt fails
+                // after minting.
+                const single = setUp(payments(5000));
+                single.checkInvoicePaid.mockResolvedValue(mintQuote(5));
+                single.callRedeemEndpoint.mockResolvedValue({
+                    success: true,
+                    token: 'cashuBtoken'
+                });
+                single.cashuStore.decodeTokenCDK.mockResolvedValue({
+                    mint_url: MINT
+                });
+                single.cashuStore.receiveTokenCDK.mockRejectedValue(
+                    new Error('token receive failed')
+                );
+                await single.store.redeemAllOpenPaymentsCashu();
+                expect(single.store.redeemAllRedeemed).toBe(1);
+                expect(single.store.redeemAllAmountMsat).toBe(5000);
+                expect(single.store.error).toBe(true);
+                expect(single.store.error_msg).toContain(
+                    'stores.LightningAddressStore.Cashu.quotePaymentErr'
+                );
+            });
+
+            it('counts confirmed minted sats when an untrusted server token is rejected after minting', async () => {
+                const {
+                    store,
+                    checkInvoicePaid,
+                    cashuStore,
+                    callRedeemEndpoint
+                } = setUp(payments(2000, 5000));
+                checkInvoicePaid.mockImplementation(async (quoteId: string) =>
+                    mintQuote(quoteId === 'q2' ? 5 : 2)
+                );
+                callRedeemEndpoint.mockImplementation(async (quoteId: any) =>
+                    quoteId === 'q2'
+                        ? { success: true, token: 'cashuBuntrusted' }
+                        : { success: true }
+                );
+                cashuStore.decodeTokenCDK.mockResolvedValue({
+                    mint_url: UNTRUSTED_MINT
+                });
+
+                await store.redeemAllOpenPaymentsCashu();
+
+                expect(store.redeemAllTotal).toBe(2);
+                expect(store.redeemAllRedeemed).toBe(2);
+                expect(store.redeemAllAmountMsat).toBe(7000);
+                expect(store.error).toBe(true);
+                expect(store.error_msg).toBe(
+                    'stores.LightningAddressStore.Cashu.mintMismatch'
+                );
+            });
+
+            it('redeems newly added quotes from this.paid when a concurrent caller joins the batch', async () => {
+                const { store, checkInvoicePaid } = setUp([
+                    { quote_id: 'q2', mint_url: MINT, amount_msat: 2000 },
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 }
+                ]);
+                let finishQ1: (value: any) => void = () => {};
+                checkInvoicePaid.mockImplementation((quoteId: string) => {
+                    if (quoteId === 'q1') {
+                        return new Promise((resolve) => {
+                            finishQ1 = resolve;
+                        });
+                    }
+                    return Promise.resolve(mintQuote(Number(quoteId.slice(1))));
+                });
+
+                const first = store.redeemAllOpenPaymentsCashu(true);
+                expect(store.redeemAllTotal).toBe(2);
+
+                // Reconnect catch-up refreshes this.paid with a new quote q3
+                // and joins the active batch.
+                store.paid = [
+                    { quote_id: 'q3', mint_url: MINT, amount_msat: 3000 },
+                    { quote_id: 'q2', mint_url: MINT, amount_msat: 2000 },
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 }
+                ];
+                const joined = store.redeemAllOpenPaymentsCashu(true);
+
+                finishQ1(mintQuote(1));
+                await Promise.all([first, joined]);
+
+                expect(
+                    checkInvoicePaid.mock.calls.map((call) => call[0])
+                ).toEqual(['q1', 'q2', 'q3']);
+                expect(store.redeemAllTotal).toBe(3);
+                expect(store.redeemAllRedeemed).toBe(3);
+                expect(store.redeemAllAmountMsat).toBe(6000);
+                expect(store.showRedeemAllTotal).toBe(true);
+            });
+
+            it('deduplicates repeated quote ids in this.paid without skewing total or skipMintCheck', async () => {
+                const { store, checkInvoicePaid } = setUp([
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 },
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 }
+                ]);
+                checkInvoicePaid.mockResolvedValue(mintQuote(1));
+
+                await store.redeemAllOpenPaymentsCashu();
+
+                expect(checkInvoicePaid).toHaveBeenCalledTimes(1);
+                // skipMintCheck must be false since q1 is the only unique item
+                expect(checkInvoicePaid.mock.calls[0][3]).toBe(false);
+                expect(store.redeemAllTotal).toBe(1);
+                expect(store.redeemAllRedeemed).toBe(1);
+                expect(store.showRedeemAllTotal).toBe(false);
+            });
+
+            it('starts a fresh batch if a new quote arrives right as the previous batch finishes', async () => {
+                const { store, checkInvoicePaid } = setUp([
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 }
+                ]);
+                let finishQ1: (value: any) => void = () => {};
+                checkInvoicePaid.mockImplementation((quoteId: string) => {
+                    if (quoteId === 'q1') {
+                        return new Promise((resolve) => {
+                            finishQ1 = resolve;
+                        });
+                    }
+                    return Promise.resolve(mintQuote(2));
+                });
+
+                const first = store.redeemAllOpenPaymentsCashu(true);
+                // Schedule a caller immediately after the first batch settles
+                // to verify there is no microtask window where
+                // redeemAllInFlight is still set after the loop exits.
+                const followUp = first.then(() => {
+                    store.paid = [
+                        { quote_id: 'q2', mint_url: MINT, amount_msat: 2000 }
+                    ];
+                    return store.redeemAllOpenPaymentsCashu(true);
+                });
+
+                finishQ1(mintQuote(1));
+                await followUp;
+
+                expect(
+                    checkInvoicePaid.mock.calls.map((call) => call[0])
+                ).toEqual(['q1', 'q2']);
+            });
+
             it('keeps the total on screen for a while after a multi-payment batch', async () => {
                 const { store, checkInvoicePaid } = setUp(payments(1000, 2000));
                 checkInvoicePaid.mockImplementation(async (quoteId: string) =>
@@ -1376,6 +1582,64 @@ describe('subscribeUpdatesCashu', () => {
         expect(status).toHaveBeenCalledWith(true);
         expect(redeemCashu).toHaveBeenCalledTimes(1);
         expect(redeemCashu.mock.calls[0][0]).toBe('q9');
+    });
+
+    it('redeems a payment fetched by reconnect catch-up while a batch is already running', async () => {
+        const socket = new FakeSocket();
+        (io as jest.Mock).mockReturnValue(socket);
+
+        const store = newStore();
+        const q1 = {
+            quote_id: 'q1',
+            mint_url: 'https://mint.test',
+            amount_msat: 1000
+        };
+        const q2 = {
+            quote_id: 'q2',
+            mint_url: 'https://mint.test',
+            amount_msat: 2000
+        };
+        store.paid = [q1];
+
+        let finishQ1: (v: boolean) => void = () => {};
+        const redeemCashu = jest
+            .spyOn(store, 'redeemCashu')
+            .mockImplementation((quoteId: string) => {
+                if (quoteId === 'q1') {
+                    return new Promise<boolean>((resolve) => {
+                        finishQ1 = resolve;
+                    });
+                }
+                return Promise.resolve(true);
+            });
+        jest.spyOn(store, 'status').mockImplementation(async () => {
+            store.paid = [q2, q1];
+        });
+        jest.spyOn(store as any, 'getAuthData').mockResolvedValue({
+            verification: 'c',
+            signature: 's'
+        });
+
+        await (store as any).subscribeUpdatesCashu();
+        await socket.fire('connect');
+
+        const runningBatch = store.redeemAllOpenPaymentsCashu(true);
+        expect(redeemCashu).toHaveBeenCalledTimes(1);
+        expect(redeemCashu.mock.calls[0][0]).toBe('q1');
+
+        // Reconnect while q1 is still redeeming: catchUp refreshes this.paid
+        // to [q2, q1] and joins the running batch.
+        await socket.fire('connect');
+        await flushPromises();
+
+        finishQ1(true);
+        await runningBatch;
+        await flushPromises();
+
+        expect(redeemCashu.mock.calls.map((call) => call[0])).toEqual([
+            'q1',
+            'q2'
+        ]);
     });
 
     it('does not redeem when status returns no open payments', async () => {
