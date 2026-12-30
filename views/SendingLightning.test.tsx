@@ -109,6 +109,7 @@ const renderView = async (
     const navigation = {
         goBack: jest.fn(),
         popTo: jest.fn(),
+        isFocused: jest.fn(() => true),
         addListener: jest.fn(() => jest.fn())
     };
     await render(
@@ -287,6 +288,16 @@ describe('SendingLightning hardware back', () => {
         expect(onBack()).toBe(false);
 
         expect(navigation.popTo).not.toHaveBeenCalled();
+    });
+
+    it('defers hardware back when another screen is focused above SendingLightning', async () => {
+        const navigation = await renderView({ status: 'IN_FLIGHT' });
+        navigation.isFocused.mockReturnValue(false);
+
+        expect(onBack()).toBe(false);
+
+        expect(navigation.popTo).not.toHaveBeenCalled();
+        expect(navigation.goBack).not.toHaveBeenCalled();
     });
 });
 
@@ -1423,6 +1434,7 @@ describe('SendingLightning troubleshooting and routing hints', () => {
             goBack: jest.fn(),
             popTo: jest.fn(),
             navigate: jest.fn(),
+            isFocused: jest.fn(() => true),
             addListener: jest.fn(() => jest.fn())
         };
         await render(

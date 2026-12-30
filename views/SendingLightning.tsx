@@ -380,6 +380,7 @@ export default class SendingLightning extends React.Component<
 
     private handleBackPress(): boolean {
         const { TransactionsStore, navigation } = this.props;
+        if (!navigation.isFocused()) return false;
         if (this.offersPendingExit(TransactionsStore)) {
             navigation.popTo('Wallet');
             return true;
