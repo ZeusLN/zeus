@@ -90,7 +90,14 @@ const OTHER_URL = 'https://mempool.space/api/v1/prices';
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
 const newSettingsStore = (fields: any = {}) =>
-    observable({ enableTor: false, host: '', url: '', ...fields });
+    observable({
+        implementation: 'lnd',
+        enableTor: false,
+        host: '',
+        url: '',
+        lndhubUrl: '',
+        ...fields
+    });
 
 // Builds an initialized store and hands back the listeners it registered
 const setup = async (
@@ -219,11 +226,70 @@ describe('TorStore', () => {
             expect(store.torInUse).toBe(true);
         });
 
-        it('is true for a .onion url (CLNRest, LNDHub)', () => {
+        it('is true for a legacy .onion url on REST wallets', () => {
             const store = new TorStore(
                 newSettingsStore({ url: 'https://abc.onion:3010' }) as any
             );
             expect(store.torInUse).toBe(true);
+        });
+
+        it('is true for a .onion lndhubUrl on LNDHub wallets', () => {
+            const store = new TorStore(
+                newSettingsStore({
+                    implementation: 'lndhub',
+                    lndhubUrl: 'https://hub.onion/lndhub/ext/abc'
+                }) as any
+            );
+            expect(store.torInUse).toBe(true);
+        });
+
+        it('ignores a stale .onion host on clearnet LNDHub wallets', () => {
+            const store = new TorStore(
+                newSettingsStore({
+                    implementation: 'lndhub',
+                    host: 'stale.onion',
+                    lndhubUrl: 'https://hub.example.com'
+                }) as any
+            );
+            expect(store.torInUse).toBe(false);
+        });
+
+        it('ignores a stale .onion lndhubUrl on LND and CLNRest wallets', () => {
+            const lndStore = new TorStore(
+                newSettingsStore({
+                    implementation: 'lnd',
+                    host: 'node.example.com',
+                    lndhubUrl: 'https://stale.onion'
+                }) as any
+            );
+            const clnStore = new TorStore(
+                newSettingsStore({
+                    implementation: 'cln-rest',
+                    host: 'cln.example.com',
+                    lndhubUrl: 'https://stale.onion'
+                }) as any
+            );
+            expect(lndStore.torInUse).toBe(false);
+            expect(clnStore.torInUse).toBe(false);
+        });
+
+        it('ignores stale .onion REST fields on non-REST wallets unless enableTor is set', () => {
+            const store = new TorStore(
+                newSettingsStore({
+                    implementation: 'embedded-lnd',
+                    host: 'stale.onion',
+                    lndhubUrl: 'https://stale-hub.onion'
+                }) as any
+            );
+            expect(store.torInUse).toBe(false);
+
+            const torEnabledStore = new TorStore(
+                newSettingsStore({
+                    implementation: 'embedded-lnd',
+                    enableTor: true
+                }) as any
+            );
+            expect(torEnabledStore.torInUse).toBe(true);
         });
 
         it('is false for a clearnet wallet without Tor', () => {
@@ -284,6 +350,41 @@ describe('TorStore', () => {
         reportOutcome(false, 'https://node.onion:3010/v1/getinfo');
         reportOutcome(false, 'https://NODE.onion:3010/v1/listfunds');
 
+        expect(store.indicator).toBe('degraded');
+    });
+
+    it('tracks failures against lndhubUrl for LNDHub with an empty host', async () => {
+        const { store, emitStatus, reportOutcome } = await setup({
+            implementation: 'lndhub',
+            enableTor: true,
+            host: '',
+            lndhubUrl: 'https://hub.example.com/lndhub/ext/abc'
+        });
+        emitStatus(running());
+
+        reportOutcome(false, 'https://hub.example.com/lndhub/ext/abc/balance');
+        reportOutcome(false, 'https://hub.example.com/lndhub/ext/abc/gettxs');
+
+        expect(store.indicator).toBe('degraded');
+    });
+
+    it('prefers lndhubUrl over a stale REST host for LNDHub failure tracking', async () => {
+        const { store, emitStatus, reportOutcome } = await setup({
+            implementation: 'lndhub',
+            enableTor: true,
+            host: 'stale-lnd.onion',
+            lndhubUrl: 'https://hub.onion/lndhub/ext/abc'
+        });
+        emitStatus(running());
+
+        // Failures against the stale REST host do not degrade the indicator
+        reportOutcome(false, 'https://stale-lnd.onion:8080/v1/getinfo');
+        reportOutcome(false, 'https://stale-lnd.onion:8080/v1/getinfo');
+        expect(store.indicator).toBe('connected');
+
+        // Failures against the active lndhubUrl do
+        reportOutcome(false, 'https://hub.onion/lndhub/ext/abc/balance');
+        reportOutcome(false, 'https://hub.onion/lndhub/ext/abc/gettxs');
         expect(store.indicator).toBe('degraded');
     });
 

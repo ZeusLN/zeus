@@ -127,20 +127,36 @@ export default class TorStore {
         this.settingsStore = settingsStore;
     }
 
-    // Whether the active wallet routes its node traffic through Tor
-    @computed public get torInUse(): boolean {
-        const { enableTor, host, url } = this.settingsStore;
-        const address = host || url || '';
-        return !!enableTor || address.includes('.onion');
+    // Active wallet endpoint for the selected backend. Backends that talk
+    // REST read different fields (lndhubUrl for LNDHub, host for LND and
+    // CLNRest), and stale fields from another implementation can stay on the
+    // config.
+    @computed private get nodeAddress(): string {
+        const { implementation, host, url, lndhubUrl } = this.settingsStore;
+        switch (implementation || 'lnd') {
+            case 'lndhub':
+                return lndhubUrl || '';
+            case 'lnd':
+            case 'cln-rest':
+                return host || url || '';
+            default:
+                return '';
+        }
     }
 
     @computed private get nodeHost(): string {
-        const { host, url } = this.settingsStore;
-        return hostOf(host || url || '');
+        return hostOf(this.nodeAddress);
+    }
+
+    // Whether the active wallet routes its node traffic through Tor
+    @computed public get torInUse(): boolean {
+        return (
+            !!this.settingsStore.enableTor || this.nodeHost.endsWith('.onion')
+        );
     }
 
     @computed public get consecutiveFailures(): number {
-        return this.failuresByHost.get(this.nodeHost) || 0;
+        return this.nodeHost ? this.failuresByHost.get(this.nodeHost) || 0 : 0;
     }
 
     @computed public get indicator(): TorIndicator {
