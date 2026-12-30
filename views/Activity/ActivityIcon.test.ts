@@ -8,6 +8,7 @@ jest.mock('../../components/SVG/EcashSvg', () => 'EcashSvg');
 jest.mock('../../models/Payment', () => class Payment {});
 jest.mock('../../stores/ContactStore', () => ({}));
 jest.mock('../../stores/LnurlPayStore', () => ({}));
+jest.mock('../../stores/SettingsStore', () => ({}));
 jest.mock('../../utils/ActivityUtils', () => ({
     getActivityLayer: jest.fn()
 }));
@@ -101,7 +102,11 @@ describe('ActivityIcon', () => {
             imageCache,
             colorTheme: 'success',
             ContactStore: { contacts: [] },
-            LnurlPayStore: { load }
+            LnurlPayStore: { load },
+            SettingsStore: {
+                settings: { privacy: { lurkerMode: false } },
+                lurkerExposed: false
+            }
         } as unknown as React.ComponentProps<typeof ActivityIcon>;
         jest.mocked(getActivityLayer).mockReturnValue('lightning');
         jest.mocked(getActivityLnurlImage).mockImplementation(
@@ -397,5 +402,92 @@ describe('ActivityIcon', () => {
         );
         expect(allOfType(renderer, 'Image')).toHaveLength(0);
         expect(allOfType(renderer, LightningSvg)).toHaveLength(1);
+    });
+
+    it.each([
+        [
+            'contact photo',
+            'https://example.com/contact.png',
+            'https://example.com/contact.png'
+        ],
+        ['LNURL image', undefined, 'https://example.com/first.png']
+    ])(
+        'hides %s in Lurker Mode and restores it during temporary exposure',
+        async (_label, contactPhoto, expectedUri) => {
+            jest.mocked(getActivityContactPhoto).mockReturnValue(contactPhoto);
+            props.SettingsStore = {
+                settings: { privacy: { lurkerMode: true } },
+                lurkerExposed: false
+            } as any;
+
+            const renderer = await mount();
+            expect(allOfType(renderer, 'Image')).toHaveLength(0);
+            expect(oneOfType(renderer, LightningSvg).props).toMatchObject({
+                width: 40,
+                height: 40
+            });
+
+            await renderer.rerender(
+                React.createElement(ActivityIcon, {
+                    ...props,
+                    SettingsStore: {
+                        settings: { privacy: { lurkerMode: true } },
+                        lurkerExposed: true
+                    } as any
+                })
+            );
+            expect(oneOfType(renderer, 'Image').props.source).toEqual({
+                uri: expectedUri
+            });
+            expect(oneOfType(renderer, LightningSvg).props).toMatchObject({
+                width: 26,
+                height: 26
+            });
+
+            await renderer.rerender(
+                React.createElement(ActivityIcon, {
+                    ...props,
+                    SettingsStore: {
+                        settings: { privacy: { lurkerMode: true } },
+                        lurkerExposed: false
+                    } as any
+                })
+            );
+            expect(allOfType(renderer, 'Image')).toHaveLength(0);
+            expect(oneOfType(renderer, LightningSvg).props).toMatchObject({
+                width: 40,
+                height: 40
+            });
+        }
+    );
+
+    it('resets failed image state when reused for a different activity item', async () => {
+        const contactPhoto = 'https://example.com/contact.png';
+        jest.mocked(getActivityContactPhoto).mockReturnValue(contactPhoto);
+        load.mockResolvedValue(undefined);
+
+        const firstPayment = payment('first');
+        const renderer = await mount(firstPayment);
+        expect(oneOfType(renderer, 'Image').props.source.uri).toBe(
+            contactPhoto
+        );
+
+        await act(async () => oneOfType(renderer, 'Image').props.onError());
+        expect(allOfType(renderer, 'Image')).toHaveLength(0);
+
+        // Re-rendering with the same item keeps the failed image suppressed.
+        await renderer.rerender(
+            React.createElement(ActivityIcon, { ...props, item: firstPayment })
+        );
+        expect(allOfType(renderer, 'Image')).toHaveLength(0);
+
+        // Reusing the row for a different payment retries the same URI.
+        const secondPayment = payment('second');
+        await renderer.rerender(
+            React.createElement(ActivityIcon, { ...props, item: secondPayment })
+        );
+        expect(oneOfType(renderer, 'Image').props.source.uri).toBe(
+            contactPhoto
+        );
     });
 });

@@ -8,6 +8,7 @@ import EcashSvg from '../../components/SVG/EcashSvg';
 import Payment from '../../models/Payment';
 import ContactStore from '../../stores/ContactStore';
 import LnurlPayStore, { LnurlPayTransaction } from '../../stores/LnurlPayStore';
+import SettingsStore from '../../stores/SettingsStore';
 import {
     ActivityRightTitleTheme,
     getActivityLayer
@@ -55,11 +56,13 @@ interface Props {
     colorTheme: ActivityRightTitleTheme;
     ContactStore?: ContactStore;
     LnurlPayStore?: LnurlPayStore;
+    SettingsStore?: SettingsStore;
 }
 
 const ActivityIcon = inject(
     'ContactStore',
-    'LnurlPayStore'
+    'LnurlPayStore',
+    'SettingsStore'
 )(
     observer(
         ({
@@ -67,7 +70,8 @@ const ActivityIcon = inject(
             imageCache,
             colorTheme,
             ContactStore,
-            LnurlPayStore
+            LnurlPayStore,
+            SettingsStore
         }: Props) => {
             const hash =
                 item instanceof Payment ? item.resolvedPaymentHash || '' : '';
@@ -76,7 +80,12 @@ const ActivityIcon = inject(
                 ok: boolean;
                 transaction?: LnurlPayTransaction;
             }>();
-            const [failedImages, setFailedImages] = useState<string[]>([]);
+            const [failedImages, setFailedImages] = useState<{
+                item: any;
+                uris: string[];
+            }>({ item, uris: [] });
+            const itemFailedImages =
+                failedImages.item === item ? failedImages.uris : [];
 
             useEffect(() => {
                 if (!hash || !LnurlPayStore) return;
@@ -127,22 +136,26 @@ const ActivityIcon = inject(
             const transaction = historyLoaded
                 ? history?.transaction
                 : undefined;
+            const lurkerHidden = Boolean(
+                SettingsStore?.settings?.privacy?.lurkerMode &&
+                    !SettingsStore?.lurkerExposed
+            );
             // Wait for a successful history lookup before matching pubkeys:
             // an LNURL service can host many recipients.
             const contactPhoto =
-                !hash || historyLoaded
+                !lurkerHidden && (!hash || historyLoaded)
                     ? getActivityContactPhoto(
                           item,
                           ContactStore?.contacts || [],
                           transaction
                       )
                     : undefined;
-            const lnurlImage = getActivityLnurlImage(
-                transaction?.metadata?.metadata
-            );
+            const lnurlImage = !lurkerHidden
+                ? getActivityLnurlImage(transaction?.metadata?.metadata)
+                : undefined;
             const uri = [contactPhoto, lnurlImage].find(
                 (image): image is string =>
-                    !!image && !failedImages.includes(image)
+                    !!image && !itemFailedImages.includes(image)
             );
             const layer = getActivityLayer(item);
             const color = themeColor(colorTheme);
@@ -170,10 +183,15 @@ const ActivityIcon = inject(
                                 source={{ uri }}
                                 style={styles.image}
                                 onError={() =>
-                                    setFailedImages((images) => [
-                                        ...images,
-                                        uri
-                                    ])
+                                    setFailedImages((prev) => ({
+                                        item,
+                                        uris:
+                                            prev.item === item
+                                                ? prev.uris.includes(uri)
+                                                    ? prev.uris
+                                                    : [...prev.uris, uri]
+                                                : [uri]
+                                    }))
                                 }
                                 accessible={false}
                             />
