@@ -78,6 +78,7 @@ import { themeColor } from '../../utils/ThemeUtils';
 import { applySystemNavigationBarTheme } from '../../utils/SystemNavigationBarUtils';
 import { isLiquidGlassEnabled } from '../../utils/LiquidGlassUtils';
 import {
+    getNativeWalletTabScreenOptions,
     getWalletTabAccessibilityLabel,
     getWalletTabNavigationTheme
 } from '../../utils/WalletTabUtils';
@@ -152,38 +153,6 @@ import { version } from '../../package.json';
 const JsTab = createBottomTabNavigator();
 const NativeTab: any =
     Platform.OS === 'ios' ? createNativeBottomTabNavigator() : undefined;
-
-const getNativeTabIcon = (
-    routeName: string,
-    focused: boolean
-): { type: 'sfSymbol'; name: string } => {
-    switch (routeName) {
-        case 'Keypad':
-        case 'POS Keypad':
-            return {
-                type: 'sfSymbol',
-                name: focused ? 'bitcoinsign.circle.fill' : 'bitcoinsign.circle'
-            };
-        case 'Balance':
-            return {
-                type: 'sfSymbol',
-                name: focused ? 'building.columns.fill' : 'building.columns'
-            };
-        case 'Products':
-            return {
-                type: 'sfSymbol',
-                name: focused ? 'cart.fill' : 'cart'
-            };
-        case 'Camera':
-            return { type: 'sfSymbol', name: 'qrcode.viewfinder' };
-        default:
-            // Channels (route name is localized)
-            return {
-                type: 'sfSymbol',
-                name: 'point.3.connected.trianglepath.dotted'
-            };
-    }
-};
 
 // The native iOS tab bar floats over the screen instead of reserving
 // layout space like the JS tab bar does; end tab screens this far above the
@@ -2083,129 +2052,93 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                                     }
                                     backBehavior="none"
                                     screenOptions={({ route }: any) => {
+                                        if (nativeTabs) {
+                                            return getNativeWalletTabScreenOptions(
+                                                route.name,
+                                                !!error
+                                            );
+                                        }
                                         const tabBarAccessibilityLabel =
                                             getWalletTabAccessibilityLabel(
                                                 route.name
                                             );
-                                        return nativeTabs
-                                            ? {
-                                                  headerShown: false,
-                                                  tabBarActiveTintColor: error
-                                                      ? themeColor('error')
-                                                      : themeColor('text'),
-                                                  tabBarLabel: '',
-                                                  tabBarAccessibilityLabel,
-                                                  tabBarIcon: ({
-                                                      focused
-                                                  }: {
-                                                      focused: boolean;
-                                                  }) =>
-                                                      getNativeTabIcon(
-                                                          route.name,
-                                                          focused
-                                                      ),
-                                                  tabBarMinimizeBehavior:
-                                                      'onScrollDown'
-                                              }
-                                            : {
-                                                  tabBarAccessibilityLabel,
-                                                  tabBarIcon: ({
-                                                      color
-                                                  }: {
-                                                      color: string;
-                                                  }) => {
-                                                      if (
-                                                          isSyncing &&
-                                                          !settings?.ecash
-                                                              ?.enableCashu &&
-                                                          route.name ===
-                                                              'Keypad'
-                                                      ) {
-                                                          return;
-                                                      }
-                                                      if (
-                                                          route.name ===
-                                                          'Keypad'
-                                                      ) {
-                                                          return (
-                                                              <Bitcoin
-                                                                  fill={color}
-                                                              />
-                                                          );
-                                                      }
-                                                      if (
-                                                          route.name ===
-                                                          'Balance'
-                                                      ) {
-                                                          return (
-                                                              <Temple
-                                                                  fill={color}
-                                                              />
-                                                          );
-                                                      }
-                                                      if (
-                                                          route.name ===
-                                                          'Products'
-                                                      ) {
-                                                          return (
-                                                              <POS
-                                                                  stroke={color}
-                                                              />
-                                                          );
-                                                      }
-                                                      if (
-                                                          route.name ===
-                                                          'POS Keypad'
-                                                      ) {
-                                                          return (
-                                                              <Bitcoin
-                                                                  fill={color}
-                                                              />
-                                                          );
-                                                      }
-                                                      if (
-                                                          route.name ===
-                                                          'Camera'
-                                                      ) {
-                                                          return (
-                                                              <Scan
-                                                                  fill={color}
-                                                                  width={20}
-                                                              />
-                                                          );
-                                                      }
-                                                      if (
-                                                          BackendUtils.supportsChannelManagement()
-                                                      ) {
-                                                          return (
-                                                              <ChannelsIcon
-                                                                  height={26}
-                                                                  width={26}
-                                                                  fill={color}
-                                                              />
-                                                          );
-                                                      }
-                                                  },
-                                                  headerShown: false,
-                                                  tabBarActiveTintColor: error
-                                                      ? themeColor('error')
-                                                      : themeColor('text'),
-                                                  tabBarInactiveTintColor: error
-                                                      ? themeColor('error')
-                                                      : 'gray',
-                                                  tabBarShowLabel: false,
-                                                  tabBarStyle: {
-                                                      paddingBottom: 12,
-                                                      height: 55
-                                                  },
-                                                  // Disable top safe area - WalletHeader handles it
-                                                  safeAreaInsets: { top: 0 },
-                                                  // TODO re-enable for iOS once ZEUS-3514 is resolved
-                                                  animation:
-                                                      Platform.OS === 'android'
-                                                          ? 'shift'
-                                                          : undefined
-                                              };
+                                        return {
+                                            tabBarAccessibilityLabel,
+                                            tabBarIcon: ({
+                                                color
+                                            }: {
+                                                color: string;
+                                            }) => {
+                                                if (
+                                                    isSyncing &&
+                                                    !settings?.ecash
+                                                        ?.enableCashu &&
+                                                    route.name === 'Keypad'
+                                                ) {
+                                                    return;
+                                                }
+                                                if (route.name === 'Keypad') {
+                                                    return (
+                                                        <Bitcoin fill={color} />
+                                                    );
+                                                }
+                                                if (route.name === 'Balance') {
+                                                    return (
+                                                        <Temple fill={color} />
+                                                    );
+                                                }
+                                                if (route.name === 'Products') {
+                                                    return (
+                                                        <POS stroke={color} />
+                                                    );
+                                                }
+                                                if (
+                                                    route.name === 'POS Keypad'
+                                                ) {
+                                                    return (
+                                                        <Bitcoin fill={color} />
+                                                    );
+                                                }
+                                                if (route.name === 'Camera') {
+                                                    return (
+                                                        <Scan
+                                                            fill={color}
+                                                            width={20}
+                                                        />
+                                                    );
+                                                }
+                                                if (
+                                                    BackendUtils.supportsChannelManagement()
+                                                ) {
+                                                    return (
+                                                        <ChannelsIcon
+                                                            height={26}
+                                                            width={26}
+                                                            fill={color}
+                                                        />
+                                                    );
+                                                }
+                                            },
+                                            headerShown: false,
+                                            tabBarActiveTintColor: error
+                                                ? themeColor('error')
+                                                : themeColor('text'),
+                                            tabBarInactiveTintColor: error
+                                                ? themeColor('error')
+                                                : 'gray',
+                                            tabBarShowLabel: false,
+                                            tabBarStyle: {
+                                                paddingBottom: 12,
+                                                height: 55
+                                            },
+                                            // Disable top safe area - WalletHeader handles it
+                                            safeAreaInsets: { top: 0 },
+                                            // TODO re-enable for iOS once ZEUS-3514 is resolved
+                                            animation:
+                                                Platform.OS === 'android'
+                                                    ? 'shift'
+                                                    : undefined
+                                        };
                                     }}
                                 >
                                     {!isChannelMigrating && posView ? (

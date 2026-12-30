@@ -43,3 +43,56 @@ export const getWalletTabNavigationTheme = (error: boolean): Theme => {
         }
     };
 };
+
+export const getNativeTabIcon = (
+    routeName: string,
+    focused: boolean
+): { type: 'sfSymbol'; name: string } => {
+    switch (routeName) {
+        case 'Keypad':
+        case 'POS Keypad':
+            return {
+                type: 'sfSymbol',
+                name: focused ? 'bitcoinsign.circle.fill' : 'bitcoinsign.circle'
+            };
+        case 'Balance':
+            return {
+                type: 'sfSymbol',
+                name: focused ? 'building.columns.fill' : 'building.columns'
+            };
+        case 'Products':
+            return {
+                type: 'sfSymbol',
+                name: focused ? 'cart.fill' : 'cart'
+            };
+        case 'Camera':
+            return { type: 'sfSymbol', name: 'qrcode.viewfinder' };
+        default:
+            // Channels (route name is localized)
+            return {
+                type: 'sfSymbol',
+                name: 'point.3.connected.trianglepath.dotted'
+            };
+    }
+};
+
+// Screen options for Wallet's native iOS tab navigator.
+// NativeBottomTabView defaults `lazy` to false and pre-renders inactive tabs
+// inside React.useDeferredValue; MobX class @observer panes register their
+// reaction during render before mount, so store resets while a deferred tab
+// is uncommitted trigger React's "state update on a component that hasn't
+// mounted yet" error. Matching the JS tab navigator's `lazy: true` default
+// avoids deferred background renders of inactive tabs.
+export const getNativeWalletTabScreenOptions = (
+    routeName: string,
+    error: boolean
+) => ({
+    headerShown: false,
+    lazy: true,
+    tabBarActiveTintColor: error ? themeColor('error') : themeColor('text'),
+    tabBarLabel: '',
+    tabBarAccessibilityLabel: getWalletTabAccessibilityLabel(routeName),
+    tabBarIcon: ({ focused }: { focused: boolean }) =>
+        getNativeTabIcon(routeName, focused),
+    tabBarMinimizeBehavior: 'onScrollDown' as const
+});
