@@ -226,19 +226,26 @@ export function patchReactNativeBlobUtil() {
         'Patching react-native-blob-util (add pinnedCerts TLS pinning)'
     );
 
+    // Validate and compute all rewrites before writing any file so a missing
+    // target or changed anchor fails postinstall loudly without leaving
+    // node_modules half-patched.
+    const planned = [];
     for (const { file, edits } of REPLACEMENTS) {
         if (!fs.existsSync(file)) {
-            console.warn(`  - Skip ${file}: not found`);
-            continue;
+            throw new Error(
+                `react-native-blob-util target file not found: ${file}. ` +
+                    'Pinning NOT applied. The library layout may have changed; ' +
+                    'update patches/patch-react-native-blob-util.mjs.'
+            );
         }
 
-        let content = fs.readFileSync(file, 'utf8');
+        const content = fs.readFileSync(file, 'utf8');
         if (content.includes(MARKER)) {
-            console.log(`  - Already patched ${file}`);
+            planned.push({ file, edits, rewritten: null });
             continue;
         }
 
-        // The published package ships CRLF line endings — match the file
+        // The published package ships CRLF line endings - match the file
         const crlf = content.includes('\r\n');
         const toFileEOL = (s) => (crlf ? s.replace(/\n/g, '\r\n') : s);
 
@@ -251,7 +258,7 @@ export function patchReactNativeBlobUtil() {
             const fileAnchor = toFileEOL(anchor);
             if (!rewritten.includes(fileAnchor)) {
                 throw new Error(
-                    `react-native-blob-util patch anchor not found in ${file} — ` +
+                    `react-native-blob-util patch anchor not found in ${file}: ` +
                         'pinning NOT applied. The library sources have changed; ' +
                         'update patches/patch-react-native-blob-util.mjs.'
                 );
@@ -259,7 +266,18 @@ export function patchReactNativeBlobUtil() {
             rewritten = rewritten.replace(fileAnchor, toFileEOL(replacement));
         }
 
+        planned.push({ file, edits, rewritten });
+    }
+
+    for (const { file, edits, rewritten } of planned) {
+        if (rewritten === null) {
+            console.log(`  - Already patched ${file}`);
+            continue;
+        }
+
         fs.writeFileSync(file, rewritten, 'utf8');
-        console.log(`  - Patched ${file} (${edits.length}/${edits.length} edits)`);
+        console.log(
+            `  - Patched ${file} (${edits.length}/${edits.length} edits)`
+        );
     }
 }
