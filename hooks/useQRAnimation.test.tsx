@@ -1,6 +1,7 @@
 import React from 'react';
 import { act, render } from '@testing-library/react-native';
 
+import * as BbqrUtils from '../utils/BbqrUtils';
 import { useQRAnimation, QREncoderType, BBQrFileType } from './useQRAnimation';
 
 const makeIncompressiblePsbt = (byteLength: number): string => {
@@ -154,6 +155,76 @@ describe('useQRAnimation', () => {
             });
             expect(hook.result.bbqrParts[hook.result.frameIndex]).toBeTruthy();
         }
+
+        await hook.unmount();
+    });
+
+    it('clears stale frames and multipart state when splitQRs throws during payload replacement', async () => {
+        const multiFramePsbt = makeIncompressiblePsbt(3000);
+        const replacementPsbt = makeIncompressiblePsbt(120);
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        const splitSpy = jest.spyOn(BbqrUtils, 'splitQRs');
+
+        try {
+            const hook = await mountHook(multiFramePsbt, 'psbt', 'P');
+            expect(hook.result.isMultiFrame).toBe(true);
+            expect(hook.result.isBcurMultiFrame).toBe(true);
+            expect(hook.result.bbqrParts.length).toBeGreaterThan(1);
+            expect(hook.result.bcurPart).toBeTruthy();
+
+            await act(async () => {
+                jest.advanceTimersToNextTimer();
+            });
+            expect(hook.result.frameIndex).toBe(1);
+
+            splitSpy.mockImplementationOnce(() => {
+                throw new Error('Cannot make it fit');
+            });
+
+            await hook.rerender(replacementPsbt);
+            expect(hook.result.bbqrParts).toEqual([]);
+            expect(hook.result.bcurPart).toBe('');
+            expect(hook.result.frameIndex).toBe(0);
+            expect(hook.result.isMultiFrame).toBe(false);
+            expect(hook.result.isBcurMultiFrame).toBe(false);
+
+            await act(async () => {
+                jest.advanceTimersByTime(5000);
+            });
+            expect(hook.result.bbqrParts).toEqual([]);
+            expect(hook.result.bcurPart).toBe('');
+            expect(hook.result.frameIndex).toBe(0);
+
+            await hook.unmount();
+        } finally {
+            splitSpy.mockRestore();
+            logSpy.mockRestore();
+        }
+    });
+
+    it('clears stale frames and multipart state when data becomes empty', async () => {
+        const multiFramePsbt = makeIncompressiblePsbt(3000);
+
+        const hook = await mountHook(multiFramePsbt, 'psbt', 'P');
+        expect(hook.result.isMultiFrame).toBe(true);
+        expect(hook.result.isBcurMultiFrame).toBe(true);
+
+        await act(async () => {
+            jest.advanceTimersToNextTimer();
+        });
+        expect(hook.result.frameIndex).toBe(1);
+
+        await hook.rerender('');
+        expect(hook.result.bbqrParts).toEqual([]);
+        expect(hook.result.bcurPart).toBe('');
+        expect(hook.result.frameIndex).toBe(0);
+        expect(hook.result.isMultiFrame).toBe(false);
+        expect(hook.result.isBcurMultiFrame).toBe(false);
+
+        await act(async () => {
+            jest.advanceTimersByTime(5000);
+        });
+        expect(hook.result.frameIndex).toBe(0);
 
         await hook.unmount();
     });

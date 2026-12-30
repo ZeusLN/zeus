@@ -43,6 +43,7 @@ jest.mock('./CollapsedQR', () => (props: any) => {
 });
 
 import AnimatedQRDisplay from './AnimatedQRDisplay';
+import * as BbqrUtils from '../utils/BbqrUtils';
 import { SINGLE_FRAME_QR_MAX_LEN } from '../utils/QRAnimationUtils';
 
 const actualUseQRAnimation = jest.requireActual(
@@ -303,6 +304,85 @@ describe('AnimatedQRDisplay', () => {
 
             await rendered.unmount();
         } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('clears stale BBQr frame and hides Share QR when splitQRs throws during payload replacement', async () => {
+        jest.useFakeTimers();
+        mockUseQRAnimation.mockImplementation(actualUseQRAnimation);
+        const logSpy = jest.spyOn(console, 'log').mockImplementation(() => {});
+        const splitSpy = jest.spyOn(BbqrUtils, 'splitQRs');
+
+        try {
+            const firstPsbt = makeIncompressiblePsbt(100);
+            const secondPsbt = makeIncompressiblePsbt(120);
+            const thirdPsbt = makeIncompressiblePsbt(90);
+
+            const latestQR = () =>
+                collapsedQRProps[collapsedQRProps.length - 1];
+
+            const rendered = await render(
+                <AnimatedQRDisplay
+                    data={firstPsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={firstPsbt}
+                />
+            );
+
+            await fireEvent.press(screen.getByText('BBQr'));
+            expect(latestQR().value.startsWith('B$')).toBe(true);
+            expect(latestQR().displayValue).toBe(firstPsbt);
+            expect(latestQR().hideShareQR).toBe(false);
+
+            splitSpy.mockImplementationOnce(() => {
+                throw new Error('Cannot make it fit');
+            });
+
+            await rendered.rerender(
+                <AnimatedQRDisplay
+                    data={secondPsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={secondPsbt}
+                />
+            );
+            expect(latestQR().value).toBe('');
+            expect(latestQR().displayValue).toBe(secondPsbt);
+            expect(latestQR().copyValue).toBe(secondPsbt);
+            expect(latestQR().hideShareQR).toBe(true);
+            expect(latestQR().showSpeed).toBe(false);
+
+            // Clearing input also keeps QR empty and Share QR disabled
+            await rendered.rerender(
+                <AnimatedQRDisplay
+                    data=""
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue=""
+                />
+            );
+            expect(latestQR().value).toBe('');
+            expect(latestQR().hideShareQR).toBe(true);
+
+            // A subsequent valid payload restores the BBQr frame and Share QR
+            await rendered.rerender(
+                <AnimatedQRDisplay
+                    data={thirdPsbt}
+                    encoderType="psbt"
+                    fileType="P"
+                    copyValue={thirdPsbt}
+                />
+            );
+            expect(latestQR().value.startsWith('B$')).toBe(true);
+            expect(latestQR().displayValue).toBe(thirdPsbt);
+            expect(latestQR().hideShareQR).toBe(false);
+
+            await rendered.unmount();
+        } finally {
+            splitSpy.mockRestore();
+            logSpy.mockRestore();
             jest.useRealTimers();
         }
     });
