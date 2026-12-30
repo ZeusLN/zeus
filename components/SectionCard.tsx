@@ -8,7 +8,6 @@ import {
     ViewStyle
 } from 'react-native';
 import Animated, {
-    Easing,
     Extrapolation,
     interpolate,
     runOnJS,
@@ -19,22 +18,12 @@ import Animated, {
 } from 'react-native-reanimated';
 import { Icon } from '@rneui/themed';
 
+import {
+    COLLAPSE_EASING,
+    getCollapseAnimationDuration
+} from './collapsibleAnimation';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
-
-const MIN_DURATION_MS = 200;
-const MAX_DURATION_MS = 400;
-const EASING = Easing.bezier(0.4, 0, 0.2, 1);
-
-function getAnimationDuration(contentHeight: number): number {
-    'worklet';
-    return Math.round(
-        Math.min(
-            MAX_DURATION_MS,
-            Math.max(MIN_DURATION_MS, contentHeight * 0.5 + 160)
-        )
-    );
-}
 
 interface SectionCardProps {
     title?: string;
@@ -152,8 +141,8 @@ function CollapsibleSectionCard({
                 if (openedNow || measuredWhileOpening) {
                     const delta = Math.abs(current.h - s) || current.h || s;
                     progress.value = withTiming(1, {
-                        duration: getAnimationDuration(delta),
-                        easing: EASING
+                        duration: getCollapseAnimationDuration(delta),
+                        easing: COLLAPSE_EASING
                     });
                 }
             } else if (previous.open) {
@@ -162,8 +151,8 @@ function CollapsibleSectionCard({
                 progress.value = withTiming(
                     0,
                     {
-                        duration: getAnimationDuration(delta),
-                        easing: EASING
+                        duration: getCollapseAnimationDuration(delta),
+                        easing: COLLAPSE_EASING
                     },
                     (finished) => {
                         if (finished) {
