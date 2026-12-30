@@ -261,8 +261,7 @@ export default RecentActivityPreview;
 
 const styles = StyleSheet.create({
     scroll: {
-        flex: 1,
-        marginBottom: 85
+        flex: 1
     },
     scrollContent: {
         paddingTop: 8,

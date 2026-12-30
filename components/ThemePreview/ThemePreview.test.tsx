@@ -37,7 +37,6 @@ jest.mock('../../assets/images/SVG/Arrow_left.svg', () => 'ArrowLeftIcon');
 jest.mock('../../assets/images/SVG/Bitcoin.svg', () => 'BitcoinIcon');
 jest.mock('../../assets/images/SVG/Caret Down.svg', () => 'CaretDownIcon');
 jest.mock('../../assets/images/SVG/Caret Right.svg', () => 'CaretRightIcon');
-jest.mock('../../assets/images/SVG/Caret Up.svg', () => 'CaretUpIcon');
 jest.mock('../../assets/images/SVG/Channels.svg', () => 'ChannelsIcon');
 jest.mock('../../assets/images/SVG/DeleteKey.svg', () => 'DeleteKeyIcon');
 jest.mock('../../assets/images/SVG/Menu.svg', () => 'MenuIcon');
@@ -105,6 +104,10 @@ describe('ThemePreview', () => {
             expect(
                 screen.getByText('components.RecentActivityPreview.title')
             ).toBeOnTheScreen();
+            expect(
+                screen.getByText('components.RecentActivityPreview.viewAll')
+            ).toBeOnTheScreen();
+            expect(screen.queryByText('general.activity')).toBeNull();
             expect(screen.getByTestId('lightning-svg')).toHaveProp(
                 'theme',
                 'ember'

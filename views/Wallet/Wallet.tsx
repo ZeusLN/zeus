@@ -1,17 +1,13 @@
 import * as React from 'react';
 import {
-    Animated,
     AppState,
     AppStateStatus,
     BackHandler,
     EmitterSubscription,
     Linking,
     NativeEventSubscription,
-    PanResponder,
-    PanResponderInstance,
     Platform,
     Text,
-    TouchableOpacity,
     View,
     Alert,
     AlertButton
@@ -132,7 +128,6 @@ import SwapStore from '../../stores/SwapStore';
 import NostrWalletConnectStore from '../../stores/NostrWalletConnectStore';
 
 import Bitcoin from '../../assets/images/SVG/Bitcoin.svg';
-import CaretUp from '../../assets/images/SVG/Caret Up.svg';
 import ChannelsIcon from '../../assets/images/SVG/Channels.svg';
 import POS from '../../assets/images/SVG/POS.svg';
 import Temple from '../../assets/images/SVG/Temple.svg';
@@ -218,8 +213,6 @@ interface WalletState {
 @observer
 export default class Wallet extends React.Component<WalletProps, WalletState> {
     private tabNavigationRef = React.createRef<NavigationContainerRef<any>>();
-    private pan: Animated.ValueXY;
-    private panResponder: PanResponderInstance;
     private handleAppStateChangeSubscription: NativeEventSubscription;
     private backPressSubscription: NativeEventSubscription;
     private linkingSubscription: EmitterSubscription | undefined;
@@ -249,23 +242,6 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             () => this.props.navigation.isFocused(),
             () => this.getSettingsAndNavigate()
         );
-        this.pan = new Animated.ValueXY();
-        this.panResponder = PanResponder.create({
-            onMoveShouldSetPanResponder: () => true,
-            onPanResponderMove: Animated.event(
-                [null, { dx: this.pan.x, dy: this.pan.y }],
-                { useNativeDriver: false }
-            ),
-            onPanResponderRelease: () => {
-                Animated.spring(this.pan, {
-                    toValue: { x: 0, y: 0 },
-                    useNativeDriver: false
-                }).start();
-                props.navigation.navigate('Activity', {
-                    animation: 'slide_from_bottom'
-                });
-            }
-        });
     }
 
     private handleBackButton() {
@@ -1930,53 +1906,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     )}
 
                     {dataAvailable && !error && !isChannelMigrating && (
-                        <>
-                            <RecentActivityPreview
-                                navigation={navigation}
-                                onRefresh={() => this.getSettingsAndNavigate()}
-                            />
-
-                            <Animated.View
-                                style={{
-                                    position: 'absolute',
-                                    bottom: 10,
-                                    width: '100%',
-                                    height: 80,
-                                    transform: [{ translateY: this.pan.y }],
-                                    justifyContent: 'center',
-                                    alignItems: 'center'
-                                }}
-                                {...this.panResponder.panHandlers}
-                            >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        this.props.navigation.navigate(
-                                            'Activity',
-                                            { animation: 'slide_from_bottom' }
-                                        )
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'general.activity'
-                                    )}
-                                    style={{
-                                        alignItems: 'center',
-                                        padding: 10
-                                    }}
-                                >
-                                    <CaretUp fill={themeColor('text')} />
-                                    <Text
-                                        style={{
-                                            marginTop: 7,
-                                            textAlign: 'center',
-                                            fontFamily: 'Roboto-Regular',
-                                            color: themeColor('text')
-                                        }}
-                                    >
-                                        {localeString('general.activity')}
-                                    </Text>
-                                </TouchableOpacity>
-                            </Animated.View>
-                        </>
+                        <RecentActivityPreview
+                            navigation={navigation}
+                            onRefresh={() => this.getSettingsAndNavigate()}
+                        />
                     )}
                 </Screen>
             );

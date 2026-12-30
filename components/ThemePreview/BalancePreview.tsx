@@ -7,7 +7,6 @@ import OnChainSvg from '../SVG/OnChainSvg';
 import { localeString } from '../../utils/LocaleUtils';
 
 import CaretRight from '../../assets/images/SVG/Caret Right.svg';
-import CaretUp from '../../assets/images/SVG/Caret Up.svg';
 
 import {
     PreviewTabBar,
@@ -206,12 +205,6 @@ export default function BalancePreview({
                 ))}
             </View>
 
-            <View style={styles.activity}>
-                <CaretUp fill={textColor} />
-                <Text style={[styles.activityText, { color: textColor }]}>
-                    {localeString('general.activity')}
-                </Text>
-            </View>
             <PreviewTabBar color={color} active="balance" />
         </View>
     );
@@ -303,17 +296,6 @@ const styles = StyleSheet.create({
     },
     activitySubtitle: {
         fontSize: 12,
-        fontFamily: 'Roboto-Regular'
-    },
-    activity: {
-        position: 'absolute',
-        bottom: 75,
-        left: 0,
-        right: 0,
-        alignItems: 'center'
-    },
-    activityText: {
-        marginTop: 7,
         fontFamily: 'Roboto-Regular'
     }
 });
