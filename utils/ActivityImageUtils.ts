@@ -82,14 +82,23 @@ export function getActivityContactPhoto(
         }
     } else if (item instanceof Transaction && Number(item.getAmount) < 0) {
         // destAddresses alone can include change, notably on CLN.
-        const destinations = item.output_details
-            ?.filter((output) => output.is_our_address === false)
-            .map((output) => output.address)
-            .filter(Boolean);
-        if (destinations?.length) {
+        // Require every non-change output to be a known external address
+        // belonging to the contact so multi-recipient sends stay on the
+        // layer icon.
+        const nonOurOutputs = item.output_details?.filter(
+            (output) => output.is_our_address !== true
+        );
+        if (
+            nonOurOutputs?.length &&
+            nonOurOutputs.every(
+                (output) =>
+                    output.is_our_address === false && Boolean(output.address)
+            )
+        ) {
+            const destinations = nonOurOutputs.map((output) => output.address);
             matches = contacts.filter((contact) =>
-                contact.onchainAddress?.some((address) =>
-                    destinations.includes(address)
+                destinations.every((address) =>
+                    contact.onchainAddress?.includes(address)
                 )
             );
         }

@@ -257,8 +257,68 @@ describe('getActivityContactPhoto', () => {
         }
     });
 
-    it('matches external onchain outputs but never change or unknown ownership', () => {
-        const transaction = new Transaction({
+    it('matches when all external onchain outputs belong to one contact', () => {
+        const alice = contact({ onchainAddress: ['alice', 'alice2'] });
+        const bob = contact({
+            onchainAddress: ['bob'],
+            photo: 'rnfs://bob.png'
+        });
+        const changeContact = contact({
+            onchainAddress: ['change'],
+            photo: 'change.png'
+        });
+
+        const singleRecipient = new Transaction({
+            amount: -100,
+            dest_addresses: ['change', 'alice'],
+            output_details: [
+                { address: 'change', is_our_address: true },
+                { address: 'alice', is_our_address: false }
+            ]
+        });
+        expect(
+            getActivityContactPhoto(singleRecipient, [changeContact, alice])
+        ).toBe('file:///documents/alice.png');
+        expect(
+            getActivityContactPhoto(singleRecipient, [changeContact])
+        ).toBeUndefined();
+
+        const multiOutputSameContact = new Transaction({
+            amount: -100,
+            output_details: [
+                { address: 'change', is_our_address: true },
+                { address: 'alice', is_our_address: false },
+                { address: 'alice2', is_our_address: false }
+            ]
+        });
+        expect(getActivityContactPhoto(multiOutputSameContact, [alice])).toBe(
+            'file:///documents/alice.png'
+        );
+
+        const multiRecipientWithStranger = new Transaction({
+            amount: -100,
+            output_details: [
+                { address: 'change', is_our_address: true },
+                { address: 'alice', is_our_address: false },
+                { address: 'stranger', is_our_address: false }
+            ]
+        });
+        expect(
+            getActivityContactPhoto(multiRecipientWithStranger, [alice])
+        ).toBeUndefined();
+
+        const multiRecipientContacts = new Transaction({
+            amount: -100,
+            output_details: [
+                { address: 'alice', is_our_address: false },
+                { address: 'bob', is_our_address: false }
+            ]
+        });
+        expect(
+            getActivityContactPhoto(multiRecipientContacts, [alice, bob])
+        ).toBeUndefined();
+
+        const withUnknownOwnership = new Transaction({
             amount: -100,
             dest_addresses: ['change', 'alice', 'unknown'],
             output_details: [
@@ -267,20 +327,34 @@ describe('getActivityContactPhoto', () => {
                 { address: 'unknown' }
             ]
         });
-        const alice = contact({ onchainAddress: ['alice'] });
         expect(
-            getActivityContactPhoto(transaction, [
-                contact({ onchainAddress: ['change'], photo: 'change.png' }),
-                alice
+            getActivityContactPhoto(withUnknownOwnership, [alice])
+        ).toBeUndefined();
+        expect(
+            getActivityContactPhoto(withUnknownOwnership, [
+                contact({ onchainAddress: ['unknown'] })
             ])
-        ).toBe('file:///documents/alice.png');
-        for (const address of ['change', 'unknown']) {
-            expect(
-                getActivityContactPhoto(transaction, [
-                    contact({ onchainAddress: [address] })
-                ])
-            ).toBeUndefined();
-        }
+        ).toBeUndefined();
+
+        const withEmptyExternalAddress = new Transaction({
+            amount: -100,
+            output_details: [
+                { address: 'alice', is_our_address: false },
+                { address: '', is_our_address: false }
+            ]
+        });
+        expect(
+            getActivityContactPhoto(withEmptyExternalAddress, [alice])
+        ).toBeUndefined();
+
+        const selfTransfer = new Transaction({
+            amount: -100,
+            output_details: [{ address: 'change', is_our_address: true }]
+        });
+        expect(
+            getActivityContactPhoto(selfTransfer, [alice, changeContact])
+        ).toBeUndefined();
+
         expect(
             getActivityContactPhoto(
                 new Transaction({ amount: -100, dest_addresses: ['alice'] }),
