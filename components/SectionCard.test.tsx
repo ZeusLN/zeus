@@ -473,6 +473,41 @@ describe('SectionCard collapsible', () => {
         expect(animatedSlots()[0]).toHaveStyle({ height: 120, opacity: 1 });
     });
 
+    it('omits the summary slot when summary is falsy', async () => {
+        const { rerender } = await render(
+            <SectionCard
+                title="Fee"
+                expanded={false}
+                onToggle={jest.fn()}
+                summary={false}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+
+        expect(animatedSlots()).toHaveLength(0);
+        expect(layoutContainers()).toHaveLength(0);
+        expect(
+            screen.container.queryAll(
+                (node) => node.props.accessibilityHint === 'Fee'
+            )
+        ).toHaveLength(0);
+
+        await rerender(
+            <SectionCard
+                title="Fee"
+                expanded={false}
+                onToggle={jest.fn()}
+                summary=""
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+
+        expect(animatedSlots()).toHaveLength(0);
+        expect(layoutContainers()).toHaveLength(0);
+    });
+
     it('toggles from the title and from the summary', async () => {
         const onToggle = await renderCard(false);
 

@@ -86,7 +86,7 @@ function CollapsibleSectionCard({
     children
 }: SectionCardProps) {
     const open = !!expanded;
-    const hasSummary = summary != null;
+    const hasSummary = !!summary;
 
     // Defer mounting children until first expand and keep them mounted
     // until the collapse animation finishes so hidden mount effects or
