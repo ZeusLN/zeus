@@ -83,6 +83,11 @@ const NWC_URL =
     'b'.repeat(64) +
     '?relay=wss%3A%2F%2Frelay.example.com&secret=' +
     'a'.repeat(64);
+const OTHER_NWC_URL =
+    'nostr+walletconnect://' +
+    'c'.repeat(64) +
+    '?relay=wss%3A%2F%2Frelay.example.com&secret=' +
+    'd'.repeat(64);
 
 const TEST_TITLE = 'views.Settings.LightningAddress.testConnectionString';
 const CONTINUE_TITLE = 'views.LightningAddress.NWC.continueUnchecked';
@@ -482,4 +487,100 @@ describe('CreateNWCLightningAddress connection permission check', () => {
             expect(store[method]).toHaveBeenCalledTimes(3);
         }
     );
+
+    it('hides a previous server error after editing to a connection that fails the scope check', async () => {
+        mockGetInfo
+            .mockResolvedValueOnce({
+                methods: ['get_info', 'make_invoice']
+            })
+            .mockResolvedValueOnce({
+                methods: ['get_info', 'make_invoice', 'pay_invoice']
+            })
+            .mockResolvedValueOnce({
+                methods: ['get_info', 'make_invoice']
+            });
+        const store = makeStore();
+        store.testNWCConnectionString
+            .mockImplementationOnce(() => {
+                store.error_msg = 'Server test failed';
+                return Promise.reject(new Error('Server test failed'));
+            })
+            .mockImplementationOnce(() => {
+                store.error_msg = 'Second server error';
+                return Promise.reject(new Error('Second server error'));
+            });
+
+        await renderView(store);
+        await press(TEST_TITLE);
+        expect(screen.getByText('Server test failed')).toBeTruthy();
+
+        await fireEvent.changeText(
+            screen.getByPlaceholderText('nostr+walletconnect://'),
+            OTHER_NWC_URL
+        );
+        expect(screen.queryByText('Server test failed')).toBeNull();
+
+        await press(TEST_TITLE);
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(1);
+        expect(
+            screen.getByText(
+                'views.LightningAddress.NWC.scopeCanSpend ' +
+                    '{"methods":"pay_invoice"}'
+            )
+        ).toBeTruthy();
+        expect(screen.queryByText('Server test failed')).toBeNull();
+
+        // a later server failure on a valid connection is shown again
+        await fireEvent.changeText(
+            screen.getByPlaceholderText('nostr+walletconnect://'),
+            NWC_URL
+        );
+        await press(TEST_TITLE);
+        expect(store.testNWCConnectionString).toHaveBeenCalledTimes(2);
+        expect(screen.getByText('Second server error')).toBeTruthy();
+    });
+
+    it('hides a previous server error if a retry without editing fails the scope check', async () => {
+        mockGetInfo
+            .mockResolvedValueOnce({
+                methods: ['get_info', 'make_invoice']
+            })
+            .mockRejectedValueOnce(new Error('timeout'));
+        const store = makeStore();
+        store.testNWCConnectionString
+            .mockImplementationOnce(() => {
+                store.error_msg = 'Server test failed';
+                return Promise.reject(new Error('Server test failed'));
+            })
+            .mockImplementationOnce(() => {
+                store.error_msg = 'Retry server error';
+                return Promise.reject(new Error('Retry server error'));
+            });
+
+        await renderView(store);
+        await press(TEST_TITLE);
+        expect(screen.getByText('Server test failed')).toBeTruthy();
+
+        await press(TEST_TITLE);
+        expect(screen.getByText(SCOPE_UNKNOWN)).toBeTruthy();
+        expect(screen.queryByText('Server test failed')).toBeNull();
+
+        await press(CONTINUE_TITLE);
+        expect(screen.getByText('Retry server error')).toBeTruthy();
+    });
+
+    it('does not show a stale store error from before opening the screen', async () => {
+        const store = makeStore();
+        store.error_msg = 'Previous screen error';
+
+        await render(
+            <CreateNWCLightningAddress
+                navigation={makeNavigation() as any}
+                route={{ params: {} } as any}
+                LightningAddressStore={store as any}
+                SettingsStore={{} as any}
+            />
+        );
+        expect(screen.queryByText('Previous screen error')).toBeNull();
+    });
 });

@@ -45,6 +45,9 @@ interface CreateNWCLightningAddressState {
     scopeError: string;
     // set when the user must confirm before the server test runs
     scopeWarning: string;
+    // only show LightningAddressStore.error_msg after a server request for
+    // the current connection string
+    showServerError: boolean;
 }
 
 @inject('LightningAddressStore', 'SettingsStore')
@@ -63,7 +66,8 @@ export default class CreateNWCLightningAddress extends React.Component<
         tested: false,
         loading: false,
         scopeError: '',
-        scopeWarning: ''
+        scopeWarning: '',
+        showServerError: false
     };
 
     // Checks the connection's own permissions before the string is sent
@@ -72,7 +76,11 @@ export default class CreateNWCLightningAddress extends React.Component<
         // the user already saw the warning and chose to continue
         if (this.state.scopeWarning) return true;
 
-        this.setState({ loading: true, scopeError: '' });
+        this.setState({
+            loading: true,
+            scopeError: '',
+            showServerError: false
+        });
         const { status, methods } = await checkNWCConnectionScope(
             nwcConnectionString
         );
@@ -150,8 +158,13 @@ export default class CreateNWCLightningAddress extends React.Component<
 
     render() {
         const { navigation, LightningAddressStore, route } = this.props;
-        const { nwcConnectionString, tested, scopeError, scopeWarning } =
-            this.state;
+        const {
+            nwcConnectionString,
+            tested,
+            scopeError,
+            scopeWarning,
+            showServerError
+        } = this.state;
         const { createNWC, testNWCConnectionString, update, error_msg } =
             LightningAddressStore;
         const switchTo = route.params?.switchTo;
@@ -201,7 +214,7 @@ export default class CreateNWCLightningAddress extends React.Component<
                     />
                     <View style={{ flex: 1, margin: 5 }}>
                         {loading && <LoadingIndicator />}
-                        {!loading && !!error_msg && (
+                        {!loading && showServerError && !!error_msg && (
                             <ErrorMessage message={error_msg} dismissable />
                         )}
                         {!loading && !!scopeError && (
@@ -260,7 +273,10 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                                 nwcConnectionString:
                                                                     text.trim(),
                                                                 scopeError: '',
-                                                                scopeWarning: ''
+                                                                scopeWarning:
+                                                                    '',
+                                                                showServerError:
+                                                                    false
                                                             })
                                                         }
                                                         autoCapitalize="none"
@@ -312,19 +328,33 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                             await testNWCConnectionString(
                                                                 nwcConnectionString
                                                             );
-                                                        if (
-                                                            !this.unmounted &&
-                                                            response.success
-                                                        ) {
-                                                            this.setState({
-                                                                tested: true
-                                                            });
+                                                        if (!this.unmounted) {
+                                                            if (
+                                                                response.success
+                                                            ) {
+                                                                this.setState({
+                                                                    tested: true,
+                                                                    showServerError:
+                                                                        true
+                                                                });
+                                                            } else {
+                                                                this.setState({
+                                                                    showServerError:
+                                                                        true
+                                                                });
+                                                            }
                                                         }
                                                     } catch (e) {
                                                         console.log(
                                                             'Error testing NWC connection string',
                                                             e
                                                         );
+                                                        if (!this.unmounted) {
+                                                            this.setState({
+                                                                showServerError:
+                                                                    true
+                                                            });
+                                                        }
                                                     }
                                                 } finally {
                                                     this.submitting = false;
