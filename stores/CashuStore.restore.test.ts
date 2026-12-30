@@ -44,6 +44,7 @@ jest.mock('../cashu-cdk', () => ({
     getMintUrls: jest.fn(async () => [...mockCdkMints]),
     restore: jest.fn(),
     restoreFromSeed: jest.fn(),
+    receive: jest.fn().mockResolvedValue(100),
     send: jest.fn(),
     melt: jest.fn(),
     getMintBalance: jest.fn().mockResolvedValue(100),
@@ -1273,11 +1274,210 @@ describe('CashuStore: ecash restore after seed recovery', () => {
 
         expect(store.mintUrls).toEqual([]);
         expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(JSON.stringify([]));
+        expect(mockStorage.has(pendingKey)).toBe(false);
         expect(backupMintsToNostr).toHaveBeenLastCalledWith(
             'priv',
             'pub',
             [],
             []
         );
+    });
+
+    it('recovers a deferred mint on restart when manually added without balance check', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        await store.addMint(mintUrl, false);
+        await flush();
+
+        expect(store.mintUrls).toEqual([mintUrl]);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+        expect(CashuDevKit.restore).not.toHaveBeenCalled();
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restore).toHaveBeenCalledWith(mintUrl);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('recovers a deferred mint on restart when manual balance check fails', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        (CashuDevKit.restore as jest.Mock).mockRejectedValueOnce(unreachable);
+        await store.addMint(mintUrl, true);
+        await flush();
+
+        expect(store.mintUrls).toEqual([mintUrl]);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('clears the pending marker when manual balance check succeeds for a deferred v2 mint', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        await store.addMint(mintUrl, true);
+        await flush();
+
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps a deferred v1 mint pending after manual balance check so v1 proofs are recovered on restart', async () => {
+        mockStorage.set('lnd-cashu-original-seed-version', 'v1');
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        await store.addMint(mintUrl, true);
+        await flush();
+
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restoreFromSeed).not.toHaveBeenCalled();
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restoreFromSeed).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(2);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('fails manual add without adding to CDK when pending-marker writes still fail for a deferred mint', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+            await store.addMint(mintUrl, false);
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        expect(store.errorAddingMint).toBe(true);
+        expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        expect(mockCdkMints).toEqual([]);
+        expect(mockStorage.get('lnd-cashu-mintUrls')).toBe(
+            JSON.stringify([mintUrl])
+        );
+
+        await startApp();
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(mockStorage.has(pendingKey)).toBe(false);
+    });
+
+    it('records the pending marker before adding a deferred mint on demand via ensureMintAdded', async () => {
+        mockStorage.set('lnd-cashu-mintUrls', JSON.stringify([mintUrl]));
+        const Storage = jest.requireMock('../storage');
+        const originalSetItem = Storage.setItem.getMockImplementation();
+        Storage.setItem.mockImplementation(
+            async (key: string, value: string) => {
+                if (key === pendingKey) {
+                    return false;
+                }
+                return originalSetItem!(key, value);
+            }
+        );
+
+        let store: CashuStore;
+        try {
+            store = await startApp();
+            await expect(
+                store.receiveTokenCDK('cashuAtoken', { mintUrl })
+            ).rejects.toThrow('Failed to record pending restore');
+            expect(CashuDevKit.addMint).not.toHaveBeenCalled();
+        } finally {
+            Storage.setItem.mockImplementation(originalSetItem);
+        }
+
+        await store.receiveTokenCDK('cashuAtoken', { mintUrl });
+        expect(CashuDevKit.addMint).toHaveBeenCalledWith(mintUrl);
+        expect(mockStorage.get(pendingKey)).toBe(JSON.stringify([mintUrl]));
+
+        await startApp();
+        expect(CashuDevKit.restore).toHaveBeenCalledTimes(1);
+        expect(CashuDevKit.restore).toHaveBeenCalledWith(mintUrl);
+        expect(mockStorage.has(pendingKey)).toBe(false);
     });
 });

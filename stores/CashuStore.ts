@@ -765,6 +765,13 @@ export default class CashuStore {
         return this.mintUrls.some((url) => this.mintUrlKey(url) === key);
     };
 
+    private findDeferredRestoreMint = (mintUrl: string): string | undefined => {
+        const key = this.mintUrlKey(mintUrl);
+        return this.deferredRestoreMints.find(
+            (url) => this.mintUrlKey(url) === key
+        );
+    };
+
     /**
      * Mint list for local storage and Nostr backups: active mints plus any
      * mints whose initial startup restore was deferred, deduplicated without
@@ -828,10 +835,26 @@ export default class CashuStore {
         // reset() clears the cache for the next wallet, whose CDK database
         // this addMint did not reach
         const session = this.walletSession;
+        const nodeDir = this.getNodeDir();
+        const isCurrent = () => !this.walletChangedSince(session, nodeDir);
 
         try {
+            const deferredMint = this.findDeferredRestoreMint(normalizedUrl);
+            if (deferredMint) {
+                const pendingRecorded = await this.recordRestorePending(
+                    deferredMint,
+                    nodeDir,
+                    isCurrent
+                );
+                if (!isCurrent()) return;
+                if (!pendingRecorded) {
+                    throw new Error(
+                        `Failed to record pending restore for ${deferredMint}`
+                    );
+                }
+            }
             await CashuDevKit.addMint(normalizedUrl);
-            if (session !== this.walletSession) return;
+            if (!isCurrent()) return;
             this.addedMintsCache.add(normalizedUrl);
             runInAction(() => {
                 if (this.cashuWallets[normalizedUrl]) {
@@ -844,10 +867,7 @@ export default class CashuStore {
             // a later, more confusing one.
             console.error(`CDK: Failed to add mint ${normalizedUrl}:`, e);
             runInAction(() => {
-                if (
-                    session === this.walletSession &&
-                    this.cashuWallets[normalizedUrl]
-                ) {
+                if (isCurrent() && this.cashuWallets[normalizedUrl]) {
                     this.cashuWallets[normalizedUrl].errorConnecting = true;
                 }
             });
@@ -1151,17 +1171,46 @@ export default class CashuStore {
         nodeDir: string
     ) => {
         const normalizedUrl = this.normalizeMintUrl(mintUrl);
+        const targetKey = this.mintUrlKey(mintUrl);
         const current = await this.readPendingRestoreMints(nodeDir);
-        if (current.includes(normalizedUrl) === pending) return;
+        const isPending = current.some(
+            (url) => this.mintUrlKey(url) === targetKey
+        );
+        if (isPending === pending) return;
         const updated = pending
             ? [...current, normalizedUrl]
-            : current.filter((url) => url !== normalizedUrl);
+            : current.filter((url) => this.mintUrlKey(url) !== targetKey);
         const key = `${nodeDir}-cashu-pendingRestoreMints`;
         if (updated.length === 0) {
             await Storage.removeItem(key);
         } else if (!(await Storage.setItem(key, JSON.stringify(updated)))) {
             throw new Error('Failed to store pending mint restores');
         }
+    };
+
+    /**
+     * Persists the pending-restore marker for a mint, retrying once on
+     * transient storage failures. Returns true only if the marker was
+     * written while isCurrent() remained true.
+     */
+    private recordRestorePending = async (
+        mintUrl: string,
+        nodeDir: string,
+        isCurrent: () => boolean = () => true
+    ): Promise<boolean> => {
+        for (let attempt = 0; attempt < 2; attempt++) {
+            try {
+                await this.setRestorePending(mintUrl, true, nodeDir);
+                return isCurrent();
+            } catch (e) {
+                console.warn(
+                    `CDK: Failed to record pending restore for ${mintUrl}:`,
+                    e
+                );
+            }
+            if (!isCurrent()) return false;
+        }
+        return false;
     };
 
     /**
@@ -1180,24 +1229,9 @@ export default class CashuStore {
         isCurrent: () => boolean = () => true,
         showProgress: boolean = true
     ): Promise<boolean> => {
-        let pendingRecorded = false;
-        for (let attempt = 0; attempt < 2; attempt++) {
-            try {
-                await this.setRestorePending(mintUrl, true, nodeDir);
-                pendingRecorded = true;
-                break;
-            } catch (e) {
-                console.warn(
-                    `CDK: Failed to record pending restore for ${mintUrl}:`,
-                    e
-                );
-            }
-            if (!isCurrent()) return false;
-        }
-        if (!pendingRecorded) {
+        if (!(await this.recordRestorePending(mintUrl, nodeDir, isCurrent))) {
             return false;
         }
-        if (!isCurrent()) return false;
 
         try {
             await CashuDevKit.addMint(mintUrl);
@@ -3925,6 +3959,31 @@ export default class CashuStore {
                 this.seedVersion = seedVersion;
             }
 
+            const session = this.walletSession;
+            const nodeDir = this.getNodeDir();
+            const isCurrent = () => !this.walletChangedSince(session, nodeDir);
+            const deferredMint = this.findDeferredRestoreMint(mintUrl);
+            if (deferredMint) {
+                const pendingRecorded = await this.recordRestorePending(
+                    mintUrl,
+                    nodeDir,
+                    isCurrent
+                );
+                if (!pendingRecorded) {
+                    if (isCurrent()) {
+                        runInAction(() => {
+                            this.loading = false;
+                            this.errorAddingMint = true;
+                            this.error = true;
+                            this.error_msg = localeString(
+                                'stores.CashuStore.errorAddingMint'
+                            );
+                        });
+                    }
+                    return;
+                }
+            }
+
             // Add mint to CDK (CDK persists mints internally)
             try {
                 await CashuDevKit.addMint(mintUrl);
@@ -3951,8 +4010,28 @@ export default class CashuStore {
             // Fetch mint info
             await this.fetchMintInfo(mintUrl);
 
+            let manualRestoreSucceeded = false;
             if (checkForExistingProofs) {
-                await this.restoreMintProofs(mintUrl);
+                manualRestoreSucceeded =
+                    (await this.restoreMintProofs(mintUrl)) === true;
+            }
+            // Clear the pending marker only once recovery actually succeeded.
+            // restoreMintProofs does not run restoreV1Proofs, so keep v1
+            // wallets pending for the full startup restore pass.
+            if (
+                deferredMint &&
+                manualRestoreSucceeded &&
+                this.originalSeedVersion !== 'v1' &&
+                isCurrent()
+            ) {
+                try {
+                    await this.setRestorePending(mintUrl, false, nodeDir);
+                } catch (e) {
+                    console.warn(
+                        `CDK: Failed to clear pending restore for ${mintUrl}:`,
+                        e
+                    );
+                }
             }
 
             // Sync balances from CDK
@@ -5372,8 +5451,10 @@ export default class CashuStore {
                             deferredRestoreMints.push(mintUrl);
                         }
                     } else if (
-                        pendingRestoreMints.includes(
-                            this.normalizeMintUrl(mintUrl)
+                        pendingRestoreMints.some(
+                            (url) =>
+                                this.mintUrlKey(url) ===
+                                this.mintUrlKey(mintUrl)
                         )
                     ) {
                         // CDK keeps a mint whose restore was interrupted;
