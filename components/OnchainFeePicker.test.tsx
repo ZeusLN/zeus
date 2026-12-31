@@ -1,3 +1,27 @@
+jest.mock('react-native-reanimated', () => {
+    const React = require('react');
+    const { View } = require('react-native');
+    return {
+        __esModule: true,
+        default: { View },
+        Easing: { bezier: () => () => 0 },
+        Extrapolation: { CLAMP: 'clamp' },
+        interpolate: () => 0,
+        runOnJS: (fn: any) => fn,
+        useSharedValue: (initial: any) =>
+            React.useRef({ value: initial }).current,
+        useAnimatedReaction: () => {},
+        useAnimatedStyle: () => ({}),
+        withTiming: (
+            toValue: number,
+            _config?: any,
+            callback?: (finished: boolean) => void
+        ) => {
+            callback?.(true);
+            return toValue;
+        }
+    };
+});
 jest.mock('mobx-react', () => ({
     observer: (component: any) => component
 }));
@@ -24,7 +48,14 @@ jest.mock('@rneui/themed', () => {
     };
 });
 jest.mock('./LoadingIndicator', () => 'LoadingIndicator');
-jest.mock('./TextInput', () => 'TextInput');
+const mockBlur = jest.fn();
+jest.mock('./TextInput', () => {
+    const React = require('react');
+    return React.forwardRef((props: any, ref: any) => {
+        React.useImperativeHandle(ref, () => ({ blur: mockBlur }));
+        return React.createElement('TextInput', props);
+    });
+});
 
 import * as React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
@@ -49,6 +80,7 @@ const fetchResult = (fees: any) =>
     });
 
 beforeEach(() => {
+    mockBlur.mockClear();
     Object.assign(settingsStore, {
         settings: {
             privacy: { enableMempoolRates: true },
@@ -211,6 +243,16 @@ describe('OnchainFeePicker closed card', () => {
             color: 'theme:warning'
         });
     });
+
+    it('blurs the custom rate input when closed', async () => {
+        await renderPicker();
+        await fireEvent.press(preset(CUSTOM));
+        mockBlur.mockClear();
+
+        await fireEvent.press(toggle()!);
+
+        expect(mockBlur).toHaveBeenCalledTimes(1);
+    });
 });
 
 describe('OnchainFeePicker presets', () => {
@@ -273,6 +315,29 @@ describe('OnchainFeePicker presets', () => {
 
         expect(
             screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(1);
+        // Summary keeps a sized placeholder instead of unmounting while
+        // expanded during loading so card height does not drop to 0.
+        let slots = screen.container.queryAll(
+            (n) => typeof n.props.pointerEvents === 'string'
+        );
+        expect(slots).toHaveLength(2);
+        expect(
+            slots[0].queryAll((n) => n.props?.style?.height === 30)
+        ).toHaveLength(1);
+
+        // Collapsing while still loading keeps a sized body placeholder
+        // while returning the spinner to the summary.
+        await fireEvent.press(toggle()!);
+        expect(
+            screen.container.queryAll((n) => n.type === 'LoadingIndicator')
+        ).toHaveLength(1);
+        slots = screen.container.queryAll(
+            (n) => typeof n.props.pointerEvents === 'string'
+        );
+        expect(slots).toHaveLength(2);
+        expect(
+            slots[1].queryAll((n) => n.props?.style?.height === 40)
         ).toHaveLength(1);
     });
 });
@@ -669,6 +734,7 @@ describe('OnchainFeePicker without mempool rates', () => {
         expect(toggle()).toBeNull();
         expect(screen.queryByRole('button', { name: CUSTOM })).toBeNull();
         expect(rateInput().props.value).toBe('3');
+        expect(mockBlur).not.toHaveBeenCalled();
 
         await fireEvent.changeText(rateInput(), '8');
 

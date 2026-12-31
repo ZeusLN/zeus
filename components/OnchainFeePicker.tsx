@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, TextInput as TextInputRN, View } from 'react-native';
 import { observer } from 'mobx-react';
 
 import LoadingIndicator from './LoadingIndicator';
@@ -53,6 +53,13 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     latestFee.current = fee;
     const mounted = useRef(true);
     const requestId = useRef(0);
+    const rateInputRef = useRef<TextInputRN>(null);
+
+    useEffect(() => {
+        if (enableMempoolRates && !expanded) {
+            rateInputRef.current?.blur?.();
+        }
+    }, [enableMempoolRates, expanded]);
 
     const report = (value: string) => {
         reported.current = value;
@@ -148,6 +155,7 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     const rateInput = (value: string, onChange: (text: string) => void) => (
         <>
             <TextInput
+                ref={rateInputRef}
                 keyboardType="numeric"
                 placeholder={localeString(
                     'components.OnchainFeeInput.placeholder'
@@ -173,7 +181,13 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
     );
 
     const summary = () => {
-        if (loading) return <LoadingIndicator size={30} />;
+        if (loading) {
+            return expanded ? (
+                <View style={styles.summaryLoadingPlaceholder} />
+            ) : (
+                <LoadingIndicator size={30} />
+            );
+        }
         if (!fee || !isPlausibleSatPerVbyte(fee)) {
             return (
                 <Text style={{ ...styles.text, color: themeColor('warning') }}>
@@ -222,7 +236,11 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 {!enableMempoolRates ? (
                     rateInput(fee || '', onChangeFee)
                 ) : loading ? (
-                    <LoadingIndicator />
+                    expanded ? (
+                        <LoadingIndicator />
+                    ) : (
+                        <View style={styles.bodyLoadingPlaceholder} />
+                    )
                 ) : (
                     <>
                         {error ? (
@@ -293,6 +311,12 @@ const styles = StyleSheet.create({
     },
     body: {
         paddingTop: 15
+    },
+    summaryLoadingPlaceholder: {
+        height: 30
+    },
+    bodyLoadingPlaceholder: {
+        height: 40
     },
     summaryRow: {
         flexDirection: 'row',

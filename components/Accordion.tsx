@@ -17,7 +17,6 @@ import {
     StyleProp
 } from 'react-native';
 import Animated, {
-    Easing,
     Extrapolation,
     interpolate,
     useAnimatedReaction,
@@ -29,23 +28,15 @@ import Animated, {
 } from 'react-native-reanimated';
 
 import CaretDown from '../assets/images/SVG/Caret Down.svg';
+import {
+    COLLAPSE_EASING,
+    COLLAPSE_MAX_DURATION_MS,
+    COLLAPSE_MIN_DURATION_MS,
+    getCollapseAnimationDuration
+} from './collapsibleAnimation';
 import KeyValue from './KeyValue';
 import { Row } from './layout/Row';
 import { themeColor } from '../utils/ThemeUtils';
-
-const MIN_DURATION_MS = 200;
-const MAX_DURATION_MS = 400;
-const EASING = Easing.bezier(0.4, 0, 0.2, 1);
-
-function getAnimationDuration(contentHeight: number): number {
-    'worklet';
-    return Math.round(
-        Math.min(
-            MAX_DURATION_MS,
-            Math.max(MIN_DURATION_MS, contentHeight * 0.5 + 160)
-        )
-    );
-}
 
 const formHeaderBase: ViewStyle = {
     paddingHorizontal: 0,
@@ -72,8 +63,8 @@ export function AnimatedRotateWrapper({
 }: AnimatedRotateWrapperProps) {
     const rotationDeg = useDerivedValue(() =>
         withTiming(isExpanded.value ? openDeg : closedDeg, {
-            duration: MIN_DURATION_MS,
-            easing: EASING
+            duration: COLLAPSE_MIN_DURATION_MS,
+            easing: COLLAPSE_EASING
         })
     );
 
@@ -119,8 +110,8 @@ function AccordionItem({ isExpanded, children, viewKey }: AccordionItemProps) {
             if (current.isOpen !== previous.isOpen) {
                 // User toggled: run the timed animation
                 animatedHeight.value = withTiming(target, {
-                    duration: getAnimationDuration(current.h),
-                    easing: EASING
+                    duration: getCollapseAnimationDuration(current.h),
+                    easing: COLLAPSE_EASING
                 });
             } else if (current.h !== previous.h && current.isOpen) {
                 animatedHeight.value = current.h;
@@ -265,7 +256,7 @@ export function Accordion({
                 },
                 () => {}
             );
-        }, MAX_DURATION_MS + 10); // fire after the animation finishes
+        }, COLLAPSE_MAX_DURATION_MS + 10); // fire after the animation finishes
 
         return () => clearTimeout(timer);
     }, [currentOpen, scrollRef]);

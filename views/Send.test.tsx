@@ -1,3 +1,19 @@
+// SectionCard imports reanimated, whose ESM entry does not load in jest
+jest.mock('react-native-reanimated', () => {
+    const { View } = require('react-native');
+    return {
+        __esModule: true,
+        default: { View },
+        Easing: { bezier: () => () => 0 },
+        Extrapolation: { CLAMP: 'clamp' },
+        interpolate: () => 0,
+        runOnJS: (fn: any) => fn,
+        useSharedValue: (initial: any) => ({ value: initial }),
+        useAnimatedReaction: () => {},
+        useAnimatedStyle: () => ({}),
+        withTiming: (toValue: number) => toValue
+    };
+});
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
