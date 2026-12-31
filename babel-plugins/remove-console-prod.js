@@ -1,13 +1,14 @@
 /**
- * Strips non-error console.* calls in production bundles so Hermes release
+ * Strips debug/info/log console.* calls in production bundles so Hermes release
  * builds skip argument serialization and native logging overhead.
  *
- * Preserves console.error and console.assert by default (configurable via
- * options.exclude), respects local bindings shadowing `console`, and replaces
- * expression-position calls (e.g. `cond && console.log(x)`) with `void 0`.
+ * Preserves console.error, console.warn, and console.assert by default
+ * (configurable via options.exclude), respects local bindings shadowing
+ * `console`, and replaces expression-position calls (e.g.
+ * `cond && console.log(x)`) with `void 0`.
  */
 module.exports = function removeConsoleProdPlugin({ types: t }, options = {}) {
-    const exclude = new Set(options.exclude || ['error', 'assert']);
+    const exclude = new Set(options.exclude || ['error', 'warn', 'assert']);
 
     const getConsoleMethodName = (callPath) => {
         const callee = callPath.get('callee');

@@ -37,7 +37,12 @@ module.exports = function (api) {
     ],
     plugins: [
       ...(isProd
-        ? [['./babel-plugins/remove-console-prod', { exclude: ['error', 'assert'] }]]
+        ? [
+            [
+              './babel-plugins/remove-console-prod',
+              { exclude: ['error', 'warn', 'assert'] }
+            ]
+          ]
         : []),
       'react-native-reanimated/plugin'
     ]

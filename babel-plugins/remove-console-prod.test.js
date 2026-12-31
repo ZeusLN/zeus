@@ -1,8 +1,10 @@
 const babel = require('@babel/core');
+const fs = require('fs');
 const path = require('path');
 
 const pluginPath = path.resolve(__dirname, 'remove-console-prod.js');
 const babelConfigPath = path.resolve(__dirname, '..', 'babel.config.js');
+const lndLogPath = path.resolve(__dirname, '..', 'lndmobile', 'log.ts');
 
 const transformWithPlugin = (code, options = {}) =>
     babel.transformSync(code, {
@@ -12,11 +14,10 @@ const transformWithPlugin = (code, options = {}) =>
     }).code;
 
 describe('remove-console-prod Babel plugin', () => {
-    it('removes statement-level console.log/warn/info/debug calls', () => {
+    it('removes statement-level console.log/info/debug calls', () => {
         const output = transformWithPlugin(`
             function run(x) {
                 console.log('a', x);
-                console.warn('b');
                 console.info('c');
                 console.debug('d');
                 console['log']('e');
@@ -28,13 +29,15 @@ describe('remove-console-prod Babel plugin', () => {
         expect(output).toContain('return x + 1;');
     });
 
-    it('preserves console.error and console.assert by default', () => {
+    it('preserves console.error, console.warn, and console.assert by default', () => {
         const output = transformWithPlugin(`
             console.log('drop');
+            console.warn('keep warn');
             console.error('keep error');
             console.assert(true, 'keep assert');
         `);
         expect(output).not.toContain('console.log');
+        expect(output).toContain("console.warn('keep warn')");
         expect(output).toContain("console.error('keep error')");
         expect(output).toContain("console.assert(true, 'keep assert')");
     });
@@ -42,7 +45,7 @@ describe('remove-console-prod Babel plugin', () => {
     it('handles expression-position calls and single-statement branches safely', () => {
         const output = transformWithPlugin(`
             const fn = (ok) => ok && console.log('branch');
-            const ret = () => console.warn('arrow');
+            const ret = () => console.debug('arrow');
             if (true) console.log('single');
         `);
         expect(output).not.toContain('console.');
@@ -71,6 +74,7 @@ describe('remove-console-prod Babel plugin', () => {
                 console.log((n = 5));
                 console.log(await p);
                 console.log(console.error('nested'));
+                console.log(console.warn('nested warn'));
                 console.log('plain', n);
                 return n;
             }
@@ -79,12 +83,13 @@ describe('remove-console-prod Babel plugin', () => {
         expect(output).toContain('console.log(n = 5)');
         expect(output).toContain('console.log(await p)');
         expect(output).toContain("console.error('nested')");
+        expect(output).toContain("console.warn('nested warn')");
         expect(output).not.toContain("'plain'");
     });
 
     it('is enabled only in production env in babel.config.js', () => {
         const prodOutput = babel.transformSync(
-            "console.log('drop'); console.error('keep');",
+            "console.log('drop'); console.warn('keep'); console.error('keep');",
             {
                 configFile: babelConfigPath,
                 envName: 'production',
@@ -92,10 +97,11 @@ describe('remove-console-prod Babel plugin', () => {
             }
         ).code;
         expect(prodOutput).not.toContain('console.log');
+        expect(prodOutput).toContain('console.warn');
         expect(prodOutput).toContain('console.error');
 
         const devOutput = babel.transformSync(
-            "console.log('keep'); console.error('keep');",
+            "console.log('keep'); console.warn('keep'); console.error('keep');",
             {
                 configFile: babelConfigPath,
                 envName: 'development',
@@ -103,10 +109,11 @@ describe('remove-console-prod Babel plugin', () => {
             }
         ).code;
         expect(devOutput).toContain('console.log');
+        expect(devOutput).toContain('console.warn');
         expect(devOutput).toContain('console.error');
 
         const testOutput = babel.transformSync(
-            "console.log('keep'); console.error('keep');",
+            "console.log('keep'); console.warn('keep'); console.error('keep');",
             {
                 configFile: babelConfigPath,
                 envName: 'test',
@@ -114,6 +121,23 @@ describe('remove-console-prod Babel plugin', () => {
             }
         ).code;
         expect(testOutput).toContain('console.log');
+        expect(testOutput).toContain('console.warn');
         expect(testOutput).toContain('console.error');
+    });
+
+    it('strips debug/info calls including inlined fixMessage in lndmobile/log.ts for production', () => {
+        const source = fs.readFileSync(lndLogPath, 'utf8');
+        const prodOutput = babel.transformSync(source, {
+            configFile: babelConfigPath,
+            envName: 'production',
+            filename: lndLogPath
+        }).code;
+        expect(prodOutput).not.toContain('console.debug');
+        expect(prodOutput).not.toContain('console.log');
+        expect(prodOutput).toContain('console.warn');
+        expect(prodOutput).toContain('console.error');
+        // fixMessage should only remain in w and e (plus its own declaration)
+        const fixMessageCalls = prodOutput.match(/fixMessage\(/g) || [];
+        expect(fixMessageCalls).toHaveLength(2);
     });
 });
