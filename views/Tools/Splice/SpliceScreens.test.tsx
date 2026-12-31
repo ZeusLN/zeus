@@ -539,6 +539,35 @@ describe('Splice form', () => {
             ]);
         });
 
+        it('gives Available and Max info buttons distinct accessibility labels', async () => {
+            await renderForm();
+            await setRate();
+
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel views.Splice.available'
+                }).props.testID
+            ).toBe('available-info');
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel general.max'
+                }).props.testID
+            ).toBe('max-info');
+
+            await spliceOut();
+
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel views.Splice.available'
+                }).props.testID
+            ).toBe('available-info');
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel general.max'
+                }).props.testID
+            ).toBe('max-info');
+        });
+
         // above Max it works only if the node happens to pick fewer coins
         it('takes Max as the most a splice-in can be', async () => {
             await renderForm();

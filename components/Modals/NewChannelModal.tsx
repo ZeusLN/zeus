@@ -170,9 +170,9 @@ export default class NewChannelModal extends React.Component<
                                 }}
                                 style={styles.infoIcon}
                                 accessibilityLabel={localeString(
-                                    'components.NewChannelModal.infoAccessibilityLabel',
+                                    'general.infoAccessibilityLabel',
                                     {
-                                        option: localeString(
+                                        label: localeString(
                                             'components.NewChannelModal.jit'
                                         )
                                     }
@@ -271,9 +271,9 @@ export default class NewChannelModal extends React.Component<
                                 }}
                                 style={styles.infoIcon}
                                 accessibilityLabel={localeString(
-                                    'components.NewChannelModal.infoAccessibilityLabel',
+                                    'general.infoAccessibilityLabel',
                                     {
-                                        option: localeString(
+                                        label: localeString(
                                             'components.NewChannelModal.lsps1'
                                         )
                                     }
@@ -371,9 +371,9 @@ export default class NewChannelModal extends React.Component<
                             }}
                             style={styles.infoIcon}
                             accessibilityLabel={localeString(
-                                'components.NewChannelModal.infoAccessibilityLabel',
+                                'general.infoAccessibilityLabel',
                                 {
-                                    option: localeString(
+                                    label: localeString(
                                         'components.NewChannelModal.onchain'
                                     )
                                 }

@@ -470,14 +470,21 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         </View>
     );
 
-    private renderInfoButton = (testID: string, text: Array<string>) => {
+    private renderInfoButton = (
+        testID: string,
+        label: string,
+        text: Array<string>
+    ) => {
         const fontScale = Dimensions.get('window').fontScale || 1;
         return (
             <InfoButton
                 testID={testID}
                 onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
                 hitSlop={10}
-                accessibilityLabel={localeString('general.info')}
+                accessibilityLabel={localeString(
+                    'general.infoAccessibilityLabel',
+                    { label }
+                )}
                 size={Math.round(16 * fontScale)}
                 color={themeColor('secondaryText')}
                 style={styles.infoButton}
@@ -545,7 +552,11 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                         {`${localeString('views.Splice.available')}:`}
                     </Text>
                     <Amount sats={availableSats} sensitive toggleable />
-                    {this.renderInfoButton('available-info', availableInfo)}
+                    {this.renderInfoButton(
+                        'available-info',
+                        localeString('views.Splice.available'),
+                        availableInfo
+                    )}
                 </Row>
                 {!!maxSats && (
                     <Row>
@@ -570,11 +581,15 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                                 />
                             </Row>
                         </TouchableOpacity>
-                        {this.renderInfoButton('max-info', [
-                            isIn
-                                ? localeString('views.Splice.maxInNote')
-                                : localeString('views.Splice.maxOutNote')
-                        ])}
+                        {this.renderInfoButton(
+                            'max-info',
+                            localeString('general.max'),
+                            [
+                                isIn
+                                    ? localeString('views.Splice.maxInNote')
+                                    : localeString('views.Splice.maxOutNote')
+                            ]
+                        )}
                     </Row>
                 )}
             </Row>

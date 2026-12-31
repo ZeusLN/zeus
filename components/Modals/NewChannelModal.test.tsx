@@ -89,13 +89,13 @@ describe('NewChannelModal', () => {
         await render(<NewChannelModal {...props} />);
 
         const jitButton = screen.getByRole('button', {
-            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.jit'
+            name: 'general.infoAccessibilityLabel components.NewChannelModal.jit'
         });
         const lsps1Button = screen.getByRole('button', {
-            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.lsps1'
+            name: 'general.infoAccessibilityLabel components.NewChannelModal.lsps1'
         });
         const onchainButton = screen.getByRole('button', {
-            name: 'components.NewChannelModal.infoAccessibilityLabel components.NewChannelModal.onchain'
+            name: 'general.infoAccessibilityLabel components.NewChannelModal.onchain'
         });
 
         await fireEvent.press(jitButton);
