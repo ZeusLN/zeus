@@ -6,8 +6,8 @@
 # with real line numbers, for drift review.
 #
 # Usage:
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh          # whole block
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh privacy  # one line-match filter
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh          # whole block
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh privacy  # one line-match filter
 #
 # Why: these inline literals ARE the defaults new users get. Changing a
 # default here only affects FRESH installs (and, via

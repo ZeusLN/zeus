@@ -4,8 +4,8 @@
 # Zeus backends, extracted live from backends/*.ts (never trust a stale doc).
 #
 # Usage:
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh supportsOffers   # single flag
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh supportsOffers   # single flag
 #
 # Cell legend:
 #   T      -> () => true
