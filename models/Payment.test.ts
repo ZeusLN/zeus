@@ -3,6 +3,33 @@ jest.mock('../stores/Stores');
 import Payment from './Payment';
 import { lnrpc } from '../proto/lightning';
 
+describe('Payment.getAmount with LND amounts', () => {
+    it('keeps the fractional sat when all HTLCs succeeded', () => {
+        const payment = new Payment({
+            value_sat: '1',
+            value_msat: '1500',
+            htlcs: [
+                {
+                    status: 'SUCCEEDED',
+                    route: { hops: [{ amt_to_forward_msat: '1500' }] }
+                }
+            ]
+        });
+
+        expect(payment.getAmount).toBe(1.5);
+    });
+
+    it('reads a sub-sat payment before its first HTLC attempt', () => {
+        const payment = new Payment({
+            status: 'INITIATED',
+            value_sat: '0',
+            value_msat: '500'
+        });
+
+        expect(payment.getAmount).toBe(0.5);
+    });
+});
+
 describe('Payment.getAmount with partial HTLC success', () => {
     it('sums only succeeded HTLC parts and ignores failed ones', () => {
         const payment = new Payment({

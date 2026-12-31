@@ -26,6 +26,7 @@ export default class Payment extends BaseModel {
     declare creation_date?: string;
     declare value?: string | number; // lnd deprecated
     declare value_sat?: string | number;
+    declare value_msat?: string | number;
     declare fee_sat?: string;
     declare fee_msat?: string;
     declare payment_preimage: string;
@@ -270,6 +271,10 @@ export default class Payment extends BaseModel {
     }
 
     private get amountFromFields(): number | string {
+        // LND rounds value_sat down, even to zero for a sub-sat payment.
+        const valueMsat = Number(this.value_msat);
+        if (valueMsat > 0) return valueMsat / 1000;
+
         return this.amount_msat
             ? Number(this.amount_msat.toString().replace('msat', '')) / 1000
             : this.value_sat ||
