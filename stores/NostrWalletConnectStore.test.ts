@@ -14817,4 +14817,135 @@ describe('NostrWalletConnectStore cross-wallet isolation on wallet switch', () =
         expect(response.result).toBeUndefined();
         expect(response.error?.code).toBe('INTERNAL_ERROR');
     });
+
+    it('rejects list_transactions when reset lands while payment reconciliation is pending', async () => {
+        const paymentsHold = createHold<void>();
+        const paymentsStore = {
+            payments: [],
+            getPayments: jest.fn(() => paymentsHold.wait())
+        };
+        const {
+            store,
+            connections: [conn]
+        } = await startService(
+            [
+                {
+                    permissions: ['list_transactions'],
+                    lastUsed: new Date(),
+                    activity: [
+                        {
+                            id: 'lnbc1pending-pay-reset',
+                            type: 'pay_invoice',
+                            payment_source: 'lightning',
+                            status: 'failed',
+                            satAmount: 1000,
+                            paymentHash: hex64('a'),
+                            error: 'views.SendingLightning.paymentTimedOut',
+                            createdAt: new Date(Date.now() - 60_000)
+                        },
+                        {
+                            id: 'lnbc1settled-pay-existing',
+                            type: 'pay_invoice',
+                            payment_source: 'lightning',
+                            status: 'success',
+                            satAmount: 500,
+                            paymentHash: hex64('b'),
+                            createdAt: new Date(Date.now() - 120_000)
+                        }
+                    ]
+                }
+            ],
+            { paymentsStore }
+        );
+        const scheduleSave = jest.spyOn(store as any, 'scheduleSave');
+
+        const pending = clientFor(conn).listTransactions({});
+        await paymentsHold.entered;
+        scheduleSave.mockClear();
+
+        const resetPromise = store.reset(true);
+        paymentsHold.release();
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(response.result).toBeUndefined();
+        expect(response.error).toEqual({
+            code: 'INTERNAL_ERROR',
+            message: 'stores.NostrWalletConnectStore.error.serviceNotReady'
+        });
+        expect(scheduleSave).not.toHaveBeenCalled();
+    });
+
+    it('rejects list_transactions when reset lands while invoice reconciliation is pending', async () => {
+        const lookupHold = createHold<boolean>();
+        jest.spyOn(
+            NostrConnectUtils,
+            'lookupInvoicePaidFromNode'
+        ).mockImplementation(() => lookupHold.wait());
+
+        const invoiceHash = hex64('c');
+        const pendingInvoice = new Invoice({
+            r_hash: Base64Utils.hexToBase64(invoiceHash),
+            payment_request: 'lnbc1pending-make-reset',
+            creation_date: String(Math.floor(Date.now() / 1000) - 60),
+            expiry: '3600',
+            value: '1000'
+        });
+        jest.spyOn(
+            NostrWalletConnectStore.prototype as any,
+            'refreshLightningInvoiceFromNode'
+        ).mockResolvedValue(
+            new Invoice({
+                r_hash: Base64Utils.hexToBase64(invoiceHash),
+                payment_request: 'lnbc1pending-make-reset',
+                creation_date: String(Math.floor(Date.now() / 1000) - 60),
+                expiry: '3600',
+                value: '1000',
+                settled: true,
+                settle_date: String(Math.floor(Date.now() / 1000)),
+                r_preimage: Base64Utils.hexToBase64(hex64('7'))
+            })
+        );
+
+        const {
+            store,
+            connections: [conn]
+        } = await startService([
+            {
+                permissions: ['list_transactions'],
+                lastUsed: new Date(),
+                activity: [
+                    {
+                        id: 'lnbc1pending-make-reset',
+                        type: 'make_invoice',
+                        payment_source: 'lightning',
+                        status: 'pending',
+                        satAmount: 1000,
+                        paymentHash: invoiceHash,
+                        invoice: pendingInvoice,
+                        createdAt: new Date(Date.now() - 60_000)
+                    }
+                ]
+            }
+        ]);
+        const scheduleSave = jest.spyOn(store as any, 'scheduleSave');
+
+        const pending = clientFor(conn).listTransactions({});
+        await lookupHold.entered;
+        scheduleSave.mockClear();
+
+        const resetPromise = store.reset(true);
+        lookupHold.release(true);
+
+        const response = (await pending) as any;
+        await resetPromise;
+
+        expect(response.result).toBeUndefined();
+        expect(response.error).toEqual({
+            code: 'INTERNAL_ERROR',
+            message: 'stores.NostrWalletConnectStore.error.serviceNotReady'
+        });
+        expect(scheduleSave).not.toHaveBeenCalled();
+    });
 });
