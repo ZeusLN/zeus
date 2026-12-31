@@ -186,7 +186,7 @@
     "general.max": "Max.",
     "general.encrypt": "Zašifrovat",
     "general.info": "Informace",
-    "general.infoAccessibilityLabel": "{{label}} info",
+    "general.infoAccessibilityLabel": "Informace {{label}}",
     "general.qr": "QR",
     "general.text": "Text",
     "general.giftLink": "Odkaz na dárek",
