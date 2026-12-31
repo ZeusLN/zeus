@@ -2327,10 +2327,20 @@ export default class NostrWalletConnectStore {
             // A reset (Stop Service on Android, End Session on iOS, a node
             // switch) unsubscribes, but the SDK can still hand over a request
             // it received before that, so a handler from before the reset
-            // refuses it instead of answering
+            // refuses it instead of answering. Capture the wallet guard here
+            // too so a wallet switch or deletion that updates SettingsStore
+            // before reset(true) fires is also rejected.
             const generation = this.resetGeneration;
+            const isWalletCurrent = this.getWalletGuard();
+            const isSessionCurrent = () =>
+                !this.wasResetSince(generation) && isWalletCurrent();
             const guarded = <T>(fn: () => Promise<T>): Promise<T> =>
-                this.withGlobalHandler(connection.id, fn, generation);
+                this.withGlobalHandler(
+                    connection.id,
+                    fn,
+                    generation,
+                    isWalletCurrent
+                );
             const handler: NWCWalletServiceRequestHandler = {
                 // Called by the SDK with the request event id before any
                 // method handler runs; see recordNwcRequestEvent
@@ -2341,7 +2351,10 @@ export default class NostrWalletConnectStore {
             if (connection.hasPermission('get_info')) {
                 handler.getInfo = () =>
                     guarded(() =>
-                        this.handleGetInfo(this.storedConnection(connection))
+                        this.handleGetInfo(
+                            this.storedConnection(connection),
+                            isSessionCurrent
+                        )
                     );
             }
 
@@ -2353,9 +2366,8 @@ export default class NostrWalletConnectStore {
             }
 
             if (connection.hasPermission('pay_invoice')) {
-                // Captured here so a pay request can be held to the wallet
+                // Captured above so a pay request can be held to the wallet
                 // this connection was subscribed for; see payRequestRejection
-                const isCurrent = this.getWalletGuard();
                 const payWithCashu = this.isCashuConfigured;
                 // Pay with the connection stored when the request starts.
                 // If there is none, the subscribed object is passed and
@@ -2366,12 +2378,12 @@ export default class NostrWalletConnectStore {
                         ? this.handleCashuPayInvoice(
                               current,
                               request,
-                              isCurrent
+                              isWalletCurrent
                           )
                         : this.handleLightningPayInvoice(
                               current,
                               request,
-                              isCurrent
+                              isWalletCurrent
                           );
                 };
                 handler.payInvoice = (request: Nip47PayInvoiceRequest) =>
@@ -2405,7 +2417,8 @@ export default class NostrWalletConnectStore {
                     guarded(() =>
                         this.handleMakeInvoice(
                             this.storedConnection(connection),
-                            request
+                            request,
+                            isSessionCurrent
                         )
                     );
             }
@@ -2415,7 +2428,8 @@ export default class NostrWalletConnectStore {
                     guarded(() =>
                         this.handleLookupInvoice(
                             this.storedConnection(connection),
-                            request
+                            request,
+                            isSessionCurrent
                         )
                     );
             }
@@ -2427,7 +2441,8 @@ export default class NostrWalletConnectStore {
                     guarded(() =>
                         this.handleListTransactions(
                             this.storedConnection(connection),
-                            request
+                            request,
+                            isSessionCurrent
                         )
                     );
             }
@@ -2437,7 +2452,9 @@ export default class NostrWalletConnectStore {
                 BackendUtils.supportsMessageSigning()
             ) {
                 handler.signMessage = (request: Nip47SignMessageRequest) =>
-                    guarded(() => this.handleSignMessage(request));
+                    guarded(() =>
+                        this.handleSignMessage(request, isSessionCurrent)
+                    );
             }
 
             if (!nwcWalletService) {
@@ -2917,6 +2934,28 @@ export default class NostrWalletConnectStore {
         ) as T;
     }
 
+    private walletIdentityUnavailableResponse<T>(): T {
+        return NostrConnectUtils.createNip47Error(
+            localeString(
+                'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
+            ),
+            Nip47ErrorCode.INTERNAL_ERROR
+        ) as T;
+    }
+
+    private sessionRejection<T>(
+        generation?: number,
+        isCurrent?: () => boolean
+    ): T | undefined {
+        if (generation !== undefined && this.wasResetSince(generation)) {
+            return this.serviceStoppedResponse<T>();
+        }
+        if (isCurrent !== undefined && !isCurrent()) {
+            return this.walletIdentityUnavailableResponse<T>();
+        }
+        return undefined;
+    }
+
     // Adds one occurrence of `kind` to the connection's pending-mutation
     // list. See the field declaration for why this is a list, not a slot.
     private pushPendingMutation(
@@ -3170,7 +3209,8 @@ export default class NostrWalletConnectStore {
     private async withGlobalHandler<T>(
         connectionId: string,
         handler: () => Promise<T>,
-        generation?: number
+        generation?: number,
+        isCurrent?: () => boolean
     ): Promise<T> {
         let releaseGate = () => {};
         const gate = new Promise<void>((resolve) => {
@@ -3181,18 +3221,17 @@ export default class NostrWalletConnectStore {
             const { connection } = this.getConnection({ connectionId });
             if (!connection) {
                 if (!this.hasWalletContext()) {
-                    return NostrConnectUtils.createNip47Error(
-                        localeString(
-                            'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
-                        ),
-                        Nip47ErrorCode.INTERNAL_ERROR
-                    ) as T;
+                    return this.walletIdentityUnavailableResponse<T>();
                 }
                 this.unsubscribeFromConnection(connectionId);
                 return this.unauthorizedConnectionResponse<T>();
             }
-            if (generation !== undefined && this.wasResetSince(generation)) {
-                return this.serviceStoppedResponse<T>();
+            const sessionRejection = this.sessionRejection<T>(
+                generation,
+                isCurrent
+            );
+            if (sessionRejection !== undefined) {
+                return sessionRejection;
             }
             const mutationRejection = this.mutationRejection<T>(connectionId);
             if (mutationRejection !== undefined) {
@@ -3209,6 +3248,32 @@ export default class NostrWalletConnectStore {
             }
             const marked = await this.markConnectionUsed(connectionId);
             if (!marked) {
+                return this.unauthorizedConnectionResponse<T>();
+            }
+            // Revalidate after persistence: a wallet reset or node switch may
+            // have landed while markConnectionUsed awaited its first-use save,
+            // or a wallet switch/deletion may have updated SettingsStore
+            // before reset(true) fired.
+            const sessionRejectionAfterMark = this.sessionRejection<T>(
+                generation,
+                isCurrent
+            );
+            if (sessionRejectionAfterMark !== undefined) {
+                return sessionRejectionAfterMark;
+            }
+            const { connection: currentConnection } = this.getConnection({
+                connectionId
+            });
+            if (!currentConnection) {
+                if (!this.hasWalletContext()) {
+                    return this.walletIdentityUnavailableResponse<T>();
+                }
+                return this.unauthorizedConnectionResponse<T>();
+            }
+            if (
+                currentConnection.pubkey !== connection.pubkey ||
+                !this.connectionBelongsToCurrentWallet(currentConnection)
+            ) {
                 return this.unauthorizedConnectionResponse<T>();
             }
             const mutationRejectionAfterMark =
@@ -3252,7 +3317,8 @@ export default class NostrWalletConnectStore {
     // NWC REQUEST HANDLERS
 
     private async handleGetInfo(
-        connection: NWCConnection
+        connection: NWCConnection,
+        isCurrent: () => boolean = () => true
     ): NWCWalletServiceResponsePromise<Nip47GetInfoResponse> {
         try {
             if (
@@ -3260,6 +3326,9 @@ export default class NostrWalletConnectStore {
                 !this.nodeInfoStore.nodeInfo?.identity_pubkey
             ) {
                 await this.nodeInfoStore.getNodeInfo();
+                if (!isCurrent()) {
+                    return this.serviceStoppedResponse();
+                }
             }
             const nodeInfo = this.nodeInfoStore.nodeInfo;
             let network = 'mainnet';
@@ -3525,7 +3594,8 @@ export default class NostrWalletConnectStore {
 
     private async handleMakeInvoice(
         connection: NWCConnection,
-        request: Nip47MakeInvoiceRequest
+        request: Nip47MakeInvoiceRequest,
+        isCurrent: () => boolean = () => true
     ): NWCWalletServiceResponsePromise<Nip47Transaction> {
         // The request is not checked by the SDK, so it can be missing.
         const descriptionHash = request?.description_hash;
@@ -3603,6 +3673,9 @@ export default class NostrWalletConnectStore {
                         );
                     }
 
+                    if (!isCurrent()) {
+                        return this.serviceStoppedResponse();
+                    }
                     const result = await this.recordMakeInvoiceActivity({
                         connection,
                         request,
@@ -3635,6 +3708,9 @@ export default class NostrWalletConnectStore {
                     silent: true
                 }
             );
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
 
             const paymentRequest = invoiceResult?.paymentRequest;
 
@@ -3649,6 +3725,9 @@ export default class NostrWalletConnectStore {
             const rHash = invoiceResult?.rHash || '';
 
             await this.invoicesStore.getInvoices();
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
 
             const result = await this.recordMakeInvoiceActivity({
                 connection,
@@ -3688,7 +3767,8 @@ export default class NostrWalletConnectStore {
 
     private async handleLookupInvoice(
         connection: NWCConnection,
-        request: Nip47LookupInvoiceRequest
+        request: Nip47LookupInvoiceRequest,
+        isCurrent: () => boolean = () => true
     ): NWCWalletServiceResponsePromise<Nip47Transaction> {
         try {
             const activity =
@@ -3696,6 +3776,9 @@ export default class NostrWalletConnectStore {
                     connection.activity,
                     request
                 );
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
             if (!activity) {
                 return NostrConnectUtils.createNip47Error(
                     localeString(
@@ -3709,6 +3792,9 @@ export default class NostrWalletConnectStore {
                 connection,
                 activity
             );
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
             if (changed) {
                 this.scheduleSave();
             }
@@ -3919,7 +4005,8 @@ export default class NostrWalletConnectStore {
 
     private async handleListTransactions(
         connection: NWCConnection,
-        request: Nip47ListTransactionsRequest
+        request: Nip47ListTransactionsRequest,
+        isCurrent: () => boolean = () => true
     ): NWCWalletServiceResponsePromise<Nip47ListTransactionsResponse> {
         try {
             // In parallel: the SDK stops waiting for a reply after 10 s
@@ -3927,6 +4014,9 @@ export default class NostrWalletConnectStore {
                 this.reconcilePendingPayInvoiceActivities(connection),
                 this.reconcilePendingMakeInvoiceActivities(connection)
             ]);
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
             if (paymentsReconciled || invoicesReconciled) {
                 this.scheduleSave();
             }
@@ -3965,7 +4055,8 @@ export default class NostrWalletConnectStore {
     }
 
     private async handleSignMessage(
-        request: Nip47SignMessageRequest
+        request: Nip47SignMessageRequest,
+        isCurrent: () => boolean = () => true
     ): NWCWalletServiceResponsePromise<Nip47SignMessageResponse> {
         try {
             if (!NostrConnectUtils.isValidSignMessage(request.message)) {
@@ -4013,6 +4104,9 @@ export default class NostrWalletConnectStore {
             // Force lightning mode: the shared signingMode observable may
             // be left on 'onchain' by the Sign/Verify screen, which would
             // sign with a wallet address instead of the node identity.
+            if (!isCurrent()) {
+                return this.serviceStoppedResponse();
+            }
             const signature = await this.messageSignStore.signMessage(
                 request.message,
                 'lightning'
