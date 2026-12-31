@@ -796,6 +796,9 @@ export const listPayments = async (
             // without reversed, lnd pages forward from the oldest payment
             // and never returns those made after the first max_payments
             reversed: params?.reversed ?? true,
+            ...(params?.indexOffset !== undefined && {
+                index_offset: Long.fromValue(params.indexOffset)
+            }),
             ...(params?.creationDateStart !== undefined && {
                 creation_date_start: Long.fromValue(params.creationDateStart)
             }),
@@ -965,6 +968,9 @@ export const listInvoices = async (
         options: {
             reversed: params?.reversed ?? true,
             num_max_invoices: Long.fromValue(params?.limit ?? 1000),
+            ...(params?.indexOffset !== undefined && {
+                index_offset: Long.fromValue(params.indexOffset)
+            }),
             ...(params?.creationDateStart !== undefined && {
                 creation_date_start: Long.fromValue(params.creationDateStart)
             }),

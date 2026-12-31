@@ -105,7 +105,15 @@ export default class EmbeddedLND extends LND {
 
     getTransactionsPage = async (data?: TransactionPageRequest | null) => {
         const response = await getTransactions(data);
-        return { transactions: response.transactions || [] };
+        return {
+            transactions: response.transactions || [],
+            ...(response.first_index !== undefined && {
+                first_index: response.first_index.toString()
+            }),
+            ...(response.last_index !== undefined && {
+                last_index: response.last_index.toString()
+            })
+        };
     };
     getChannels = async () => await listChannels();
     getPendingChannels = async () => await pendingChannels();

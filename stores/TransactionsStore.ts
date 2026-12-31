@@ -332,6 +332,21 @@ export default class TransactionsStore {
         this.paymentDuration = null;
     };
 
+    public fetchTransactionsPage = async (params?: any) => {
+        const data = await BackendUtils.getTransactions(params);
+        const rawTransactions = data.transactions || [];
+        const transactions = rawTransactions
+            .slice()
+            .reverse()
+            .map((tx: any) => new Transaction(tx));
+        return {
+            transactions,
+            firstIndex: data.first_index,
+            lastIndex: data.last_index,
+            rawCount: rawTransactions.length
+        };
+    };
+
     public getTransactions = async () => {
         this.loading = true;
         await BackendUtils.getTransactions()

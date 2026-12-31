@@ -40,13 +40,25 @@ export default class PaymentsStore {
         }
     };
 
-    public fetchPayments = async (params?: LndPaymentListParams) => {
+    public fetchPaymentsPage = async (params?: LndPaymentListParams) => {
         const data = await BackendUtils.getPayments(params);
-        return data.payments
+        const rawPayments = data.payments || [];
+        const payments = rawPayments
             .slice()
             .reverse()
             .map(
                 (payment: any) => new Payment(payment, this.channelsStore.nodes)
             );
+        return {
+            payments,
+            firstIndexOffset: data.first_index_offset,
+            lastIndexOffset: data.last_index_offset,
+            rawCount: rawPayments.length
+        };
+    };
+
+    public fetchPayments = async (params?: LndPaymentListParams) => {
+        const { payments } = await this.fetchPaymentsPage(params);
+        return payments;
     };
 }

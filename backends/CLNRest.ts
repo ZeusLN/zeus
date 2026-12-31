@@ -341,11 +341,36 @@ export default class CLNRest {
         }, 5000);
         return () => clearInterval(interval);
     };
-    getInvoices = (data?: any) =>
-        this.postRequest('/v1/sql', {
-            query: `SELECT label, bolt11, bolt12, payment_hash, amount_msat, status, amount_received_msat, paid_at, payment_preimage, description, expires_at FROM invoices ORDER BY created_index DESC LIMIT ${
-                data?.limit ? data.limit : 150
-            };`
+    // CLN's invoices table has no created_at column (only paid_at and
+    // expires_at), and ActivityStore only passes creationDateEnd for invoices
+    // because paid invoices are filtered by settlement time.
+    getInvoices = (data?: any) => {
+        const limit =
+            typeof data?.limit === 'number' &&
+            Number.isInteger(data.limit) &&
+            data.limit > 0
+                ? data.limit
+                : 150;
+        const offset =
+            typeof data?.offset === 'number' &&
+            Number.isInteger(data.offset) &&
+            data.offset > 0
+                ? data.offset
+                : 0;
+        const creationDateEnd =
+            typeof data?.creationDateEnd === 'number' &&
+            Number.isInteger(data.creationDateEnd) &&
+            data.creationDateEnd >= 0
+                ? data.creationDateEnd
+                : undefined;
+        const whereClause =
+            creationDateEnd !== undefined
+                ? ` WHERE (paid_at IS NULL OR paid_at <= ${creationDateEnd})`
+                : '';
+        const offsetClause = offset > 0 ? ` OFFSET ${offset}` : '';
+
+        return this.postRequest('/v1/sql', {
+            query: `SELECT label, bolt11, bolt12, payment_hash, amount_msat, status, amount_received_msat, paid_at, payment_preimage, description, expires_at FROM invoices${whereClause} ORDER BY created_index DESC LIMIT ${limit}${offsetClause};`
         }).then((data: any) => {
             const invoiceList: any[] = [];
             data.rows.forEach((invoice: any) => {
@@ -384,6 +409,7 @@ export default class CLNRest {
                 invoices: invoiceList
             };
         });
+    };
     createInvoice = async (data: any) => {
         const descriptionHash: string | undefined = data.description_hash;
         // With a hash, a missing memo is the empty description, whose hash
@@ -420,9 +446,45 @@ export default class CLNRest {
     // and amount_sent_msat both count every part that has not failed, so
     // an in-flight payment shows its amount and the fee stays consistent
     // while some parts are complete and others pending.
-    getPayments = () =>
-        this.postRequest('/v1/sql', {
-            query: "select sp.payment_hash, sp.groupid, case when sum(sp.status = 'complete') > 0 then 'complete' when sum(sp.status = 'pending') > 0 then 'pending' else 'failed' end as status, min(sp.destination) as destination, min(sp.created_at) as created_at, min(sp.description) as description, min(sp.bolt11) as bolt11, min(sp.bolt12) as bolt12, sum(case when sp.status != 'failed' then sp.amount_sent_msat else null end) as amount_sent_msat, sum(case when sp.status != 'failed' then sp.amount_msat else 0 end) as amount_msat, max(sp.payment_preimage) as preimage from sendpays sp group by sp.payment_hash, sp.groupid order by created_index desc limit 150"
+    getPayments = (params?: any) => {
+        const maxPayments =
+            typeof params?.maxPayments === 'number' &&
+            Number.isInteger(params.maxPayments) &&
+            params.maxPayments > 0
+                ? params.maxPayments
+                : 150;
+        const offset =
+            typeof params?.offset === 'number' &&
+            Number.isInteger(params.offset) &&
+            params.offset > 0
+                ? params.offset
+                : 0;
+        const havingConditions: string[] = [];
+        if (
+            typeof params?.creationDateStart === 'number' &&
+            Number.isInteger(params.creationDateStart) &&
+            params.creationDateStart >= 0
+        ) {
+            havingConditions.push(
+                `min(sp.created_at) >= ${params.creationDateStart}`
+            );
+        }
+        if (
+            typeof params?.creationDateEnd === 'number' &&
+            Number.isInteger(params.creationDateEnd) &&
+            params.creationDateEnd >= 0
+        ) {
+            havingConditions.push(
+                `min(sp.created_at) <= ${params.creationDateEnd}`
+            );
+        }
+        const havingClause = havingConditions.length
+            ? ` having ${havingConditions.join(' and ')}`
+            : '';
+        const offsetClause = offset > 0 ? ` offset ${offset}` : '';
+
+        return this.postRequest('/v1/sql', {
+            query: `select sp.payment_hash, sp.groupid, case when sum(sp.status = 'complete') > 0 then 'complete' when sum(sp.status = 'pending') > 0 then 'pending' else 'failed' end as status, min(sp.destination) as destination, min(sp.created_at) as created_at, min(sp.description) as description, min(sp.bolt11) as bolt11, min(sp.bolt12) as bolt12, sum(case when sp.status != 'failed' then sp.amount_sent_msat else null end) as amount_sent_msat, sum(case when sp.status != 'failed' then sp.amount_msat else 0 end) as amount_msat, max(sp.payment_preimage) as preimage from sendpays sp group by sp.payment_hash, sp.groupid${havingClause} order by created_index desc limit ${maxPayments}${offsetClause}`
         }).then((data: any) => {
             const paymentList: any[] = [];
             data.rows.forEach((pay: any) => {
@@ -445,6 +507,7 @@ export default class CLNRest {
                 payments: paymentList
             };
         });
+    };
 
     // targeted lookup via listpays' payment_hash filter. listpays returns
     // one entry per retry group, so prefer a settled attempt, then a
@@ -1088,4 +1151,6 @@ export default class CLNRest {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsActivityPaging = () => true;
+    supportsActivityDateFilter = () => true;
 }

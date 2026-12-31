@@ -6,11 +6,15 @@ export interface LndCreationDateRange {
 export interface LndInvoiceListParams extends LndCreationDateRange {
     limit?: number;
     reversed?: boolean;
+    indexOffset?: number | string;
+    offset?: number;
 }
 
 export interface LndPaymentListParams extends LndCreationDateRange {
     maxPayments?: number;
     reversed?: boolean;
+    indexOffset?: number | string;
+    offset?: number;
 }
 
 export const getLndCreationDateRange = (

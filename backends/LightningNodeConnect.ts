@@ -319,29 +319,52 @@ export default class LightningNodeConnect {
     };
 
     getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
-        const fetchPage = async (request: TransactionPageRequest) =>
+        const fetchRawPage = async (request: TransactionPageRequest) =>
             await this.lnc.lnd.lightning
                 .getTransactions({
                     startHeight: request.start_height,
                     endHeight: request.end_height,
+                    ...(request.index_offset !== undefined && {
+                        indexOffset: request.index_offset
+                    }),
                     maxTransactions: request.max_transactions
                 })
-                .then(
-                    (data: lnrpc.TransactionDetails) =>
-                        snakeize(data).transactions || []
-                );
-        const transactions =
-            data?.start_height !== undefined || data?.end_height !== undefined
-                ? await fetchPage({
-                      start_height: data.start_height,
-                      end_height: data.end_height,
-                      max_transactions:
-                          data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
-                  })
-                : await getNewestTransactions({
-                      fetchPage,
-                      limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
-                  });
+                .then((res: lnrpc.TransactionDetails) => {
+                    const snaked = snakeize(res);
+                    return {
+                        transactions: snaked.transactions || [],
+                        ...(snaked.first_index !== undefined && {
+                            first_index: snaked.first_index
+                        }),
+                        ...(snaked.last_index !== undefined && {
+                            last_index: snaked.last_index
+                        })
+                    };
+                });
+        if (
+            data?.start_height !== undefined ||
+            data?.end_height !== undefined ||
+            data?.index_offset !== undefined
+        ) {
+            const page = await fetchRawPage({
+                start_height: data.start_height,
+                end_height: data.end_height,
+                ...(data.index_offset !== undefined && {
+                    index_offset: data.index_offset
+                }),
+                max_transactions:
+                    data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+            });
+            return {
+                ...page,
+                transactions: page.transactions.reverse()
+            };
+        }
+        const transactions = await getNewestTransactions({
+            fetchPage: (request) =>
+                fetchRawPage(request).then((page) => page.transactions),
+            limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+        });
         return {
             transactions: transactions.reverse()
         };
@@ -434,6 +457,9 @@ export default class LightningNodeConnect {
                 ...(limit && {
                     num_max_invoices: limit
                 }),
+                ...(params.indexOffset !== undefined && {
+                    index_offset: params.indexOffset
+                }),
                 ...(params.creationDateStart !== undefined && {
                     creation_date_start: params.creationDateStart
                 }),
@@ -471,6 +497,9 @@ export default class LightningNodeConnect {
                     max_payments: maxPayments
                 }),
                 reversed: params.reversed ?? true,
+                ...(params.indexOffset !== undefined && {
+                    index_offset: params.indexOffset
+                }),
                 ...(params.creationDateStart !== undefined && {
                     creation_date_start: params.creationDateStart
                 }),
@@ -1477,4 +1506,6 @@ export default class LightningNodeConnect {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsActivityPaging = () => true;
+    supportsActivityDateFilter = () => true;
 }
