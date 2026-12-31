@@ -304,9 +304,24 @@ export default class Payment extends BaseModel {
         return new BigNumber(0);
     }
 
+    // The amount of the bolt11 invoice in sats, 0 when there is none
+    private get invoiceAmount(): number {
+        const pay_req = this.getPaymentRequest;
+        if (!pay_req) return 0;
+        try {
+            return Number(Bolt11Utils.decode(pay_req).num_msat) / 1000;
+        } catch {
+            return 0;
+        }
+    }
+
     @computed public get getAmount(): number | string {
         if (!this.htlcs || this.htlcs.length === 0 || this.isInTransit) {
-            return this.amountFromFields;
+            // CLN reports no amount for a failed payment
+            return (
+                this.amountFromFields ||
+                (this.isFailed ? this.invoiceAmount : 0)
+            );
         }
 
         const succeeded = this.htlcs.filter(
@@ -314,6 +329,11 @@ export default class Payment extends BaseModel {
                 htlc.status === 'SUCCEEDED' ||
                 htlc.status === lnrpc.HTLCAttempt.HTLCStatus.SUCCEEDED
         );
+
+        // No part of a failed payment went through: show what it was to pay
+        if (this.isFailed && succeeded.length === 0) {
+            return this.amountFromFields;
+        }
 
         // If all HTLCs succeeded, prefer direct amount fields for efficiency
         if (succeeded.length === this.htlcs.length && this.amountFromFields) {

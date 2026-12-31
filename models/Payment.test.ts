@@ -105,6 +105,75 @@ describe('Payment.getAmount with partial HTLC success', () => {
     });
 });
 
+describe('Payment.getAmount of a failed payment', () => {
+    // 250,000 sats
+    const invoice =
+        'lnbc2500u1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpquwpc4curk03c9wlrswe78q4eyqc7d8d0xqzpu9qrsgqhtjpauu9ur7fw2thcl4y9vfvh4m9wlfyz2gem29g5ghe2aak2pm3ps8fdhtceqsaagty2vph7utlgj48u0ged6a337aewvraedendscp573dxr';
+    // the BOLT 11 example invoice with no amount
+    const amountlessInvoice =
+        'lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql';
+    const { FAILED } = lnrpc.HTLCAttempt.HTLCStatus;
+    const failedHtlc = (status: any = 'FAILED') => ({
+        status,
+        route: { hops: [{ amt_to_forward_msat: '1000000' }] }
+    });
+
+    it.each([
+        ['one failed attempt', [failedHtlc()]],
+        ['several failed attempts', [failedHtlc(), failedHtlc()]],
+        ['no attempt', []]
+    ])('is the value LND reports, with %s', (_, htlcs) => {
+        const payment = new Payment({
+            status: 'FAILED',
+            failure_reason: 'FAILURE_REASON_NO_ROUTE',
+            value_sat: '2000',
+            htlcs
+        });
+
+        expect(payment.isFailed).toBe(true);
+        expect(Number(payment.getAmount)).toBe(2000);
+    });
+
+    it('is the value embedded LND reports', () => {
+        const payment = new Payment({
+            status: lnrpc.Payment.PaymentStatus.FAILED,
+            failure_reason: lnrpc.PaymentFailureReason.FAILURE_REASON_NO_ROUTE,
+            value_sat: 2000,
+            htlcs: [failedHtlc(FAILED)]
+        });
+
+        expect(payment.getAmount).toBe(2000);
+    });
+
+    // the CLNRest getPayments query counts no failed part
+    const clnPayment = (fields: any) =>
+        new Payment({
+            status: 'failed',
+            amount_msat: 0,
+            amount_sent_msat: null,
+            preimage: null,
+            ...fields
+        });
+
+    it('is the invoice amount on Core Lightning', () => {
+        expect(clnPayment({ bolt11: invoice }).getAmount).toBe(250000);
+    });
+
+    it.each([
+        ['no invoice', null],
+        ['an invoice that cannot be decoded', 'lnbc1invalid'],
+        ['an invoice with no amount', amountlessInvoice]
+    ])('is 0 on Core Lightning with %s', (_, bolt11) => {
+        expect(clnPayment({ bolt11 }).getAmount).toBe(0);
+    });
+
+    it('is not taken from the invoice while the payment is pending', () => {
+        const payment = clnPayment({ status: 'pending', bolt11: invoice });
+
+        expect(payment.getAmount).toBe(0);
+    });
+});
+
 describe('Payment.getFee', () => {
     it('reads the fee of an LndHub /gettxs row', () => {
         const payment = new Payment({
