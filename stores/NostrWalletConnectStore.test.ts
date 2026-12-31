@@ -139,6 +139,7 @@ import CashuStore from './CashuStore';
 import TransactionsStore from './TransactionsStore';
 import NostrWalletConnectStore, {
     NWC_CLIENT_KEYS,
+    NWC_CASHU_ENABLED,
     NWC_CONNECTIONS_KEY,
     NWC_PROCESSED_EVENTS_KEY,
     NWC_LUD16_ENABLED,
@@ -546,6 +547,15 @@ function addConnection(
     const connection = new NWCConnection(connectionData(overrides));
     store.connections = [connection, ...store.connections];
     return connection;
+}
+
+// What a wallet with ecash enabled looks like to the store
+function enableEcash(store: any) {
+    (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
+    store.settingsStore.settings = {
+        ...store.settingsStore.settings,
+        ecash: { enableCashu: true }
+    };
 }
 
 // Stores the wallet service keys, connections and client keys that
@@ -3366,7 +3376,7 @@ describe('NostrWalletConnectStore payment notifications', () => {
                 } as any;
                 cashuStore.invoices = [];
                 const started = await startService([{}], { cashuStore });
-                started.store.cashuEnabled = true;
+                enableEcash(started.store);
                 const connection = started.connections[0];
                 connection.activity = [
                     {
@@ -4176,7 +4186,7 @@ describe('NostrWalletConnectStore request event replay guard', () => {
                     }
                 }
             );
-            store.cashuEnabled = true;
+            enableEcash(store);
             const client = clientFor(connection);
 
             // what a restart does: the row comes back from storage
@@ -4228,7 +4238,7 @@ describe('NostrWalletConnectStore request event replay guard', () => {
                     }
                 }
             );
-            store.cashuEnabled = true;
+            enableEcash(store);
             const client = clientFor(connection);
 
             await store.saveConnections();
@@ -4668,7 +4678,7 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                     })
                 ]
             });
-            expect(store.isCashuConfigured).toBe(false);
+            expect(store.isCashuReady).toBe(false);
             const reconcile = jest
                 .spyOn(store as any, 'reconcilePendingMakeInvoiceActivity')
                 .mockResolvedValue(undefined);
@@ -4748,8 +4758,7 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                 });
 
             const enableCashu = (store: any) => {
-                store.settingsStore.settings.ecash.enableCashu = true;
-                store.cashuEnabled = true;
+                enableEcash(store);
                 store.cashuStore = {
                     isProperlyConfigured: () => true,
                     invoices: []
@@ -4762,7 +4771,7 @@ describe('NostrWalletConnectStore connection data scoping', () => {
                     activity: [cashuPending('cashu-debounced')]
                 });
                 enableCashu(store);
-                expect(store.isCashuConfigured).toBe(true);
+                expect(store.isCashuReady).toBe(true);
                 const reconcile = jest
                     .spyOn(store as any, 'reconcilePendingMakeInvoiceActivity')
                     .mockResolvedValue(undefined);
@@ -5503,7 +5512,7 @@ describe('NostrWalletConnectStore list_transactions pending make_invoice', () =>
                     invoices: []
                 }
             });
-            store.cashuEnabled = configured;
+            if (configured) enableEcash(store);
             const connection = addConnection(store, {
                 permissions: ['make_invoice', 'list_transactions'],
                 activity: [
@@ -6383,11 +6392,12 @@ describe('NostrWalletConnectStore make_invoice from Cashu', () => {
         } as any;
         cashuStore.invoices = [];
         const { store } = createStore({ cashuStore });
-        // isCashuConfigured is a computed, so satisfy its inputs rather
+        // isCashuReady is a computed, so satisfy its inputs rather
         // than trying to redefine it
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
-            permissions: ['make_invoice']
+            permissions: ['make_invoice'],
+            paymentSource: 'cashu'
         });
         return { store, connection, cashuStore };
     };
@@ -6564,10 +6574,13 @@ describe('NostrWalletConnectStore Cashu balance at unlisted mints', () => {
         cashuStore.mintBalances = { [MINT]: 1000, [UNLISTED]: 5000 };
         cashuStore.totalBalanceSats = 6000;
         const { store } = createStore({ cashuStore });
-        // isCashuConfigured is a computed, so satisfy its inputs rather
+        // isCashuReady is a computed, so satisfy its inputs rather
         // than trying to redefine it
-        store.cashuEnabled = true;
-        const connection = addConnection(store, { permissions });
+        enableEcash(store);
+        const connection = addConnection(store, {
+            permissions,
+            paymentSource: 'cashu'
+        });
         return { store, connection, cashuStore };
     };
 
@@ -6634,8 +6647,22 @@ describe('NostrWalletConnectStore Cashu balance at unlisted mints', () => {
 
         await store.loadMaxBudget();
 
-        expect(store.maxBudgetSource).toBe('cashu');
-        expect(store.maxBudgetLimit).toBe(1000);
+        expect(store.getMaxBudget('cashu')).toBe(1000);
+    });
+
+    it('keeps an ecash balance that changes during the Lightning call', async () => {
+        const { store, cashuStore } = setup([]);
+        jest.spyOn(
+            (store as any).balanceStore,
+            'getLightningBalance'
+        ).mockImplementationOnce(async () => {
+            cashuStore.mintBalances = { [MINT]: 400, [UNLISTED]: 5000 };
+            return { lightningBalance: 0 };
+        });
+
+        await store.loadMaxBudget();
+
+        expect(store.getMaxBudget('cashu')).toBe(400);
     });
 });
 
@@ -9914,7 +9941,7 @@ describe('NostrWalletConnectStore pay_invoice across a wallet switch', () => {
                 payLnInvoiceFromEcash
             }
         });
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
             permissions: ['pay_invoice'],
             maxAmountSats: 100000
@@ -9961,7 +9988,7 @@ describe('NostrWalletConnectStore pay_invoice across a wallet switch', () => {
                 amount: 5000
             };
         });
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
             permissions: ['pay_invoice'],
             maxAmountSats: 100000
@@ -10158,7 +10185,7 @@ describe('NostrWalletConnectStore pay_invoice across a wallet switch', () => {
                     payLnInvoiceFromEcash
                 }
             });
-            store.cashuEnabled = true;
+            enableEcash(store);
             const connection = addConnection(store, {
                 permissions: ['pay_invoice'],
                 maxAmountSats: 100000
@@ -11077,14 +11104,37 @@ describe('NostrWalletConnectStore sign_message', () => {
         return createStore({ messageSignStore: { signMessage } }).store;
     }
 
+    it('signs for a Cashu connection although no Cashu wallet is initialized', async () => {
+        const signMessage = jest.fn().mockResolvedValue('zbase-signature');
+        const store = createStore({
+            messageSignStore: { signMessage },
+            cashuStore: { selectedMintUrl: '', cashuWallets: {} }
+        }).store;
+
+        const response = await (store as any).handleSignMessage(
+            { paymentSource: 'cashu' },
+            { message: 'lnurl-auth-challenge' }
+        );
+
+        // signing uses the node identity, not the ecash wallet
+        expect(signMessage).toHaveBeenCalledWith(
+            'lnurl-auth-challenge',
+            'lightning'
+        );
+        expect(response.result?.signature).toBe('zbase-signature');
+    });
+
     it('rejects a missing or empty message without signing', async () => {
         const signMessage = jest.fn();
         const store = buildStore(signMessage);
 
-        const missing = await (store as any).handleSignMessage({});
-        const empty = await (store as any).handleSignMessage({
-            message: ''
-        });
+        const missing = await (store as any).handleSignMessage({}, {});
+        const empty = await (store as any).handleSignMessage(
+            {},
+            {
+                message: ''
+            }
+        );
 
         expect(signMessage).not.toHaveBeenCalled();
         expect(missing).toEqual({
@@ -11102,9 +11152,12 @@ describe('NostrWalletConnectStore sign_message', () => {
         const signMessage = jest.fn().mockResolvedValue('zbase-signature');
         const store = buildStore(signMessage);
 
-        const response = await (store as any).handleSignMessage({
-            message: 'lnurl-auth-challenge'
-        });
+        const response = await (store as any).handleSignMessage(
+            {},
+            {
+                message: 'lnurl-auth-challenge'
+            }
+        );
 
         expect(signMessage).toHaveBeenCalledWith(
             'lnurl-auth-challenge',
@@ -11123,9 +11176,12 @@ describe('NostrWalletConnectStore sign_message', () => {
         const signMessage = jest.fn();
         const store = buildStore(signMessage);
 
-        const response = await (store as any).handleSignMessage({
-            message: `  ${LNURLAUTH_CANONICAL_PHRASE.toLowerCase()}\n`
-        });
+        const response = await (store as any).handleSignMessage(
+            {},
+            {
+                message: `  ${LNURLAUTH_CANONICAL_PHRASE.toLowerCase()}\n`
+            }
+        );
 
         expect(signMessage).not.toHaveBeenCalled();
         expect(response).toEqual({
@@ -11147,9 +11203,10 @@ describe('NostrWalletConnectStore sign_message', () => {
             const signMessage = jest.fn();
             const store = buildStore(signMessage);
 
-            const response = await (store as any).handleSignMessage({
-                message
-            });
+            const response = await (store as any).handleSignMessage(
+                {},
+                { message }
+            );
 
             expect(signMessage).not.toHaveBeenCalled();
             expect(response).toEqual({
@@ -11230,9 +11287,9 @@ describe('NostrWalletConnectStore cashu pay_invoice preimage', () => {
                 ...cashuOverrides
             }
         });
-        // isCashuConfigured is a computed, so satisfy its inputs rather
+        // isCashuReady is a computed, so satisfy its inputs rather
         // than trying to redefine it
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
             permissions: ['pay_invoice']
         });
@@ -11533,7 +11590,7 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
             ...storeOverrides
         };
         const { store, paymentsStore } = createStore({ cashuStore });
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
             permissions: ['pay_invoice'],
             maxAmountSats: 1000
@@ -13105,7 +13162,10 @@ describe('NostrWalletConnectStore wallet switch during initializeService', () =>
                     name: id,
                     pubkey,
                     relayUrl,
-                    permissions: ['get_info', 'get_balance']
+                    permissions: ['get_info', 'get_balance'],
+                    // already migrated, so loading it schedules no save
+                    // that would land after the storage is reseeded
+                    paymentSource: 'lightning'
                 })
             ])
         );
@@ -14535,8 +14595,9 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
                 payments: []
             }
         });
-        store.cashuEnabled = true;
+        enableEcash(store);
         const connection = addConnection(store, {
+            paymentSource: 'cashu',
             permissions: ['pay_invoice'],
             maxAmountSats
         });
@@ -14615,5 +14676,261 @@ describe('NostrWalletConnectStore cashu pay_invoice budget', () => {
         });
         expect(response.error).toBeUndefined();
         expect(connection.totalSpendSats).toBe(100);
+    });
+});
+
+describe('NostrWalletConnectStore per-connection payment source', () => {
+    const load = async ({
+        legacySwitch,
+        ecash = true,
+        stored = [{}]
+    }: {
+        legacySwitch?: string;
+        ecash?: boolean;
+        stored?: Record<string, unknown>[];
+    }) => {
+        const { store } = createStore();
+        if (ecash) enableEcash(store);
+        seedStoredService(stored);
+        if (legacySwitch) storedItems.set(NWC_CASHU_ENABLED, legacySwitch);
+        await store.loadConnections();
+        return store;
+    };
+    const sources = (store: NostrWalletConnectStore) =>
+        store.connections.map((c) => c.paymentSource);
+
+    it('moves connections to Cashu when the old switch was on', async () => {
+        const store = await load({ legacySwitch: 'true', stored: [{}, {}] });
+
+        expect(sources(store)).toEqual(['cashu', 'cashu']);
+        await store.saveConnections();
+        expect(
+            JSON.parse(storedItems.get(NWC_CONNECTIONS_KEY)!).map(
+                (c: any) => c.paymentSource
+            )
+        ).toEqual(['cashu', 'cashu']);
+    });
+
+    it.each([
+        ['the old switch was never set', { legacySwitch: undefined }],
+        ['the old switch was off', { legacySwitch: 'false' }],
+        ['ecash is disabled', { legacySwitch: 'true', ecash: false }]
+    ])('keeps connections on Lightning when %s', async (_, options) => {
+        const store = await load(options);
+
+        expect(sources(store)).toEqual(['lightning']);
+    });
+
+    it('does not override a stored source', async () => {
+        const store = await load({
+            legacySwitch: 'true',
+            stored: [{ paymentSource: 'lightning' }]
+        });
+
+        expect(sources(store)).toEqual(['lightning']);
+    });
+
+    it('refuses a Cashu connection while ecash is not ready, instead of using Lightning', async () => {
+        const createInvoice = jest.fn();
+        const { store, balanceStore, invoicesStore } = createStore({
+            cashuStore: {
+                selectedMintUrl: '',
+                isProperlyConfigured: () => false,
+                createInvoice
+            }
+        });
+        enableEcash(store);
+        const connection = addConnection(store, { paymentSource: 'cashu' });
+        balanceStore.getLightningBalance = jest.fn();
+        invoicesStore.createUnifiedInvoice = jest.fn();
+
+        const balance = await (store as any).handleGetBalance(connection);
+        const made = await (store as any).handleMakeInvoice(connection, {
+            amount: 1000
+        });
+
+        expect(balance.error?.code).toBe(Nip47ErrorCode.INTERNAL_ERROR);
+        expect(made.error?.code).toBe(Nip47ErrorCode.INTERNAL_ERROR);
+        expect(balanceStore.getLightningBalance).not.toHaveBeenCalled();
+        expect(invoicesStore.createUnifiedInvoice).not.toHaveBeenCalled();
+        expect(createInvoice).not.toHaveBeenCalled();
+    });
+
+    it('answers get_balance from each connection own source', async () => {
+        const { store, balanceStore } = createStore({
+            cashuStore: {
+                spendableBalanceSats: 7,
+                isProperlyConfigured: () => true
+            }
+        });
+        enableEcash(store);
+        balanceStore.getLightningBalance = jest
+            .fn()
+            .mockResolvedValue({ lightningBalance: 3 });
+
+        const cashu = await (store as any).handleGetBalance(
+            addConnection(store, { id: 'c', paymentSource: 'cashu' })
+        );
+        const lightning = await (store as any).handleGetBalance(
+            addConnection(store, { id: 'l', paymentSource: 'lightning' })
+        );
+
+        expect(cashu.result?.balance).toBe(7000);
+        expect(lightning.result?.balance).toBe(3000);
+    });
+
+    it('writes the source again on the next load when its first save failed', async () => {
+        const { store } = createStore();
+        enableEcash(store);
+        seedStoredService([{}]);
+        storedItems.set(NWC_CASHU_ENABLED, 'true');
+        writeFailures.set(NWC_CONNECTIONS_KEY, { once: false });
+
+        await store.loadConnections();
+        // the scheduled save and its one retry both fail
+        await jest.advanceTimersByTimeAsync(60_000);
+        expect(sources(store)).toEqual(['cashu']);
+        expect(
+            JSON.parse(storedItems.get(NWC_CONNECTIONS_KEY)!)[0].paymentSource
+        ).toBeUndefined();
+
+        writeFailures.clear();
+        await store.loadConnections();
+        await jest.advanceTimersByTimeAsync(60_000);
+
+        expect(
+            JSON.parse(storedItems.get(NWC_CONNECTIONS_KEY)!)[0].paymentSource
+        ).toBe('cashu');
+    });
+
+    it('forgets the balances of the wallet it leaves', async () => {
+        const { store } = createStore();
+        store.lightningBalanceSats = 5000;
+        store.cashuBalanceSats = 7000;
+
+        await store.reset(true);
+
+        expect(store.lightningBalanceSats).toBe(0);
+        expect(store.cashuBalanceSats).toBe(0);
+    });
+
+    describe('pay_invoice routing', () => {
+        const paid = {
+            result: { preimage: 'preimage', fees_paid: 0 },
+            error: undefined
+        };
+
+        // a Cashu and a Lightning connection on a wallet with ecash enabled
+        const startRouting = async (
+            ready: boolean,
+            overrides: Record<string, any> = {}
+        ) => {
+            seedStoredService([
+                {
+                    id: 'cashu-conn',
+                    permissions: ['pay_invoice'],
+                    paymentSource: 'cashu'
+                },
+                {
+                    id: 'ln-conn',
+                    permissions: ['pay_invoice'],
+                    paymentSource: 'lightning'
+                }
+            ]);
+            const harness = createStore({
+                cashuStore: {
+                    selectedMintUrl: 'https://mint.example',
+                    isProperlyConfigured: () => ready
+                },
+                ...overrides
+            });
+            enableEcash(harness.store);
+            await harness.store.initializeService();
+            await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+            const byId = (id: string) =>
+                harness.store.connections.find((c) => c.id === id)!;
+            return { ...harness, byId };
+        };
+
+        it('pays each connection from its own source', async () => {
+            const { store, byId } = await startRouting(true);
+            const cashu = jest
+                .spyOn(store as any, 'handleCashuPayInvoice')
+                .mockResolvedValue(paid);
+            const lightning = jest
+                .spyOn(store as any, 'handleLightningPayInvoice')
+                .mockResolvedValue(paid);
+
+            await clientFor(byId('cashu-conn')).payInvoice({
+                invoice: 'lnbc1cashu'
+            });
+            expect(cashu).toHaveBeenCalledTimes(1);
+            expect(lightning).not.toHaveBeenCalled();
+
+            await clientFor(byId('ln-conn')).payInvoice({
+                invoice: 'lnbc1lightning'
+            });
+            expect(cashu).toHaveBeenCalledTimes(1);
+            expect(lightning).toHaveBeenCalledTimes(1);
+        });
+
+        it('refuses a Cashu pay_invoice while ecash is not ready instead of paying from Lightning', async () => {
+            const sendPaymentSilently = jest.fn();
+            const { store, byId } = await startRouting(false, {
+                transactionsStore: {
+                    reset: jest.fn(),
+                    sendPaymentSilently,
+                    getPaymentOutcome: jest.fn().mockReturnValue({}),
+                    loading: false
+                }
+            });
+            const lightning = jest.spyOn(
+                store as any,
+                'handleLightningPayInvoice'
+            );
+
+            const response = await clientFor(byId('cashu-conn')).payInvoice({
+                invoice: 'lnbc1cashu'
+            });
+
+            expect(response.error?.code).toBe(Nip47ErrorCode.INTERNAL_ERROR);
+            expect(lightning).not.toHaveBeenCalled();
+            expect(sendPaymentSilently).not.toHaveBeenCalled();
+        });
+
+        it('follows a change of the source made with updateConnection', async () => {
+            const { store, byId } = await startRouting(true);
+            const cashu = jest
+                .spyOn(store as any, 'handleCashuPayInvoice')
+                .mockResolvedValue(paid);
+            const lightning = jest
+                .spyOn(store as any, 'handleLightningPayInvoice')
+                .mockResolvedValue(paid);
+            const connection = byId('ln-conn');
+
+            await settle(
+                store.updateConnection(connection.id, {
+                    paymentSource: 'cashu'
+                })
+            );
+            await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+            await clientFor(byId('ln-conn')).payInvoice({
+                invoice: 'lnbc1after'
+            });
+            expect(cashu).toHaveBeenCalledTimes(1);
+            expect(lightning).not.toHaveBeenCalled();
+
+            await settle(
+                store.updateConnection(connection.id, {
+                    paymentSource: 'lightning'
+                })
+            );
+            await jest.advanceTimersByTimeAsync(SERVICE_START_MS);
+            await clientFor(byId('ln-conn')).payInvoice({
+                invoice: 'lnbc1back'
+            });
+            expect(cashu).toHaveBeenCalledTimes(1);
+            expect(lightning).toHaveBeenCalledTimes(1);
+        });
     });
 });

@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Icon } from '@rneui/themed';
 
 import Amount from '../../../../components/Amount';
@@ -73,7 +73,7 @@ interface BudgetSectionProps {
     form: NWCConnectionForm;
     input: BudgetInput;
     maxBudgetSats: number;
-    maxBudgetSource: 'lightning' | 'cashu';
+    showBalance: boolean;
     // what the connection has spent this period, when editing
     spentSats?: number;
     // the budget the edited connection is saved with: it can be kept even
@@ -81,13 +81,11 @@ interface BudgetSectionProps {
     originalBudgetSats?: number;
     // when the budget period that saving keeps began, when editing
     periodStart?: Date;
-    canOfferCashuSwitch?: boolean;
     disabled?: boolean;
     onChangeInput: (input: BudgetInput, satAmount: string | number) => void;
     onQuickPick: (sats: number) => void;
     onChangeRenewal: (renewal: BudgetRenewalType) => void;
     onShowInfo: () => void;
-    onOpenNWCSettings: () => void;
 }
 
 /** Step 2, for a connection that can pay: how much, and how often it renews. */
@@ -96,17 +94,15 @@ export default function BudgetSection(props: BudgetSectionProps) {
         form,
         input,
         maxBudgetSats,
-        maxBudgetSource,
+        showBalance,
         spentSats,
         originalBudgetSats,
         periodStart,
-        canOfferCashuSwitch,
         disabled,
         onChangeInput,
         onQuickPick,
         onChangeRenewal,
-        onShowInfo,
-        onOpenNWCSettings
+        onShowInfo
     } = props;
 
     const renewalOptions = NostrConnectUtils.getBudgetRenewalOptions();
@@ -239,14 +235,16 @@ export default function BudgetSection(props: BudgetSectionProps) {
                             })}
                         </View>
                         <View style={styles.hint}>
-                            <View style={styles.balanceRow}>
-                                <Body small color="secondaryText">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.availableBalance'
-                                    )}
-                                </Body>
-                                <Body small>{sats(maxBudgetSats)}</Body>
-                            </View>
+                            {showBalance && (
+                                <View style={styles.balanceRow}>
+                                    <Body small color="secondaryText">
+                                        {localeString(
+                                            'views.Settings.NostrWalletConnect.availableBalance'
+                                        )}
+                                    </Body>
+                                    <Body small>{sats(maxBudgetSats)}</Body>
+                                </View>
+                            )}
                             {isEditing && form.budgetSats > 0 && (
                                 <Body small color="secondaryText">
                                     {localeString(
@@ -278,7 +276,7 @@ export default function BudgetSection(props: BudgetSectionProps) {
                         ]}
                     >
                         <Body color="secondaryText">
-                            {maxBudgetSource === 'cashu'
+                            {form.paymentSource === 'cashu'
                                 ? localeString(
                                       'views.Settings.NostrWalletConnect.noCashuBalanceAvailable'
                                   )
@@ -286,18 +284,6 @@ export default function BudgetSection(props: BudgetSectionProps) {
                                       'views.Settings.NostrWalletConnect.noBalanceAvailable'
                                   )}
                         </Body>
-                        {canOfferCashuSwitch && (
-                            <TouchableOpacity
-                                onPress={onOpenNWCSettings}
-                                style={styles.cashuLink}
-                            >
-                                <Body color="highlight">
-                                    {localeString(
-                                        'views.Settings.NostrWalletConnect.enableCashuInSettings'
-                                    )}
-                                </Body>
-                            </TouchableOpacity>
-                        )}
                     </View>
                 )}
             </FormSection>
@@ -371,8 +357,5 @@ const styles = StyleSheet.create({
         padding: 20,
         alignItems: 'center',
         borderRadius: 8
-    },
-    cashuLink: {
-        marginTop: 10
     }
 });

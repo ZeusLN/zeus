@@ -239,6 +239,11 @@ export default class NWCConnectionsList extends React.Component<
                       (option) => option.key === connection.budgetRenewal
                   )?.title ?? connection.budgetRenewal
                 : undefined;
+        // Only worth a badge once ecash is an option, otherwise every
+        // connection is Lightning.
+        const showPaymentSource =
+            connection.paymentSource === 'cashu' ||
+            this.props.NostrWalletConnectStore.isCashuAvailable;
 
         return (
             <TouchableOpacity
@@ -259,6 +264,15 @@ export default class NWCConnectionsList extends React.Component<
                             {connection.name}
                         </Text>
                         <View style={styles.tags}>
+                            {showPaymentSource && (
+                                <Tag
+                                    status={
+                                        connection.paymentSource === 'cashu'
+                                            ? Status.Cashu
+                                            : Status.Lightning
+                                    }
+                                />
+                            )}
                             {restrictedStatus && (
                                 <Tag status={restrictedStatus} />
                             )}

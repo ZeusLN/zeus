@@ -40,10 +40,12 @@ export function Tag({
             colors.background = '#6B46C1';
             colors.dot = '#A855F7';
             break;
-        // what a connection may do: quiet, leaving colour to the tags
-        // that need attention (low budget, limit, expired)
+        // what a connection may do and which balance it uses: quiet, leaving
+        // colour to the tags that need attention (low budget, limit, expired)
         case Status.ReadOnly:
         case Status.InvoiceOnly:
+        case Status.Lightning:
+        case Status.Cashu:
             colors.background = themeColor('secondary');
             colors.text = themeColor('text');
             break;

@@ -75,10 +75,13 @@ function SummaryRow({
 /** Step 3: the choices of the earlier steps. A row opens its step again. */
 export default function ReviewSummary({
     form,
+    showPaymentSource,
     disabled,
     onEditStep
 }: {
     form: NWCConnectionForm;
+    // the budget step had a payment source to choose
+    showPaymentSource?: boolean;
     // while saving: the steps cannot be opened again
     disabled?: boolean;
     onEditStep: (step: FormStep) => void;
@@ -115,6 +118,18 @@ export default function ReviewSummary({
                     disabled={disabled}
                     onPress={() => onEditStep('connection')}
                 />
+                {canPay(form) && showPaymentSource && (
+                    <SummaryRow
+                        label={localeString(
+                            'views.Settings.NostrWalletConnect.paymentSource'
+                        )}
+                        value={NostrConnectUtils.getPaymentSourceTitle(
+                            form.paymentSource
+                        )}
+                        disabled={disabled}
+                        onPress={() => onEditStep('budget')}
+                    />
+                )}
                 {canPay(form) && (
                     <SummaryRow
                         label={localeString(

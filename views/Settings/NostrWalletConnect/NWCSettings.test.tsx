@@ -36,11 +36,8 @@ jest.mock('../../../utils/IOSAudioKeepAliveUtils', () => ({
     setMuted: jest.fn()
 }));
 
-import BackendUtils from '../../../utils/BackendUtils';
 import IOSAudioKeepAliveUtils from '../../../utils/IOSAudioKeepAliveUtils';
 import NWCSettings from './NWCSettings';
-
-const CASHU_ROW = 'views.Settings.NostrWalletConnect.switchToCashuWallet';
 
 const renderWithSettings = async (
     settings: any,
@@ -50,7 +47,6 @@ const renderWithSettings = async (
     const NostrWalletConnectStore = {
         iosAudioKeepAliveActive: liveSession,
         loadLud16Enabled: jest.fn(() => Promise.resolve()),
-        cashuEnabled: false,
         persistentNWCServiceEnabled: false,
         lud16Enabled: true
     };
@@ -66,40 +62,11 @@ const renderWithSettings = async (
     return NostrWalletConnectStore;
 };
 
-const cashuRow = () => screen.queryByText(CASHU_ROW);
-
 describe('NWCSettings', () => {
-    beforeEach(() => {
-        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(true);
-    });
-
-    it('renders on a Cashu-capable backend when settings have no ecash key', async () => {
+    it('renders when settings have no ecash key', async () => {
         const store = await renderWithSettings({});
         expect(store.loadLud16Enabled).toHaveBeenCalled();
         expect(screen.toJSON()).not.toBeNull();
-        expect(cashuRow()).not.toBeOnTheScreen();
-    });
-
-    it('shows the Cashu row when Cashu is enabled', async () => {
-        await renderWithSettings({
-            ecash: { enableCashu: true }
-        });
-        expect(cashuRow()).toBeOnTheScreen();
-    });
-
-    it('hides the Cashu row when Cashu is disabled', async () => {
-        await renderWithSettings({
-            ecash: { enableCashu: false }
-        });
-        expect(cashuRow()).not.toBeOnTheScreen();
-    });
-
-    it('hides the Cashu row on backends without Cashu support', async () => {
-        (BackendUtils.supportsCashuWallet as jest.Mock).mockReturnValue(false);
-        await renderWithSettings({
-            ecash: { enableCashu: true }
-        });
-        expect(cashuRow()).not.toBeOnTheScreen();
     });
 });
 
