@@ -7139,4 +7139,136 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         expect(store.selectedMintUrl).toBe(MINT_B);
         expect(Alert.alert).not.toHaveBeenCalled();
     });
+
+    it('clears cdkInitialized after confirmed DB deletion so retry finishes after Storage.removeItem failure', async () => {
+        const { store } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+        (CashuDevKit.deleteWalletDatabase as jest.Mock)
+            .mockResolvedValueOnce(true)
+            .mockResolvedValueOnce(false);
+        (Storage.removeItem as jest.Mock).mockImplementationOnce(async () => {
+            throw new Error('removeItem failed');
+        });
+
+        await store.deleteCashuData();
+
+        expect(store.cdkInitialized).toBe(false);
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.stringContaining('removeItem failed')
+        );
+
+        (Alert.alert as jest.Mock).mockClear();
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledTimes(2);
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenNthCalledWith(
+            2,
+            EXPECTED_DB_A
+        );
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(Storage.removeItem).toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv_1',
+            'pub_1',
+            [],
+            expect.any(Array)
+        );
+        expect(store.loading).toBe(false);
+        expect(Alert.alert).toHaveBeenCalledWith(
+            'general.success',
+            'stores.CashuStore.dataDeletedMessage'
+        );
+    });
+
+    it('clears cdkInitialized after confirmed DB deletion so retry finishes after Storage.setItem failure', async () => {
+        const { store } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+        (CashuDevKit.deleteWalletDatabase as jest.Mock)
+            .mockResolvedValueOnce(true)
+            .mockResolvedValueOnce(false);
+        (Storage.setItem as jest.Mock).mockRejectedValueOnce(
+            new Error('setItem failed')
+        );
+
+        await store.deleteCashuData();
+
+        expect(store.cdkInitialized).toBe(false);
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.stringContaining('setItem failed')
+        );
+
+        (Alert.alert as jest.Mock).mockClear();
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledTimes(2);
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(Storage.removeItem).toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv_1',
+            'pub_1',
+            [],
+            expect.any(Array)
+        );
+        expect(store.loading).toBe(false);
+        expect(Alert.alert).toHaveBeenCalledWith(
+            'general.success',
+            'stores.CashuStore.dataDeletedMessage'
+        );
+    });
+
+    it('does not clear wallet B cdkInitialized when native delete resolves true after a wallet switch', async () => {
+        const { store, settings } = makeStore();
+        let resolveDelete: (deleted: boolean) => void = () => {};
+        (CashuDevKit.deleteWalletDatabase as jest.Mock).mockImplementation(
+            () =>
+                new Promise<boolean>((resolve) => {
+                    resolveDelete = resolve;
+                })
+        );
+
+        const pending = store.deleteCashuData();
+        for (
+            let i = 0;
+            i < 16 &&
+            (CashuDevKit.deleteWalletDatabase as jest.Mock).mock.calls
+                .length === 0;
+            i++
+        ) {
+            await new Promise(setImmediate);
+        }
+
+        settings.lndDir = 'walletB';
+        store.reset();
+        store.cdkInitialized = true;
+        store.mintUrls = [MINT_B];
+
+        resolveDelete(true);
+        await pending;
+
+        expect(store.cdkInitialized).toBe(true);
+        expect(store.mintUrls).toEqual([MINT_B]);
+        expect(Alert.alert).not.toHaveBeenCalled();
+    });
 });

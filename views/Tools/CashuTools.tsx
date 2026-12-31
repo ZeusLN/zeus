@@ -48,7 +48,7 @@ export default class CashuTools extends React.Component<
     componentDidMount() {
         this.backHandlerSub = BackHandler.addEventListener(
             'hardwareBackPress',
-            () => this.state.deleting
+            () => this.state.deleting && this.props.navigation.isFocused()
         );
     }
 

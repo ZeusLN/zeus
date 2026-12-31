@@ -8476,6 +8476,12 @@ export default class CashuStore {
                     if (wasCdkInitialized && !dbDeleted) {
                         throw new Error('Failed to delete Cashu database');
                     }
+                    if (dbDeleted && this.walletSession === session) {
+                        runInAction(() => {
+                            this.cdkInitialized = false;
+                            this.addedMintsCache.clear();
+                        });
+                    }
                 } else if (wasCdkInitialized) {
                     throw new Error(
                         'Cannot determine Cashu database identity for deletion'
