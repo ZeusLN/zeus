@@ -1941,7 +1941,6 @@
     "stores.NostrWalletConnectStore.error.failedToPayInvoice": "Failed to pay invoice",
     "stores.NostrWalletConnectStore.error.failedToCreateCashuInvoice": "Failed to create Cashu invoice - no payment request returned",
     "stores.NostrWalletConnectStore.error.invoiceNotFound": "Invoice not found",
-    "stores.NostrWalletConnectStore.error.cashuWalletNotInitialized": "Cashu wallet not initialized",
     "stores.NostrWalletConnectStore.error.invoiceExpired": "Invoice has expired",
     "stores.NostrWalletConnectStore.error.connectionInsufficientBalance": "Insufficient balance. You have {{balance}} sats remaining budget for this connection and you are trying to spend {{amount}} sats.",
     "stores.NostrWalletConnectStore.error.cashuInsufficientBalance": "Insufficient balance. You have only {{balance}} sats remaining in Cashu wallet and you are trying to spend {{amount}} sats.",
