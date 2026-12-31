@@ -19,8 +19,9 @@ import { sleep } from '../../../utils/SleepUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
 import UrlUtils from '../../../utils/UrlUtils';
 
-import { resetMissionControl } from '../../../lndmobile';
 import LdkNode from '../../../ldknode/LdkNodeInjection';
+
+import ResetMissionControlButton from './ResetMissionControlButton';
 
 interface EmbeddedNodeTroubleshootingProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -33,8 +34,6 @@ interface EmbeddedNodeTroubleshootingState {
     resetExpressGraphSyncOnStartup: boolean | undefined;
     compactDb: boolean | undefined;
     resetMissionControlLoading: boolean;
-    resetMissionControlSuccess: boolean;
-    resetMissionControlError: string | null;
     deleteNeutrinoLoading: boolean;
     deleteNeutrinoSuccess: boolean;
     deleteNeutrinoError: string | null;
@@ -54,8 +53,6 @@ export default class EmbeddedNodeTroubleshooting extends React.Component<
     EmbeddedNodeTroubleshootingProps,
     EmbeddedNodeTroubleshootingState
 > {
-    private resetMissionControlTimer?: ReturnType<typeof setTimeout>;
-
     state = {
         expressGraphSync:
             this.props.SettingsStore.settings.expressGraphSync ?? false,
@@ -64,8 +61,6 @@ export default class EmbeddedNodeTroubleshooting extends React.Component<
             false,
         compactDb: this.props.SettingsStore.settings.compactDb ?? false,
         resetMissionControlLoading: false,
-        resetMissionControlSuccess: false,
-        resetMissionControlError: null,
         deleteNeutrinoLoading: false,
         deleteNeutrinoSuccess: false,
         deleteNeutrinoError: null,
@@ -78,10 +73,6 @@ export default class EmbeddedNodeTroubleshooting extends React.Component<
         resetGraphResult: null
     };
 
-    componentWillUnmount() {
-        clearTimeout(this.resetMissionControlTimer);
-    }
-
     render() {
         const { navigation, SettingsStore } = this.props;
         const {
@@ -89,8 +80,6 @@ export default class EmbeddedNodeTroubleshooting extends React.Component<
             resetExpressGraphSyncOnStartup,
             compactDb,
             resetMissionControlLoading,
-            resetMissionControlSuccess,
-            resetMissionControlError,
             deleteNeutrinoLoading,
             deleteNeutrinoSuccess,
             deleteNeutrinoError,
@@ -162,109 +151,18 @@ export default class EmbeddedNodeTroubleshooting extends React.Component<
                         )}
                         {isEmbeddedLnd && (
                             <>
-                                <>
-                                    <View style={{ marginTop: 20 }}>
-                                        <Button
-                                            title={
-                                                resetMissionControlLoading
-                                                    ? localeString(
-                                                          'general.loading'
-                                                      )
-                                                    : resetMissionControlSuccess
-                                                    ? localeString(
-                                                          'general.success'
-                                                      )
-                                                    : localeString(
-                                                          'views.Settings.EmbeddedNode.resetMissionControl'
-                                                      )
-                                            }
-                                            disabled={
-                                                resetMissionControlLoading
-                                            }
-                                            onPress={async () => {
-                                                clearTimeout(
-                                                    this
-                                                        .resetMissionControlTimer
-                                                );
-                                                this.setState({
-                                                    resetMissionControlLoading:
-                                                        true,
-                                                    resetMissionControlSuccess:
-                                                        false,
-                                                    resetMissionControlError:
-                                                        null
-                                                });
-                                                try {
-                                                    await resetMissionControl();
-                                                    this.setState({
-                                                        resetMissionControlLoading:
-                                                            false,
-                                                        resetMissionControlSuccess:
-                                                            true
-                                                    });
-
-                                                    this.resetMissionControlTimer =
-                                                        setTimeout(() => {
-                                                            this.setState({
-                                                                resetMissionControlSuccess:
-                                                                    false
-                                                            });
-                                                        }, 5000);
-                                                } catch (e: any) {
-                                                    console.log(
-                                                        'Error on resetMissionControl:',
-                                                        e
-                                                    );
-                                                    this.setState({
-                                                        resetMissionControlLoading:
-                                                            false,
-                                                        resetMissionControlError:
-                                                            e?.message ||
-                                                            localeString(
-                                                                'general.error'
-                                                            )
-                                                    });
-                                                }
-                                            }}
-                                        />
-                                    </View>
-                                    {resetMissionControlError && (
-                                        <View
-                                            style={{
-                                                margin: 10,
-                                                marginTop: 10
-                                            }}
-                                        >
-                                            <Text
-                                                style={{
-                                                    color: themeColor('error')
-                                                }}
-                                            >
-                                                {resetMissionControlError}
-                                            </Text>
-                                        </View>
-                                    )}
-                                    <View
-                                        style={{
-                                            margin: 10,
-                                            marginTop: resetMissionControlError
-                                                ? 5
-                                                : 10
-                                        }}
-                                    >
-                                        <Text
-                                            style={{
-                                                color: themeColor(
-                                                    'secondaryText'
-                                                )
-                                            }}
-                                        >
-                                            {localeString(
-                                                'views.Settings.EmbeddedNode.resetMissionControl.subtitle'
-                                            )}
-                                        </Text>
-                                    </View>
-                                </>
+                                <ResetMissionControlButton
+                                    buttonContainerStyle={{ marginTop: 20 }}
+                                    errorContainerStyle={{
+                                        margin: 10,
+                                        marginTop: 10
+                                    }}
+                                    onLoadingChange={(loading) =>
+                                        this.setState({
+                                            resetMissionControlLoading: loading
+                                        })
+                                    }
+                                />
                                 <>
                                     <ListItem
                                         containerStyle={{
