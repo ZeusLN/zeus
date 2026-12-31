@@ -3161,6 +3161,141 @@ describe('ActivityStore.getRecentActivity', () => {
         ).toHaveBeenCalledWith('en');
     });
 
+    it('hides expired non-BOLT11 invoices by explicit status/state or past expires_at while keeping paid and active ones', async () => {
+        const nowSeconds = Math.floor(Date.now() / 1000);
+
+        const expiredClnBolt12 = new Invoice({
+            bolt12: 'lni1expired',
+            status: 'expired',
+            expires_at: nowSeconds - 300,
+            created_at: nowSeconds - 3900
+        });
+        const pastExpiryUnpaid = new Invoice({
+            bolt12: 'lni1past',
+            status: 'unpaid',
+            expires_at: nowSeconds - 60,
+            created_at: nowSeconds - 3660
+        });
+        const expiredNwc = new Invoice({
+            state: 'expired',
+            expires_at: nowSeconds - 120,
+            created_at: nowSeconds - 3720
+        });
+        const paidClnBolt12 = new Invoice({
+            bolt12: 'lni1paid',
+            status: 'paid',
+            paid_at: nowSeconds - 200,
+            expires_at: nowSeconds - 100
+        });
+        const activeClnBolt12 = new Invoice({
+            bolt12: 'lni1active',
+            status: 'unpaid',
+            expires_at: nowSeconds + 3600,
+            created_at: nowSeconds - 10
+        });
+        const zeroExpiryUnpaid = new Invoice({
+            status: 'unpaid',
+            expires_at: 0,
+            created_at: nowSeconds - 5
+        });
+
+        const store = makeStore();
+        invoicesStore.fetchInvoices.mockResolvedValue({
+            invoices: [
+                expiredClnBolt12,
+                pastExpiryUnpaid,
+                expiredNwc,
+                paidClnBolt12,
+                activeClnBolt12,
+                zeroExpiryUnpaid
+            ],
+            count: 6
+        });
+
+        const result = await store.getRecentActivity('en', 4);
+
+        expect(result).toEqual([
+            zeroExpiryUnpaid,
+            activeClnBolt12,
+            paidClnBolt12
+        ]);
+        expect(result).not.toContain(expiredClnBolt12);
+        expect(result).not.toContain(pastExpiryUnpaid);
+        expect(result).not.toContain(expiredNwc);
+    });
+
+    it('clears loading, flags error, and preserves previous activity when processing throws', async () => {
+        const store = makeStore();
+        const existing = activityItem(500);
+
+        // Initial empty failure clears loading and exposes error state
+        (
+            ActivityFilterUtils.filterActivities as jest.Mock
+        ).mockImplementationOnce(() => {
+            throw new Error('filter failed');
+        });
+        const emptyResult = await store.getRecentActivity('en');
+        expect(emptyResult).toEqual([]);
+        expect(store.recentActivity).toEqual([]);
+        expect(store.recentActivityLoading).toBe(false);
+        expect(store.recentActivityError).toBe(true);
+
+        // Succeed once to populate recentActivity
+        paymentsStore.fetchPayments.mockResolvedValueOnce([existing]);
+        await store.getRecentActivity('en');
+        expect(store.recentActivity).toEqual([existing]);
+        expect(store.recentActivityError).toBe(false);
+
+        // Subsequent processing failure preserves previously loaded items
+        (
+            ActivityFilterUtils.filterActivities as jest.Mock
+        ).mockImplementationOnce(() => {
+            throw new Error('filter failed again');
+        });
+        const preservedResult = await store.getRecentActivity('en');
+        expect(preservedResult).toEqual([existing]);
+        expect(store.recentActivity).toEqual([existing]);
+        expect(store.recentActivityLoading).toBe(false);
+        expect(store.recentActivityError).toBe(true);
+    });
+
+    it('ignores a stale processing failure after a newer request starts', async () => {
+        const store = makeStore();
+        let resolveSlow!: (value: any) => void;
+        paymentsStore.fetchPayments
+            .mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveSlow = resolve;
+                    })
+            )
+            .mockResolvedValueOnce([activityItem(999)]);
+
+        const first = store.getRecentActivity('en');
+        const second = store.getRecentActivity('en');
+        await second;
+
+        expect(store.recentActivity.map((i: any) => i.getTimestamp)).toEqual([
+            999
+        ]);
+        expect(store.recentActivityLoading).toBe(false);
+        expect(store.recentActivityError).toBe(false);
+
+        (
+            ActivityFilterUtils.filterActivities as jest.Mock
+        ).mockImplementationOnce(() => {
+            throw new Error('stale failure');
+        });
+        resolveSlow([activityItem(100)]);
+        await first;
+
+        expect(store.recentActivity.map((i: any) => i.getTimestamp)).toEqual([
+            999
+        ]);
+        expect(store.recentActivityLoading).toBe(false);
+        expect(store.recentActivityError).toBe(false);
+    });
+
     it('clears state and cancels in-flight writes on resetRecentActivity', async () => {
         const store = makeStore();
         let resolveSlow!: (value: any) => void;

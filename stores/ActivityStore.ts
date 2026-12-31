@@ -97,9 +97,29 @@ type ActivityItem =
     | Splice
     | LSPActivity;
 
+const hasPastExpiresAt = (expiresAt: unknown): boolean => {
+    if (expiresAt === null || expiresAt === undefined || expiresAt === '') {
+        return false;
+    }
+    const seconds = Number(expiresAt);
+    return (
+        Number.isFinite(seconds) && seconds > 0 && seconds * 1000 <= Date.now()
+    );
+};
+
 const isExpiredRequest = (item: ActivityItem): boolean => {
     if (item instanceof Invoice) {
-        return !item.isPaid && item.isExpiredNow();
+        if (item.isPaid) return false;
+        if (item.isExpiredNow()) return true;
+        if (
+            (typeof item.status === 'string' &&
+                item.status.toLowerCase() === 'expired') ||
+            (typeof item.state === 'string' &&
+                item.state.toLowerCase() === 'expired')
+        ) {
+            return true;
+        }
+        return hasPastExpiresAt(item.expires_at);
     }
     if (item instanceof CashuInvoice) {
         return !item.isPaid && item.isExpired;
@@ -527,76 +547,88 @@ export default class ActivityStore {
             this.recentActivityLoading = true;
         });
 
-        let failed = false;
-        const fetchList = async <T>(
-            fetch: () => Promise<T[]>
-        ): Promise<T[]> => {
-            try {
-                return await fetch();
-            } catch (e) {
-                failed = true;
-                return [];
-            }
-        };
+        try {
+            let failed = false;
+            const fetchList = async <T>(
+                fetch: () => Promise<T[]>
+            ): Promise<T[]> => {
+                try {
+                    return await fetch();
+                } catch (e) {
+                    failed = true;
+                    return [];
+                }
+            };
 
-        const limit = RECENT_ACTIVITY_FETCH_LIMIT;
-        const cashuEnabled =
-            Boolean(BackendUtils.supportsCashuWallet()) &&
-            Boolean(this.settingsStore.settings?.ecash?.enableCashu);
+            const limit = RECENT_ACTIVITY_FETCH_LIMIT;
+            const cashuEnabled =
+                Boolean(BackendUtils.supportsCashuWallet()) &&
+                Boolean(this.settingsStore.settings?.ecash?.enableCashu);
 
-        const [payments, invoices, transactions] = await Promise.all([
-            fetchList(() =>
-                this.paymentsStore.fetchPayments({ maxPayments: limit })
-            ),
-            fetchList(async () => {
-                const { invoices } = await this.invoicesStore.fetchInvoices({
-                    limit
+            const [payments, invoices, transactions] = await Promise.all([
+                fetchList(() =>
+                    this.paymentsStore.fetchPayments({ maxPayments: limit })
+                ),
+                fetchList(async () => {
+                    const { invoices } = await this.invoicesStore.fetchInvoices(
+                        {
+                            limit
+                        }
+                    );
+                    return invoices;
+                }),
+                BackendUtils.supportsOnchainSends()
+                    ? fetchList(async () => {
+                          const data = await BackendUtils.getTransactions({
+                              max_transactions: limit
+                          });
+                          return (data?.transactions || []).map(
+                              (tx: any) => new Transaction(tx)
+                          );
+                      })
+                    : Promise.resolve([]),
+                cashuEnabled
+                    ? this.cashuStore.loadTransactions().catch(() => {})
+                    : Promise.resolve()
+            ]);
+
+            const sorted = await this.sortActivity({
+                payments,
+                invoices,
+                transactions
+            });
+            const filtered = ActivityFilterUtils.filterActivities(
+                sorted,
+                DEFAULT_FILTERS
+            );
+            const visible = ActivityFilterUtils.hideTransactionsShownAsSplices(
+                filtered
+            ).filter((item) => !isExpiredRequest(item));
+            const recent = visible.slice(0, count);
+            recent.forEach((item) => {
+                if (item instanceof Invoice) {
+                    item.determineFormattedRemainingTimeUntilExpiry(locale);
+                }
+            });
+
+            // a newer call has started; its result wins
+            if (request !== this.recentActivityRequest) return recent;
+
+            runInAction(() => {
+                this.recentActivity = recent;
+                this.recentActivityError = failed;
+                this.recentActivityLoading = false;
+            });
+            return recent;
+        } catch {
+            if (request === this.recentActivityRequest) {
+                runInAction(() => {
+                    this.recentActivityError = true;
+                    this.recentActivityLoading = false;
                 });
-                return invoices;
-            }),
-            BackendUtils.supportsOnchainSends()
-                ? fetchList(async () => {
-                      const data = await BackendUtils.getTransactions({
-                          max_transactions: limit
-                      });
-                      return (data?.transactions || []).map(
-                          (tx: any) => new Transaction(tx)
-                      );
-                  })
-                : Promise.resolve([]),
-            cashuEnabled
-                ? this.cashuStore.loadTransactions().catch(() => {})
-                : Promise.resolve()
-        ]);
-
-        const sorted = await this.sortActivity({
-            payments,
-            invoices,
-            transactions
-        });
-        const filtered = ActivityFilterUtils.filterActivities(
-            sorted,
-            DEFAULT_FILTERS
-        );
-        const visible = ActivityFilterUtils.hideTransactionsShownAsSplices(
-            filtered
-        ).filter((item) => !isExpiredRequest(item));
-        const recent = visible.slice(0, count);
-        recent.forEach((item) => {
-            if (item instanceof Invoice) {
-                item.determineFormattedRemainingTimeUntilExpiry(locale);
             }
-        });
-
-        // a newer call has started; its result wins
-        if (request !== this.recentActivityRequest) return recent;
-
-        runInAction(() => {
-            this.recentActivity = recent;
-            this.recentActivityError = failed;
-            this.recentActivityLoading = false;
-        });
-        return recent;
+            return this.recentActivity;
+        }
     };
 
     private canUseActivityPaging = (): boolean =>
