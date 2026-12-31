@@ -370,4 +370,45 @@ describe('UTXOsStore.listAccounts stale-session guards', () => {
         expect(store.errorMsg).toBe('');
         expect(store.utxos).toHaveLength(1);
     });
+
+    it('clears loadingAccounts when a newer overlapping listAccounts request rejects before an older one resolves', async () => {
+        let resolveFirst = (_value: unknown) => {};
+        let rejectSecond = (_error: Error) => {};
+        (BackendUtils.listAccounts as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFirst = resolve;
+                })
+            )
+            .mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    rejectSecond = reject;
+                })
+            );
+
+        const store = newStore();
+        const first = store.listAccounts();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.loadingAccounts).toBe(true);
+
+        const second = store.listAccounts();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        rejectSecond(new Error('network error'));
+        await second;
+
+        expect(store.loadingAccounts).toBe(false);
+        expect(store.error).toBe(true);
+        expect(store.errorMsg).toBe('Error: network error');
+
+        resolveFirst({
+            accounts: [{ name: 'stale-vault', master_key_fingerprint: '' }]
+        });
+        await first;
+
+        expect(store.loadingAccounts).toBe(false);
+        expect(store.accounts).toEqual([]);
+        expect(store.error).toBe(true);
+        expect(BackendUtils.getBlockchainBalance).not.toHaveBeenCalled();
+    });
 });

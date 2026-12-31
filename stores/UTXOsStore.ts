@@ -210,6 +210,7 @@ export default class UTXOsStore {
                 if (!active()) return;
                 runInAction(() => {
                     this.errorMsg = error.toString();
+                    this.loadingAccounts = false;
                     this.getUtxosError();
                 });
             });
