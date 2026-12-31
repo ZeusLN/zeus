@@ -1276,6 +1276,182 @@ describe('LightningAddressStore', () => {
             );
             expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
         });
+
+        it('clears redeeming on reset', async () => {
+            let resolveA: (v: any) => void = () => {};
+            const store = setup({
+                checkInvoicePaid: jest.fn(
+                    () =>
+                        new Promise((resolve) => {
+                            resolveA = resolve;
+                        })
+                )
+            });
+
+            const runA = store.redeemCashu('quote-a', MINT, 21000, true);
+            expect(store.redeeming).toBe(true);
+
+            store.reset();
+            expect(store.redeeming).toBe(false);
+
+            resolveA({ isPaid: false });
+            await runA;
+            expect(store.redeeming).toBe(false);
+        });
+
+        it('does not overwrite the next wallet state when a pre-reset redeem rejects', async () => {
+            let rejectA: (err: any) => void = () => {};
+            let resolveB: (v: any) => void = () => {};
+            const store = setup({
+                checkInvoicePaid: jest.fn((quoteId: string) => {
+                    if (quoteId === 'quote-a') {
+                        return new Promise((_, reject) => {
+                            rejectA = reject;
+                        });
+                    }
+                    return new Promise((resolve) => {
+                        resolveB = resolve;
+                    });
+                })
+            });
+            mockRedeemResponse(200, { success: true });
+
+            const runA = store.redeemCashu('quote-a', MINT, 21000, true);
+            store.reset();
+            const runB = store.redeemCashu('quote-b', MINT, 21000, true);
+            expect(store.redeeming).toBe(true);
+
+            rejectA(transportError);
+            await runA;
+
+            expect(store.redeeming).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+
+            resolveB({ isPaid: true, minted: true, amtSat: 21 });
+            await runB;
+            expect(store.redeeming).toBe(false);
+            expect(store.error).toBe(false);
+        });
+
+        it('does not overwrite the next wallet state when a pre-reset redeem returns unpaid', async () => {
+            let resolveA: (v: any) => void = () => {};
+            let resolveB: (v: any) => void = () => {};
+            const store = setup({
+                checkInvoicePaid: jest.fn((quoteId: string) => {
+                    if (quoteId === 'quote-a') {
+                        return new Promise((resolve) => {
+                            resolveA = resolve;
+                        });
+                    }
+                    return new Promise((resolve) => {
+                        resolveB = resolve;
+                    });
+                })
+            });
+            mockRedeemResponse(200, { success: true });
+
+            const runA = store.redeemCashu('quote-a', MINT, 21000, true);
+            store.reset();
+            const runB = store.redeemCashu('quote-b', MINT, 21000, true);
+
+            resolveA({ isPaid: false });
+            await runA;
+
+            expect(store.redeeming).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+
+            resolveB({ isPaid: true, minted: true, amtSat: 21 });
+            await runB;
+            expect(store.redeeming).toBe(false);
+            expect(store.error).toBe(false);
+        });
+
+        it('stops follow-up steps and leaves the next wallet state intact when a pre-reset redeem resolves paid', async () => {
+            let resolveA: (v: any) => void = () => {};
+            let resolveB: (v: any) => void = () => {};
+            const store = setup({
+                checkInvoicePaid: jest.fn((quoteId: string) => {
+                    if (quoteId === 'quote-a') {
+                        return new Promise((resolve) => {
+                            resolveA = resolve;
+                        });
+                    }
+                    return new Promise((resolve) => {
+                        resolveB = resolve;
+                    });
+                })
+            });
+
+            const runA = store.redeemCashu('quote-a', MINT, 21000, false, true);
+            store.reset();
+            const runB = store.redeemCashu('quote-b', MINT, 21000, true);
+
+            resolveA({ isPaid: true, minted: true, amtSat: 21 });
+            await runA;
+
+            expect(store.redeeming).toBe(true);
+            expect(store.error).toBe(false);
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+            expect(Notifications.postLocalNotification).not.toHaveBeenCalled();
+            expect(store.status).not.toHaveBeenCalled();
+
+            mockRedeemResponse(200, { success: true });
+            resolveB({ isPaid: true, minted: true, amtSat: 21 });
+            await runB;
+            expect(store.redeeming).toBe(false);
+        });
+
+        it('does not process a server token or clear redeeming when reset occurs during /redeem', async () => {
+            let resolveRedeemA: (v: any) => void = () => {};
+            let resolveB: (v: any) => void = () => {};
+            const decodeTokenCDK = jest
+                .fn()
+                .mockResolvedValue({ mint_url: 'https://untrusted.mint' });
+            const receiveTokenCDK = jest.fn();
+            const store = setup({
+                checkInvoicePaid: jest.fn((quoteId: string) => {
+                    if (quoteId === 'quote-a') {
+                        return Promise.resolve({ isPaid: true });
+                    }
+                    return new Promise((resolve) => {
+                        resolveB = resolve;
+                    });
+                }),
+                decodeTokenCDK,
+                receiveTokenCDK
+            });
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockImplementationOnce(
+                () =>
+                    new Promise((resolve) => {
+                        resolveRedeemA = resolve;
+                    })
+            );
+
+            const runA = store.redeemCashu('quote-a', MINT, 21000, false);
+            await flushPromises();
+            store.reset();
+            const runB = store.redeemCashu('quote-b', MINT, 21000, true);
+
+            resolveRedeemA({
+                info: () => ({ status: 200 }),
+                json: () => ({ success: true, token: 'cashuBtoken' })
+            });
+            await runA;
+
+            expect(decodeTokenCDK).not.toHaveBeenCalled();
+            expect(receiveTokenCDK).not.toHaveBeenCalled();
+            expect(store.redeeming).toBe(true);
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+            expect(store.status).not.toHaveBeenCalled();
+
+            mockRedeemResponse(200, { success: true });
+            resolveB({ isPaid: true, minted: true, amtSat: 21 });
+            await runB;
+            expect(store.redeeming).toBe(false);
+        });
     });
 });
 

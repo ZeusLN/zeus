@@ -122,9 +122,10 @@ export default class LightningAddressStore {
     // Set from prepareToAutomaticallyAcceptCashu until the socket is
     // assigned, so a second call during the auth request opens no other
     private socketPending: boolean = false;
-    // Bumped by reset(): an auth request, socket or Redeem All started
-    // before it belongs to the previous wallet. The auth request must not
-    // fill the cache, and the socket or Redeem All stops at its next step
+    // Bumped by reset(): an auth request, socket, quote redeem or Redeem All
+    // started before it belongs to the previous wallet. The auth request must
+    // not fill the cache, and the socket, quote redeem or Redeem All stops at
+    // its next step
     private generation: number = 0;
     // Redeems in flight by quote id (socket event, Redeem All, a tap on
     // a payment)
@@ -693,6 +694,7 @@ export default class LightningAddressStore {
         localNotification?: boolean,
         skipMintCheck?: boolean
     ): Promise<CashuRedeemResult> => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
 
@@ -785,6 +787,9 @@ export default class LightningAddressStore {
                 true, // lockedQuote
                 skipMintCheck
             );
+            if (generation !== this.generation) {
+                return { rejected: false, credited: false, creditedSats: 0 };
+            }
 
             if (
                 response?.isPaid ||
@@ -802,6 +807,13 @@ export default class LightningAddressStore {
 
                 step = 'redeem';
                 const redeemData = await this.callRedeemEndpoint(quote_id);
+                if (generation !== this.generation) {
+                    return {
+                        rejected: false,
+                        credited: creditedSats > 0,
+                        creditedSats
+                    };
+                }
 
                 // If server returns a token, receive it
                 if (redeemData.token) {
@@ -820,6 +832,13 @@ export default class LightningAddressStore {
                     const decoded = await this.cashuStore.decodeTokenCDK(
                         redeemData.token
                     );
+                    if (generation !== this.generation) {
+                        return {
+                            rejected: false,
+                            credited: creditedSats > 0,
+                            creditedSats
+                        };
+                    }
                     if (
                         this.normalizeMintUrl(decoded?.mint_url) !==
                         this.normalizeMintUrl(trustedMintUrl)
@@ -882,16 +901,26 @@ export default class LightningAddressStore {
             }
             const reason = cashuErrorForDisplay(e);
             const errorMsg = reason ? `${prefix}: ${reason}` : prefix;
-            runInAction(() => {
-                this.redeeming = false;
-                this.error = true;
-                this.error_msg = errorMsg;
-            });
+            if (generation === this.generation) {
+                runInAction(() => {
+                    this.redeeming = false;
+                    this.error = true;
+                    this.error_msg = errorMsg;
+                });
+            }
             return {
                 rejected: false,
                 credited: creditedSats > 0,
                 creditedSats,
                 errorMsg
+            };
+        }
+
+        if (generation !== this.generation) {
+            return {
+                rejected: false,
+                credited: creditedSats > 0,
+                creditedSats
             };
         }
 
@@ -1273,6 +1302,7 @@ export default class LightningAddressStore {
         // the next one does not wait for it
         this.redeemingQuotes.clear();
         this.redeemAllInFlight = undefined;
+        this.redeeming = false;
         this.redeemingAll = false;
         if (this.socket && this.cashuSocketConnectHandler) {
             this.socket.off('connect', this.cashuSocketConnectHandler);
