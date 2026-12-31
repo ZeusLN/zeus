@@ -660,19 +660,9 @@ describe('LightningAddressStore', () => {
                 expect(store.redeemAllTotal).toBe(2);
                 expect(store.redeemAllRedeemed).toBe(2);
                 expect(store.redeemAllAmountMsat).toBe(7000);
-
-                // Error feedback is still surfaced when the endpoint rejects
-                // after minting.
-                const single = setUp(payments(5000));
-                single.checkInvoicePaid.mockResolvedValue(mintQuote(5));
-                single.callRedeemEndpoint.mockRejectedValue(
-                    new Error('endpoint down')
-                );
-                await single.store.redeemAllOpenPaymentsCashu();
-                expect(single.store.redeemAllRedeemed).toBe(1);
-                expect(single.store.redeemAllAmountMsat).toBe(5000);
-                expect(single.store.error).toBe(true);
-                expect(single.store.error_msg).toContain(
+                // The later successful quote must not wipe the earlier error.
+                expect(store.error).toBe(true);
+                expect(store.error_msg).toContain(
                     'stores.LightningAddressStore.Cashu.redeemErr'
                 );
             });
@@ -702,27 +692,58 @@ describe('LightningAddressStore', () => {
                 expect(store.redeemAllTotal).toBe(2);
                 expect(store.redeemAllRedeemed).toBe(2);
                 expect(store.redeemAllAmountMsat).toBe(7000);
-
-                // Error feedback is still surfaced when token receipt fails
-                // after minting.
-                const single = setUp(payments(5000));
-                single.checkInvoicePaid.mockResolvedValue(mintQuote(5));
-                single.callRedeemEndpoint.mockResolvedValue({
-                    success: true,
-                    token: 'cashuBtoken'
-                });
-                single.cashuStore.decodeTokenCDK.mockResolvedValue({
-                    mint_url: MINT
-                });
-                single.cashuStore.receiveTokenCDK.mockRejectedValue(
-                    new Error('token receive failed')
-                );
-                await single.store.redeemAllOpenPaymentsCashu();
-                expect(single.store.redeemAllRedeemed).toBe(1);
-                expect(single.store.redeemAllAmountMsat).toBe(5000);
-                expect(single.store.error).toBe(true);
-                expect(single.store.error_msg).toContain(
+                // The later successful quote must not wipe the earlier error.
+                expect(store.error).toBe(true);
+                expect(store.error_msg).toContain(
                     'stores.LightningAddressStore.Cashu.quotePaymentErr'
+                );
+            });
+
+            it('keeps mint rejection precedence over quote errors on manual batches and preserves quote errors on automatic batches', async () => {
+                // Processed in reverse: q3 is an untrusted mint, q2 fails at
+                // the endpoint after minting, q1 succeeds.
+                const items = [
+                    { quote_id: 'q1', mint_url: MINT, amount_msat: 1000 },
+                    { quote_id: 'q2', mint_url: MINT, amount_msat: 2000 },
+                    {
+                        quote_id: 'q3',
+                        mint_url: UNTRUSTED_MINT,
+                        amount_msat: 3000
+                    }
+                ];
+
+                const manual = setUp(items);
+                manual.checkInvoicePaid.mockImplementation(
+                    async (quoteId: string) =>
+                        mintQuote(quoteId === 'q2' ? 2 : 1)
+                );
+                manual.callRedeemEndpoint.mockImplementation(
+                    async (quoteId: any) => {
+                        if (quoteId === 'q2') throw new Error('endpoint down');
+                        return { success: true };
+                    }
+                );
+                await manual.store.redeemAllOpenPaymentsCashu();
+                expect(manual.store.error).toBe(true);
+                expect(manual.store.error_msg).toBe(
+                    'stores.LightningAddressStore.Cashu.mintMismatch'
+                );
+
+                const auto = setUp(items);
+                auto.checkInvoicePaid.mockImplementation(
+                    async (quoteId: string) =>
+                        mintQuote(quoteId === 'q2' ? 2 : 1)
+                );
+                auto.callRedeemEndpoint.mockImplementation(
+                    async (quoteId: any) => {
+                        if (quoteId === 'q2') throw new Error('endpoint down');
+                        return { success: true };
+                    }
+                );
+                await auto.store.redeemAllOpenPaymentsCashu(true);
+                expect(auto.store.error).toBe(true);
+                expect(auto.store.error_msg).toContain(
+                    'stores.LightningAddressStore.Cashu.redeemErr'
                 );
             });
 

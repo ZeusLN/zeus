@@ -78,6 +78,7 @@ interface CashuRedeemResult {
     rejected: boolean;
     credited: boolean;
     creditedSats: number;
+    errorMsg?: string;
 }
 
 const positiveIntegerSats = (amount: unknown): number =>
@@ -849,14 +850,20 @@ export default class LightningAddressStore {
                     notifyAmtSat = mintedAmtSat;
                 }
             } else {
+                const errorMsg = localeString(
+                    'stores.LightningAddressStore.Cashu.quoteNotPaid'
+                );
                 runInAction(() => {
                     this.redeeming = false;
                     this.error = true;
-                    this.error_msg = localeString(
-                        'stores.LightningAddressStore.Cashu.quoteNotPaid'
-                    );
+                    this.error_msg = errorMsg;
                 });
-                return { rejected: false, credited: false, creditedSats: 0 };
+                return {
+                    rejected: false,
+                    credited: false,
+                    creditedSats: 0,
+                    errorMsg
+                };
             }
         } catch (e: any) {
             let prefix: string;
@@ -874,15 +881,17 @@ export default class LightningAddressStore {
                 );
             }
             const reason = cashuErrorForDisplay(e);
+            const errorMsg = reason ? `${prefix}: ${reason}` : prefix;
             runInAction(() => {
                 this.redeeming = false;
                 this.error = true;
-                this.error_msg = reason ? `${prefix}: ${reason}` : prefix;
+                this.error_msg = errorMsg;
             });
             return {
                 rejected: false,
                 credited: creditedSats > 0,
-                creditedSats
+                creditedSats,
+                errorMsg
             };
         }
 
@@ -988,10 +997,11 @@ export default class LightningAddressStore {
         this.redeemAllTotal = 0;
         this.redeemAllRedeemed = 0;
         this.redeemAllAmountMsat = 0;
-        // Each redeemQuote call clears the error first, so a mint rejection
-        // would be wiped by the next payment; surface it once the loop is
-        // done.
+        // Each redeemQuote call clears the error first, so a mint rejection or
+        // an earlier quote error would be wiped by the next payment; surface
+        // them once the loop is done.
         let rejected = false;
+        let lastError: string | undefined;
 
         try {
             // Track attempted quotes and re-read `this.paid` after each item so
@@ -1042,6 +1052,7 @@ export default class LightningAddressStore {
                     const redeemed = await redeemPromise;
                     const result = this.redeemCashuResults.get(redeemPromise);
                     if (redeemed === false || result?.rejected) rejected = true;
+                    if (result?.errorMsg) lastError = result.errorMsg;
                     // Count only payments that newly credited funds to the
                     // wallet, using the per-quote result so an unrelated
                     // concurrent operation cannot clobber it via `this.error`.
@@ -1064,6 +1075,12 @@ export default class LightningAddressStore {
             // after a reset, the next wallet's state is not this run's to
             // report on or clear
             if (generation === this.generation) {
+                if (lastError) {
+                    runInAction(() => {
+                        this.error = true;
+                        this.error_msg = lastError;
+                    });
+                }
                 if (rejected) this.rejectUntrustedMint(localNotification);
                 runInAction(() => {
                     this.status(true).catch((e) =>
