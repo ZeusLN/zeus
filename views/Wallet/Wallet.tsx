@@ -1112,6 +1112,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             );
 
                             const { resetCompleted } = await expressGraphSync();
+                            if (!isCurrent()) return;
 
                             const expressGraphSyncDuration =
                                 new Date().getTime() - expressGraphSyncStart;

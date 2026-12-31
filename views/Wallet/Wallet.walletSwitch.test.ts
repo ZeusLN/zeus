@@ -2064,6 +2064,52 @@ describe('embedded LND mission control reset after graph reset', () => {
         }
     });
 
+    it('does not clear a newer reset flag or schedule mission control reset if superseded during expressGraphSync', async () => {
+        const ctx = setupEmbedded();
+        const egs = deferred<{
+            resetFailed: boolean;
+            resetCompleted: boolean;
+        }>();
+        ctx.expressGraphSync.mockReturnValueOnce(egs.promise);
+
+        const initial = ctx.runner.run(ctx.refresh);
+        await flush();
+        expect(ctx.expressGraphSync).toHaveBeenCalledTimes(1);
+
+        // Switch away while expressGraphSync() is pending and arm a new reset request
+        select(ctx.settings, 1);
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            resetExpressGraphSyncOnStartup: true
+        };
+
+        egs.resolve({ resetFailed: false, resetCompleted: true });
+        await initial;
+        await flush();
+
+        expect(ctx.settings.updateSettings).not.toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.settings.settings.resetExpressGraphSyncOnStartup).toBe(true);
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+
+        // Switching back to the original embedded LND wallet without a startup reset
+        // must not inherit a stale pending mission control reset
+        select(ctx.settings, 2);
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            resetExpressGraphSyncOnStartup: false
+        };
+        ctx.expressGraphSync.mockResolvedValueOnce({
+            resetFailed: false,
+            resetCompleted: false
+        });
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
     it('still finishes connecting if resetMissionControl rejects', async () => {
         const ctx = setupEmbedded();
         ctx.lnd.resetMissionControl.mockRejectedValueOnce(
