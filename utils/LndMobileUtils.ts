@@ -293,6 +293,33 @@ export async function deleteNeutrinoFiles(
     );
 }
 
+function isMissingFileError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+        return false;
+    }
+    const err = error as {
+        code?: unknown;
+        domain?: unknown;
+        nativeErrorCode?: unknown;
+        message?: unknown;
+    };
+    if (err.code === 'ENOENT' || err.code === 'NSFileNoSuchFileError') {
+        return true;
+    }
+    if (
+        err.domain === 'NSCocoaErrorDomain' &&
+        (err.nativeErrorCode === 4 || err.code === 4 || err.code === '4')
+    ) {
+        return true;
+    }
+    if (typeof err.message === 'string') {
+        return /\b(ENOENT|NSFileNoSuchFileError)\b|no such file|does not exist|doesn['’]t exist/i.test(
+            err.message
+        );
+    }
+    return false;
+}
+
 export async function expressGraphSync(): Promise<{
     resetFailed: boolean;
     resetCompleted: boolean;
@@ -320,9 +347,28 @@ export async function expressGraphSync(): Promise<{
             log.d('Clearing speedloader files');
             try {
                 await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderLastrunFile();
+            } catch (error) {
+                if (!isMissingFileError(error)) {
+                    resetFailed = true;
+                    log.e('Speedloader lastrun deletion failed', [error]);
+                }
+            }
+
+            if (cancelled) {
+                return;
+            }
+
+            try {
                 await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderDgraphDirectory();
             } catch (error) {
-                log.e('Gossip files deletion failed', [error]);
+                if (!isMissingFileError(error)) {
+                    resetFailed = true;
+                    log.e('Speedloader dgraph deletion failed', [error]);
+                }
+            }
+
+            if (cancelled) {
+                return;
             }
 
             if (settingsStore?.isSqlite) {
@@ -344,6 +390,10 @@ export async function expressGraphSync(): Promise<{
                     // flag is kept and retried on the next startup.
                     resetFailed = true;
                     log.e('Graph database reset failed', [error]);
+                }
+
+                if (cancelled) {
+                    return;
                 }
             }
 

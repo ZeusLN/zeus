@@ -204,8 +204,16 @@ class LndMobileTools: RCTEventEmitter {
     let cachePath = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     let lastrunPath = cachePath.appendingPathComponent("lastrun")
 
+    guard FileManager.default.fileExists(atPath: lastrunPath.path) else {
+      resolve(false)
+      return
+    }
+
     do {
       try FileManager.default.removeItem(at: lastrunPath)
+    } catch CocoaError.fileNoSuchFile {
+      resolve(false)
+      return
     } catch {
       reject("error", error.localizedDescription, error)
       return
@@ -219,8 +227,16 @@ class LndMobileTools: RCTEventEmitter {
     let cachePath = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
     let dgraphPath = cachePath.appendingPathComponent("dgraph", isDirectory: true)
 
+    guard FileManager.default.fileExists(atPath: dgraphPath.path) else {
+      resolve(nil)
+      return
+    }
+
     do {
       try FileManager.default.removeItem(at: dgraphPath)
+    } catch CocoaError.fileNoSuchFile {
+      resolve(nil)
+      return
     } catch {
       reject("error", error.localizedDescription, error)
       return

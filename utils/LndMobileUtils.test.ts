@@ -706,6 +706,117 @@ describe('expressGraphSync reset completion', () => {
         expect(cancelGossipSync).toHaveBeenCalledTimes(1);
     });
 
+    it('does not start dgraph cleanup or resetGraphDb when skipped during lastrun deletion', async () => {
+        let resolveLastrun!: (value: boolean) => void;
+        DEBUG_deleteSpeedloaderLastrunFile.mockImplementationOnce(
+            () =>
+                new Promise<boolean>((resolve) => {
+                    resolveLastrun = resolve;
+                })
+        );
+
+        const syncPromise = expressGraphSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(DEBUG_deleteSpeedloaderLastrunFile).toHaveBeenCalledTimes(1);
+        expect(DEBUG_deleteSpeedloaderDgraphDirectory).not.toHaveBeenCalled();
+
+        resolveSyncEnd?.();
+        await expect(syncPromise).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: false
+        });
+
+        resolveLastrun(true);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(DEBUG_deleteSpeedloaderDgraphDirectory).not.toHaveBeenCalled();
+        expect(resetGraphDb).not.toHaveBeenCalled();
+        expect(gossipSync).not.toHaveBeenCalled();
+    });
+
+    it('does not start resetGraphDb when skipped during dgraph deletion', async () => {
+        let resolveDgraph!: (value: null) => void;
+        DEBUG_deleteSpeedloaderDgraphDirectory.mockImplementationOnce(
+            () =>
+                new Promise<null>((resolve) => {
+                    resolveDgraph = resolve;
+                })
+        );
+
+        const syncPromise = expressGraphSync();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(DEBUG_deleteSpeedloaderLastrunFile).toHaveBeenCalledTimes(1);
+        expect(DEBUG_deleteSpeedloaderDgraphDirectory).toHaveBeenCalledTimes(1);
+        expect(resetGraphDb).not.toHaveBeenCalled();
+
+        resolveSyncEnd?.();
+        await expect(syncPromise).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: false
+        });
+
+        resolveDgraph(null);
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(resetGraphDb).not.toHaveBeenCalled();
+        expect(gossipSync).not.toHaveBeenCalled();
+    });
+
+    it('still deletes dgraph and reports failure when lastrun deletion fails on non-SQLite wallet', async () => {
+        (settingsStore as any).isSqlite = false;
+        DEBUG_deleteSpeedloaderLastrunFile.mockRejectedValueOnce(
+            new Error('EACCES: permission denied')
+        );
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: true,
+            resetCompleted: false
+        });
+        expect(DEBUG_deleteSpeedloaderDgraphDirectory).toHaveBeenCalledTimes(1);
+    });
+
+    it('reports failure when dgraph deletion fails on non-SQLite wallet', async () => {
+        (settingsStore as any).isSqlite = false;
+        DEBUG_deleteSpeedloaderDgraphDirectory.mockRejectedValueOnce(
+            new Error('EACCES: permission denied')
+        );
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: true,
+            resetCompleted: false
+        });
+        expect(DEBUG_deleteSpeedloaderLastrunFile).toHaveBeenCalledTimes(1);
+    });
+
+    it('treats already-absent speedloader files as successful no-ops on non-SQLite wallet', async () => {
+        (settingsStore as any).isSqlite = false;
+        DEBUG_deleteSpeedloaderLastrunFile.mockResolvedValueOnce(false);
+        DEBUG_deleteSpeedloaderDgraphDirectory.mockResolvedValueOnce(null);
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: true
+        });
+    });
+
+    it('treats ENOENT and NSFileNoSuchFileError cleanup rejections as successful no-ops', async () => {
+        (settingsStore as any).isSqlite = false;
+        const enoent = Object.assign(new Error('ENOENT: no such file'), {
+            code: 'ENOENT'
+        });
+        const cocoaMissing = Object.assign(new Error('No such file'), {
+            domain: 'NSCocoaErrorDomain',
+            nativeErrorCode: 4
+        });
+        DEBUG_deleteSpeedloaderLastrunFile.mockRejectedValueOnce(enoent);
+        DEBUG_deleteSpeedloaderDgraphDirectory.mockRejectedValueOnce(
+            cocoaMissing
+        );
+
+        await expect(expressGraphSync()).resolves.toEqual({
+            resetFailed: false,
+            resetCompleted: true
+        });
+    });
+
     it('reports resetCompleted false on a normal startup without graph reset', async () => {
         (settingsStore.settings as any).resetExpressGraphSyncOnStartup = false;
 
