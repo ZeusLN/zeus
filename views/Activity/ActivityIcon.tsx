@@ -77,6 +77,7 @@ const ActivityIcon = inject(
                 item instanceof Payment ? item.resolvedPaymentHash || '' : '';
             const [history, setHistory] = useState<{
                 hash: string;
+                entry: ActivityImageCacheEntry;
                 ok: boolean;
                 transaction?: LnurlPayTransaction;
             }>();
@@ -113,16 +114,18 @@ const ActivityIcon = inject(
                     entry = nextEntry;
                     imageCache.set(hash, entry);
                 }
-                entry.promise.then((result) => {
+                const currentEntry = entry;
+                currentEntry.promise.then((result) => {
                     if (!active) return;
                     setHistory(
                         result.ok
                             ? {
                                   hash,
+                                  entry: currentEntry,
                                   ok: true,
                                   transaction: result.transaction
                               }
-                            : { hash, ok: false }
+                            : { hash, entry: currentEntry, ok: false }
                     );
                 });
                 return () => {
@@ -131,7 +134,11 @@ const ActivityIcon = inject(
             }, [hash, imageCache, LnurlPayStore]);
 
             const historyLoaded = Boolean(
-                hash && history && history.hash === hash && history.ok
+                hash &&
+                    history &&
+                    history.hash === hash &&
+                    history.entry === imageCache.get(hash) &&
+                    history.ok
             );
             const transaction = historyLoaded
                 ? history?.transaction

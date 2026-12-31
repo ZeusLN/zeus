@@ -323,6 +323,52 @@ describe('ActivityIcon', () => {
         );
     });
 
+    it('keeps the layer icon while a pruned miss lookup is pending', async () => {
+        const contactPhoto = 'https://example.com/contact.png';
+        jest.mocked(getActivityContactPhoto).mockImplementation(
+            (_item, _contacts, lnurl) => (lnurl ? undefined : contactPhoto)
+        );
+        load.mockResolvedValueOnce(undefined);
+
+        const item = payment('first');
+        const renderer = await mount(item);
+        expect(oneOfType(renderer, 'Image').props.source).toEqual({
+            uri: contactPhoto
+        });
+
+        const pruned = pruneActivityImageCacheMisses(imageCache);
+        const refreshed = deferred();
+        load.mockReturnValueOnce(refreshed.promise);
+        jest.mocked(getActivityContactPhoto).mockClear();
+
+        await renderer.rerender(
+            React.createElement(ActivityIcon, {
+                ...props,
+                item,
+                imageCache: pruned
+            })
+        );
+
+        expect(load).toHaveBeenCalledTimes(2);
+        expect(getActivityContactPhoto).not.toHaveBeenCalled();
+        expect(allOfType(renderer, 'Image')).toHaveLength(0);
+        expect(oneOfType(renderer, LightningSvg).props).toMatchObject({
+            width: 40,
+            height: 40
+        });
+
+        const kept = transaction('first');
+        await act(async () => refreshed.resolve(kept));
+        expect(getActivityContactPhoto).toHaveBeenCalledWith(
+            item,
+            props.ContactStore!.contacts,
+            kept
+        );
+        expect(oneOfType(renderer, 'Image').props.source.uri).toBe(
+            'https://example.com/first.png'
+        );
+    });
+
     it('prunes misses while keeping hits and retrying copied pending failures', async () => {
         const pending = deferred();
         load.mockImplementation((hash) => {
@@ -331,7 +377,8 @@ describe('ActivityIcon', () => {
             return pending.promise;
         });
 
-        await mount(payment('hit'));
+        const hitItem = payment('hit');
+        const hit = await mount(hitItem);
         expect(pruneActivityImageCacheMisses(imageCache)).toBe(imageCache);
 
         await mount(payment('miss'));
@@ -343,6 +390,12 @@ describe('ActivityIcon', () => {
         expect(pruned.has('pending')).toBe(true);
 
         props.imageCache = pruned;
+        await hit.rerender(
+            React.createElement(ActivityIcon, { ...props, item: hitItem })
+        );
+        expect(oneOfType(hit, 'Image').props.source.uri).toBe(
+            'https://example.com/hit.png'
+        );
         await mount(payment('hit'));
         expect(load).toHaveBeenCalledTimes(3);
 
