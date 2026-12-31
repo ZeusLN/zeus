@@ -19,6 +19,7 @@ import Button from '../../../components/Button';
 import { ChannelItem } from '../../../components/Channels/ChannelItem';
 import Header from '../../../components/Header';
 import HopPicker from '../../../components/HopPicker';
+import InfoButton, { fontScaledSize } from '../../../components/InfoButton';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import OnchainFeeInput from '../../../components/OnchainFeeInput';
 import Screen from '../../../components/Screen';
@@ -468,25 +469,22 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         </View>
     );
 
-    private renderInfoButton = (testID: string, text: Array<string>) => (
-        <TouchableOpacity
+    private renderInfoButton = (
+        testID: string,
+        label: string,
+        text: Array<string>
+    ) => (
+        <InfoButton
             testID={testID}
             onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
             hitSlop={10}
-            accessibilityRole="button"
-            accessibilityLabel={localeString('general.info')}
+            accessibilityLabel={localeString('general.infoAccessibilityLabel', {
+                label
+            })}
+            size={fontScaledSize(16)}
+            color={themeColor('secondaryText')}
             style={styles.infoButton}
-        >
-            <Text
-                style={{
-                    ...styles.message,
-                    color: themeColor('secondaryText'),
-                    fontWeight: 'bold'
-                }}
-            >
-                ⓘ
-            </Text>
-        </TouchableOpacity>
+        />
     );
 
     private renderAvailableAndMax = () => {
@@ -541,15 +539,18 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                 <Row>
                     <Text
                         style={{
-                            ...styles.message,
-                            color: themeColor('secondaryText'),
-                            marginRight: 5
+                            ...styles.amountLabel,
+                            color: themeColor('secondaryText')
                         }}
                     >
                         {`${localeString('views.Splice.available')}:`}
                     </Text>
                     <Amount sats={availableSats} sensitive toggleable />
-                    {this.renderInfoButton('available-info', availableInfo)}
+                    {this.renderInfoButton(
+                        'available-info',
+                        localeString('views.Splice.available'),
+                        availableInfo
+                    )}
                 </Row>
                 {!!maxSats && (
                     <Row>
@@ -560,9 +561,8 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                             <Row>
                                 <Text
                                     style={{
-                                        ...styles.message,
-                                        color: themeColor('highlight'),
-                                        marginRight: 5
+                                        ...styles.amountLabel,
+                                        color: themeColor('highlight')
                                     }}
                                 >
                                     {`${localeString('general.max')}:`}
@@ -574,11 +574,15 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                                 />
                             </Row>
                         </TouchableOpacity>
-                        {this.renderInfoButton('max-info', [
-                            isIn
-                                ? localeString('views.Splice.maxInNote')
-                                : localeString('views.Splice.maxOutNote')
-                        ])}
+                        {this.renderInfoButton(
+                            'max-info',
+                            localeString('general.max'),
+                            [
+                                isIn
+                                    ? localeString('views.Splice.maxInNote')
+                                    : localeString('views.Splice.maxOutNote')
+                            ]
+                        )}
                     </Row>
                 )}
             </Row>
@@ -722,7 +726,13 @@ const styles = StyleSheet.create({
     },
     amountsRow: {
         flexWrap: 'wrap',
-        columnGap: 10
+        columnGap: 10,
+        marginTop: 5
+    },
+    amountLabel: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 14,
+        marginRight: 5
     },
     infoButton: {
         marginLeft: 6

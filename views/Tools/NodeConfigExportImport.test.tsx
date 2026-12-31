@@ -80,6 +80,7 @@ jest.mock('../../components/NodeIdenticon', () => ({
     NodeTitle: () => ''
 }));
 jest.mock('../../components/ShowHideToggle', () => 'ShowHideToggle');
+jest.mock('../../assets/images/SVG/Info.svg', () => 'InfoIcon');
 
 import * as React from 'react';
 import { Alert, Platform } from 'react-native';
@@ -346,6 +347,29 @@ describe('NodeConfigExportImport', () => {
 
             // One box per snapshot node, no select-all box
             expect(checkBoxes()).toHaveLength(2);
+        });
+    });
+
+    it('renders the Info SVG icon instead of Unicode U+24D8 in the header', async () => {
+        await renderView({ nodes: [] });
+
+        const header = screen.container.queryAll(
+            (n: any) => n.type === 'Header'
+        )[0];
+        await render(header.props.rightComponent);
+
+        expect(screen.queryByText(/ⓘ/)).toBeNull();
+        expect(
+            screen.getByRole('button', { name: 'general.info' })
+        ).toBeTruthy();
+        const infoIcons = screen.container.queryAll(
+            (n: any) => n.type === 'InfoIcon'
+        );
+        expect(infoIcons).toHaveLength(1);
+        expect(infoIcons[0].props).toMatchObject({
+            width: 24,
+            height: 24,
+            color: '#000000'
         });
     });
 });

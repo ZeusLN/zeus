@@ -14,6 +14,7 @@ import DateTimePicker from '@react-native-community/datetimepicker';
 import { CheckBox } from '@rneui/themed';
 
 import Header from '../../components/Header';
+import InfoButton from '../../components/InfoButton';
 import Modal from '../../components/Modal';
 import Screen from '../../components/Screen';
 import Button from '../../components/Button';
@@ -601,15 +602,15 @@ export default class ActivityExport extends React.Component<
                             isActivityFetching ? (
                                 <></>
                             ) : (
-                                <TouchableOpacity
-                                    // eslint-disable-next-line zeus/no-negative-layout-offset -- TODO #2794
-                                    style={{ marginRight: 4, marginTop: -4 }}
+                                <InfoButton
+                                    style={{ marginRight: 4 }}
+                                    accessibilityLabel={localeString(
+                                        'general.info'
+                                    )}
                                     onPress={() =>
                                         this.setState({ showInfoModal: true })
                                     }
-                                >
-                                    <Text style={{ fontSize: 24 }}>ⓘ</Text>
-                                </TouchableOpacity>
+                                />
                             )
                         }
                         navigation={this.props.navigation}

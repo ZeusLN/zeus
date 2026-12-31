@@ -22,6 +22,7 @@ import {
 } from '@react-native-documents/picker';
 
 import Header from '../../components/Header';
+import InfoButton from '../../components/InfoButton';
 import Modal from '../../components/Modal';
 import Screen from '../../components/Screen';
 import Button from '../../components/Button';
@@ -1581,15 +1582,15 @@ export default class NodeConfigExportImport extends React.Component<
                             }
                         }}
                         rightComponent={
-                            <TouchableOpacity
-                                // eslint-disable-next-line zeus/no-negative-layout-offset -- TODO #2794
-                                style={{ marginRight: 4, marginTop: -4 }}
+                            <InfoButton
+                                style={{ marginRight: 4 }}
+                                accessibilityLabel={localeString(
+                                    'general.info'
+                                )}
                                 onPress={() =>
                                     this.setState({ activeModal: 'info' })
                                 }
-                            >
-                                <Text style={{ fontSize: 24 }}>ⓘ</Text>
-                            </TouchableOpacity>
+                            />
                         }
                         navigation={this.props.navigation}
                     />

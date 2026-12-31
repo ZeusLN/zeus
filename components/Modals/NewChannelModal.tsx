@@ -4,6 +4,7 @@ import { inject, observer } from 'mobx-react';
 
 import Text from '../../components/Text';
 import { Row } from '../../components/layout/Row';
+import InfoButton from '../InfoButton';
 import ModalBox from '../ModalBox';
 
 import ModalStore from '../../stores/ModalStore';
@@ -109,7 +110,7 @@ export default class NewChannelModal extends React.Component<
                                     </Text>
                                 </Row>
                             </TouchableOpacity>
-                            <TouchableOpacity
+                            <InfoButton
                                 onPress={() => {
                                     closeVisibleModalDialog();
                                     ModalStore.toggleInfoModal({
@@ -168,19 +169,15 @@ export default class NewChannelModal extends React.Component<
                                     });
                                 }}
                                 style={styles.infoIcon}
-                            >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontWeight: 'bold',
-                                        fontSize: 25,
-                                        textAlign: 'center',
-                                        includeFontPadding: false
-                                    }}
-                                >
-                                    {'ⓘ'}
-                                </Text>
-                            </TouchableOpacity>
+                                accessibilityLabel={localeString(
+                                    'general.infoAccessibilityLabel',
+                                    {
+                                        label: localeString(
+                                            'components.NewChannelModal.jit'
+                                        )
+                                    }
+                                )}
+                            />
                         </Row>
                     )}
                     {supportsLSPS1 && (
@@ -214,7 +211,7 @@ export default class NewChannelModal extends React.Component<
                                     </Text>
                                 </Row>
                             </TouchableOpacity>
-                            <TouchableOpacity
+                            <InfoButton
                                 onPress={() => {
                                     closeVisibleModalDialog();
                                     ModalStore.toggleInfoModal({
@@ -273,19 +270,15 @@ export default class NewChannelModal extends React.Component<
                                     });
                                 }}
                                 style={styles.infoIcon}
-                            >
-                                <Text
-                                    style={{
-                                        color: themeColor('text'),
-                                        fontWeight: 'bold',
-                                        fontSize: 25,
-                                        textAlign: 'center',
-                                        includeFontPadding: false
-                                    }}
-                                >
-                                    {'ⓘ'}
-                                </Text>
-                            </TouchableOpacity>
+                                accessibilityLabel={localeString(
+                                    'general.infoAccessibilityLabel',
+                                    {
+                                        label: localeString(
+                                            'components.NewChannelModal.lsps1'
+                                        )
+                                    }
+                                )}
+                            />
                         </Row>
                     )}
                     <Row>
@@ -324,7 +317,7 @@ export default class NewChannelModal extends React.Component<
                                 </Text>
                             </Row>
                         </TouchableOpacity>
-                        <TouchableOpacity
+                        <InfoButton
                             onPress={() => {
                                 closeVisibleModalDialog();
                                 ModalStore.toggleInfoModal({
@@ -377,19 +370,15 @@ export default class NewChannelModal extends React.Component<
                                 });
                             }}
                             style={styles.infoIcon}
-                        >
-                            <Text
-                                style={{
-                                    color: themeColor('text'),
-                                    fontWeight: 'bold',
-                                    fontSize: 25,
-                                    textAlign: 'center',
-                                    includeFontPadding: false
-                                }}
-                            >
-                                {'ⓘ'}
-                            </Text>
-                        </TouchableOpacity>
+                            accessibilityLabel={localeString(
+                                'general.infoAccessibilityLabel',
+                                {
+                                    label: localeString(
+                                        'components.NewChannelModal.onchain'
+                                    )
+                                }
+                            )}
+                        />
                     </Row>
                 </View>
             </ModalBox>

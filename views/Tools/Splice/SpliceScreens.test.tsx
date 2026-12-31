@@ -154,9 +154,11 @@ jest.mock('../../../components/layout/Row', () => {
 jest.mock('../../../assets/images/SVG/Close.svg', () => () => null);
 jest.mock('../../../assets/images/SVG/ErrorIcon.svg', () => () => null);
 jest.mock('../../../assets/images/SVG/Hourglass.svg', () => () => null);
+jest.mock('../../../assets/images/SVG/Info.svg', () => 'InfoIcon');
 jest.mock('../../../assets/images/SVG/wordmark-black.svg', () => () => null);
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import {
     fireEvent,
     render,
@@ -538,6 +540,35 @@ describe('Splice form', () => {
             ]);
         });
 
+        it('gives Available and Max info buttons distinct accessibility labels', async () => {
+            await renderForm();
+            await setRate();
+
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel views.Splice.available'
+                }).props.testID
+            ).toBe('available-info');
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel general.max'
+                }).props.testID
+            ).toBe('max-info');
+
+            await spliceOut();
+
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel views.Splice.available'
+                }).props.testID
+            ).toBe('available-info');
+            expect(
+                screen.getByRole('button', {
+                    name: 'general.infoAccessibilityLabel general.max'
+                }).props.testID
+            ).toBe('max-info');
+        });
+
         // above Max it works only if the node happens to pick fewer coins
         it('takes Max as the most a splice-in can be', async () => {
             await renderForm();
@@ -603,6 +634,14 @@ describe('Splice form', () => {
 
     it('says what Available counts, with the reserve per channel', async () => {
         await renderForm(50000);
+        expect(screen.queryByText(/ⓘ/)).toBeNull();
+        expect(
+            screen.container.queryAll((n: any) => n.type === 'InfoIcon')
+        ).not.toHaveLength(0);
+        const availableInfoStyle = StyleSheet.flatten(
+            screen.getByTestId('available-info').props.style
+        );
+        expect(availableInfoStyle.marginTop).toBeUndefined();
         expect(await infoText('available-info')).toEqual([
             'views.Splice.availableInNote',
             'views.Splice.reserveNote 25,000 50,000'
