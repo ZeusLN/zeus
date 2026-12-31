@@ -439,6 +439,9 @@ export default class LightningNodeConnect {
                 }),
                 ...(params.creationDateEnd !== undefined && {
                     creation_date_end: params.creationDateEnd
+                }),
+                ...(params.indexOffset !== undefined && {
+                    index_offset: String(params.indexOffset)
                 })
             })
             .then((data: lnrpc.ListInvoiceResponse) => snakeize(data));
@@ -476,6 +479,9 @@ export default class LightningNodeConnect {
                 }),
                 ...(params.creationDateEnd !== undefined && {
                     creation_date_end: params.creationDateEnd
+                }),
+                ...(params.indexOffset !== undefined && {
+                    index_offset: String(params.indexOffset)
                 })
             })
             .then((data: lnrpc.ListPaymentsResponse) => snakeize(data));

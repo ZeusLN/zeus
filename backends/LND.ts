@@ -298,6 +298,10 @@ export default class LND {
                 params.creationDateEnd !== undefined
                     ? `&creation_date_end=${params.creationDateEnd}`
                     : ''
+            }${
+                params.indexOffset !== undefined
+                    ? `&index_offset=${params.indexOffset}`
+                    : ''
             }`
         );
     };
@@ -329,6 +333,10 @@ export default class LND {
             }${
                 params.creationDateEnd !== undefined
                     ? `&creation_date_end=${params.creationDateEnd}`
+                    : ''
+            }${
+                params.indexOffset !== undefined
+                    ? `&index_offset=${params.indexOffset}`
                     : ''
             }`
         );

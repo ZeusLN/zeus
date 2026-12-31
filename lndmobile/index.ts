@@ -801,6 +801,9 @@ export const listPayments = async (
             }),
             ...(params?.creationDateEnd !== undefined && {
                 creation_date_end: Long.fromValue(params.creationDateEnd)
+            }),
+            ...(params?.indexOffset !== undefined && {
+                index_offset: Long.fromValue(params.indexOffset)
             })
         }
     });
@@ -970,6 +973,9 @@ export const listInvoices = async (
             }),
             ...(params?.creationDateEnd !== undefined && {
                 creation_date_end: Long.fromValue(params.creationDateEnd)
+            }),
+            ...(params?.indexOffset !== undefined && {
+                index_offset: Long.fromValue(params.indexOffset)
             })
         }
     });

@@ -60,7 +60,7 @@ const createSwapStateRecord = (
     }, {} as Record<SwapState, boolean>);
 };
 
-type ActivityItem =
+export type ActivityItem =
     | Invoice
     | Payment
     | Transaction
