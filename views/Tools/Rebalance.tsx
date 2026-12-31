@@ -105,6 +105,7 @@ export default class Rebalance extends React.Component<
     private navigationUnsubscribe: (() => void) | null = null;
     private fallbackPaymentCheckTimer: ReturnType<typeof setTimeout> | null =
         null;
+    private unmounted = false;
 
     constructor(props: RebalanceProps) {
         super(props);
@@ -175,12 +176,14 @@ export default class Rebalance extends React.Component<
     };
 
     componentWillUnmount() {
+        this.unmounted = true;
         if (this.navigationUnsubscribe) {
             this.navigationUnsubscribe();
         }
         if (this.fallbackPaymentCheckTimer) {
             clearTimeout(this.fallbackPaymentCheckTimer);
             this.fallbackPaymentCheckTimer = null;
+            this.props.TransactionsStore.loading = false;
         }
     }
 
@@ -858,6 +861,11 @@ export default class Rebalance extends React.Component<
     private handleFallbackPaymentCheck = () => {
         const { TransactionsStore } = this.props;
 
+        if (this.unmounted) {
+            TransactionsStore.loading = false;
+            return;
+        }
+
         if (this.fallbackPaymentCheckTimer) {
             clearTimeout(this.fallbackPaymentCheckTimer);
         }
@@ -865,6 +873,9 @@ export default class Rebalance extends React.Component<
         this.fallbackPaymentCheckTimer = setTimeout(() => {
             this.fallbackPaymentCheckTimer = null;
             TransactionsStore.loading = false;
+            if (this.unmounted) {
+                return;
+            }
             if (TransactionsStore.payment_error) {
                 const rebalanceData = this.createRebalanceResult(
                     false,
@@ -1268,6 +1279,10 @@ export default class Rebalance extends React.Component<
     private navigateToSendingRebalance = (
         rebalanceData: RebalanceResultData
     ) => {
+        if (this.unmounted) {
+            return;
+        }
+
         const currentRebalanceState = {
             selectedSourceChannel: this.state.selectedSourceChannel,
             selectedDestinationChannel: this.state.selectedDestinationChannel,
