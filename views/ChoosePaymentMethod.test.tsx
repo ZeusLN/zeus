@@ -64,6 +64,7 @@ let balances: { lightningBalance: number; totalBlockchainBalance: number };
 let channels:
     | {
           hasChannelData: boolean;
+          channels: Array<any>;
           totalOutbound: number;
           totalOutboundOffline: number;
       }
@@ -165,6 +166,7 @@ describe('ChoosePaymentMethod sending capacity', () => {
         balances = { lightningBalance: 12291, totalBlockchainBalance: 0 };
         channels = {
             hasChannelData: true,
+            channels: [{}],
             totalOutbound: 11243,
             totalOutboundOffline: 0
         };
@@ -187,7 +189,7 @@ describe('ChoosePaymentMethod sending capacity', () => {
         }
     );
 
-    it.each(['unavailable', 'missing', 'unsupported'])(
+    it.each(['unavailable', 'missing', 'unsupported', 'empty'])(
         'falls back to the balance when channel data is %s',
         async (scenario) => {
             if (scenario === 'unavailable') channels!.hasChannelData = false;
@@ -197,15 +199,34 @@ describe('ChoosePaymentMethod sending capacity', () => {
                     BackendUtils.supportsChannelManagement
                 ).mockReturnValue(false);
             }
+            if (scenario === 'empty') {
+                // LND Accounts (litd) return an empty channel list alongside a
+                // non-zero virtual ChannelBalance
+                channels!.channels = [];
+                channels!.totalOutbound = 0;
+            }
 
             await renderView({ satAmount: '12291' });
             expect(notEnoughShown()).toBe(false);
             expectLightningBalance(12291, false);
+            expect(list().lightningEligibilityBalance).toBe(12291);
 
             await renderView({ satAmount: '12292' });
             expect(notEnoughShown()).toBe(true);
         }
     );
+
+    it('still reports insufficient funds when there are no channels and balance is zero', async () => {
+        balances.lightningBalance = 0;
+        channels!.channels = [];
+        channels!.totalOutbound = 0;
+
+        await renderView({ satAmount: '1000' });
+
+        expect(notEnoughShown()).toBe(true);
+        expectLightningBalance(0, false);
+        expect(list().lightningEligibilityBalance).toBe(0);
+    });
 
     describe('with channels whose peer is offline', () => {
         // A disconnected peer is routine for the first seconds after
