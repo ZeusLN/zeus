@@ -396,34 +396,19 @@ function AmountDisplay({
         const symbolLineHeight =
             actualSymbol === '₿' ? btcSymbolLineHeight : undefined;
 
-        const symbols = (
-            <>
-                {unit === 'BTC' && amount !== 'N/A' && (
-                    <FiatSymbol
-                        accessible
-                        jumboText={jumboText}
-                        fontSize={fontSize}
-                        lineHeight={symbolLineHeight}
-                        color={color}
-                        colorOverride={colorOverride}
-                        unit={unit}
-                        symbol={actualSymbol}
-                    />
-                )}
-                {amount !== 'N/A' && unit === 'fiat' && (
-                    <FiatSymbol
-                        accessible
-                        jumboText={jumboText}
-                        fontSize={fontSize}
-                        lineHeight={symbolLineHeight}
-                        color={color}
-                        colorOverride={colorOverride}
-                        unit={unit}
-                        symbol={actualSymbol}
-                    />
-                )}
-            </>
-        );
+        const symbols =
+            amount !== 'N/A' && (unit === 'BTC' || unit === 'fiat') ? (
+                <FiatSymbol
+                    accessible
+                    jumboText={jumboText}
+                    fontSize={fontSize}
+                    lineHeight={symbolLineHeight}
+                    color={color}
+                    colorOverride={colorOverride}
+                    unit={unit}
+                    symbol={actualSymbol}
+                />
+            ) : null;
 
         const spacer = space ? (
             <TextSpace

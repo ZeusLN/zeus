@@ -57,7 +57,16 @@ jest.mock('../assets/images/SVG/Temple.svg', () => 'TempleIcon');
 jest.mock('../assets/images/SVG/Sync.svg', () => 'SyncIcon');
 jest.mock('../assets/images/SVG/zeus-pay.svg', () => 'ZeusPaySVGIcon');
 jest.mock('../components/LoadingIndicator', () => 'LoadingIndicator');
-jest.mock('../components/NodeIdenticon', () => 'NodeIdenticon');
+const mockNodeIdenticonMount = jest.fn();
+jest.mock('../components/NodeIdenticon', () => {
+    const React = require('react');
+    return (props: any) => {
+        React.useEffect(() => {
+            mockNodeIdenticonMount();
+        }, []);
+        return React.createElement('NodeIdenticon', props);
+    };
+});
 jest.mock('./ToggleButton', () => 'ToggleButton');
 
 import * as React from 'react';
@@ -98,32 +107,29 @@ const renderHeader = async ({
         }),
         navigate: jest.fn()
     };
-    const result = await render(
-        <WalletHeader
-            {...({
-                navigation,
-                connecting,
-                SettingsStore: {
-                    settings: { privacy: { clipboard }, ...settings },
-                    settingsLoaded,
-                    sessionStarted: () => sessionStarted,
-                    setPosStatus,
-                    ...settingsStore
-                },
-                CashuStore: { sentTokens: [] },
-                ChannelsStore: { pendingHTLCs: [] },
-                NostrWalletConnectStore: { loading: false },
-                LightningAddressStore: { paid: [] },
-                SyncStore: { isSyncing: false },
-                PosStore: { getOrders: jest.fn() },
-                NodeInfoStore: { nodeInfo },
-                ModalStore: {},
-                AlertStore: {},
-                ConnectivityStore: { isOffline }
-            } as any)}
-        />
-    );
-    return { navigation, listeners, setPosStatus, ...result };
+    const props = {
+        navigation,
+        connecting,
+        SettingsStore: {
+            settings: { privacy: { clipboard }, ...settings },
+            settingsLoaded,
+            sessionStarted: () => sessionStarted,
+            setPosStatus,
+            ...settingsStore
+        },
+        CashuStore: { sentTokens: [] },
+        ChannelsStore: { pendingHTLCs: [] },
+        NostrWalletConnectStore: { loading: false },
+        LightningAddressStore: { paid: [] },
+        SyncStore: { isSyncing: false },
+        PosStore: { getOrders: jest.fn() },
+        NodeInfoStore: { nodeInfo },
+        ModalStore: {},
+        AlertStore: {},
+        ConnectivityStore: { isOffline }
+    } as any;
+    const result = await render(<WalletHeader {...props} />);
+    return { navigation, listeners, setPosStatus, props, ...result };
 };
 
 const clipboardBadge = () =>
@@ -549,5 +555,35 @@ describe('WalletHeader network badge', () => {
         await renderHeader({ clipboard: false, nodeInfo: {} });
 
         expect(badges()).toEqual([]);
+    });
+});
+
+describe('WalletHeader mount stability', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (Clipboard.getString as jest.Mock).mockResolvedValue('');
+    });
+
+    it('keeps NodeIdenticon mounted across unrelated store updates', async () => {
+        const { rerender, props } = await renderHeader({
+            clipboard: false,
+            isOffline: false
+        });
+
+        expect(mockNodeIdenticonMount).toHaveBeenCalledTimes(1);
+
+        await rerender(
+            <WalletHeader
+                {...props}
+                ConnectivityStore={{ isOffline: true } as any}
+            />
+        );
+
+        expect(mockNodeIdenticonMount).toHaveBeenCalledTimes(1);
+        expect(
+            screen.container.queryAll(
+                (n) => n.type === 'Badge' && n.props.value === 'general.offline'
+            )
+        ).toHaveLength(1);
     });
 });
