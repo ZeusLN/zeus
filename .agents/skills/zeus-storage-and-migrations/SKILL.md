@@ -116,7 +116,7 @@ This is the single most likely way to silently destroy user data in this codebas
 - `updateSettings((current: Settings) => ({ ... }))` for anything else derived from current settings, such as the `nodes` array (`SeedRecovery`, `WalletConfiguration`, wallet deletion).
 - `updateSettingsGroupDebounced(group, patch)` for text inputs that write on every keystroke. It persists 500 ms after the last call. The screen must call `flushPendingSettings()` on unmount; pending patches also flush before any other update and when the app leaves the foreground.
 
-`check-settings-writes.test.ts` (part of `yarn test`) fails on any `...settings.<key>` spread in app code. Do not lock controls with `settingsUpdateInProgress` to serialize settings writes; the queue already does that. Keep a lock only when the handler does other async work (a server request, the theme change in `Display`).
+`checks/settings-writes.test.ts` (part of `yarn test`) fails on any `...settings.<key>` spread in app code. Do not lock controls with `settingsUpdateInProgress` to serialize settings writes; the queue already does that. Keep a lock only when the handler does other async work (a server request, the theme change in `Display`).
 
 Also note: `updateSettings` internally calls `getSettings(true, true)` first (silent, so `loading` is not set; it can trigger migrations, whose one-shot flags `MigrationUtils` caches once they read `'true'`) and sets `settingsUpdateInProgress` / `triggerSettingsRefresh` flags (the latter only when the persisted settings actually change outside `REFRESH_EXEMPT_SETTINGS`). Each write still costs a keychain read and write; do not call it in tight loops or during boot races.
 

@@ -209,7 +209,7 @@ export const suppressBackgroundLockDuring = <T>(
 // required only when a skipped lock has to be re-armed, rather than
 // imported, because stores load utils that present these dialogs
 // (SwapStore loads SwapUtils). Every share sheet, picker and permission
-// prompt goes through one of these (check-system-dialog-lock.test.ts).
+// prompt goes through one of these (checks/system-dialog-lock.test.ts).
 const appSettingsStore = (): SettingsStore | undefined =>
     require('../stores/Stores').settingsStore;
 
