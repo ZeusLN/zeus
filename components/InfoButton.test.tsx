@@ -4,9 +4,37 @@ jest.mock('../utils/ThemeUtils', () => ({
 jest.mock('../assets/images/SVG/Info.svg', () => 'InfoIcon');
 
 import * as React from 'react';
+import { Dimensions } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
-import InfoButton from './InfoButton';
+import InfoButton, { fontScaledSize } from './InfoButton';
+
+describe('fontScaledSize', () => {
+    afterEach(() => {
+        jest.restoreAllMocks();
+    });
+
+    it('rounds baseSize multiplied by window fontScale', () => {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({
+            width: 400,
+            height: 800,
+            scale: 2,
+            fontScale: 1.5
+        });
+        expect(fontScaledSize(17)).toBe(26);
+        expect(fontScaledSize(16)).toBe(24);
+    });
+
+    it('falls back to fontScale 1 when fontScale is zero', () => {
+        jest.spyOn(Dimensions, 'get').mockReturnValue({
+            width: 400,
+            height: 800,
+            scale: 2,
+            fontScale: 0
+        });
+        expect(fontScaledSize(16)).toBe(16);
+    });
+});
 
 describe('InfoButton', () => {
     it('renders Info SVG with default size, theme color, hitSlop, and required accessibilityLabel', async () => {

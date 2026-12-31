@@ -1,11 +1,5 @@
 import * as React from 'react';
-import {
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 
 import { Button as ElementButton, Divider } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
@@ -23,6 +17,7 @@ import BalanceSlider from '../../components/BalanceSlider';
 import Button from '../../components/Button';
 import FeeBreakdown from '../../components/FeeBreakdown';
 import Header from '../../components/Header';
+import { fontScaledSize } from '../../components/InfoButton';
 import KeyValue from '../../components/KeyValue';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import OnchainFeeInput from '../../components/OnchainFeeInput';
@@ -329,9 +324,7 @@ export default class ChannelView extends React.Component<
             isLspChannel: remotePubkey === LSPStore.getLSPSPubkey()
         });
 
-        const lspDiscretionIconSize = Math.round(
-            16 * (Dimensions.get('window').fontScale || 1)
-        );
+        const lspDiscretionIconSize = fontScaledSize(16);
         const privateChannel = channel.private;
         const confs = channel.getConfirmations(
             NodeInfoStore.nodeInfo.currentBlockHeight

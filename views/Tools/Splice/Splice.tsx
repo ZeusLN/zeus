@@ -1,7 +1,6 @@
 import * as React from 'react';
 import {
     Alert,
-    Dimensions,
     ScrollView,
     StyleSheet,
     TouchableOpacity,
@@ -20,7 +19,7 @@ import Button from '../../../components/Button';
 import { ChannelItem } from '../../../components/Channels/ChannelItem';
 import Header from '../../../components/Header';
 import HopPicker from '../../../components/HopPicker';
-import InfoButton from '../../../components/InfoButton';
+import InfoButton, { fontScaledSize } from '../../../components/InfoButton';
 import LoadingIndicator from '../../../components/LoadingIndicator';
 import OnchainFeeInput from '../../../components/OnchainFeeInput';
 import Screen from '../../../components/Screen';
@@ -474,23 +473,19 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
         testID: string,
         label: string,
         text: Array<string>
-    ) => {
-        const fontScale = Dimensions.get('window').fontScale || 1;
-        return (
-            <InfoButton
-                testID={testID}
-                onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
-                hitSlop={10}
-                accessibilityLabel={localeString(
-                    'general.infoAccessibilityLabel',
-                    { label }
-                )}
-                size={Math.round(16 * fontScale)}
-                color={themeColor('secondaryText')}
-                style={styles.infoButton}
-            />
-        );
-    };
+    ) => (
+        <InfoButton
+            testID={testID}
+            onPress={() => this.props.ModalStore.toggleInfoModal({ text })}
+            hitSlop={10}
+            accessibilityLabel={localeString('general.infoAccessibilityLabel', {
+                label
+            })}
+            size={fontScaledSize(16)}
+            color={themeColor('secondaryText')}
+            style={styles.infoButton}
+        />
+    );
 
     private renderAvailableAndMax = () => {
         const {
@@ -544,9 +539,8 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                 <Row>
                     <Text
                         style={{
-                            ...styles.message,
-                            color: themeColor('secondaryText'),
-                            marginRight: 5
+                            ...styles.amountLabel,
+                            color: themeColor('secondaryText')
                         }}
                     >
                         {`${localeString('views.Splice.available')}:`}
@@ -567,9 +561,8 @@ export default class Splice extends React.Component<SpliceProps, SpliceState> {
                             <Row>
                                 <Text
                                     style={{
-                                        ...styles.message,
-                                        color: themeColor('highlight'),
-                                        marginRight: 5
+                                        ...styles.amountLabel,
+                                        color: themeColor('highlight')
                                     }}
                                 >
                                     {`${localeString('general.max')}:`}
@@ -733,11 +726,16 @@ const styles = StyleSheet.create({
     },
     amountsRow: {
         flexWrap: 'wrap',
-        columnGap: 10
+        columnGap: 10,
+        marginTop: 5
+    },
+    amountLabel: {
+        fontFamily: 'Roboto-Regular',
+        fontSize: 14,
+        marginRight: 5
     },
     infoButton: {
-        marginLeft: 6,
-        marginTop: 5
+        marginLeft: 6
     },
     button: {
         paddingHorizontal: 20,

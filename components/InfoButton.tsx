@@ -1,5 +1,6 @@
 import * as React from 'react';
 import {
+    Dimensions,
     StyleProp,
     TouchableOpacity,
     TouchableOpacityProps,
@@ -10,6 +11,10 @@ import Info from '../assets/images/SVG/Info.svg';
 import { themeColor } from '../utils/ThemeUtils';
 
 const DEFAULT_HIT_SLOP = { top: 8, bottom: 8, left: 8, right: 8 };
+
+export function fontScaledSize(baseSize: number): number {
+    return Math.round(baseSize * (Dimensions.get('window').fontScale || 1));
+}
 
 export interface InfoButtonProps {
     onPress: () => void;

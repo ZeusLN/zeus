@@ -158,6 +158,7 @@ jest.mock('../../../assets/images/SVG/Info.svg', () => 'InfoIcon');
 jest.mock('../../../assets/images/SVG/wordmark-black.svg', () => () => null);
 
 import React from 'react';
+import { StyleSheet } from 'react-native';
 import {
     fireEvent,
     render,
@@ -637,6 +638,10 @@ describe('Splice form', () => {
         expect(
             screen.container.queryAll((n: any) => n.type === 'InfoIcon')
         ).not.toHaveLength(0);
+        const availableInfoStyle = StyleSheet.flatten(
+            screen.getByTestId('available-info').props.style
+        );
+        expect(availableInfoStyle.marginTop).toBeUndefined();
         expect(await infoText('available-info')).toEqual([
             'views.Splice.availableInNote',
             'views.Splice.reserveNote 25,000 50,000'

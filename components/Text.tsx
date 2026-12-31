@@ -1,6 +1,5 @@
 import * as React from 'react';
 import {
-    Dimensions,
     StyleProp,
     StyleSheet,
     Text,
@@ -11,6 +10,7 @@ import {
 import { inject, observer } from 'mobx-react';
 
 import { themeColor } from './../utils/ThemeUtils';
+import { fontScaledSize } from './InfoButton';
 
 import Info from '../assets/images/SVG/Info.svg';
 
@@ -101,8 +101,7 @@ export default class ZeusText extends React.Component<TextProps, {}> {
                 typeof textStyle.fontSize === 'number'
                     ? textStyle.fontSize
                     : 16;
-            const fontScale = Dimensions.get('window').fontScale || 1;
-            const iconSize = Math.round(baseIconSize * fontScale);
+            const iconSize = fontScaledSize(baseIconSize);
 
             return (
                 <TouchableOpacity
