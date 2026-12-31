@@ -56,19 +56,21 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
     };
 
     shareQR = async () => {
-        const { value, qrRef, onShareComplete } = this.props;
         try {
-            if (!qrRef?.current) return;
+            if (this.props.hideShareQR || !this.props.qrRef?.current) return;
 
             if (Platform.OS === 'ios') await sleep(500);
-            const base64Data = await captureRef(qrRef.current, {
+            if (this.props.hideShareQR || !this.props.qrRef?.current) return;
+
+            const base64Data = await captureRef(this.props.qrRef.current, {
                 format: 'png',
                 quality: 1
             });
+            if (this.props.hideShareQR) return;
 
             await duringShareSheet(() =>
                 Share.open({
-                    message: value,
+                    message: this.props.value,
                     url: base64Data
                 })
             );
@@ -76,7 +78,7 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
             // Share API throws error when share sheet closes, regardless of success
             console.log('Error in shareContent:', error);
         } finally {
-            onShareComplete?.();
+            this.props.onShareComplete?.();
         }
     };
 

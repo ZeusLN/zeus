@@ -2,15 +2,22 @@ import React from 'react';
 
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+const mockCaptureRef = jest.fn((..._args: any[]) =>
+    Promise.resolve('data:image/png;base64,abc')
+);
 const mockShareOpen = jest.fn((..._args: any[]) => Promise.resolve());
+const mockSleep = jest.fn((..._args: any[]) => Promise.resolve());
 const mockToggleShareModal = jest.fn();
 
 jest.mock('react-native-qrcode-svg', () => 'QRCode');
 jest.mock('react-native-view-shot', () => ({
-    captureRef: jest.fn(() => Promise.resolve('data:image/png;base64,abc'))
+    captureRef: (...args: any[]) => mockCaptureRef(...args)
 }));
 jest.mock('react-native-share', () => ({
     open: (...args: any[]) => mockShareOpen(...args)
+}));
+jest.mock('../utils/SleepUtils', () => ({
+    sleep: (...args: any[]) => mockSleep(...args)
 }));
 jest.mock('@rneui/themed', () => {
     const { Text } = require('react-native');
@@ -42,7 +49,9 @@ import ShareButton from './ShareButton';
 
 describe('ShareButton', () => {
     beforeEach(() => {
+        mockCaptureRef.mockClear();
         mockShareOpen.mockClear();
+        mockSleep.mockClear();
         mockToggleShareModal.mockClear();
     });
 
@@ -181,5 +190,89 @@ describe('ShareButton', () => {
             onShareGiftLink
         });
         expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
+    });
+
+    it('does not share a QR image when hideShareQR becomes true while ShareModal is open', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRef = { current: {} as any };
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbt"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        expect(onShareQR).toEqual(expect.any(Function));
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BAMultiPartPsbt"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={true}
+                iconOnly
+            />
+        );
+
+        await onShareQR();
+
+        expect(mockCaptureRef).not.toHaveBeenCalled();
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a QR image when hideShareQR becomes true during the iOS capture delay', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRef = { current: {} as any };
+        let resolveSleep: () => void = () => {};
+        mockSleep.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveSleep = resolve;
+                })
+        );
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbt"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        const sharePromise = onShareQR();
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BAMultiPartPsbt"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={true}
+                iconOnly
+            />
+        );
+
+        resolveSleep();
+        await sharePromise;
+
+        expect(mockCaptureRef).not.toHaveBeenCalled();
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
     });
 });
