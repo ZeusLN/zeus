@@ -110,4 +110,35 @@ describe('ResetMissionControlButton', () => {
 
         expect(onLoadingChange).toHaveBeenLastCalledWith(true);
     });
+
+    it('completes reset and clears loading state under React.StrictMode', async () => {
+        jest.useFakeTimers();
+        const onLoadingChange = jest.fn();
+        let resolveReset!: () => void;
+        (resetMissionControl as jest.Mock).mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveReset = resolve;
+                })
+        );
+
+        await render(
+            <React.StrictMode>
+                <ResetMissionControlButton onLoadingChange={onLoadingChange} />
+            </React.StrictMode>
+        );
+
+        await fireEvent.press(screen.getByRole('button', { name: RESET_MC }));
+        expect(onLoadingChange).toHaveBeenCalledWith(true);
+
+        await act(async () => {
+            resolveReset();
+            await Promise.resolve();
+        });
+
+        expect(onLoadingChange).toHaveBeenLastCalledWith(false);
+        expect(
+            screen.getByRole('button', { name: 'general.success' })
+        ).toBeOnTheScreen();
+    });
 });
