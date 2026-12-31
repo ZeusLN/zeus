@@ -1,5 +1,11 @@
 import React from 'react';
-import { render, screen, waitFor } from '@testing-library/react-native';
+import {
+    act,
+    fireEvent,
+    render,
+    screen,
+    waitFor
+} from '@testing-library/react-native';
 
 // The stores arrive as props and the screen's children are stubbed, so the
 // test only looks at the filter icon in the header.
@@ -10,7 +16,15 @@ jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
 }));
-jest.mock('@rneui/themed', () => ({ Button: () => null, Icon: () => null }));
+jest.mock('@rneui/themed', () => {
+    const { Text } = require('react-native');
+    return {
+        Button: ({ title, onPress }: any) => (
+            <Text onPress={onPress}>{title}</Text>
+        ),
+        Icon: () => null
+    };
+});
 jest.mock('../../components/Screen', () => {
     const { View } = require('react-native');
     return ({ children }: any) => <View>{children}</View>;
@@ -183,5 +197,211 @@ describe('Activity pressing a splice', () => {
             'splice-txid',
             true
         );
+    });
+});
+
+describe('Activity pagination wiring', () => {
+    it('wires FlatList onEndReached to loadMoreActivity with a 0.5 threshold', async () => {
+        const loadMoreActivity = jest.fn();
+        const ActivityStore = {
+            filters: DEFAULT_FILTERS,
+            filteredActivity: [{ id: '1', model: 'Payment', getTimestamp: 10 }],
+            displayedActivity: [
+                { id: '1', model: 'Payment', getTimestamp: 10 }
+            ],
+            hasMore: true,
+            loadingMore: false,
+            loadMoreError: false,
+            getFilters: jest.fn().mockResolvedValue(DEFAULT_FILTERS),
+            getEffectiveFilters: jest.fn(() => DEFAULT_FILTERS),
+            getActivityAndFilter: jest.fn().mockResolvedValue(undefined),
+            loadMoreActivity,
+            hasLoadedForFilters: jest.fn(() => true),
+            fetchAllFilteredActivityForExport: jest.fn()
+        };
+
+        await render(
+            <Activity
+                navigation={
+                    {
+                        addListener: jest.fn(() => jest.fn()),
+                        navigate: jest.fn()
+                    } as any
+                }
+                ActivityStore={ActivityStore as any}
+                FiatStore={{} as any}
+                PosStore={{ recordPayment: jest.fn() } as any}
+                SettingsStore={
+                    {
+                        implementation: 'lnd',
+                        settings: { locale: 'en', fiat: 'USD' }
+                    } as any
+                }
+                SwapStore={{} as any}
+                ChannelsStore={{ enrichedChannels: [] } as any}
+                NodeInfoStore={{ testnet: false } as any}
+                SpliceStore={{} as any}
+                route={{ params: {} } as any}
+            />
+        );
+        await waitFor(() =>
+            expect(screen.queryByText(/^filter:/)).not.toBeNull()
+        );
+
+        const flatLists = screen.container.queryAll(
+            (n: any) => n.props?.onEndReachedThreshold !== undefined
+        );
+        expect(flatLists.length).toBeGreaterThan(0);
+        const flatList = flatLists[0];
+        expect(flatList.props.onEndReachedThreshold).toBe(0.5);
+        flatList.props.onEndReached();
+        expect(loadMoreActivity).toHaveBeenCalledWith('en');
+    });
+
+    const makePaginationStore = (overrides: Record<string, any> = {}) => ({
+        filters: DEFAULT_FILTERS,
+        filteredActivity: [{ id: '1', model: 'Payment', getTimestamp: 10 }],
+        displayedActivity: [{ id: '1', model: 'Payment', getTimestamp: 10 }],
+        hasMore: true,
+        loadingMore: false,
+        loadMoreError: false,
+        getFilters: jest.fn().mockResolvedValue(DEFAULT_FILTERS),
+        getEffectiveFilters: jest.fn(() => DEFAULT_FILTERS),
+        getActivityAndFilter: jest.fn().mockResolvedValue(undefined),
+        refreshActivityHead: jest.fn().mockResolvedValue(undefined),
+        loadMoreActivity: jest.fn(),
+        hasLoadedForFilters: jest.fn(() => true),
+        fetchAllFilteredActivityForExport: jest.fn(),
+        ...overrides
+    });
+
+    const paginationBaseProps = () => ({
+        navigation: {
+            addListener: jest.fn(() => jest.fn()),
+            navigate: jest.fn()
+        } as any,
+        FiatStore: {} as any,
+        PosStore: { recordPayment: jest.fn() } as any,
+        SettingsStore: {
+            implementation: 'lnd',
+            settings: { locale: 'en', fiat: 'USD' }
+        } as any,
+        SwapStore: {} as any,
+        ChannelsStore: { enrichedChannels: [] } as any,
+        NodeInfoStore: { testnet: false } as any,
+        SpliceStore: {} as any,
+        route: { params: {} } as any
+    });
+
+    it('renders a Load more footer button when hasMore is true without errors', async () => {
+        const loadMoreActivity = jest.fn();
+        await render(
+            <Activity
+                {...paginationBaseProps()}
+                ActivityStore={makePaginationStore({ loadMoreActivity }) as any}
+            />
+        );
+        await waitFor(() =>
+            expect(screen.getByText('views.Activity.loadMore')).toBeTruthy()
+        );
+        await fireEvent.press(screen.getByText('views.Activity.loadMore'));
+        expect(loadMoreActivity).toHaveBeenCalledWith('en');
+    });
+
+    it('renders Retry in the footer when loadMoreError is true', async () => {
+        await render(
+            <Activity
+                {...paginationBaseProps()}
+                ActivityStore={
+                    makePaginationStore({ loadMoreError: true }) as any
+                }
+            />
+        );
+        await waitFor(() =>
+            expect(screen.getByText('general.retry')).toBeTruthy()
+        );
+    });
+
+    it('labels the empty-list pagination button Load more when nothing failed', async () => {
+        await render(
+            <Activity
+                {...paginationBaseProps()}
+                ActivityStore={
+                    makePaginationStore({
+                        filteredActivity: [],
+                        displayedActivity: [],
+                        loadMoreError: false
+                    }) as any
+                }
+            />
+        );
+        await waitFor(() =>
+            expect(screen.getByText('views.Activity.loadMore')).toBeTruthy()
+        );
+    });
+
+    it('merges a fresh head on focus when filters have not changed and reloads when they have', async () => {
+        let onFocus: (() => Promise<void>) | undefined;
+        const getActivityAndFilter = jest.fn().mockResolvedValue(undefined);
+        const refreshActivityHead = jest.fn().mockResolvedValue(undefined);
+        const hasLoadedForFilters = jest.fn(() => true);
+        const ActivityStore = {
+            filters: DEFAULT_FILTERS,
+            filteredActivity: [],
+            displayedActivity: [],
+            hasMore: false,
+            loadingMore: false,
+            loadMoreError: false,
+            getFilters: jest.fn().mockResolvedValue(DEFAULT_FILTERS),
+            getEffectiveFilters: jest.fn(() => DEFAULT_FILTERS),
+            getActivityAndFilter,
+            refreshActivityHead,
+            loadMoreActivity: jest.fn(),
+            hasLoadedForFilters,
+            fetchAllFilteredActivityForExport: jest.fn()
+        };
+
+        await render(
+            <Activity
+                navigation={
+                    {
+                        addListener: jest.fn((event, cb) => {
+                            if (event === 'focus') onFocus = cb;
+                            return jest.fn();
+                        }),
+                        navigate: jest.fn()
+                    } as any
+                }
+                ActivityStore={ActivityStore as any}
+                FiatStore={{} as any}
+                PosStore={{ recordPayment: jest.fn() } as any}
+                SettingsStore={
+                    {
+                        implementation: 'lnd',
+                        settings: { locale: 'en', fiat: 'USD' }
+                    } as any
+                }
+                SwapStore={{} as any}
+                ChannelsStore={{ enrichedChannels: [] } as any}
+                NodeInfoStore={{ testnet: false } as any}
+                SpliceStore={{} as any}
+                route={{ params: {} } as any}
+            />
+        );
+        await waitFor(() =>
+            expect(getActivityAndFilter).toHaveBeenCalledTimes(1)
+        );
+
+        await act(async () => {
+            await onFocus?.();
+        });
+        expect(getActivityAndFilter).toHaveBeenCalledTimes(1);
+        expect(refreshActivityHead).toHaveBeenCalledWith('en');
+
+        hasLoadedForFilters.mockReturnValue(false);
+        await act(async () => {
+            await onFocus?.();
+        });
+        expect(getActivityAndFilter).toHaveBeenCalledTimes(2);
     });
 });

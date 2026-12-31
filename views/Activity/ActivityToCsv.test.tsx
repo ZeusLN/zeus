@@ -61,6 +61,7 @@ import {
 } from '@testing-library/react-native';
 
 import ActivityStore, { DEFAULT_FILTERS } from '../../stores/ActivityStore';
+import { ActivityExportLimitError } from '../../utils/ActivityPagingUtils';
 import Splice from '../../models/Splice';
 import Transaction from '../../models/Transaction';
 import ActivityToCsv from './ActivityToCsv';
@@ -116,5 +117,247 @@ describe('ActivityToCsv', () => {
         expect(path).toMatch(/_onchain\.csv$/);
         expect(csv).toContain('splice-txid');
         expect(csv).toContain('250');
+    });
+
+    it('uses fetchActivityForExport when provided to export all paged items', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const page1Tx = new Transaction({
+            tx_hash: 'tx-page-1',
+            amount: 1000,
+            total_fees: 10,
+            time_stamp: '1700000100'
+        });
+        const page2Tx = new Transaction({
+            tx_hash: 'tx-page-2',
+            amount: 2000,
+            total_fees: 20,
+            time_stamp: '1700000000'
+        });
+        const fetchActivityForExport = jest
+            .fn()
+            .mockResolvedValue([page1Tx, page2Tx]);
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[page1Tx]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() => expect(RNFS.writeFile).toHaveBeenCalled());
+        expect(fetchActivityForExport).toHaveBeenCalledTimes(1);
+        const [, csv] = (RNFS.writeFile as jest.Mock).mock.calls[0];
+        expect(csv).toContain('tx-page-1');
+        expect(csv).toContain('tx-page-2');
+    });
+
+    it('alerts the user when fetchActivityForExport fails', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        const alertSpy = jest
+            .spyOn(Alert, 'alert')
+            .mockImplementation(() => {});
+        alertSpy.mockClear();
+        const consoleSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        const fetchActivityForExport = jest
+            .fn()
+            .mockRejectedValue(new Error('backend failed'));
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() =>
+            expect(alertSpy).toHaveBeenCalledWith(
+                'general.error',
+                'views.ActivityToCsv.csvDownloadFailed'
+            )
+        );
+        expect(RNFS.writeFile).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+        consoleSpy.mockRestore();
+    });
+
+    it('alerts about incomplete export when fetchActivityForExport hits the drain limit', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        const alertSpy = jest
+            .spyOn(Alert, 'alert')
+            .mockImplementation(() => {});
+        alertSpy.mockClear();
+        const consoleSpy = jest
+            .spyOn(console, 'error')
+            .mockImplementation(() => {});
+        const fetchActivityForExport = jest
+            .fn()
+            .mockRejectedValue(new ActivityExportLimitError(200));
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() =>
+            expect(alertSpy).toHaveBeenCalledWith(
+                'general.error',
+                'views.ActivityExport.incompleteExport'
+            )
+        );
+        expect(RNFS.writeFile).not.toHaveBeenCalled();
+        alertSpy.mockRestore();
+        consoleSpy.mockRestore();
+    });
+
+    it('prompts on export limit and writes a partial CSV when the user selects Save partial', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        const tx = new Transaction({
+            tx_hash: 'tx-partial',
+            amount: 1000,
+            total_fees: 10,
+            time_stamp: '1700000100'
+        });
+        const alertSpy = jest
+            .spyOn(Alert, 'alert')
+            .mockImplementation((title, _msg, buttons) => {
+                if (
+                    title === 'views.ActivityExport.limitReachedTitle' &&
+                    buttons
+                ) {
+                    const partialBtn = buttons.find(
+                        (b) => b.text === 'views.ActivityExport.savePartial'
+                    );
+                    partialBtn?.onPress?.();
+                }
+            });
+        const fetchActivityForExport = jest.fn(async (onLimitReached) => {
+            const action = await onLimitReached(10000);
+            expect(action).toBe('partial');
+            return { items: [tx], truncated: true, cancelled: false };
+        });
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() => expect(RNFS.writeFile).toHaveBeenCalledTimes(1));
+        expect(alertSpy).toHaveBeenCalledWith(
+            'views.ActivityExport.partialExportTitle',
+            'views.ActivityExport.partialExportSaved'
+        );
+        alertSpy.mockRestore();
+    });
+
+    it('prompts on export limit and writes a complete CSV when the user selects Continue', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        const tx1 = new Transaction({
+            tx_hash: 'tx-chunk-1',
+            amount: 1000,
+            total_fees: 10,
+            time_stamp: '1700000200'
+        });
+        const tx2 = new Transaction({
+            tx_hash: 'tx-chunk-2',
+            amount: 2000,
+            total_fees: 20,
+            time_stamp: '1700000100'
+        });
+        const alertSpy = jest
+            .spyOn(Alert, 'alert')
+            .mockImplementation((title, _msg, buttons) => {
+                if (
+                    title === 'views.ActivityExport.limitReachedTitle' &&
+                    buttons
+                ) {
+                    const continueBtn = buttons.find(
+                        (b) => b.text === 'views.ActivityExport.continue'
+                    );
+                    continueBtn?.onPress?.();
+                }
+            });
+        const fetchActivityForExport = jest.fn(async (onLimitReached) => {
+            const action = await onLimitReached(10000);
+            expect(action).toBe('continue');
+            return { items: [tx1, tx2], truncated: false, cancelled: false };
+        });
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() => expect(RNFS.writeFile).toHaveBeenCalledTimes(1));
+        const [, csv] = (RNFS.writeFile as jest.Mock).mock.calls[0];
+        expect(csv).toContain('tx-chunk-1');
+        expect(csv).toContain('tx-chunk-2');
+        expect(alertSpy).toHaveBeenCalledWith(
+            'general.success',
+            'views.ActivityToCsv.csvDownloaded'
+        );
+        alertSpy.mockRestore();
+    });
+
+    it('cancels without writing when the user dismisses the export limit prompt', async () => {
+        (RNFS.writeFile as jest.Mock).mockClear();
+        const alertSpy = jest
+            .spyOn(Alert, 'alert')
+            .mockImplementation((title, _msg, buttons) => {
+                if (
+                    title === 'views.ActivityExport.limitReachedTitle' &&
+                    buttons
+                ) {
+                    const cancelBtn = buttons.find(
+                        (b) => b.text === 'general.cancel'
+                    );
+                    cancelBtn?.onPress?.();
+                }
+            });
+        const fetchActivityForExport = jest.fn(async (onLimitReached) => {
+            const action = await onLimitReached(10000);
+            expect(action).toBe('cancel');
+            return { items: [], truncated: true, cancelled: true };
+        });
+
+        await render(
+            <ActivityToCsv
+                filteredActivity={[]}
+                fetchActivityForExport={fetchActivityForExport}
+                isVisible
+                closeModal={jest.fn()}
+            />
+        );
+        fireEvent.press(screen.getByText('views.ActivityToCsv.downloadButton'));
+
+        await waitFor(() =>
+            expect(fetchActivityForExport).toHaveBeenCalledTimes(1)
+        );
+        expect(RNFS.writeFile).not.toHaveBeenCalled();
+        expect(alertSpy).toHaveBeenCalledTimes(1);
+        alertSpy.mockRestore();
     });
 });

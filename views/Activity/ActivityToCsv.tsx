@@ -25,6 +25,12 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import {
+    ActivityExportLimitError,
+    ActivityExportResult,
+    OnActivityExportLimitReached
+} from '../../utils/ActivityPagingUtils';
+import { promptActivityExportLimit } from './promptActivityExportLimit';
+import {
     getFormattedDateTime,
     convertActivityToCsv,
     saveCsvFile,
@@ -44,12 +50,16 @@ type ActivityItem =
 
 interface ActivityProps {
     filteredActivity: Array<ActivityItem>;
+    fetchActivityForExport?: (
+        onLimitReached: OnActivityExportLimitReached
+    ) => Promise<ActivityExportResult<ActivityItem> | Array<ActivityItem>>;
     isVisible: boolean;
     closeModal: () => void;
 }
 
 const ActivityToCsv: React.FC<ActivityProps> = ({
     filteredActivity,
+    fetchActivityForExport,
     isVisible,
     closeModal
 }) => {
@@ -64,33 +74,51 @@ const ActivityToCsv: React.FC<ActivityProps> = ({
     const downloadCsv = async () => {
         setIsLoading(true);
         setTimeout(async () => {
-            const invoiceCsv = await convertActivityToCsv(
-                filteredActivity.filter(
-                    (item: any) =>
-                        item instanceof Invoice || item instanceof CashuInvoice
-                ),
-                CSV_KEYS.invoice
-            );
-            const paymentCsv = await convertActivityToCsv(
-                filteredActivity.filter(
-                    (item: any) =>
-                        item instanceof Payment || item instanceof CashuPayment
-                ),
-                CSV_KEYS.payment
-            );
-            const transactionCsv = await convertActivityToCsv(
-                filteredActivity.filter(
-                    (item: any) => item instanceof Transaction
-                ),
-                CSV_KEYS.transaction
-            );
-
-            if (!invoiceCsv && !paymentCsv && !transactionCsv) {
-                setIsLoading(false);
-                return;
-            }
-
             try {
+                let exportActivity: Array<ActivityItem> = filteredActivity;
+                let isPartialExport = false;
+                if (fetchActivityForExport) {
+                    const result = await fetchActivityForExport(
+                        promptActivityExportLimit
+                    );
+                    if (Array.isArray(result)) {
+                        exportActivity = result;
+                    } else {
+                        if (result.cancelled) {
+                            return;
+                        }
+                        exportActivity = result.items;
+                        isPartialExport = result.truncated;
+                    }
+                }
+                const invoiceCsv = await convertActivityToCsv(
+                    exportActivity.filter(
+                        (item: any) =>
+                            item instanceof Invoice ||
+                            item instanceof CashuInvoice
+                    ),
+                    CSV_KEYS.invoice
+                );
+                const paymentCsv = await convertActivityToCsv(
+                    exportActivity.filter(
+                        (item: any) =>
+                            item instanceof Payment ||
+                            item instanceof CashuPayment
+                    ),
+                    CSV_KEYS.payment
+                );
+                const transactionCsv = await convertActivityToCsv(
+                    exportActivity.filter(
+                        (item: any) => item instanceof Transaction
+                    ),
+                    CSV_KEYS.transaction
+                );
+
+                if (!invoiceCsv && !paymentCsv && !transactionCsv) {
+                    setIsLoading(false);
+                    return;
+                }
+
                 const dateTime = getFormattedDateTime();
                 const baseFileName = customFileName || `zeus_${dateTime}`;
                 if (invoiceCsv)
@@ -110,12 +138,26 @@ const ActivityToCsv: React.FC<ActivityProps> = ({
                     );
 
                 Alert.alert(
-                    localeString('general.success'),
-                    localeString('views.ActivityToCsv.csvDownloaded')
+                    isPartialExport
+                        ? localeString(
+                              'views.ActivityExport.partialExportTitle'
+                          )
+                        : localeString('general.success'),
+                    isPartialExport
+                        ? localeString(
+                              'views.ActivityExport.partialExportSaved'
+                          )
+                        : localeString('views.ActivityToCsv.csvDownloaded')
                 );
                 closeModal();
             } catch (err) {
                 console.error('Failed to save CSV file:', err);
+                Alert.alert(
+                    localeString('general.error'),
+                    err instanceof ActivityExportLimitError
+                        ? localeString('views.ActivityExport.incompleteExport')
+                        : localeString('views.ActivityToCsv.csvDownloadFailed')
+                );
             } finally {
                 setIsLoading(false);
             }

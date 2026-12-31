@@ -16,6 +16,7 @@ import ActivityToCsv from './ActivityToCsv';
 
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
+import { getActivityItemKey } from '../../utils/ActivityPagingUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import UrlUtils from '../../utils/UrlUtils';
 import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
@@ -96,10 +97,21 @@ export default class Activity extends React.PureComponent<
 
         this.focusListener = navigation.addListener('focus', async () => {
             const refilters = await getFilters();
-            await getActivityAndFilter(
-                SettingsStore.settings.locale,
-                refilters
-            );
+            if (!this.props.ActivityStore.hasLoadedForFilters?.(refilters)) {
+                this.setState({ loading: true });
+                try {
+                    await getActivityAndFilter(
+                        SettingsStore.settings.locale,
+                        refilters
+                    );
+                } finally {
+                    this.setState({ loading: false });
+                }
+            } else {
+                await this.props.ActivityStore.refreshActivityHead?.(
+                    SettingsStore.settings.locale
+                );
+            }
         });
 
         this.setState({ loading: false });
@@ -238,8 +250,15 @@ export default class Activity extends React.PureComponent<
         const { loading, selectedPaymentForOrder, isCsvModalVisible } =
             this.state;
 
-        const { filteredActivity, displayedActivity, getActivityAndFilter } =
-            ActivityStore;
+        const {
+            filteredActivity,
+            displayedActivity,
+            getActivityAndFilter,
+            loadMoreActivity,
+            loadingMore,
+            hasMore,
+            loadMoreError
+        } = ActivityStore;
         const { recordPayment } = PosStore;
         const { settings } = SettingsStore;
         const { fiat } = settings;
@@ -399,6 +418,12 @@ export default class Activity extends React.PureComponent<
 
                 <ActivityToCsv
                     filteredActivity={filteredActivity}
+                    fetchActivityForExport={(onLimitReached) =>
+                        ActivityStore.fetchAllFilteredActivityForExport(
+                            undefined,
+                            { onLimitReached }
+                        )
+                    }
                     closeModal={() =>
                         this.setState({ isCsvModalVisible: false })
                     }
@@ -424,9 +449,46 @@ export default class Activity extends React.PureComponent<
                                 spliceStore={SpliceStore}
                             />
                         )}
-                        keyExtractor={(item, index) => `${item.model}-${index}`}
+                        keyExtractor={(item, index) =>
+                            getActivityItemKey(item, index)
+                        }
                         ItemSeparatorComponent={this.renderSeparator}
-                        onEndReachedThreshold={50}
+                        onEndReached={() =>
+                            loadMoreActivity?.(SettingsStore.settings.locale)
+                        }
+                        onEndReachedThreshold={0.5}
+                        ListFooterComponent={
+                            loadingMore ? (
+                                <View style={{ paddingVertical: 16 }}>
+                                    <LoadingIndicator />
+                                </View>
+                            ) : hasMore ? (
+                                <View style={{ paddingVertical: 12 }}>
+                                    <Button
+                                        title={
+                                            loadMoreError
+                                                ? localeString('general.retry')
+                                                : localeString(
+                                                      'views.Activity.loadMore'
+                                                  )
+                                        }
+                                        onPress={() =>
+                                            loadMoreActivity?.(
+                                                SettingsStore.settings.locale
+                                            )
+                                        }
+                                        buttonStyle={{
+                                            backgroundColor: 'transparent',
+                                            borderRadius: 30
+                                        }}
+                                        titleStyle={{
+                                            color: themeColor('highlight'),
+                                            fontFamily: 'Roboto-Regular'
+                                        }}
+                                    />
+                                </View>
+                            ) : null
+                        }
                         refreshing={loading}
                         onRefresh={() =>
                             getActivityAndFilter(SettingsStore.settings.locale)
@@ -435,6 +497,38 @@ export default class Activity extends React.PureComponent<
                         maxToRenderPerBatch={5}
                         windowSize={10}
                     />
+                ) : hasMore ? (
+                    loadingMore ? (
+                        <View style={{ padding: 50 }}>
+                            <LoadingIndicator />
+                        </View>
+                    ) : (
+                        <Button
+                            title={
+                                loadMoreError
+                                    ? localeString('general.retry')
+                                    : localeString('views.Activity.loadMore')
+                            }
+                            icon={{
+                                name: 'refresh',
+                                size: 25,
+                                color: themeColor('text')
+                            }}
+                            onPress={() =>
+                                loadMoreActivity?.(
+                                    SettingsStore.settings.locale
+                                )
+                            }
+                            buttonStyle={{
+                                backgroundColor: 'transparent',
+                                borderRadius: 30
+                            }}
+                            titleStyle={{
+                                color: themeColor('text'),
+                                fontFamily: 'Roboto-Regular'
+                            }}
+                        />
+                    )
                 ) : (
                     <Button
                         title={localeString('views.Activity.noActivity')}
