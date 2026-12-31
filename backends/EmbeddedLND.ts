@@ -8,8 +8,7 @@ import {
     markNodeResponded
 } from './../utils/PaymentLookupUtils';
 import {
-    DEFAULT_MAX_TRANSACTIONS,
-    getNewestTransactions,
+    getOnchainTransactions,
     TransactionPageRequest
 } from '../utils/OnchainTransactionUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -131,33 +130,11 @@ export default class EmbeddedLND {
             })
         };
     };
-    getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
-        // callers that pick their own range get exactly that range
-        if (
-            data?.start_height !== undefined ||
-            data?.end_height !== undefined
-        ) {
-            return await this.getTransactionsPage({
-                start_height: data.start_height,
-                end_height: data.end_height,
-                max_transactions:
-                    data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
-            });
-        }
-        const transactions = await getNewestTransactions({
-            fetchPage: (request) =>
-                this.getTransactionsPage(request).then(
-                    (page: any) => page.transactions
-                ),
-            // a stale height only widens the recent blocks, which are read
-            // to the top
-            getTipHeight: async () =>
-                Number(nodeInfoStore.nodeInfo?.currentBlockHeight) ||
-                this.getMyNodeInfo().then((info: any) => info.block_height),
-            limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+    getTransactions = async (data?: Partial<TransactionPageRequest> | null) =>
+        await getOnchainTransactions({
+            fetchPage: this.getTransactionsPage,
+            data
         });
-        return { transactions };
-    };
     getChannels = async () => await listChannels();
     getPendingChannels = async () => await pendingChannels();
     getClosedChannels = async () => await closedChannels();
@@ -803,4 +780,6 @@ export default class EmbeddedLND {
     supportsCashuWallet = () => true;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsActivityPaging = () => true;
+    supportsActivityDateFilter = () => true;
 }

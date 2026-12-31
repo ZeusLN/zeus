@@ -1,6 +1,7 @@
 import {
     DEFAULT_MAX_TRANSACTIONS,
     getNewestTransactions,
+    getOnchainTransactions,
     TransactionPageRequest
 } from './OnchainTransactionUtils';
 
@@ -214,6 +215,118 @@ describe('getNewestTransactions', () => {
             'tx3',
             'tx2',
             'tx1'
+        ]);
+    });
+});
+
+describe('getOnchainTransactions', () => {
+    const fakeLndPage = (
+        confirmed: FakeTx[],
+        unconfirmed: FakeTx[] = [],
+        options?: { ignoresMax?: boolean }
+    ) => {
+        const { fetchPage, calls } = fakeLnd(confirmed, unconfirmed, options);
+        return {
+            calls,
+            fetchPage: async (request: TransactionPageRequest) => ({
+                transactions: await fetchPage(request),
+                ...(request.index_offset !== undefined && {
+                    first_index: String(request.index_offset),
+                    last_index: String(request.index_offset + 1)
+                })
+            })
+        };
+    };
+
+    it('fetches the newest transactions with the default cap when no range is given', async () => {
+        const confirmed = mined(10);
+        const { fetchPage, calls } = fakeLndPage(confirmed, pending);
+
+        const { transactions } = await getOnchainTransactions({ fetchPage });
+
+        expect(transactions).toHaveLength(12);
+        expect(calls).toEqual([NEWEST_CONFIRMED_CALL]);
+    });
+
+    it('forwards max_transactions (including 0) when no height range is given', async () => {
+        const confirmed = mined(600);
+        const { fetchPage, calls } = fakeLndPage(confirmed, pending);
+
+        const { transactions } = await getOnchainTransactions({
+            fetchPage,
+            data: { max_transactions: 0 }
+        });
+
+        expect(transactions).toHaveLength(602);
+        expect(calls).toEqual([
+            { ...NEWEST_CONFIRMED_CALL, max_transactions: 0 }
+        ]);
+    });
+
+    it('passes an explicit height range straight to fetchPage with the default cap', async () => {
+        const confirmed = mined(10);
+        const { fetchPage, calls } = fakeLndPage(confirmed, pending);
+
+        await getOnchainTransactions({
+            fetchPage,
+            data: { start_height: TIP - 2 }
+        });
+        await getOnchainTransactions({
+            fetchPage,
+            data: { end_height: TIP - 5 }
+        });
+
+        expect(calls).toEqual([
+            {
+                start_height: TIP - 2,
+                end_height: undefined,
+                max_transactions: DEFAULT_MAX_TRANSACTIONS
+            },
+            {
+                start_height: undefined,
+                end_height: TIP - 5,
+                max_transactions: DEFAULT_MAX_TRANSACTIONS
+            }
+        ]);
+    });
+
+    it('passes index_offset straight to fetchPage and preserves cursor fields', async () => {
+        const confirmed = mined(10);
+        const { fetchPage, calls } = fakeLndPage(confirmed, pending);
+
+        const page = await getOnchainTransactions({
+            fetchPage,
+            data: { index_offset: 5, max_transactions: 2 }
+        });
+
+        expect(page.first_index).toBe('5');
+        expect(page.last_index).toBe('6');
+        expect(calls).toEqual([
+            {
+                start_height: undefined,
+                end_height: undefined,
+                index_offset: 5,
+                max_transactions: 2
+            }
+        ]);
+    });
+
+    it('preserves max_transactions 0 on an explicit height range', async () => {
+        const confirmed = mined(600);
+        const { fetchPage, calls } = fakeLndPage(confirmed, pending);
+
+        const { transactions } = await getOnchainTransactions({
+            fetchPage,
+            data: { start_height: TIP - 599, max_transactions: 0 }
+        });
+
+        expect(transactions).toHaveLength(602);
+        expect(calls).toEqual([
+            {
+                start_height: TIP - 599,
+                end_height: undefined,
+                max_transactions: 0
+            }
         ]);
     });
 });

@@ -9,11 +9,22 @@ export interface TransactionPageRequest {
 }
 
 interface OnchainTransaction {
-    tx_hash?: string;
-    num_confirmations?: number;
+    tx_hash?: string | null;
+    num_confirmations?: number | null;
+}
+
+export interface TransactionPageResponse<
+    T extends OnchainTransaction = OnchainTransaction
+> {
+    transactions: T[];
+    first_index?: string | number;
+    last_index?: string | number;
 }
 
 type FetchPage<T> = (request: TransactionPageRequest) => Promise<T[]>;
+type FetchTransactionPage<T extends OnchainTransaction> = (
+    request: TransactionPageRequest
+) => Promise<TransactionPageResponse<T>>;
 
 // Mined transactions, newest block first. lnd walks blocks backwards when
 // the start height is above the end height, and a negative start height
@@ -78,4 +89,39 @@ export const getNewestTransactions = async <T extends OnchainTransaction>({
     // and shows up on the next fetch. One that a reorg moves back to the
     // mempool is in both: keep the unconfirmed copy, which is newer.
     return newest([unconfirmed, confirmed], limit);
+};
+
+// Fetches an explicit height range or cursor offset when the caller supplies
+// one, or the newest transactions otherwise, applying the default transaction
+// cap.
+export const getOnchainTransactions = async <T extends OnchainTransaction>({
+    fetchPage,
+    data
+}: {
+    fetchPage: FetchTransactionPage<T>;
+    data?: Partial<TransactionPageRequest> | null;
+}): Promise<TransactionPageResponse<T>> => {
+    const limit = data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS;
+    // callers that pick their own range or offset get exactly that page
+    if (
+        data?.start_height !== undefined ||
+        data?.end_height !== undefined ||
+        data?.index_offset !== undefined
+    ) {
+        return await fetchPage({
+            start_height: data.start_height,
+            end_height: data.end_height,
+            ...(data.index_offset !== undefined && {
+                index_offset: data.index_offset
+            }),
+            max_transactions: limit
+        });
+    }
+    return {
+        transactions: await getNewestTransactions({
+            fetchPage: (request) =>
+                fetchPage(request).then((page) => page.transactions),
+            limit
+        })
+    };
 };
