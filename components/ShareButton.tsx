@@ -59,18 +59,25 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
         try {
             if (this.props.hideShareQR || !this.props.qrRef?.current) return;
 
-            if (Platform.OS === 'ios') await sleep(500);
-            if (this.props.hideShareQR || !this.props.qrRef?.current) return;
+            const { value } = this.props;
+            const qrTarget = this.props.qrRef.current;
+            const isStale = () =>
+                this.props.hideShareQR ||
+                this.props.value !== value ||
+                this.props.qrRef?.current !== qrTarget;
 
-            const base64Data = await captureRef(this.props.qrRef.current, {
+            if (Platform.OS === 'ios') await sleep(500);
+            if (isStale()) return;
+
+            const base64Data = await captureRef(qrTarget, {
                 format: 'png',
                 quality: 1
             });
-            if (this.props.hideShareQR) return;
+            if (isStale()) return;
 
             await duringShareSheet(() =>
                 Share.open({
-                    message: this.props.value,
+                    message: value,
                     url: base64Data
                 })
             );

@@ -275,4 +275,188 @@ describe('ShareButton', () => {
         expect(mockShareOpen).not.toHaveBeenCalled();
         expect(onShareComplete).toHaveBeenCalledTimes(1);
     });
+
+    it('shares the captured QR image and matching message when payload is unchanged', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRef = { current: { id: 'qr-a' } as any };
+
+        await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbt"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        await onShareQR();
+
+        expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+        expect(mockCaptureRef).toHaveBeenCalledWith(qrRef.current, {
+            format: 'png',
+            quality: 1
+        });
+        expect(mockShareOpen).toHaveBeenCalledTimes(1);
+        expect(mockShareOpen).toHaveBeenCalledWith({
+            message: 'cHNidP8BASmallPsbt',
+            url: 'data:image/png;base64,abc'
+        });
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a mismatched QR image when value changes during captureRef', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRef = { current: { id: 'qr-a' } as any };
+        let resolveCapture: (data: string) => void = () => {};
+        let markCaptureStarted: () => void = () => {};
+        const captureStarted = new Promise<void>((resolve) => {
+            markCaptureStarted = resolve;
+        });
+        mockCaptureRef.mockImplementationOnce(
+            () =>
+                new Promise<string>((resolve) => {
+                    resolveCapture = resolve;
+                    markCaptureStarted();
+                })
+        );
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbtA"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        const sharePromise = onShareQR();
+        await captureStarted;
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BASmallPsbtB"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        resolveCapture('data:image/png;base64,payloadA');
+        await sharePromise;
+
+        expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a QR image when qrRef target changes during captureRef', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRefA = { current: { id: 'qr-a' } as any };
+        const qrRefB = { current: { id: 'qr-b' } as any };
+        let resolveCapture: (data: string) => void = () => {};
+        let markCaptureStarted: () => void = () => {};
+        const captureStarted = new Promise<void>((resolve) => {
+            markCaptureStarted = resolve;
+        });
+        mockCaptureRef.mockImplementationOnce(
+            () =>
+                new Promise<string>((resolve) => {
+                    resolveCapture = resolve;
+                    markCaptureStarted();
+                })
+        );
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbtA"
+                qrRef={qrRefA}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        const sharePromise = onShareQR();
+        await captureStarted;
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BASmallPsbtA"
+                qrRef={qrRefB}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        resolveCapture('data:image/png;base64,payloadA');
+        await sharePromise;
+
+        expect(mockCaptureRef).toHaveBeenCalledTimes(1);
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not share a QR image when value changes during the iOS capture delay', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const onShareComplete = jest.fn();
+        const qrRef = { current: { id: 'qr-a' } as any };
+        let resolveSleep: () => void = () => {};
+        mockSleep.mockImplementationOnce(
+            () =>
+                new Promise<void>((resolve) => {
+                    resolveSleep = resolve;
+                })
+        );
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cHNidP8BASmallPsbtA"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareQR } = mockToggleShareModal.mock.calls[0][0];
+        const sharePromise = onShareQR();
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BASmallPsbtB"
+                qrRef={qrRef}
+                onPress={onPress}
+                onShareComplete={onShareComplete}
+                hideShareQR={false}
+                iconOnly
+            />
+        );
+
+        resolveSleep();
+        await sharePromise;
+
+        expect(mockCaptureRef).not.toHaveBeenCalled();
+        expect(mockShareOpen).not.toHaveBeenCalled();
+        expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
 });
