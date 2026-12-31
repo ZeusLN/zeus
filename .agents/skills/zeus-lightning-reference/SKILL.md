@@ -75,7 +75,7 @@ light-bolt11-decoder) with two load-bearing performance features:
    return **the same object instance** to every caller.
 2. **Lazy self-replacing getters** for `destination`, `payeeNodeKey`, `signature`,
    `recoveryFlag`. Recovering the payee node key from the invoice signature is an
-   ECDSA public-key recovery via `@noble/secp256k1` (~5–20 ms per call on a phone — the
+   ECDSA public-key recovery via `@noble/curves` (~5–20 ms per call on a phone — the
    comment in the file says so). `decode()` defers it: those four fields are installed as
    `Object.defineProperty` getters that run recovery on first access, then replace
    themselves with plain values. Callers that only read `payment_hash` / `description` /
