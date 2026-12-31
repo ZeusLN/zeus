@@ -6028,9 +6028,6 @@ export default class NostrWalletConnectStore {
             return this.maxBudgetLoadInFlight;
         }
         const load = (async () => {
-            const cashuBalance = this.isCashuReady
-                ? this.cashuStore.spendableBalanceSats || 0
-                : 0;
             let lightningBalance = 0;
             try {
                 const balance = await this.balanceStore.getLightningBalance(
@@ -6042,7 +6039,10 @@ export default class NostrWalletConnectStore {
             }
             runInAction(() => {
                 this.lightningBalanceSats = lightningBalance;
-                this.cashuBalanceSats = cashuBalance;
+                // read after the Lightning call, during which it can change
+                this.cashuBalanceSats = this.isCashuReady
+                    ? this.cashuStore.spendableBalanceSats || 0
+                    : 0;
             });
         })();
 

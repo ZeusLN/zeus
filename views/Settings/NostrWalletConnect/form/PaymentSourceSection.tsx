@@ -93,12 +93,12 @@ function PaymentSourceTile({
 /** Which balance the connection spends from and receives to. */
 export default function PaymentSourceSection({
     selected,
-    getBalanceSats,
+    balances,
     disabled,
     onSelect
 }: {
     selected: ConnectionPaymentSourceType;
-    getBalanceSats: (source: ConnectionPaymentSourceType) => number;
+    balances: Record<ConnectionPaymentSourceType, number>;
     disabled?: boolean;
     onSelect: (source: ConnectionPaymentSourceType) => void;
 }) {
@@ -116,7 +116,7 @@ export default function PaymentSourceSection({
                     <PaymentSourceTile
                         key={source}
                         source={source}
-                        balanceSats={getBalanceSats(source)}
+                        balanceSats={balances[source]}
                         selected={source === selected}
                         disabled={disabled}
                         onPress={() => onSelect(source)}

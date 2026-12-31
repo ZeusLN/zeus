@@ -1,9 +1,16 @@
 import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 
+// the real observer, so a test can check what the form re-renders for.
+// mobx-react's main entry needs react-dom, which only batches updates here
+jest.mock(
+    'react-dom',
+    () => ({ unstable_batchedUpdates: (update: () => void) => update() }),
+    { virtual: true }
+);
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
-    observer: (component: any) => component
+    observer: jest.requireActual('mobx-react').observer
 }));
 jest.mock('../../../components/Screen', () => {
     const { View } = require('react-native');
@@ -153,6 +160,7 @@ jest.mock('react-native-notifications', () => ({
 }));
 
 import { BackHandler } from 'react-native';
+import { observable, runInAction } from 'mobx';
 
 import AddOrEditNWCConnection from './AddOrEditNWCConnection';
 import NostrConnectUtils from '../../../utils/NostrConnectUtils';
@@ -870,6 +878,49 @@ describe('AddOrEditNWCConnection payment source', () => {
         act(async () => {
             fireEvent.press(screen.getByText(`general.${source}`));
         });
+
+    const tileLabels = () =>
+        screen
+            .getAllByRole('radio')
+            .map((tile) => tile.props.accessibilityLabel);
+
+    it.each([
+        ['in the budget step', 'fullAccess', 'budget', 3],
+        ['in Review', 'invoiceOnly', 'review', 2]
+    ])('follows both balances %s', async (_where, access, step, totalSteps) => {
+        const sats = observable({ lightning: 500_000, cashu: 200_000 });
+        await setup({
+            store: {
+                isCashuAvailable: true,
+                getMaxBudget: (source?: string) =>
+                    source === 'cashu' ? sats.cashu : sats.lightning
+            }
+        });
+        await typeName('My app');
+        if (access === 'invoiceOnly') await pickAccess(`${NWC}.${access}`);
+        await press(NEXT);
+        expect(screen.getByText(STEP(2, totalSteps, step))).toBeTruthy();
+
+        // one at a time: the unselected one has to update by itself
+        await act(async () =>
+            runInAction(() => {
+                sats.cashu = 300_000;
+            })
+        );
+        expect(tileLabels()).toEqual([
+            'general.lightning, 500,000 general.sats',
+            'general.cashu, 300,000 general.sats'
+        ]);
+        await act(async () =>
+            runInAction(() => {
+                sats.lightning = 600_000;
+            })
+        );
+        expect(tileLabels()).toEqual([
+            'general.lightning, 600,000 general.sats',
+            'general.cashu, 300,000 general.sats'
+        ]);
+    });
 
     it('is not offered without ecash', async () => {
         await setup();

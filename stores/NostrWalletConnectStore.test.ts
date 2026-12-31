@@ -6649,6 +6649,21 @@ describe('NostrWalletConnectStore Cashu balance at unlisted mints', () => {
 
         expect(store.getMaxBudget('cashu')).toBe(1000);
     });
+
+    it('keeps an ecash balance that changes during the Lightning call', async () => {
+        const { store, cashuStore } = setup([]);
+        jest.spyOn(
+            (store as any).balanceStore,
+            'getLightningBalance'
+        ).mockImplementationOnce(async () => {
+            cashuStore.mintBalances = { [MINT]: 400, [UNLISTED]: 5000 };
+            return { lightningBalance: 0 };
+        });
+
+        await store.loadMaxBudget();
+
+        expect(store.getMaxBudget('cashu')).toBe(400);
+    });
 });
 
 describe('NostrWalletConnectStore activity prune', () => {

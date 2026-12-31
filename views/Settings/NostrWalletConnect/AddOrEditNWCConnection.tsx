@@ -567,11 +567,16 @@ export default class AddOrEditNWCConnection extends React.Component<
         );
     };
 
+    // Both balances are read here, in this observer's render: the picker is
+    // not one, so a read in there would not follow a later balance change
     renderPaymentSource = () =>
         this.showPaymentSource && (
             <PaymentSourceSection
                 selected={this.state.form.paymentSource}
-                getBalanceSats={this.getBalanceSats}
+                balances={{
+                    lightning: this.getBalanceSats('lightning'),
+                    cashu: this.getBalanceSats('cashu')
+                }}
                 disabled={this.state.saving}
                 onSelect={this.selectPaymentSource}
             />
