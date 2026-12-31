@@ -1,5 +1,27 @@
 let pendingTimingCallbacks: Array<(finished: boolean) => void> = [];
 let deferTimingCallbacks = false;
+let pendingJsCallbacks: Array<() => void> = [];
+let deferRunOnJS = false;
+const mockRunOnJS =
+    (fn: any) =>
+    (...args: any[]) => {
+        if (deferRunOnJS) {
+            pendingJsCallbacks.push(() => fn(...args));
+        } else {
+            fn(...args);
+        }
+    };
+let pauseAnimatedReaction = false;
+const mockRunAnimatedReaction = (
+    prepare: () => any,
+    react: (current: any, previous: any) => void,
+    prevRef: { current: any }
+) => {
+    if (pauseAnimatedReaction) return;
+    const current = prepare();
+    react(current, prevRef.current);
+    prevRef.current = current;
+};
 let holdTimingAt: number | null = null;
 const mockWithTiming = jest.fn(
     (
@@ -33,7 +55,7 @@ jest.mock('react-native-reanimated', () => {
             const t = clamp((value - inMin) / (inMax - inMin), 0, 1);
             return outMin + t * (outMax - outMin);
         },
-        runOnJS: (fn: any) => fn,
+        runOnJS: (fn: any) => mockRunOnJS(fn),
         useSharedValue: (initial: any) =>
             React.useRef({ value: initial }).current,
         useAnimatedReaction: (
@@ -42,9 +64,7 @@ jest.mock('react-native-reanimated', () => {
         ) => {
             const prev = React.useRef(null);
             React.useEffect(() => {
-                const current = prepare();
-                react(current, prev.current);
-                prev.current = current;
+                mockRunAnimatedReaction(prepare, react, prev);
             });
         },
         useAnimatedStyle: (updater: () => any) => updater(),
@@ -144,6 +164,9 @@ describe('SectionCard collapsible', () => {
         mockWithTiming.mockClear();
         pendingTimingCallbacks = [];
         deferTimingCallbacks = false;
+        pendingJsCallbacks = [];
+        deferRunOnJS = false;
+        pauseAnimatedReaction = false;
         holdTimingAt = null;
     });
 
@@ -372,6 +395,111 @@ describe('SectionCard collapsible', () => {
 
         expect(screen.getByText('presets')).toBeOnTheScreen();
         expect(animatedSlots()).toHaveLength(2);
+    });
+
+    it('ignores a stale collapse callback queued from an earlier collapse cycle', async () => {
+        deferTimingCallbacks = true;
+        deferRunOnJS = true;
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(true));
+        await fireEvent(layoutContainers()[1], 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+
+        // 1. First collapse finishes on the UI thread and queues its JS cleanup
+        await rerender(ui(false));
+        const firstCollapse = pendingTimingCallbacks.shift()!;
+        await act(async () => {
+            firstCollapse(true);
+        });
+        expect(pendingJsCallbacks).toHaveLength(1);
+        const staleCleanup = pendingJsCallbacks.shift()!;
+
+        // 2. Card reopens before that cleanup runs
+        await rerender(ui(true));
+
+        // 3. Second collapse starts and is still animating
+        await rerender(ui(false));
+        expect(pendingTimingCallbacks).toHaveLength(1);
+        const secondCollapse = pendingTimingCallbacks.shift()!;
+
+        // 4. Stale cleanup from the first collapse runs while second is in flight
+        await act(async () => {
+            staleCleanup();
+        });
+        expect(
+            screen.getByText('presets', { includeHiddenElements: true })
+        ).toBeTruthy();
+        expect(animatedSlots()).toHaveLength(2);
+
+        // Finishing the second collapse unmounts the body cleanly
+        await act(async () => {
+            secondCollapse(true);
+        });
+        expect(pendingJsCallbacks).toHaveLength(1);
+        await act(async () => {
+            pendingJsCallbacks.shift()!();
+        });
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
+    });
+
+    it('still unmounts when reopen and reclose coalesce before the next UI frame', async () => {
+        deferRunOnJS = true;
+        const ui = (expanded: boolean) => (
+            <SectionCard
+                title="Fee"
+                expanded={expanded}
+                onToggle={jest.fn()}
+                summary={<Text>Fastest fee 5</Text>}
+            >
+                <Text>presets</Text>
+            </SectionCard>
+        );
+        const { rerender } = await render(ui(true));
+        await fireEvent(layoutContainers()[1], 'layout', {
+            nativeEvent: { layout: { height: 140 } }
+        });
+
+        // First collapse finishes and queues its JS cleanup
+        await rerender(ui(false));
+        expect(pendingJsCallbacks).toHaveLength(1);
+        const staleCleanup = pendingJsCallbacks.shift()!;
+
+        // Reopen and close again before the UI reaction runs another frame
+        pauseAnimatedReaction = true;
+        await rerender(ui(true));
+        await rerender(ui(false));
+
+        // Stale cleanup is ignored because the transition ID moved on
+        await act(async () => {
+            staleCleanup();
+        });
+        expect(
+            screen.getByText('presets', { includeHiddenElements: true })
+        ).toBeTruthy();
+
+        // Next UI frame observes the newer transition ID while closed and
+        // schedules cleanup so the body does not remain mounted.
+        pauseAnimatedReaction = false;
+        await rerender(ui(false));
+        expect(pendingJsCallbacks).toHaveLength(1);
+        await act(async () => {
+            pendingJsCallbacks.shift()!();
+        });
+        expect(
+            screen.queryByText('presets', { includeHiddenElements: true })
+        ).toBeNull();
     });
 
     it('cancels an opening animation if closed before the first advancing frame', async () => {

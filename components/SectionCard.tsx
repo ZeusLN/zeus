@@ -95,14 +95,16 @@ function CollapsibleSectionCard({
     const showBody = open || bodyMounted;
     const isOpenRef = useRef(open);
     isOpenRef.current = open;
+    const prevOpenRef = useRef(open);
+    const transitionIdRef = useRef(0);
 
-    const isOpen = useSharedValue(open);
+    const transition = useSharedValue({ open, id: 0 });
     const progress = useSharedValue(open ? 1 : 0);
     const bodyHeight = useSharedValue(-1);
     const summaryHeight = useSharedValue(-1);
 
-    const handleCollapseEnd = useCallback(() => {
-        if (!isOpenRef.current) {
+    const handleCollapseEnd = useCallback((id: number) => {
+        if (!isOpenRef.current && id === transitionIdRef.current) {
             setBodyMounted(false);
         }
     }, []);
@@ -111,8 +113,13 @@ function CollapsibleSectionCard({
         if (open) {
             setBodyMounted(true);
         }
-        isOpen.value = open;
-    }, [open, isOpen]);
+        if (prevOpenRef.current !== open) {
+            prevOpenRef.current = open;
+            const nextId = transitionIdRef.current + 1;
+            transitionIdRef.current = nextId;
+            transition.value = { open, id: nextId };
+        }
+    }, [open, transition]);
 
     useEffect(() => {
         if (!showBody) {
@@ -127,7 +134,11 @@ function CollapsibleSectionCard({
     }, [hasSummary, summaryHeight]);
 
     useAnimatedReaction(
-        () => ({ open: isOpen.value, h: bodyHeight.value }),
+        () => ({
+            open: transition.value.open,
+            id: transition.value.id,
+            h: bodyHeight.value
+        }),
         (current, previous) => {
             if (previous === null) return;
 
@@ -145,7 +156,8 @@ function CollapsibleSectionCard({
                         easing: COLLAPSE_EASING
                     });
                 }
-            } else if (previous.open) {
+            } else if (previous.open || current.id !== previous.id) {
+                const collapseId = current.id;
                 const b = current.h > 0 ? current.h : 0;
                 const delta = Math.abs(b - s) || b || s;
                 progress.value = withTiming(
@@ -156,7 +168,7 @@ function CollapsibleSectionCard({
                     },
                     (finished) => {
                         if (finished) {
-                            runOnJS(handleCollapseEnd)();
+                            runOnJS(handleCollapseEnd)(collapseId);
                         }
                     }
                 );
