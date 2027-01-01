@@ -16,7 +16,8 @@ jest.mock('react-native-fs', () => ({
     DocumentDirectoryPath: '/mock/documents',
     mkdir: (...args: any[]) => mockMkdir(...args),
     exists: (...args: any[]) => mockExists(...args),
-    unlink: (...args: any[]) => mockUnlink(...args)
+    unlink: (...args: any[]) => mockUnlink(...args),
+    writeFile: jest.fn()
 }));
 
 jest.mock('../ldknode/LdkNodeInjection', () => ({
@@ -43,7 +44,8 @@ jest.mock('./LocaleUtils', () => ({
 
 jest.mock('./VssAuthUtils', () => ({
     deriveVssSigningKeyFromSeed: jest.fn(() => ({
-        publicKey: new Uint8Array([1, 2, 3, 4])
+        privateKey: new Uint8Array([1]),
+        publicKey: new Uint8Array([2])
     }))
 }));
 
@@ -163,8 +165,8 @@ describe('LdkNodeUtils', () => {
                 .spyOn(console, 'warn')
                 .mockImplementation(() => {});
             mockMkdir.mockResolvedValue(undefined);
-            // 'boom' doesn't match shouldRetry (LDK_NODE_NOT_INITIALIZED)
-            // or the fee-rate branches, so start fails fast and rethrows
+            // 'boom' doesn't match shouldRetry (LDK_NODE_NOT_INITIALIZED),
+            // so start fails fast and rethrows
             mockStart.mockRejectedValue(new Error('boom'));
 
             await expect(
@@ -183,6 +185,134 @@ describe('LdkNodeUtils', () => {
                 mockStart.mock.invocationCallOrder[0]
             );
             warnSpy.mockRestore();
+        });
+
+        it('rethrows a fee rate start error without syncing', async () => {
+            const warnSpy = jest
+                .spyOn(console, 'warn')
+                .mockImplementation(() => {});
+            mockMkdir.mockResolvedValue(undefined);
+            mockStart.mockRejectedValue(
+                new Error('FeerateEstimationUpdateFailed')
+            );
+
+            await expect(
+                startLdkNodeWallet({
+                    nodeDir: 'abc-123',
+                    seedMnemonic: 'x',
+                    network: 'mainnet',
+                    skipInit: true
+                })
+            ).rejects.toThrow('FeerateEstimationUpdateFailed');
+
+            expect(mockSyncWallets).not.toHaveBeenCalled();
+            warnSpy.mockRestore();
+        });
+
+        describe('offline start', () => {
+            const start = (offline: boolean) =>
+                startLdkNodeWallet({
+                    nodeDir: 'abc-123',
+                    seedMnemonic: 'x',
+                    network: 'mainnet',
+                    vssServerUrl: 'https://vss.example.com',
+                    offline
+                });
+
+            beforeEach(() => {
+                jest.spyOn(console, 'log').mockImplementation(() => {});
+                mockMkdir.mockResolvedValue(undefined);
+                mockInitializeNode.mockResolvedValue({});
+                mockMnemonicToSeed.mockResolvedValue('00');
+                mockStart.mockResolvedValue(undefined);
+                mockSyncWallets.mockResolvedValue(undefined);
+                mockStatus.mockResolvedValue({
+                    latestRgsSnapshotTimestamp: 1
+                });
+            });
+
+            afterEach(() => jest.restoreAllMocks());
+
+            it('builds an existing node without VSS when offline', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+
+                await start(true);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toBeUndefined();
+                expect(args.vssKey).toBeUndefined();
+                expect(args.failOnVssError).toBe(false);
+                expect(mockMnemonicToSeed).not.toHaveBeenCalled();
+            });
+
+            it('keeps VSS and the hard failure when offline without a local DB', async () => {
+                mockExists.mockResolvedValue(false);
+
+                await start(true);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toEqual({
+                    url: 'https://vss.example.com',
+                    storeId: '02'
+                });
+                expect(args.failOnVssError).toBe(true);
+            });
+
+            it('skips the wallet sync and RGS check when offline', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+                mockStatus.mockResolvedValue({});
+                const onSyncStart = jest.fn();
+
+                const result = await startLdkNodeWallet({
+                    nodeDir: 'abc-123',
+                    seedMnemonic: 'x',
+                    network: 'mainnet',
+                    offline: true,
+                    onSyncStart
+                });
+
+                expect(mockStart).toHaveBeenCalledTimes(1);
+                expect(mockSyncWallets).not.toHaveBeenCalled();
+                expect(onSyncStart).not.toHaveBeenCalled();
+                expect(result).toEqual({ vssError: undefined });
+            });
+
+            it('syncs and reports an empty RGS graph when online', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+                mockStatus.mockResolvedValue({});
+
+                const result = await start(false);
+
+                expect(mockSyncWallets).toHaveBeenCalledTimes(1);
+                expect(result.rgsError).toBe(
+                    'components.AlertModal.rgsEmptyGraph'
+                );
+            });
+
+            it('builds an existing node with VSS when online', async () => {
+                // A local DB and no restore marker
+                mockExists.mockImplementation(async (path: string) =>
+                    path.endsWith('/ldk_node_data.sqlite')
+                );
+
+                await start(false);
+
+                const [args] = mockInitializeNode.mock.calls[0];
+                expect(args.vssConfig).toEqual({
+                    url: 'https://vss.example.com',
+                    storeId: '02'
+                });
+                expect(args.failOnVssError).toBe(false);
+            });
         });
     });
 
