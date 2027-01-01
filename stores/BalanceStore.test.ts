@@ -119,6 +119,198 @@ describe('BalanceStore balance fetch', () => {
         expect(store.totalBlockchainBalance).toEqual(100000);
     });
 
+    it('does not let an older getCombinedBalance overwrite a newer getCombinedBalance on-chain result', async () => {
+        const flushPromises = () =>
+            new Promise((resolve) => setTimeout(resolve, 0));
+        let resolveFirstLightning = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFirstLightning = resolve;
+            })
+        );
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        const store = new BalanceStore();
+
+        const first = store.getCombinedBalance();
+        await flushPromises();
+
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '55000',
+            pending_open_balance: '500'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '60000',
+            confirmed_balance: '60000',
+            unconfirmed_balance: '0'
+        });
+        await store.getCombinedBalance();
+
+        expect(store.totalBlockchainBalance).toEqual(60000);
+        expect(store.confirmedBlockchainBalance).toEqual(60000);
+        expect(store.lightningBalance).toEqual(55000);
+
+        resolveFirstLightning({
+            balance: '50000',
+            pending_open_balance: '1000'
+        });
+        await first;
+
+        expect(store.totalBlockchainBalance).toEqual(60000);
+        expect(store.confirmedBlockchainBalance).toEqual(60000);
+        expect(store.lightningBalance).toEqual(55000);
+    });
+
+    it('does not let an older getCombinedBalance overwrite a newer getBlockchainBalance', async () => {
+        const flushPromises = () =>
+            new Promise((resolve) => setTimeout(resolve, 0));
+        let resolveFirstLightning = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFirstLightning = resolve;
+            })
+        );
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        const store = new BalanceStore();
+
+        const first = store.getCombinedBalance();
+        await flushPromises();
+
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '60000',
+            confirmed_balance: '60000',
+            unconfirmed_balance: '0'
+        });
+        await store.getBlockchainBalance(true, false);
+
+        expect(store.totalBlockchainBalance).toEqual(60000);
+
+        resolveFirstLightning({
+            balance: '50000',
+            pending_open_balance: '1000'
+        });
+        await first;
+
+        expect(store.totalBlockchainBalance).toEqual(60000);
+        expect(store.confirmedBlockchainBalance).toEqual(60000);
+        expect(store.lightningBalance).toEqual(50000);
+    });
+
+    it('does not let an older getCombinedBalance overwrite a newer getLightningBalance', async () => {
+        const flushPromises = () =>
+            new Promise((resolve) => setTimeout(resolve, 0));
+        let resolveFirstBlockchain = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '50000',
+            pending_open_balance: '1000'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFirstBlockchain = resolve;
+            })
+        );
+        const store = new BalanceStore();
+
+        const first = store.getCombinedBalance();
+        await flushPromises();
+
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '80000',
+            pending_open_balance: '0'
+        });
+        await store.getLightningBalance(true);
+
+        expect(store.lightningBalance).toEqual(80000);
+
+        resolveFirstBlockchain({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        await first;
+
+        expect(store.lightningBalance).toEqual(80000);
+        expect(store.totalBlockchainBalance).toEqual(100000);
+    });
+
+    it('ignores in-flight getCombinedBalance results and errors after reset', async () => {
+        let rejectLightning = (_err: unknown) => {};
+        let resolveBlockchain = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectLightning = reject;
+            })
+        );
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveBlockchain = resolve;
+            })
+        );
+        const store = new BalanceStore();
+
+        const pending = store.getCombinedBalance();
+        store.reset();
+
+        resolveBlockchain({
+            total_balance: '100000',
+            confirmed_balance: '100000',
+            unconfirmed_balance: '0'
+        });
+        rejectLightning(new Error('Request timeout'));
+        await pending;
+
+        expect(store.totalBlockchainBalance).toEqual(0);
+        expect(store.hasBlockchainBalanceData).toBe(false);
+        expect(store.lightningBalance).toEqual(0);
+        expect(store.error).toBe(false);
+        expect(store.loadingBlockchainBalance).toBe(false);
+        expect(store.loadingLightningBalance).toBe(false);
+    });
+
+    it('does not let a superseded direct fetch overwrite a newer fetch or its error and loading state', async () => {
+        let rejectFirst = (_err: unknown) => {};
+        let resolveSecond = (_value: unknown) => {};
+        (BackendUtils.getBlockchainBalance as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    rejectFirst = reject;
+                })
+            )
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveSecond = resolve;
+                })
+            );
+        const store = new BalanceStore();
+
+        const first = store.getBlockchainBalance(true, false);
+        const second = store.getBlockchainBalance(true, false);
+
+        rejectFirst(new Error('Request timeout'));
+        await first;
+
+        expect(store.error).toBe(false);
+        expect(store.loadingBlockchainBalance).toBe(true);
+
+        resolveSecond({
+            total_balance: '60000',
+            confirmed_balance: '60000',
+            unconfirmed_balance: '0'
+        });
+        await second;
+
+        expect(store.totalBlockchainBalance).toEqual(60000);
+        expect(store.error).toBe(false);
+        expect(store.loadingBlockchainBalance).toBe(false);
+    });
+
     it('sets error when the Lightning balance request fails', async () => {
         (BackendUtils.getLightningBalance as jest.Mock).mockRejectedValue(
             new Error('Request timeout')
