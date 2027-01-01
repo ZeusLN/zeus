@@ -4773,6 +4773,7 @@ export default class NostrWalletConnectStore {
 
         // The quote payLnInvoiceFromEcash melts, from this request's plan
         const meltQuoteId = plan.meltQuote?.quote;
+        const earlierPayments = this.cashuStore.payments || [];
         const cashuInvoice = await this.cashuStore.payLnInvoiceFromEcash({
             amount: amountSats.toString(),
             plan
@@ -4784,7 +4785,8 @@ export default class NostrWalletConnectStore {
         //
         // inFlightPayment is shared with the send screens, which can clear
         // it while payLnInvoiceFromEcash syncs balances before returning.
-        // The payment recorded for this melt quote is not cleared.
+        // The payment recorded for this melt quote is not cleared. A
+        // multi-mint plan has no quote and never sets inFlightPayment.
         const storeInFlightPayment = this.cashuStore.inFlightPayment;
         const inFlightPayment =
             storeInFlightPayment?.bolt11 === request.invoice
@@ -4794,6 +4796,12 @@ export default class NostrWalletConnectStore {
                       (p) =>
                           p.isInTransit &&
                           p.meltResponse?.quote?.quote === meltQuoteId
+                  )
+                : !cashuInvoice && plan.multiMint
+                ? this.multiMintInFlightPayment(
+                      plan.paymentRequest,
+                      amountSats,
+                      earlierPayments
                   )
                 : undefined;
         if (inFlightPayment) {
@@ -4884,6 +4892,68 @@ export default class NostrWalletConnectStore {
             error: undefined
         };
     }
+
+    /**
+     * What a multi-mint payment that returned no paid part left in flight,
+     * as one payment. A payment recorded before it started is not its own.
+     * A part that reconcile settled in the meantime counts as well: the
+     * invoice may still be paid.
+     */
+    private multiMintInFlightPayment(
+        paymentRequest: string | undefined,
+        amountSats: number,
+        earlierPayments: CashuPayment[]
+    ): CashuPayment | undefined {
+        const quoteOf = (p: CashuPayment) => p.meltResponse?.quote?.quote;
+        const earlierQuotes = new Set(earlierPayments.map(quoteOf));
+        const parts = (this.cashuStore.payments || []).filter(
+            (p) =>
+                !p.isFailed &&
+                p.getPaymentRequest?.toLowerCase() ===
+                    paymentRequest?.toLowerCase() &&
+                !earlierQuotes.has(quoteOf(p))
+        );
+        return parts.length > 0
+            ? this.combineCashuParts(parts, amountSats)
+            : undefined;
+    }
+
+    /**
+     * The parts of a multi-mint payment as one payment of the whole invoice,
+     * in flight until every part has settled. A part with no known fee
+     * counts with its fee reserve. The result names no melt quote, so a hold
+     * recorded with it is matched by invoice and not by one of the parts.
+     */
+    private combineCashuParts(
+        parts: CashuPayment[],
+        amountSats: number
+    ): CashuPayment {
+        const feeSats = parts.reduce(
+            (sum, p) =>
+                sum +
+                (Number(
+                    p.isInTransit || p.fee_unknown
+                        ? p.meltResponse?.quote?.fee_reserve
+                        : p.getFee
+                ) || 0),
+            0
+        );
+        return new CashuPayment({
+            bolt11: parts[0].getPaymentRequest,
+            payment_hash: parts[0].paymentHash,
+            creation_date: parts[0].creation_date,
+            amount: amountSats,
+            fee: feeSats,
+            fee_unknown: parts.some((p) => p.fee_unknown),
+            meltResponse: { quote: { fee_reserve: feeSats } },
+            status: parts.some((p) => p.isInTransit)
+                ? 'IN_FLIGHT'
+                : 'SUCCEEDED',
+            payment_preimage:
+                parts.map((p) => p.getPreimage).find((v) => !!v) || ''
+        });
+    }
+
     @action
     private checkAndResetAllBudgets = async (): Promise<void> => {
         let needsSave = false;
@@ -5120,31 +5190,25 @@ export default class NostrWalletConnectStore {
         // A hold's melt quote names its melt. An entry for another quote
         // of the same invoice is another attempt, so a hold with a quote
         // is matched by quote alone, as the tracked melts are below.
+        // Without one, every melt of the invoice is part of the payment.
         const payment = quote
             ? cashuPayments?.find((p) => p.meltResponse?.quote?.quote === quote)
-            : cashuPayments?.find(
-                  (p) => p.getPaymentRequest?.toLowerCase() === invoice
-              ) ||
-              (activity.paymentHash
-                  ? cashuPayments?.find(
-                        (p) => p.paymentHash === activity.paymentHash
-                    )
-                  : undefined);
+            : this.findCashuPaymentForInvoice(activity, invoice);
+        const isTracked = () =>
+            !this.cashuStore.cdkInitialized ||
+            !cashuPayments ||
+            this.cashuStore.pendingMelts.some((melt) =>
+                quote
+                    ? melt.quote === quote
+                    : melt.request?.toLowerCase() === invoice
+            );
 
         if (!payment) {
             // CashuStore drops an in-flight payment once the mint settles
             // the melt without paying it. Only trust its absence once the
             // wallet is loaded and the melt is no longer tracked. A hold
             // with no melt quote is matched to its melt by invoice.
-            const dropped =
-                this.cashuStore.cdkInitialized &&
-                !!cashuPayments &&
-                !this.cashuStore.pendingMelts.some((melt) =>
-                    quote
-                        ? melt.quote === quote
-                        : melt.request?.toLowerCase() === invoice
-                );
-            if (dropped) {
+            if (!isTracked()) {
                 runInAction(() => {
                     activity.status = 'failed';
                     activity.error = 'error.paymentFailed';
@@ -5156,7 +5220,8 @@ export default class NostrWalletConnectStore {
             return false;
         }
 
-        if (payment.isInTransit) return false;
+        // A tracked melt of the invoice can be a part with no entry yet
+        if (payment.isInTransit || (!quote && isTracked())) return false;
 
         runInAction(() => {
             if (payment.isFailed) {
@@ -5186,6 +5251,28 @@ export default class NostrWalletConnectStore {
             activity.payment = payment;
         });
         return true;
+    }
+
+    // The payment of an invoice whose hold names no melt quote. Several
+    // entries are the parts of a multi-mint payment, next to which a failed
+    // attempt does not count.
+    private findCashuPaymentForInvoice(
+        activity: ConnectionActivity,
+        invoice: string
+    ): CashuPayment | undefined {
+        const payments = this.cashuStore.payments || [];
+        let matches = payments.filter(
+            (p) => p.getPaymentRequest?.toLowerCase() === invoice
+        );
+        if (matches.length === 0 && activity.paymentHash) {
+            matches = payments.filter(
+                (p) => p.paymentHash === activity.paymentHash
+            );
+        }
+        const parts = matches.filter((p) => !p.isFailed);
+        return parts.length > 1
+            ? this.combineCashuParts(parts, Number(activity.satAmount))
+            : parts[0] || matches[0];
     }
 
     private applyPayInvoiceReconcile(

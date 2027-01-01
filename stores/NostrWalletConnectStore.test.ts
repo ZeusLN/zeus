@@ -11502,9 +11502,10 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
 
     // CashuStore records the melt the mint took but has not settled and
     // reports it as a paymentError, with the payment in inFlightPayment
-    // meltQuote goes on the plan getPayReq returns, the rest on the store
+    // meltQuote and multiMint go on the plan getPayReq returns, the rest on
+    // the store
     const payInFlight = async (overrides: Record<string, unknown> = {}) => {
-        const { meltQuote, ...storeOverrides } = overrides;
+        const { meltQuote, multiMint = false, ...storeOverrides } = overrides;
         const recorded = inFlightPayment();
         const plan = {
             paymentRequest: invoice,
@@ -11514,7 +11515,7 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
             } as any),
             meltQuote,
             meltQuotes: [],
-            multiMint: false,
+            multiMint,
             plannerSkips: [],
             mintBalance: 0,
             amount: 0
@@ -11630,6 +11631,24 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         expect(
             connection.isUnresolvedPayInvoiceActivity(connection.activity[0])
         ).toBe(false);
+    });
+
+    // CashuStore records a settled melt before it stops tracking it
+    it('debits a paid melt that is still tracked', async () => {
+        const { store, connection, cashuStore } = await payInFlight();
+        cashuStore.payments = [
+            new CashuPayment({
+                ...inFlightPayment(),
+                status: 'SUCCEEDED',
+                fee: 2,
+                payment_preimage: preimage
+            })
+        ];
+
+        await (store as any).reconcilePendingPayInvoiceActivities(connection);
+
+        expect(connection.activity[0].status).toBe('success');
+        expect(connection.totalSpendSats).toBe(102);
     });
 
     // The connections list reloads the connections on every focus. The
@@ -12198,6 +12217,240 @@ describe('NostrWalletConnectStore cashu pay_invoice in-flight melt', () => {
         expect(current).toBe(connection.activity[0]);
         expect(connection.activity[0].status).toBe('success');
         expect(connection.totalSpendSats).toBe(102);
+    });
+
+    // A multi-mint plan has no melt quote of its own, and CashuStore records
+    // each part under the quote that part melts
+    describe('of a multi-mint plan', () => {
+        const part = (
+            quote: string,
+            amount: number,
+            fee_reserve: number,
+            fields: Record<string, unknown> = {}
+        ) =>
+            new CashuPayment({
+                bolt11: invoice,
+                amount,
+                fee: 0,
+                status: 'IN_FLIGHT',
+                payment_preimage: '',
+                meltResponse: { quote: { quote, amount, fee_reserve } },
+                ...fields
+            });
+        const paid = { status: 'SUCCEEDED', payment_preimage: preimage };
+        const tracked = (quote: string) => ({ quote, request: invoice });
+
+        // What payLnInvoiceFromEcash leaves behind when no part has paid
+        const payParts = (
+            recorded: CashuPayment[],
+            earlier: CashuPayment[] = []
+        ) =>
+            payInFlight({
+                multiMint: true,
+                inFlightPayment: undefined,
+                payments: earlier,
+                pendingMelts: [],
+                payLnInvoiceFromEcash: jest.fn(async function (this: any) {
+                    this.payments = [...earlier, ...recorded];
+                    this.pendingMelts = recorded
+                        .filter((p) => p.isInTransit)
+                        .map((p) => tracked(p.meltResponse.quote!.quote));
+                    return undefined;
+                })
+            });
+
+        const payTwoParts = () =>
+            payParts([part('part-1', 60, 2), part('part-2', 40, 3)]);
+
+        const reconcile = (store: any, connection: any) =>
+            store.reconcilePendingPayInvoiceActivities(connection);
+
+        it('holds the amount plus the fee reserve of every part', async () => {
+            const { connection, response } = await payTwoParts();
+
+            expect(response.error).toBeUndefined();
+            expect(response.result).toEqual({ preimage: '', fees_paid: 0 });
+            expect(connection.activity).toHaveLength(1);
+            expect(connection.activity[0]).toMatchObject({
+                id: invoice,
+                status: 'pending',
+                payment_source: 'cashu',
+                satAmount: 100,
+                feeLimitSats: 5
+            });
+            expect(connection.pendingSpendSats).toBe(105);
+            expect(connection.remainingBudget).toBe(895);
+        });
+
+        it('shows the invoice amount on the held row, not that of one part', async () => {
+            const { connection } = await payTwoParts();
+
+            expect(connection.activity[0].payment?.getAmount).toBe(100);
+        });
+
+        it('holds when one part covers the whole invoice', async () => {
+            const { connection, response } = await payParts([
+                part('part-1', 100, 3)
+            ]);
+
+            expect(response.error).toBeUndefined();
+            expect(connection.pendingSpendSats).toBe(103);
+        });
+
+        // A reconcile pass can settle a part while payLnInvoiceFromEcash
+        // waits on the others
+        it('holds when a part was settled before the call returned', async () => {
+            const { store, connection, response } = await payParts([
+                part('part-1', 60, 2, { ...paid, fee: 1 }),
+                part('part-2', 40, 3)
+            ]);
+
+            expect(response.error).toBeUndefined();
+            expect(connection.pendingSpendSats).toBe(104);
+
+            await reconcile(store, connection);
+            expect(connection.activity[0].status).toBe('pending');
+        });
+
+        it('answers a failure when no part is left in flight', async () => {
+            const { connection, response } = await payParts([]);
+
+            expect(response.error?.code).toBe('FAILED_TO_PAY_INVOICE');
+            expect(connection.activity[0].status).toBe('failed');
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        // Paid from the send screen after the plan was made: CashuStore
+        // refuses the second payment, and the first is not this connection's
+        it('does not hold for a payment started elsewhere', async () => {
+            const { connection, response } = await payParts(
+                [],
+                [part('user-1', 60, 2), part('user-2', 40, 3)]
+            );
+
+            expect(response.error?.code).toBe('FAILED_TO_PAY_INVOICE');
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        it('keeps the whole hold until every part has settled', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [
+                part('part-1', 60, 2, { ...paid, fee: 1 }),
+                part('part-2', 40, 3)
+            ];
+            cashuStore.pendingMelts = [tracked('part-2')];
+
+            expect(await reconcile(store, connection)).toBe(false);
+
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.totalSpendSats).toBe(0);
+            expect(connection.pendingSpendSats).toBe(105);
+        });
+
+        it('keeps the hold while a part with no recorded payment is tracked', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [part('part-1', 60, 2, { ...paid, fee: 1 })];
+            cashuStore.pendingMelts = [tracked('part-2')];
+
+            expect(await reconcile(store, connection)).toBe(false);
+
+            expect(connection.pendingSpendSats).toBe(105);
+        });
+
+        // Startup loads the payments before the tracked melts
+        it('keeps the hold while the tracked melts are not loaded', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [part('part-1', 60, 2, { ...paid, fee: 1 })];
+            cashuStore.pendingMelts = [];
+            cashuStore.cdkInitialized = false;
+
+            expect(await reconcile(store, connection)).toBe(false);
+
+            expect(connection.pendingSpendSats).toBe(105);
+        });
+
+        it('debits the amount and the fees of all parts once they are paid', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [
+                part('part-1', 60, 2, { ...paid, fee: 1 }),
+                // Settled from its quote, which carries no fee
+                part('part-2', 40, 3, { ...paid, fee_unknown: true })
+            ];
+            cashuStore.pendingMelts = [];
+
+            await reconcile(store, connection);
+
+            expect(connection.activity[0]).toMatchObject({
+                status: 'success',
+                isBudgetDebited: true,
+                fees_paid: 4
+            });
+            expect(connection.activity[0].payment?.getAmount).toBe(100);
+            expect(connection.activity[0].payment?.getPreimage).toBe(preimage);
+            expect(connection.totalSpendSats).toBe(104);
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        it('is not failed by an earlier attempt listed first', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [
+                part('old', 100, 3, { status: 'FAILED' }),
+                part('part-1', 60, 2, { ...paid, fee: 1 }),
+                part('part-2', 40, 3, { ...paid, fee: 2 })
+            ];
+            cashuStore.pendingMelts = [];
+
+            await reconcile(store, connection);
+
+            expect(connection.activity[0].status).toBe('success');
+            expect(connection.totalSpendSats).toBe(103);
+        });
+
+        it('releases the hold once every part was dropped', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [part('part-2', 40, 3)];
+            cashuStore.pendingMelts = [tracked('part-2')];
+            await reconcile(store, connection);
+            expect(connection.pendingSpendSats).toBe(105);
+
+            cashuStore.payments = [];
+            cashuStore.pendingMelts = [];
+            await reconcile(store, connection);
+
+            expect(connection.activity[0].status).toBe('failed');
+            expect(connection.activity[0].isBudgetDebited).toBeFalsy();
+            expect(connection.totalSpendSats).toBe(0);
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        it('releases the hold when every part is marked failed', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+            cashuStore.payments = [
+                part('part-1', 60, 2, { status: 'FAILED' }),
+                part('part-2', 40, 3, { status: 'FAILED' })
+            ];
+            cashuStore.pendingMelts = [];
+
+            await reconcile(store, connection);
+
+            expect(connection.activity[0].status).toBe('failed');
+            expect(connection.totalSpendSats).toBe(0);
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        it('answers a retry as in flight without melting again', async () => {
+            const { store, connection, cashuStore } = await payTwoParts();
+
+            const retry = await (store as any).handleCashuPayInvoice(
+                connection,
+                { invoice },
+                () => true
+            );
+
+            expect(retry.result).toEqual({ preimage: '', fees_paid: 0 });
+            expect(cashuStore.payLnInvoiceFromEcash).toHaveBeenCalledTimes(1);
+            expect(connection.pendingSpendSats).toBe(105);
+        });
     });
 });
 
