@@ -108,6 +108,7 @@ function setup(
         },
         implementation: nodes[selectedNode].implementation,
         connecting: true,
+        connectTimedOut: false,
         fetchLock: false,
         fetchLockSeq: 0,
         connectionSeq: 0,
@@ -1848,6 +1849,91 @@ describe('cross-implementation embedded-node teardown (W3)', () => {
 
 // The loading screen shows the embedded LND phase; it must not outlive the
 // connect that reported it
+// #6153: a node that cannot start can leave the connect waiting forever, and
+// the channel export must come back then
+describe('connect timeout', () => {
+    beforeEach(() => jest.useFakeTimers());
+    afterEach(() => jest.useRealTimers());
+
+    const startNeverEnds = async (ms: number) => {
+        const ctx = setup(2);
+        ctx.lnd.startLnd.mockReturnValue(new Promise(() => {}));
+        ctx.runner.run(ctx.refresh);
+        await jest.advanceTimersByTimeAsync(ms);
+        expect(ctx.lnd.startLnd).toHaveBeenCalledTimes(1);
+        return ctx;
+    };
+
+    it('is set after a minute', async () => {
+        const { settings } = await startNeverEnds(59999);
+        expect(settings.connectTimedOut).toBe(false);
+
+        await jest.advanceTimersByTimeAsync(1);
+        expect(settings.connecting).toBe(true);
+        expect(settings.connectTimedOut).toBe(true);
+    });
+
+    // The connect of the new wallet waits for the one that never ends
+    it.each([
+        ['before', 30000],
+        ['after', 60000]
+    ])('is set when the wallet is switched %s that', async (_, ms) => {
+        const { settings, runner, refresh, lnd } = await startNeverEnds(ms);
+
+        select(settings, 1);
+        runner.run(refresh);
+        select(settings, 2);
+        runner.run(refresh);
+        await jest.advanceTimersByTimeAsync(60000 - ms);
+
+        expect(lnd.startLnd).toHaveBeenCalledTimes(1);
+        expect(settings.connecting).toBe(true);
+        expect(settings.connectTimedOut).toBe(true);
+    });
+
+    it.each([
+        ['before', 30000],
+        ['after', 60000]
+    ])('starts again with a retry %s that', async (_, ms) => {
+        const { settings, view, lnd } = await startNeverEnds(ms);
+
+        view.retryConnection();
+        await jest.advanceTimersByTimeAsync(59999);
+        expect(lnd.startLnd).toHaveBeenCalledTimes(2);
+        expect(settings.connectTimedOut).toBe(false);
+
+        await jest.advanceTimersByTimeAsync(1);
+        expect(settings.connectTimedOut).toBe(true);
+    });
+
+    it('is not set when the connect ended in time', async () => {
+        const { settings, runner, refresh } = setup(1);
+        await runner.run(refresh);
+        expect(settings.connecting).toBe(false);
+
+        await jest.advanceTimersByTimeAsync(60000);
+        expect(settings.connectTimedOut).toBe(false);
+    });
+});
+
+it('lets startLnd see that its connect was cancelled', async () => {
+    const { settings, runner, refresh, lnd } = setup(2);
+    const { promise, reject } = deferred();
+    lnd.startLnd.mockReturnValue(promise);
+    const initial = runner.run(refresh);
+    await flush();
+    const { isCurrent } = lnd.startLnd.mock.calls[0][0];
+    expect(isCurrent()).toBe(true);
+
+    settings.connectionSeq++;
+    expect(isCurrent()).toBe(false);
+
+    reject(new Error('LND failed to start'));
+    await initial;
+    // the cancelled run ends without a restart prompt or an error
+    expect(settings.error).toBe(false);
+});
+
 describe('embedded LND connect phase', () => {
     const run = async (startLnd: (args: any) => Promise<void>) => {
         const ctx = setup(2);

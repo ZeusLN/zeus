@@ -47,9 +47,10 @@ jest.mock('../../assets/images/SVG/Nostrich.svg', () => 'Svg');
 import * as React from 'react';
 import { Platform } from 'react-native';
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { graphDataExists } from '../../utils/ChannelMigrationUtils';
 import Tools from './index';
 
-const renderTools = async (settings: any) => {
+const renderTools = async (settings: any, stores: any = {}) => {
     const navigation = {
         addListener: jest.fn(() => jest.fn()),
         navigate: jest.fn()
@@ -59,11 +60,15 @@ const renderTools = async (settings: any) => {
             {...({
                 navigation,
                 route: { params: {} },
-                SettingsStore: { settings, getSettings: jest.fn() },
-                NodeInfoStore: { nodeInfo: {} },
+                SettingsStore: {
+                    settings,
+                    getSettings: jest.fn(),
+                    ...stores.SettingsStore
+                },
+                NodeInfoStore: { nodeInfo: stores.nodeInfo || {} },
                 SyncStore: {},
                 ChannelsStore: {
-                    channels: [],
+                    channels: stores.channels || [],
                     pendingChannels: [],
                     closedChannels: []
                 }
@@ -109,5 +114,55 @@ describe('Tools', () => {
         await renderTools({ nodes: [] });
 
         expect(screen.getByText(title)).toBeTruthy();
+    });
+
+    // An existing wallet always has graph data on disk
+    it.each([
+        [
+            'hides the channel export while the node starts',
+            { connecting: true },
+            {},
+            [],
+            false
+        ],
+        [
+            'offers the channel export when the node did not start',
+            { connecting: false },
+            {},
+            [],
+            true
+        ],
+        [
+            'offers the channel export when the start timed out',
+            { connecting: true, connectTimedOut: true },
+            {},
+            [],
+            true
+        ],
+        [
+            'offers the channel export once the node has channels, before the connect ends',
+            { connecting: true },
+            { identity_pubkey: '02ab' },
+            [{}],
+            true
+        ]
+    ])('%s', async (_, connection, nodeInfo, channels, offered) => {
+        (graphDataExists as jest.Mock).mockResolvedValueOnce(true);
+
+        await renderTools(
+            { nodes: [{ implementation: 'embedded-lnd' }], selectedNode: 0 },
+            {
+                SettingsStore: {
+                    implementation: 'embedded-lnd',
+                    ...connection
+                },
+                nodeInfo,
+                channels
+            }
+        );
+
+        expect(
+            screen.queryAllByText('views.Tools.migration.export')
+        ).toHaveLength(offered ? 1 : 0);
     });
 });

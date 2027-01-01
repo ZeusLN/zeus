@@ -1890,6 +1890,9 @@ export default class SettingsStore {
     @observable public loggedIn = false;
     @observable public triggerSettingsRefresh: boolean = false;
     @observable public connecting = true;
+    // A connect has run for a minute and may never end. Only the next run
+    // resets it: a wallet switch waits for the one that is still running
+    @observable public connectTimedOut = false;
     // false until getSettings completes a load (a fresh install with nothing
     // stored counts). Until then settings holds the in-memory defaults, so
     // readers of privacy settings such as clipboard must not trust it.

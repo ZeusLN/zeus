@@ -221,6 +221,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
     private backPressSubscription: NativeEventSubscription;
     private linkingSubscription: EmitterSubscription | undefined;
     private startupTimeoutId?: ReturnType<typeof setTimeout>;
+    private connectTimeoutId?: ReturnType<typeof setTimeout>;
     private refreshRunner: WalletRefreshRunner;
     // Set once this instance replaces itself with the startup wallet
     // selection screen; late focus/AppState triggers must not connect to
@@ -657,6 +658,17 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         // setConnectingStatus(false), which would end the newer connect.
         const isCurrent = SettingsStore.getConnectionGuard();
         const { connecting } = SettingsStore;
+        // An embedded lnd that exits during startup can leave a call without
+        // an answer, and this run then never ends
+        let connectTimeoutId: ReturnType<typeof setTimeout> | undefined;
+        if (connecting) {
+            clearTimeout(this.connectTimeoutId);
+            SettingsStore.connectTimedOut = false;
+            connectTimeoutId = setTimeout(() => {
+                SettingsStore.connectTimedOut = true;
+            }, 60000); // 60 seconds
+            this.connectTimeoutId = connectTimeoutId;
+        }
         try {
             await this.fetchDataCore(transientRetryCount, isCurrent);
         } catch (error) {
@@ -672,6 +684,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             // the next full reconnect. The store ignores the release if this
             // invocation no longer owns the lock.
             SettingsStore.releaseFetchLock(seq);
+            clearTimeout(connectTimeoutId);
             // An embedded LND phase only describes this connect; clear it on
             // every exit (an error or early return included), unless a newer
             // connect owns it now
@@ -1138,7 +1151,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                             isTorEnabled: embeddedTor,
                             isTestnet: embeddedLndNetwork === 'Testnet',
                             isRecovery: recovery,
-                            onProgress: showLndPhase
+                            onProgress: showLndPhase,
+                            isCurrent
                         });
                         // startLnd resolves once RPC is ready
                         showLndPhase(undefined);
