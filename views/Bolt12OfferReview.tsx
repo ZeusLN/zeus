@@ -152,6 +152,7 @@ export default class Bolt12OfferReview extends React.Component<
             expectsQuantity,
             isUnderpaying,
             isMissingAmount,
+            isFractionalAmount,
             offerAmountSats,
             cannotPay: cannotPayOffer
         } = getOfferPayBlockers(decodedOffer, satAmount);
@@ -203,6 +204,13 @@ export default class Bolt12OfferReview extends React.Component<
                         <ErrorMessage
                             message={localeString(
                                 'views.Send.payBolt12.specifyAmount'
+                            )}
+                        />
+                    )}
+                    {isFractionalAmount && !isFiatDenominated && (
+                        <ErrorMessage
+                            message={localeString(
+                                'stores.TransactionsStore.wholeSats'
                             )}
                         />
                     )}

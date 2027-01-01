@@ -394,13 +394,15 @@ export function millisatsToSats(millisats: number): number {
 }
 
 /**
- * Whether an amount is a whole number of satoshis. On-chain outputs cannot
- * carry millisatoshis, but the sats keypad allows 3 decimals.
+ * Whether an amount is a whole number of satoshis (and a safe integer,
+ * matching TransactionsStore). The sats keypad allows 3 decimals, which
+ * on-chain outputs and Lightning payment amounts cannot carry.
  * @param sats - Amount in satoshis (string or number)
- * @returns true for whole numbers, false for fractions and non-numbers
+ * @returns true for whole safe integers, false for fractions, unsafe
+ * integers, and non-numbers
  */
 export function isWholeSatAmount(sats: string | number): boolean {
-    return Number.isInteger(Number(sats));
+    return Number.isSafeInteger(Number(sats));
 }
 
 /**

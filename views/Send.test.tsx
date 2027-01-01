@@ -58,7 +58,8 @@ jest.mock('../stores/Stores', () => ({
 }));
 jest.mock('../utils/AmountUtils', () => ({
     getRawAmountFromSats: jest.fn(),
-    isWholeSatAmount: (sats: string | number) => Number.isInteger(Number(sats))
+    isWholeSatAmount: (sats: string | number) =>
+        Number.isSafeInteger(Number(sats))
 }));
 jest.mock('../utils/GraphSyncUtils', () => ({
     clearPendingPaymentData: jest.fn()
@@ -713,7 +714,7 @@ describe('Send BOLT 12 Proceed', () => {
     describe.each([true, false])(
         'with supportsOffersDirectPay %s',
         (directPay) => {
-            it.each(['0', '', 0])(
+            it.each(['0', '', 0, '-5', 'abc', 'Infinity'])(
                 'rejects amount %p before decoding or fetching',
                 async (satAmount) => {
                     supportsOffersDirectPay.mockReturnValue(directPay);
@@ -737,8 +738,68 @@ describe('Send BOLT 12 Proceed', () => {
                     expect(navigation.navigate).not.toHaveBeenCalled();
                 }
             );
+
+            it.each(['1000.5', 1000.5, '0.5', '0.001'])(
+                'disables Proceed with a hint and rejects fractional amount %p before decoding or fetching',
+                async (satAmount) => {
+                    supportsOffersDirectPay.mockReturnValue(directPay);
+                    const { navigation, TransactionsStore, InvoicesStore } =
+                        await renderOffer({ satAmount });
+
+                    expect(button('general.proceed').props.disabled).toBe(true);
+                    expect(amountInput().props.error).toBe(true);
+                    expect(
+                        screen.getByText('stores.TransactionsStore.wholeSats')
+                    ).toBeOnTheScreen();
+
+                    // button is mocked as a plain host, so pressing it exercises
+                    // payBolt12's own guard too
+                    await proceed();
+
+                    expect(errorShown()).toBe(
+                        'stores.TransactionsStore.wholeSats'
+                    );
+                    expect(
+                        screen.queryAllByText(
+                            'stores.TransactionsStore.wholeSats'
+                        )
+                    ).toHaveLength(0);
+                    expect(decodeOffer).not.toHaveBeenCalled();
+                    expect(fetchInvoiceFromOffer).not.toHaveBeenCalled();
+                    expect(InvoicesStore.getPayReq).not.toHaveBeenCalled();
+                    expect(
+                        TransactionsStore.sendPayment
+                    ).not.toHaveBeenCalled();
+                    expect(navigation.navigate).not.toHaveBeenCalled();
+                }
+            );
         }
     );
+
+    it('re-enables Proceed and clears the hint when a fractional BOLT 12 amount is changed to whole sats', async () => {
+        supportsOffersDirectPay.mockReturnValue(true);
+        decodeOffer.mockResolvedValue(decodedOffer);
+        const { navigation } = await renderOffer({ satAmount: '1000.5' });
+
+        expect(button('general.proceed').props.disabled).toBe(true);
+        expect(
+            screen.getByText('stores.TransactionsStore.wholeSats')
+        ).toBeOnTheScreen();
+
+        await enterAmount('2500', 2500);
+        expect(button('general.proceed').props.disabled).toBe(false);
+        expect(amountInput().props.error).toBe(false);
+        expect(
+            screen.queryByText('stores.TransactionsStore.wholeSats')
+        ).not.toBeOnTheScreen();
+
+        await proceed();
+        expect(decodeOffer).toHaveBeenCalledWith({ offer });
+        expect(navigation.navigate).toHaveBeenCalledWith(
+            'Bolt12OfferReview',
+            expect.objectContaining({ offer, satAmount: '2500' })
+        );
+    });
 
     it('rejects an amount never entered, before decoding', async () => {
         supportsOffersDirectPay.mockReturnValue(true);
@@ -1174,6 +1235,68 @@ describe('Send keysend slide to pay', () => {
         await enterAmount('5000', 5000);
 
         expect(swipeButton().props.disabled).toBe(true);
+    });
+
+    it.each([
+        ['100.5', 100.5],
+        ['0.5', 0.5],
+        ['0.001', 0.001]
+    ])(
+        'disables Send with a hint and refuses to dispatch for fractional keysend amount %s',
+        async (rawAmount, satAmount) => {
+            const { TransactionsStore, navigation } = await renderKeysend();
+            await enterAmount(rawAmount, satAmount);
+
+            expect(button('general.send').props.disabled).toBe(true);
+            expect(amountInput().props.error).toBe(true);
+            expect(
+                screen.getByText('stores.TransactionsStore.wholeSats')
+            ).toBeOnTheScreen();
+
+            // plain-host Button fires onPress even when disabled, exercising
+            // sendKeySendPayment's own guard
+            await fireEvent.press(button('general.send'));
+
+            expect(TransactionsStore.sendPayment).not.toHaveBeenCalled();
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
+
+    it('disables the swipe button with a hint for a fractional keysend amount above threshold', async () => {
+        const { TransactionsStore, navigation } = await renderKeysend();
+        await enterAmount('1000.5', 1000.5);
+
+        expect(swipeButton().props.disabled).toBe(true);
+        expect(amountInput().props.error).toBe(true);
+        expect(
+            screen.getByText('stores.TransactionsStore.wholeSats')
+        ).toBeOnTheScreen();
+
+        await act(async () => swipeButton().props.onSwipeSuccess());
+
+        expect(TransactionsStore.sendPayment).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it('re-enables keysend and clears the hint when changed from fractional to whole sats', async () => {
+        const { TransactionsStore } = await renderKeysend();
+        await enterAmount('100.5', 100.5);
+        expect(button('general.send').props.disabled).toBe(true);
+        expect(
+            screen.getByText('stores.TransactionsStore.wholeSats')
+        ).toBeOnTheScreen();
+
+        await enterAmount('100', 100);
+        expect(button('general.send').props.disabled).toBe(false);
+        expect(amountInput().props.error).toBe(false);
+        expect(
+            screen.queryByText('stores.TransactionsStore.wholeSats')
+        ).not.toBeOnTheScreen();
+
+        await fireEvent.press(button('general.send'));
+        expect(TransactionsStore.sendPayment).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: '100', pubkey: PUBKEY })
+        );
     });
 });
 

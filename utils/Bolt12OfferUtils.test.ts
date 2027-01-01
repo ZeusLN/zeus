@@ -20,6 +20,7 @@ describe('getOfferPayBlockers', () => {
             expectsQuantity: false,
             isUnderpaying: false,
             isMissingAmount: false,
+            isFractionalAmount: false,
             offerAmountSats: undefined,
             cannotPay: false
         });
@@ -149,7 +150,53 @@ describe('getOfferPayBlockers', () => {
     ] as const)('blocks an amountless offer with %s', (_label, satAmount) => {
         const result = getOfferPayBlockers(offer(), satAmount, NOW);
         expect(result.isMissingAmount).toBe(true);
+        expect(result.isFractionalAmount).toBe(false);
         expect(result.isUnderpaying).toBe(false);
+        expect(result.cannotPay).toBe(true);
+    });
+
+    it.each([
+        ['a half-sat string', '1000.5'],
+        ['a fractional number', 1000.5],
+        ['a sub-sat string', '0.5'],
+        ['one millisat string', '0.001'],
+        ['an unsafe integer', '9007199254740992']
+    ] as const)(
+        'blocks an amountless offer with %s as fractional',
+        (_label, satAmount) => {
+            const result = getOfferPayBlockers(offer(), satAmount, NOW);
+            expect(result.isFractionalAmount).toBe(true);
+            expect(result.isMissingAmount).toBe(false);
+            expect(result.isUnderpaying).toBe(false);
+            expect(result.cannotPay).toBe(true);
+        }
+    );
+
+    it('allows trailing zero decimals that equal a whole sat amount', () => {
+        const result = getOfferPayBlockers(offer(), '1000.000', NOW);
+        expect(result.isFractionalAmount).toBe(false);
+        expect(result.cannotPay).toBe(false);
+    });
+
+    it('blocks a fractional amount on a fixed-amount offer even when at or above the offer amount', () => {
+        const result = getOfferPayBlockers(
+            offer({ amountType: 'bitcoin', amountMsats: 3_000_000 }),
+            '3000.5',
+            NOW
+        );
+        expect(result.isUnderpaying).toBe(false);
+        expect(result.isFractionalAmount).toBe(true);
+        expect(result.cannotPay).toBe(true);
+    });
+
+    it('reports both underpaying and fractional when below a fixed offer with a decimal amount', () => {
+        const result = getOfferPayBlockers(
+            offer({ amountType: 'bitcoin', amountMsats: 3_000_000 }),
+            '2999.5',
+            NOW
+        );
+        expect(result.isUnderpaying).toBe(true);
+        expect(result.isFractionalAmount).toBe(true);
         expect(result.cannotPay).toBe(true);
     });
 

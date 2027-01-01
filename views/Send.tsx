@@ -563,10 +563,22 @@ export default class Send extends React.Component<SendProps, SendState> {
             });
             return;
         }
-        if (!satAmount || satAmount === '0') {
+        const numericSatAmount = Number(satAmount);
+        if (
+            !satAmount ||
+            satAmount === '0' ||
+            !(Number.isFinite(numericSatAmount) && numericSatAmount > 0)
+        ) {
             this.setState({
                 loading: false,
                 error_msg: localeString('views.Send.payBolt12.specifyAmount')
+            });
+            return;
+        }
+        if (!isWholeSatAmount(satAmount)) {
+            this.setState({
+                loading: false,
+                error_msg: localeString('stores.TransactionsStore.wholeSats')
             });
             return;
         }
@@ -673,6 +685,16 @@ export default class Send extends React.Component<SendProps, SendState> {
         // Guard against double-submission: bail if a payment is already in
         // flight so a rapid double-tap can't dispatch a second keysend.
         if (TransactionsStore.paymentInFlight) return;
+
+        // TransactionsStore rejects non-whole sat amounts after navigating to
+        // SendingLightning, so refuse missing or fractional amounts here too.
+        const numericSatAmount = Number(satAmount);
+        if (
+            !(Number.isFinite(numericSatAmount) && numericSatAmount > 0) ||
+            !isWholeSatAmount(satAmount)
+        ) {
+            return;
+        }
 
         // An empty fee limit is sent as the default routing fee, as
         // PaymentRequest does: sent as no limit, the LND backends would
@@ -888,14 +910,20 @@ export default class Send extends React.Component<SendProps, SendState> {
         const favoriteContacts = contacts.filter(
             (contact: Contact) => contact.isFavourite
         );
+        const numericSatAmount = Number(satAmount);
+        const hasPositiveSatAmount =
+            Number.isFinite(numericSatAmount) && numericSatAmount > 0;
+        const isFractionalLightningAmount =
+            hasPositiveSatAmount && !isWholeSatAmount(satAmount);
         const isSendDisabled: boolean =
             TransactionsStore.paymentInFlight ||
             lightningBalance === 0 ||
             !satAmount ||
             satAmount === '0' ||
-            Number(satAmount) <= 0 ||
+            !hasPositiveSatAmount ||
             !amount ||
-            amount === '0';
+            amount === '0' ||
+            isFractionalLightningAmount;
 
         const supportsOnchainSendFeeRate =
             BackendUtils.supportsOnchainSendFeeRate();
@@ -1517,6 +1545,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                 <AmountInput
                                     amount={amount}
                                     title={localeString('general.amount')}
+                                    error={isFractionalLightningAmount}
                                     onAmountChange={(
                                         amount: string,
                                         satAmount: string | number
@@ -1596,6 +1625,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                 <AmountInput
                                     amount={amount}
                                     title={localeString('general.amount')}
+                                    error={isFractionalLightningAmount}
                                     onAmountChange={(
                                         amount: string,
                                         satAmount: string | number
@@ -1769,6 +1799,19 @@ export default class Send extends React.Component<SendProps, SendState> {
                                     <PaymentInFlightNotice
                                         TransactionsStore={TransactionsStore}
                                     />
+                                    {isFractionalLightningAmount && (
+                                        <Text
+                                            style={{
+                                                ...styles.text,
+                                                color: themeColor('error'),
+                                                marginBottom: 10
+                                            }}
+                                        >
+                                            {localeString(
+                                                'stores.TransactionsStore.wholeSats'
+                                            )}
+                                        </Text>
+                                    )}
                                     {Number(satAmount) >=
                                     slideToPayThreshold ? (
                                         <SwipeButton
@@ -1860,6 +1903,24 @@ export default class Send extends React.Component<SendProps, SendState> {
                             <PaymentInFlightNotice
                                 TransactionsStore={TransactionsStore}
                             />
+                            {isFractionalLightningAmount &&
+                                NodeInfoStore.supportsOffers &&
+                                error_msg !==
+                                    localeString(
+                                        'stores.TransactionsStore.wholeSats'
+                                    ) && (
+                                    <Text
+                                        style={{
+                                            ...styles.text,
+                                            color: themeColor('error'),
+                                            marginBottom: 10
+                                        }}
+                                    >
+                                        {localeString(
+                                            'stores.TransactionsStore.wholeSats'
+                                        )}
+                                    </Text>
+                                )}
                             <Button
                                 title={localeString('general.proceed')}
                                 onPress={async () => await this.payBolt12()}
@@ -1870,7 +1931,8 @@ export default class Send extends React.Component<SendProps, SendState> {
                                 disabled={
                                     !NodeInfoStore.supportsOffers ||
                                     loading ||
-                                    TransactionsStore.paymentInFlight
+                                    TransactionsStore.paymentInFlight ||
+                                    isFractionalLightningAmount
                                 }
                             />
                         </View>

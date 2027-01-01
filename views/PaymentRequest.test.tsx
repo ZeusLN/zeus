@@ -81,6 +81,7 @@ import PaymentRequest, { PaymentRequestView } from './PaymentRequest';
 const PAY = 'views.PaymentRequest.payInvoice';
 const GETTING_READY = 'views.PaymentRequest.lndGettingReady';
 const ENTER_AMOUNT = 'views.PaymentRequest.enterAmount';
+const WHOLE_SATS = 'stores.TransactionsStore.wholeSats';
 const NO_PAY_REQ = 'views.PaymentRequest.noPayReq';
 
 const PAYMENT_REQUEST = 'lnbc10u1example';
@@ -892,6 +893,97 @@ describe('PaymentRequest no-amount invoice', () => {
         expect(view.sendPayment).toHaveBeenCalledWith(
             expect.objectContaining({ amount: '500' })
         );
+    });
+
+    it.each([
+        ['1000.5', 1000.5],
+        ['0.5', 0.5],
+        ['0.001', 0.001]
+    ])(
+        'disables Pay with a hint and refuses to dispatch for fractional sat amount %s',
+        async (customAmount, satAmount) => {
+            const ref = React.createRef<any>();
+            const sendPayment = jest.fn();
+            const { navigation } = await renderView({
+                implementation: 'lnd',
+                payReqOverrides: { getRequestAmount: 0 },
+                TransactionsStore: { paymentInFlight: false, sendPayment },
+                ref
+            });
+
+            const amountInput = screen.getByTestId('AmountInput');
+            await act(async () =>
+                amountInput.props.onAmountChange(customAmount, satAmount)
+            );
+
+            expect(payButton()).toBeDisabled();
+            expect(screen.getByText(WHOLE_SATS)).toBeOnTheScreen();
+            expect(screen.queryByText(ENTER_AMOUNT)).not.toBeOnTheScreen();
+            expect(screen.getByTestId('AmountInput').props.error).toBe(true);
+
+            // call the handler directly too, as a disabled button won't fire onPress
+            await act(async () => ref.current.triggerPayment());
+            expect(sendPayment).not.toHaveBeenCalled();
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
+
+    it('re-enables Pay and clears the hint when a fractional amount is changed to whole sats', async () => {
+        const sendPayment = jest.fn();
+        await renderView({
+            implementation: 'lnd',
+            payReqOverrides: { getRequestAmount: 0 },
+            TransactionsStore: { paymentInFlight: false, sendPayment }
+        });
+
+        const amountInput = screen.getByTestId('AmountInput');
+        await act(async () =>
+            amountInput.props.onAmountChange('1000.5', 1000.5)
+        );
+        expect(payButton()).toBeDisabled();
+        expect(screen.getByText(WHOLE_SATS)).toBeOnTheScreen();
+
+        await act(async () => amountInput.props.onAmountChange('1000', 1000));
+        expect(payButton()).toBeEnabled();
+        expect(screen.queryByText(WHOLE_SATS)).not.toBeOnTheScreen();
+        expect(screen.getByTestId('AmountInput').props.error).toBe(false);
+
+        await fireEvent.press(payButton());
+        expect(sendPayment).toHaveBeenCalledTimes(1);
+        expect(sendPayment).toHaveBeenCalledWith(
+            expect.objectContaining({ amount: '1000' })
+        );
+    });
+
+    it('accepts trailing zero decimals that equal a whole sat amount', async () => {
+        await renderView({
+            implementation: 'lnd',
+            payReqOverrides: { getRequestAmount: 0 }
+        });
+
+        const amountInput = screen.getByTestId('AmountInput');
+        await act(async () =>
+            amountInput.props.onAmountChange('1000.000', '1000.000')
+        );
+
+        expect(payButton()).toBeEnabled();
+        expect(screen.queryByText(WHOLE_SATS)).not.toBeOnTheScreen();
+    });
+
+    it('treats a non-finite custom amount as missing rather than fractional', async () => {
+        await renderView({
+            implementation: 'lnd',
+            payReqOverrides: { getRequestAmount: 0 }
+        });
+
+        const amountInput = screen.getByTestId('AmountInput');
+        await act(async () =>
+            amountInput.props.onAmountChange('Infinity', 'Infinity')
+        );
+
+        expect(payButton()).toBeDisabled();
+        expect(screen.getByText(ENTER_AMOUNT)).toBeOnTheScreen();
+        expect(screen.queryByText(WHOLE_SATS)).not.toBeOnTheScreen();
     });
 });
 

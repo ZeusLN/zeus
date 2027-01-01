@@ -46,6 +46,7 @@ import NodeInfoStore from '../stores/NodeInfoStore';
 import SettingsStore from '../stores/SettingsStore';
 import SwapStore from '../stores/SwapStore';
 
+import { isWholeSatAmount } from '../utils/AmountUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
 import FeeUtils from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -362,7 +363,23 @@ export class PaymentRequestView extends React.Component<
     // true when the invoice carries no amount and none has been entered
     isMissingAmount = () => {
         const requestAmount = this.state.pay_req?.getRequestAmount;
-        return !requestAmount && !(Number(this.state.satAmount) > 0);
+        const satAmount = Number(this.state.satAmount);
+        return !requestAmount && !(Number.isFinite(satAmount) && satAmount > 0);
+    };
+
+    // true when the invoice carries no amount and the entered sat amount
+    // is not a whole number of sats (TransactionsStore refuses fractional
+    // amounts after leaving this screen)
+    isFractionalAmount = () => {
+        const requestAmount = this.state.pay_req?.getRequestAmount;
+        const { satAmount } = this.state;
+        const numericAmount = Number(satAmount);
+        return (
+            !requestAmount &&
+            Number.isFinite(numericAmount) &&
+            numericAmount > 0 &&
+            !isWholeSatAmount(satAmount)
+        );
     };
 
     triggerPayment = () => {
@@ -383,9 +400,10 @@ export class PaymentRequestView extends React.Component<
         const { pay_req } = this.state;
         if (!paymentRequest || !pay_req) return;
 
-        // a no-amount invoice can't be paid without an amount: the node
-        // would only reject it after the send guard was taken
-        if (this.isMissingAmount()) return;
+        // a no-amount invoice can't be paid without a whole-sat amount:
+        // TransactionsStore would only reject it after the send guard was
+        // taken and the screen navigated away
+        if (this.isMissingAmount() || this.isFractionalAmount()) return;
 
         const {
             enableMultiPathPayment,
@@ -584,6 +602,7 @@ export class PaymentRequestView extends React.Component<
 
         const noBalance = this.props.BalanceStore.lightningBalance === 0;
         const missingAmount = this.isMissingAmount();
+        const fractionalAmount = this.isFractionalAmount();
 
         const QRButton = () => (
             <TouchableOpacity
@@ -740,6 +759,7 @@ export class PaymentRequestView extends React.Component<
                                             title={localeString(
                                                 'views.PaymentRequest.customAmt'
                                             )}
+                                            error={fractionalAmount}
                                             onAmountChange={(
                                                 amount: string,
                                                 satAmount: string | number
@@ -1433,7 +1453,9 @@ export class PaymentRequestView extends React.Component<
                                     disabled={
                                         !lightningReadyToSend ||
                                         TransactionsStore.paymentInFlight ||
-                                        noBalance
+                                        noBalance ||
+                                        missingAmount ||
+                                        fractionalAmount
                                     }
                                     instructionText={localeString(
                                         'views.PaymentRequest.slideToPay'
@@ -1464,6 +1486,20 @@ export class PaymentRequestView extends React.Component<
                                             )}
                                         </Text>
                                     )}
+                                    {fractionalAmount && (
+                                        <Text
+                                            style={{
+                                                ...styles.label,
+                                                color: themeColor('error'),
+                                                alignSelf: 'center',
+                                                marginBottom: 10
+                                            }}
+                                        >
+                                            {localeString(
+                                                'stores.TransactionsStore.wholeSats'
+                                            )}
+                                        </Text>
+                                    )}
                                     <Button
                                         title={localeString(
                                             'views.PaymentRequest.payInvoice'
@@ -1477,7 +1513,8 @@ export class PaymentRequestView extends React.Component<
                                             !lightningReadyToSend ||
                                             TransactionsStore.paymentInFlight ||
                                             noBalance ||
-                                            missingAmount
+                                            missingAmount ||
+                                            fractionalAmount
                                         }
                                     />
                                 </View>
