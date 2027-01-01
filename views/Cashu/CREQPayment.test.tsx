@@ -27,6 +27,7 @@ jest.mock('../../components/SuccessErrorMessage', () => {
     const { Text } = require('react-native');
     return {
         ErrorMessage: ({ message }: any) => <Text>{message}</Text>,
+        WarningMessage: ({ message }: any) => <Text>{message}</Text>,
         SuccessMessage: ({ message }: any) => <Text>{message}</Text>
     };
 });
@@ -44,15 +45,26 @@ const creqParams = {
     mints: ['https://mint.example.com']
 };
 
-const CashuStore = {
+const makeCashuStore = (overrides: any = {}) => ({
     mintUrls: ['https://mint.example.com'],
     mintBalances: { 'https://mint.example.com': 1000 },
     selectedMintUrl: 'https://mint.example.com',
-    sendTokenForRequest: jest.fn()
-};
+    isOffline: false,
+    previewSendForRequest: jest.fn(async (_mint: string, amount: number) => ({
+        total: amount,
+        overpay: 0
+    })),
+    sendTokenForRequest: jest.fn(),
+    ...overrides
+});
+let CashuStore = makeCashuStore();
 const ModalStore = {};
 
-const renderView = (params: any = creqParams, invoice?: string) =>
+const renderView = (
+    params: any = creqParams,
+    invoice?: string,
+    store: any = CashuStore
+) =>
     render(
         <CREQPayment
             {...({
@@ -64,7 +76,7 @@ const renderView = (params: any = creqParams, invoice?: string) =>
                         invoice
                     }
                 },
-                CashuStore,
+                CashuStore: store,
                 ModalStore
             } as any)}
         />
@@ -75,6 +87,7 @@ const payButton = () =>
 
 describe('CREQPayment', () => {
     beforeEach(() => {
+        CashuStore = makeCashuStore();
         (payViaNfcTap as jest.Mock).mockReset();
     });
 
@@ -88,7 +101,8 @@ describe('CREQPayment', () => {
         await fireEvent.press(payButton());
 
         expect(payViaNfcTap).toHaveBeenCalledWith(ModalStore, CashuStore, {
-            expected: creqParams
+            expected: creqParams,
+            maxAmount: 21
         });
         // no token is created before the tap
         expect(CashuStore.sendTokenForRequest).not.toHaveBeenCalled();
@@ -107,7 +121,8 @@ describe('CREQPayment', () => {
 
         expect(payViaNfcTap).toHaveBeenCalledWith(ModalStore, CashuStore, {
             expected: creqParams,
-            expectedInvoice: 'lnbc210n1xyz'
+            expectedInvoice: 'lnbc210n1xyz',
+            maxAmount: 21
         });
     });
 
@@ -139,6 +154,55 @@ describe('CREQPayment', () => {
     it('disables paying without a mint that can cover the request', async () => {
         await renderView({ ...creqParams, amount: 5000 });
 
+        expect(payButton()).toBeDisabled();
+    });
+
+    it('shows the real offline total and overpay warning and binds maxAmount', async () => {
+        const offlineStore = makeCashuStore({
+            isOffline: true,
+            mintBalances: { 'https://mint.example.com': 100000 },
+            previewSendForRequest: jest.fn(async () => ({
+                total: 32768,
+                overpay: 12768
+            }))
+        });
+        const request = { ...creqParams, amount: 20000 };
+        (payViaNfcTap as jest.Mock).mockResolvedValue({
+            status: 'paid',
+            amount: 32768
+        });
+
+        await renderView(request, undefined, offlineStore);
+
+        expect(
+            screen.getByText('views.Cashu.CREQPayment.offlineOverpayWarning')
+        ).toBeOnTheScreen();
+        expect(
+            screen.container.queryAll((n) => n.type === 'Amount')[0].props.sats
+        ).toBe(32768);
+
+        await fireEvent.press(payButton());
+
+        expect(payViaNfcTap).toHaveBeenCalledWith(ModalStore, offlineStore, {
+            expected: request,
+            maxAmount: 32768
+        });
+        expect(
+            screen.container.queryAll((n) => n.type === 'Amount')[0].props.sats
+        ).toBe(32768);
+    });
+
+    it('disables paying when offline proof preview fails', async () => {
+        const offlineStore = makeCashuStore({
+            isOffline: true,
+            previewSendForRequest: jest.fn(async () => {
+                throw new Error('Insufficient proofs');
+            })
+        });
+
+        await renderView(creqParams, undefined, offlineStore);
+
+        expect(screen.getByText('Insufficient proofs')).toBeOnTheScreen();
         expect(payButton()).toBeDisabled();
     });
 });

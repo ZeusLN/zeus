@@ -505,6 +505,12 @@ export interface NfcTapOptions {
     expectedInvoice?: string;
     /** Sats above which a request comes back as 'confirm' unpaid */
     limit?: number;
+    /**
+     * Maximum actual token value (in sats) the user confirmed for an expected
+     * request. Defaults to expected.amount so an unexpected offline overpay
+     * cannot slip past confirmation.
+     */
+    maxAmount?: number;
 }
 
 /**
@@ -521,7 +527,7 @@ export interface NfcTapOptions {
 export async function payViaNfcTap(
     modalStore: ModalStore,
     cashuStore: CashuStore,
-    { expected, expectedInvoice, limit }: NfcTapOptions = {}
+    { expected, expectedInvoice, limit, maxAmount }: NfcTapOptions = {}
 ): Promise<NfcTapResult> {
     if (!(await checkNfcEnabled(modalStore)))
         return {
@@ -640,7 +646,22 @@ export async function payViaNfcTap(
             return cannotPay('views.Cashu.CREQPayment.noCompatibleMint');
 
         const amount = creqParams.amount!;
-        if (!expected && limit != null && amount > limit) {
+        let actualTotal = amount;
+        let overpay = 0;
+        if (cashuStore.isOffline && cashuStore.previewSendForRequest) {
+            try {
+                ({ total: actualTotal, overpay } =
+                    await cashuStore.previewSendForRequest(mintUrl, amount));
+            } catch (e) {
+                console.warn('payViaNfcTap: offline proof preview failed', e);
+                return cannotPay('views.Cashu.CREQPayment.noCompatibleMint');
+            }
+        }
+
+        if (
+            !expected &&
+            (overpay > 0 || (limit != null && actualTotal > limit))
+        ) {
             return {
                 status: 'confirm',
                 creqParams,
@@ -649,13 +670,27 @@ export async function payViaNfcTap(
             };
         }
 
+        const maxTotal = expected ? maxAmount ?? amount : amount;
+        if (actualTotal > maxTotal) {
+            return {
+                status: 'failed',
+                error: localeString('cashu.offlineSend.overpayLimitExceeded')
+            };
+        }
+
         let token: string;
+        let paidAmount = amount;
         try {
-            ({ token } = await cashuStore.sendTokenForRequest(
+            const sent = await cashuStore.sendTokenForRequest(
                 mintUrl,
                 amount,
-                creqParams.description
-            ));
+                creqParams.description,
+                maxTotal
+            );
+            token = sent.token;
+            if (typeof sent.decoded?.value === 'number') {
+                paidAmount = sent.decoded.value;
+            }
         } catch (e: any) {
             console.warn('payViaNfcTap: token creation failed', e);
             return {
@@ -678,7 +713,7 @@ export async function payViaNfcTap(
             };
         }
 
-        return { status: 'paid', amount };
+        return { status: 'paid', amount: paidAmount };
     } catch (e: any) {
         if (cancelled || !connected) {
             // user cancel, session timeout or a session that never started
