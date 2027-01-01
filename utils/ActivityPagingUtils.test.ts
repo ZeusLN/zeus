@@ -649,7 +649,7 @@ describe('ActivityPager', () => {
         it('loadNextPage stops when a source ignores the offset', async () => {
             const src = replaySource();
             const pager = new ActivityPager({
-                sources: [{ name: 'nwc', fetchPage: src.fetchPage }],
+                sources: [{ name: 'transactions', fetchPage: src.fetchPage }],
                 pageSize: 10
             });
             const out = await pager.loadNextPage();
@@ -661,7 +661,7 @@ describe('ActivityPager', () => {
         it('drainAll terminates cleanly', async () => {
             const src = replaySource();
             const pager = new ActivityPager({
-                sources: [{ name: 'nwc', fetchPage: src.fetchPage }],
+                sources: [{ name: 'transactions', fetchPage: src.fetchPage }],
                 pageSize: 2
             });
             const out = await pager.drainAll();
@@ -681,7 +681,7 @@ describe('ActivityPager', () => {
                 return { items, nextCursor: i, hasMore: i < pages.length };
             });
             const pager = new ActivityPager({
-                sources: [{ name: 'x', fetchPage }],
+                sources: [{ name: 'payments', fetchPage }],
                 pageSize: 10
             });
             const out = await pager.drainAll();
