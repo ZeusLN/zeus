@@ -22,6 +22,7 @@ import {
     getBalance,
     getOffchainBalance,
     getUTXOs,
+    knownWalletTxids,
     listClosedChannels,
     listPeerChannels,
     listPeers
@@ -29,13 +30,17 @@ import {
 
 const listfunds = (outputs: Array<any>) => ({ outputs, channels: [] });
 
-const respond = (funds: any, info?: any) =>
+const respond = (funds: any, info?: any, txs?: any) =>
     mockPostRequest.mockImplementation((route: string) => {
         if (route === '/v1/listfunds') return Promise.resolve(funds);
         if (route === '/v1/getinfo')
             return info
                 ? Promise.resolve(info)
                 : Promise.reject(new Error('getinfo failed'));
+        if (route === '/v1/listtransactions')
+            return txs
+                ? Promise.resolve(txs)
+                : Promise.reject(new Error('listtransactions failed'));
         return Promise.reject(new Error(`unexpected route ${route}`));
     });
 
@@ -100,6 +105,51 @@ describe('CoreLightningRequestHandler.getBalance', () => {
             confirmed_balance: 120_000,
             unconfirmed_balance: 50_000
         });
+    });
+
+    it('leaves out coins a buggy CLN migration resurrected', () => {
+        // a CLN v26.12 migration brings ancient spent coins back as
+        // unconfirmed with no blockheight (#6259); listtransactions never
+        // mentions them, so they must not count toward the balance
+        const result = getBalance(
+            listfunds([
+                { txid: 'live', amount_msat: 100_000_000, status: 'confirmed' },
+                {
+                    txid: 'pending',
+                    amount_msat: 50_000_000,
+                    status: 'unconfirmed'
+                },
+                {
+                    txid: 'zombie',
+                    amount_msat: 999_000_000,
+                    status: 'unconfirmed'
+                }
+            ]),
+            knownWalletTxids({
+                transactions: [{ hash: 'live' }, { hash: 'pending' }]
+            })
+        );
+
+        expect(result).toEqual({
+            total_balance: 150_000,
+            confirmed_balance: 100_000,
+            unconfirmed_balance: 50_000
+        });
+    });
+
+    it('keeps every output when no txid list is supplied', () => {
+        // listtransactions may be unavailable; fall back rather than hide funds
+        const result = getBalance(
+            listfunds([
+                {
+                    txid: 'pending',
+                    amount_msat: 50_000_000,
+                    status: 'unconfirmed'
+                }
+            ])
+        );
+
+        expect(result.unconfirmed_balance).toBe(50_000);
     });
 });
 
@@ -259,6 +309,68 @@ describe('CoreLightningRequestHandler.getUTXOs', () => {
         );
 
         await expect(getUTXOs()).rejects.toThrow('listfunds failed');
+    });
+
+    it('leaves out coins a buggy CLN migration resurrected', async () => {
+        // unconfirmed with no blockheight and no listtransactions row: an
+        // ancient spent coin CLN v26.12 brought back (#6259). Coin control
+        // must not offer it; spending it builds an invalid transaction
+        respond(
+            listfunds([
+                { txid: 'live', blockheight: 108 },
+                { txid: 'pending', status: 'unconfirmed' },
+                { txid: 'zombie', status: 'unconfirmed' }
+            ]),
+            { blockheight: 200 },
+            { transactions: [{ hash: 'live' }, { hash: 'pending' }] }
+        );
+
+        const { outputs } = await getUTXOs();
+
+        expect(outputs.map((output: any) => output.txid)).toEqual([
+            'live',
+            'pending'
+        ]);
+    });
+
+    it('keeps every output when listtransactions is unavailable', async () => {
+        // no txs passed, so listtransactions rejects; fall back to keeping the
+        // output rather than risk hiding real funds
+        respond(listfunds([{ txid: 'a', status: 'unconfirmed' }]), {
+            blockheight: 200
+        });
+
+        const { outputs } = await getUTXOs();
+
+        expect(outputs.map((output: any) => output.txid)).toEqual(['a']);
+    });
+
+    it('reads listtransactions only after listfunds resolves', async () => {
+        // a deposit that arrives between the two snapshots would be missing
+        // from listtransactions and wrongly dropped, so the request must not
+        // be issued until listfunds has returned (#6259)
+        let resolveFunds: (value: any) => void = () => {};
+        const fundsPromise = new Promise((resolve) => {
+            resolveFunds = resolve;
+        });
+        const calls: string[] = [];
+        mockPostRequest.mockImplementation((route: string) => {
+            calls.push(route);
+            if (route === '/v1/listfunds') return fundsPromise;
+            if (route === '/v1/getinfo')
+                return Promise.resolve({ blockheight: 200 });
+            if (route === '/v1/listtransactions')
+                return Promise.resolve({ transactions: [] });
+            return Promise.reject(new Error(`unexpected route ${route}`));
+        });
+
+        const pending = getUTXOs();
+        await Promise.resolve();
+        expect(calls).not.toContain('/v1/listtransactions');
+
+        resolveFunds(listfunds([{ txid: 'a', status: 'unconfirmed' }]));
+        await pending;
+        expect(calls).toContain('/v1/listtransactions');
     });
 });
 

@@ -101,8 +101,35 @@ export interface IClnPeer {
 
 const api = new CLNRest();
 
-// Returns onchain balance of core-lightning node
-export const getBalance = (data: any) => {
+// CLN v26.12 / v26.12.1 shipped a wallet migration that resurrects coins spent
+// before February 2018: those predate the columns CLN uses to record a spend,
+// so listfunds hands them back as status "unconfirmed" with no blockheight and
+// reserved: false, which is indistinguishable from a genuine mempool deposit.
+// Counting them inflates the on-chain balance (#6259) and, worse, spending one
+// builds an invalid transaction. Upstream repairs the database
+// (ElementsProject/lightning#9874); until a node has, tell the two apart the
+// way that fix does: a real unconfirmed deposit has a row in the transactions
+// table, while these ancient coins predate it. So a listfunds output with no
+// blockheight that listtransactions never mentions is a resurrected spent coin.
+export const knownWalletTxids = (listTransactions: any): Set<string> =>
+    new Set(
+        (listTransactions?.transactions || [])
+            .map((tx: any) => tx.hash)
+            .filter((hash: any): hash is string => !!hash)
+    );
+
+const isResurrectedSpentOutput = (
+    output: any,
+    knownTxids: Set<string>
+): boolean =>
+    !output.blockheight &&
+    output.status !== 'confirmed' &&
+    !knownTxids.has(output.txid);
+
+// Returns onchain balance of core-lightning node. Pass the txids listed by
+// listtransactions to drop coins a buggy CLN migration resurrected; leave it
+// off to skip that check, for example when listtransactions is unavailable.
+export const getBalance = (data: any, knownTxids?: Set<string>) => {
     const opArray = data.outputs;
     let confBalance = 0;
     let unconfBalance = 0;
@@ -114,6 +141,8 @@ export const getBalance = (data: any) => {
         // that transaction confirms. Counting a spent output would add it
         // next to its change output
         if (opArray[i].reserved) continue;
+        if (knownTxids && isResurrectedSpentOutput(opArray[i], knownTxids))
+            continue;
         if (opArray[i].status === 'confirmed')
             confBalance = confBalance + opArray[i].amount_msat / 1000;
         else if (opArray[i].status === 'unconfirmed')
@@ -623,11 +652,10 @@ export const getChainTransactions = async () => {
 // and report 0; if the tip is unknown the count is left off entirely rather
 // than claiming the output is unconfirmed.
 export const getUTXOs = async () => {
-    const results = await Promise.allSettled([
+    const [listfundsResult, getinfoResult]: any = await Promise.allSettled([
         api.postRequest('/v1/listfunds'),
         api.postRequest('/v1/getinfo')
     ]);
-    const [listfundsResult, getinfoResult]: any = results;
 
     if (listfundsResult.status !== 'fulfilled') {
         throw listfundsResult.reason;
@@ -639,6 +667,20 @@ export const getUTXOs = async () => {
             ? getinfoResult.value.blockheight
             : undefined;
 
+    // listtransactions has to be read after listfunds returns, not alongside
+    // it: a deposit listfunds saw must then already be in listtransactions, so
+    // a genuine new coin is never mistaken for a resurrected one. Only drop
+    // resurrected spent coins when the call came back to check against; on a
+    // failed call keep every output rather than risk hiding real funds
+    let knownTxids: Set<string> | undefined;
+    try {
+        knownTxids = knownWalletTxids(
+            await api.postRequest('/v1/listtransactions')
+        );
+    } catch {
+        knownTxids = undefined;
+    }
+
     return {
         ...listfunds,
         // CLN marks an output reserved: true while a transaction or PSBT
@@ -647,6 +689,10 @@ export const getUTXOs = async () => {
         // withdraw fails when it is picked
         outputs: (listfunds.outputs || [])
             .filter((output: any) => !output.reserved)
+            .filter(
+                (output: any) =>
+                    !knownTxids || !isResurrectedSpentOutput(output, knownTxids)
+            )
             .map((output: any) => {
                 if (!tip) return output;
                 return {
