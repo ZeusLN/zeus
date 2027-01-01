@@ -4,17 +4,16 @@ import { Header } from '@rneui/themed';
 import { observer } from 'mobx-react';
 import { URDecoder } from '@ngraveio/bc-ur';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Bytes, CryptoPSBT } from '@keystonehq/bc-ur-registry';
 
 import LoadingIndicator from '../components/LoadingIndicator';
 import QRCodeScanner from '../components/QRCodeScanner';
 
 import handleAnything from '../utils/handleAnything';
 import showHandleAnythingError from '../utils/showHandleAnythingError';
-import Base64Utils from '../utils/Base64Utils';
 import { joinQRs } from '../utils/BbqrUtils';
 import { cryptoAccountToWalletExport } from '../utils/CryptoAccountUtils';
 import { localeString } from '../utils/LocaleUtils';
+import { readBBQr, readUR, ScannedQR } from '../utils/ScannedQRUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 interface HandleAnythingQRProps {
@@ -57,7 +56,7 @@ export default class HandleAnythingQRScanner extends React.Component<
     handleAnythingScanned = async (data: string) => {
         const { navigation } = this.props;
 
-        let handleData;
+        let read = (): ScannedQR => ({ text: data });
 
         // BBQR
         if (data.toUpperCase().startsWith('B$')) {
@@ -72,7 +71,7 @@ export default class HandleAnythingQRScanner extends React.Component<
             try {
                 const joined = joinQRs(parts);
                 if (joined?.raw) {
-                    handleData = Base64Utils.bytesToBase64(joined.raw);
+                    read = () => readBBQr(joined);
                 } else {
                     return;
                 }
@@ -117,12 +116,10 @@ export default class HandleAnythingQRScanner extends React.Component<
                         // Get the UR representation of the message
                         const ur = this.decoder.resultUR();
 
-                        if (ur._type === 'crypto-account') {
+                        if (ur.type === 'crypto-account') {
                             try {
                                 const walletExport =
-                                    cryptoAccountToWalletExport(
-                                        ur._cborPayload
-                                    );
+                                    cryptoAccountToWalletExport(ur.cbor);
                                 if (!walletExport) {
                                     Alert.alert(
                                         localeString('general.error'),
@@ -132,7 +129,8 @@ export default class HandleAnythingQRScanner extends React.Component<
                                     );
                                     return;
                                 }
-                                handleData = JSON.stringify(walletExport);
+                                const text = JSON.stringify(walletExport);
+                                read = () => ({ text });
                             } catch (e) {
                                 console.log(
                                     'Error found while decoding BC-UR crypto-account',
@@ -140,44 +138,8 @@ export default class HandleAnythingQRScanner extends React.Component<
                                 );
                                 return; // Stop execution to prevent processing incomplete data
                             }
-                        } else if (ur._type === 'crypto-psbt') {
-                            try {
-                                const psbt = CryptoPSBT.fromCBOR(
-                                    ur._cborPayload
-                                );
-                                handleData = psbt.getPSBT().toString('base64');
-                            } catch (e) {
-                                console.log(
-                                    'Error found while decoding BC-UR crypto-psbt',
-                                    e
-                                );
-                                return; // Stop execution to prevent processing incomplete data
-                            }
-                        } else if (ur._type === 'bytes') {
-                            try {
-                                const data = Bytes.fromCBOR(ur._cborPayload);
-                                handleData = Buffer.from(
-                                    data.getData()
-                                ).toString();
-                            } catch (e) {
-                                console.log(
-                                    'Error found while decoding BC-UR bytes',
-                                    e
-                                );
-                                return; // Stop execution to prevent processing incomplete data
-                            }
                         } else {
-                            try {
-                                // Decode the CBOR message to a Buffer
-                                const decoded = ur.decodeCBOR();
-                                handleData = decoded.toString();
-                            } catch (e) {
-                                console.log(
-                                    'Error found while decoding BC-UR unknown type',
-                                    e
-                                );
-                                return; // Stop execution to prevent processing incomplete data
-                            }
+                            read = () => readUR(ur);
                         }
                     } else {
                         const error = this.decoder.resultError();
@@ -207,8 +169,6 @@ export default class HandleAnythingQRScanner extends React.Component<
             }
         }
 
-        if (!handleData) handleData = data;
-
         // Prevent duplicate processing if already handling a scan
         if (this.isProcessing) return;
         this.isProcessing = true;
@@ -217,7 +177,14 @@ export default class HandleAnythingQRScanner extends React.Component<
             loading: true
         });
 
-        handleAnything(handleData)
+        const open = async () => {
+            const scanned = read();
+            return 'route' in scanned
+                ? scanned.route
+                : handleAnything(scanned.text);
+        };
+
+        open()
             .then((response) => {
                 this.setState({
                     loading: false
