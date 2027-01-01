@@ -582,9 +582,10 @@ describe('Swaps reverse swap prefilled with an amount', () => {
                 />
             )
         );
-        await enterAddress('lnbc500u1validinvoice');
         await enter(sendInput(), '50000');
+        await enterAddress('lnbc500u1validinvoice');
 
+        expect(address()).toBe('lnbc500u1validinvoice');
         expect(initiate().props.disabled).toBe(true);
     });
 });
