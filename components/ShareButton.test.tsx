@@ -68,12 +68,11 @@ describe('ShareButton', () => {
 
         await fireEvent.press(screen.getByText('share'));
         expect(onPress).toHaveBeenCalledTimes(1);
-        expect(mockToggleShareModal).toHaveBeenCalledWith(
-            expect.objectContaining({
-                onShareQR: expect.any(Function),
-                onShareText: expect.any(Function)
-            })
-        );
+        expect(mockToggleShareModal).toHaveBeenCalledWith({
+            onShareQR: expect.any(Function),
+            onShareText: expect.any(Function),
+            onShareGiftLink: undefined
+        });
     });
 
     it('shares text directly when hideShareQR is true and there is no gift link', async () => {
@@ -117,9 +116,11 @@ describe('ShareButton', () => {
         expect(onPress).not.toHaveBeenCalled();
         expect(mockToggleShareModal).toHaveBeenCalledWith({
             onShareText: expect.any(Function),
-            onShareGiftLink
+            onShareGiftLink: expect.any(Function)
         });
         expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
+        mockToggleShareModal.mock.calls[0][0].onShareGiftLink();
+        expect(onShareGiftLink).toHaveBeenCalledTimes(1);
     });
 
     it('shares text directly when hideShareQR becomes true during onPress', async () => {
@@ -187,9 +188,11 @@ describe('ShareButton', () => {
         expect(onPressCalls).toBe(1);
         expect(mockToggleShareModal).toHaveBeenCalledWith({
             onShareText: expect.any(Function),
-            onShareGiftLink
+            onShareGiftLink: expect.any(Function)
         });
         expect(mockToggleShareModal.mock.calls[0][0].onShareQR).toBeUndefined();
+        mockToggleShareModal.mock.calls[0][0].onShareGiftLink();
+        expect(onShareGiftLink).toHaveBeenCalledTimes(1);
     });
 
     it('does not share a QR image when hideShareQR becomes true while ShareModal is open', async () => {
@@ -458,5 +461,83 @@ describe('ShareButton', () => {
         expect(mockCaptureRef).not.toHaveBeenCalled();
         expect(mockShareOpen).not.toHaveBeenCalled();
         expect(onShareComplete).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([false, true])(
+        'uses the latest gift link callback and text payload when props change while ShareModal is open (hideShareQR=%s)',
+        async (hideShareQR) => {
+            const onPress = jest.fn(() => Promise.resolve());
+            const giftLinkA = jest.fn();
+            const giftLinkB = jest.fn();
+
+            const { rerender } = await render(
+                <ShareButton
+                    value="cashu:tokenA"
+                    qrRef={null}
+                    onPress={onPress}
+                    onShareGiftLink={giftLinkA}
+                    hideShareQR={hideShareQR}
+                    iconOnly
+                />
+            );
+
+            await fireEvent.press(screen.getByText('share'));
+            const { onShareText, onShareGiftLink } =
+                mockToggleShareModal.mock.calls[0][0];
+
+            await rerender(
+                <ShareButton
+                    value="cashu:tokenB"
+                    qrRef={null}
+                    onPress={onPress}
+                    onShareGiftLink={giftLinkB}
+                    hideShareQR={hideShareQR}
+                    iconOnly
+                />
+            );
+
+            await onShareText();
+            onShareGiftLink();
+
+            expect(mockShareOpen).toHaveBeenCalledWith({
+                message: 'cashu:tokenB'
+            });
+            expect(giftLinkA).not.toHaveBeenCalled();
+            expect(giftLinkB).toHaveBeenCalledTimes(1);
+        }
+    );
+
+    it('does not invoke a stale gift link callback if onShareGiftLink is removed while ShareModal is open', async () => {
+        const onPress = jest.fn(() => Promise.resolve());
+        const giftLinkA = jest.fn();
+
+        const { rerender } = await render(
+            <ShareButton
+                value="cashu:tokenA"
+                qrRef={null}
+                onPress={onPress}
+                onShareGiftLink={giftLinkA}
+                hideShareQR
+                iconOnly
+            />
+        );
+
+        await fireEvent.press(screen.getByText('share'));
+        const { onShareGiftLink } = mockToggleShareModal.mock.calls[0][0];
+
+        await rerender(
+            <ShareButton
+                value="cHNidP8BAOriginalPsbt"
+                qrRef={null}
+                onPress={onPress}
+                onShareGiftLink={undefined}
+                hideShareQR
+                iconOnly
+            />
+        );
+
+        onShareGiftLink();
+
+        expect(giftLinkA).not.toHaveBeenCalled();
     });
 });

@@ -37,11 +37,12 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
             await this.props.onPress();
         }
         const { onShareGiftLink, hideShareQR } = this.props;
+        const shareGiftLink = onShareGiftLink ? this.shareGiftLink : undefined;
         if (hideShareQR) {
-            if (onShareGiftLink) {
+            if (shareGiftLink) {
                 modalStore.toggleShareModal({
                     onShareText: this.shareText,
-                    onShareGiftLink
+                    onShareGiftLink: shareGiftLink
                 });
             } else {
                 await this.shareText();
@@ -51,9 +52,11 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
         modalStore.toggleShareModal({
             onShareQR: this.shareQR,
             onShareText: this.shareText,
-            onShareGiftLink
+            onShareGiftLink: shareGiftLink
         });
     };
+
+    shareGiftLink = () => this.props.onShareGiftLink?.();
 
     shareQR = async () => {
         try {
