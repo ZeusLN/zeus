@@ -101,9 +101,11 @@ export default class LightningAddressStore {
     // Set from prepareToAutomaticallyAcceptCashu until the socket is
     // assigned, so a second call during the auth request opens no other
     private socketPending: boolean = false;
-    // Bumped by reset(): an auth request, socket or Redeem All started
-    // before it belongs to the previous wallet. The auth request must not
-    // fill the cache, and the socket or Redeem All stops at its next step
+    // Bumped by reset(): an auth request, socket, Redeem All or async
+    // action (status, create, update, delete, ...) started before it
+    // belongs to the previous wallet. The auth request must not fill
+    // the cache, and the others stop or drop their result at the next
+    // step instead of overwriting the next wallet's state
     private generation: number = 0;
     // Redeems in flight by quote id (socket event, Redeem All, a tap on
     // a payment)
@@ -169,8 +171,20 @@ export default class LightningAddressStore {
         }
     };
 
-    private setLightningAddress = async (handle: string, domain: string) => {
+    private setLightningAddress = async (
+        handle: string,
+        domain: string,
+        generation?: number
+    ) => {
+        if (generation !== undefined && generation !== this.generation) {
+            return;
+        }
         await Storage.setItem(ADDRESS_ACTIVATED_STRING, true);
+        // a reset during the storage write belongs to the next wallet;
+        // do not repopulate its address fields
+        if (generation !== undefined && generation !== this.generation) {
+            return;
+        }
         runInAction(() => {
             this.lightningAddressHandle = handle;
             this.lightningAddressDomain = domain;
@@ -180,16 +194,19 @@ export default class LightningAddressStore {
 
     @action
     public createCashu = async (mint_url: string) => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
 
         try {
             const { verification, signature } = await this.getAuthData();
+            if (generation !== this.generation) return { success: false };
 
             if (!this.cashuStore.cashuWallets[mint_url]) {
                 await this.cashuStore.initializeWallet(mint_url);
             }
+            if (generation !== this.generation) return { success: false };
 
             const createResponse = await ReactNativeBlobUtil.fetch(
                 'POST',
@@ -211,9 +228,12 @@ export default class LightningAddressStore {
             }
 
             const { handle: responseHandle, domain, success } = createData;
+            // reset() during the request: the address belongs to the
+            // previous wallet, so do not write its state or settings
+            if (generation !== this.generation) return { success };
 
             if (responseHandle) {
-                this.setLightningAddress(responseHandle, domain);
+                this.setLightningAddress(responseHandle, domain, generation);
             }
 
             await this.settingsStore.updateSettings({
@@ -224,6 +244,7 @@ export default class LightningAddressStore {
                     mintUrl: mint_url
                 }
             });
+            if (generation !== this.generation) return { success };
 
             runInAction(() => {
                 // ensure push credentials are in place
@@ -236,24 +257,30 @@ export default class LightningAddressStore {
 
             return { success };
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.error_msg = error_msg;
-                this.error = true;
-                this.loading = false;
-            });
+            // a failure from before reset() must not overwrite the
+            // next wallet's state; still rethrow for awaiting callers
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.error_msg = error_msg;
+                    this.error = true;
+                    this.loading = false;
+                });
+            }
             throw error;
         }
     };
 
     @action
     public createNWC = async (nwc_string: string) => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
 
         try {
             const { verification, signature } = await this.getAuthData();
+            if (generation !== this.generation) return { success: false };
 
             const createResponse = await ReactNativeBlobUtil.fetch(
                 'POST',
@@ -274,9 +301,10 @@ export default class LightningAddressStore {
             }
 
             const { handle: responseHandle, domain, success } = createData;
+            if (generation !== this.generation) return { success };
 
             if (responseHandle) {
-                this.setLightningAddress(responseHandle, domain);
+                this.setLightningAddress(responseHandle, domain, generation);
             }
 
             await this.settingsStore.updateSettings({
@@ -286,6 +314,7 @@ export default class LightningAddressStore {
                     allowComments: true
                 }
             });
+            if (generation !== this.generation) return { success };
 
             runInAction(() => {
                 // ensure push credentials are in place
@@ -298,18 +327,23 @@ export default class LightningAddressStore {
 
             return { success };
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.error_msg = error_msg;
-                this.error = true;
-                this.loading = false;
-            });
+            // a failure from before reset() must not overwrite the
+            // next wallet's state; still rethrow for awaiting callers
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.error_msg = error_msg;
+                    this.error = true;
+                    this.loading = false;
+                });
+            }
             throw error;
         }
     };
 
     @action
     public testNWCConnectionString = async (nwc_string: string) => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
@@ -330,6 +364,7 @@ export default class LightningAddressStore {
             }
 
             const { success, error } = createData;
+            if (generation !== this.generation) return { success };
 
             runInAction(() => {
                 if (error) {
@@ -341,24 +376,30 @@ export default class LightningAddressStore {
 
             return { success };
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.error_msg = error_msg;
-                this.error = true;
-                this.loading = false;
-            });
+            // a failure from before reset() must not overwrite the
+            // next wallet's state; still rethrow for awaiting callers
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.error_msg = error_msg;
+                    this.error = true;
+                    this.loading = false;
+                });
+            }
             throw error;
         }
     };
 
     @action
     public update = async (updates: any) => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
 
         try {
             const { verification, signature } = await this.getAuthData();
+            if (generation !== this.generation) return { success: false };
 
             const updateResponse = await ReactNativeBlobUtil.fetch(
                 'POST',
@@ -378,6 +419,7 @@ export default class LightningAddressStore {
             }
 
             const { handle, domain, success } = updateData;
+            if (generation !== this.generation) return { success };
 
             // Preimages from a former Zaplocker address have no use
             // after switching to another address type
@@ -388,29 +430,39 @@ export default class LightningAddressStore {
             }
 
             if (handle) {
-                this.setLightningAddress(handle, domain || 'zeuspay.com');
+                this.setLightningAddress(
+                    handle,
+                    domain || 'zeuspay.com',
+                    generation
+                );
             }
 
-            this.loading = false;
+            if (generation === this.generation) this.loading = false;
             return { success };
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.loading = false;
-                this.error = true;
-                this.error_msg = error_msg;
-            });
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.loading = false;
+                    this.error = true;
+                    this.error_msg = error_msg;
+                });
+            }
             throw error;
         }
     };
 
     @action
     public status = async (isRedeem?: boolean) => {
+        const generation = this.generation;
         this.loading = true;
         const pubkey = this.nodeInfoStore.nodeInfo?.identity_pubkey;
 
         try {
             const { verification, signature } = await this.getAuthData();
+            // reset() during auth: do not post the previous wallet's
+            // signature alongside the next wallet's pubkey
+            if (generation !== this.generation) return;
 
             const statusResponse = await ReactNativeBlobUtil.fetch(
                 'POST',
@@ -427,6 +479,9 @@ export default class LightningAddressStore {
             if (statusResponse.info().status !== 200 || !statusData.success) {
                 throw statusData.error;
             }
+            // a delayed reply from before reset() must not overwrite
+            // the next wallet's state
+            if (generation !== this.generation) return;
 
             const {
                 paid,
@@ -486,6 +541,7 @@ export default class LightningAddressStore {
             if (
                 handle &&
                 (addressType === 'cashu' || addressType === 'nwc') &&
+                generation === this.generation &&
                 this.nodeInfoStore.nodeInfo?.identity_pubkey === pubkey &&
                 !this.settingsStore.settings?.lightningAddress?.enabled
             ) {
@@ -494,6 +550,7 @@ export default class LightningAddressStore {
                     { enabled: true }
                 );
                 if (
+                    generation === this.generation &&
                     addressType === 'cashu' &&
                     this.settingsStore.settings?.lightningAddress
                         ?.automaticallyAccept
@@ -502,12 +559,14 @@ export default class LightningAddressStore {
                 }
             }
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.loading = false;
-                this.error = true;
-                this.error_msg = error_msg;
-            });
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.loading = false;
+                    this.error = true;
+                    this.error_msg = error_msg;
+                });
+            }
             throw error;
         }
     };
@@ -538,12 +597,14 @@ export default class LightningAddressStore {
 
     @action
     public deletePayment = async (quote_id: string) => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.redeeming = true;
 
         try {
             await this.callRedeemEndpoint(quote_id);
+            if (generation !== this.generation) return;
             runInAction(() => {
                 this.redeeming = false;
             });
@@ -551,12 +612,14 @@ export default class LightningAddressStore {
                 console.log('Error fetching Lightning address status', e)
             );
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.redeeming = false;
-                this.error = true;
-                this.error_msg = error_msg;
-            });
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.redeeming = false;
+                    this.error = true;
+                    this.error_msg = error_msg;
+                });
+            }
         }
     };
 
@@ -1105,12 +1168,14 @@ export default class LightningAddressStore {
 
     @action
     public deleteAddress = async () => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
 
         try {
             const { verification, signature } = await this.getAuthData();
+            if (generation !== this.generation) return false;
 
             const deleteResponse = await ReactNativeBlobUtil.fetch(
                 'POST',
@@ -1125,6 +1190,9 @@ export default class LightningAddressStore {
 
             const deleteData = deleteResponse.json();
             if (deleteResponse.info().status !== 200) throw deleteData.error;
+            // reset() already ran (wallet switch): do not clear the
+            // next wallet's storage or state
+            if (generation !== this.generation) return true;
 
             // Clear local storage and reset store state
             await Storage.setItem(ADDRESS_ACTIVATED_STRING, false);
@@ -1137,18 +1205,21 @@ export default class LightningAddressStore {
 
             return true;
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.error = true;
-                this.error_msg = error_msg || 'Failed to delete account';
-                this.loading = false;
-            });
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.error = true;
+                    this.error_msg = error_msg || 'Failed to delete account';
+                    this.loading = false;
+                });
+            }
             throw error;
         }
     };
 
     @action
     public createZeusPayPlusOrder = async () => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
         this.loading = true;
@@ -1170,18 +1241,22 @@ export default class LightningAddressStore {
             const orderData = orderResponse.json();
             if (orderResponse.info().status !== 200) throw orderData.error;
 
-            runInAction(() => {
-                this.loading = false;
-            });
+            if (generation === this.generation) {
+                runInAction(() => {
+                    this.loading = false;
+                });
+            }
 
             return orderData;
         } catch (error) {
-            const error_msg = error?.toString();
-            runInAction(() => {
-                this.error = true;
-                this.error_msg = error_msg || 'Failed to create order';
-                this.loading = false;
-            });
+            if (generation === this.generation) {
+                const error_msg = error?.toString();
+                runInAction(() => {
+                    this.error = true;
+                    this.error_msg = error_msg || 'Failed to create order';
+                    this.loading = false;
+                });
+            }
             throw error;
         }
     };
