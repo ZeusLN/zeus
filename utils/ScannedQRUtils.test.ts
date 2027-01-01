@@ -101,6 +101,14 @@ describe('readUR', () => {
         expect(scanUR(ur)).toEqual({ route: ['PSBT', { psbt: PSBT }] });
     });
 
+    it.each([
+        ['other bytes', new CryptoPSBT(Buffer.from([1, 2, 3])).toUR()],
+        // the text "cHNidP8" in CBOR
+        ['text', new UR(Buffer.from('6763484e69645038', 'hex'), 'crypto-psbt')]
+    ])('throws for a crypto-psbt with %s', (_, ur) => {
+        expect(() => scanUR(ur)).toThrow('utils.handleAnything.notValid');
+    });
+
     it('opens a transaction sent as bytes', () => {
         expect(scanUR(UR.fromBuffer(Buffer.from(TX_ODD, 'hex')))).toEqual({
             route: ['TxHex', { txHex: TX_ODD }]

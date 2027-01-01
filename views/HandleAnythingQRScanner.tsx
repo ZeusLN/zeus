@@ -139,16 +139,7 @@ export default class HandleAnythingQRScanner extends React.Component<
                                 return; // Stop execution to prevent processing incomplete data
                             }
                         } else {
-                            try {
-                                const scanned = readUR(ur);
-                                read = () => scanned;
-                            } catch (e) {
-                                console.log(
-                                    `Error found while decoding BC-UR ${ur.type}`,
-                                    e
-                                );
-                                return; // Stop execution to prevent processing incomplete data
-                            }
+                            read = () => readUR(ur);
                         }
                     } else {
                         const error = this.decoder.resultError();

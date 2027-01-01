@@ -17,8 +17,9 @@ export type ScannedQR =
  */
 export const readBBQr = ({ fileType, raw }: JoinResult): ScannedQR => {
     // Older versions of ZEUS read transaction hex and Cashu tokens as base64
-    // before showing them, so for their codes this gives the text back.
-    // Padding in it means that the last character was damaged.
+    // before showing them, so for their codes this gives the text back, if its
+    // length was a multiple of 4. If not, its last character is damaged, which
+    // leaves padding here, or lost, and then a token does not decode.
     const base64 = Base64Utils.bytesToBase64(raw);
 
     if (fileType === 'P' && AddressUtils.isPsbt(base64)) {
@@ -26,14 +27,14 @@ export const readBBQr = ({ fileType, raw }: JoinResult): ScannedQR => {
     }
 
     if (fileType === 'T') {
-        const txHex = [Base64Utils.base64ToHex(base64), base64].find(
+        const txHex = [Buffer.from(raw).toString('hex'), base64].find(
             AddressUtils.isValidTxHex
         );
         if (txHex) return { route: ['TxHex', { txHex }] };
     }
 
     if (fileType === 'J' || fileType === 'U') {
-        const isOldToken = /^cashu[AB][^=]+$/.test(base64);
+        const isOldToken = fileType === 'U' && /^cashu[AB][^=]+$/.test(base64);
         return {
             text: isOldToken
                 ? Base64Utils.base64ToBase64Url(base64)
@@ -50,8 +51,11 @@ export const readBBQr = ({ fileType, raw }: JoinResult): ScannedQR => {
  */
 export const readUR = (ur: UR): ScannedQR => {
     if (ur.type === 'crypto-psbt') {
-        const psbt = CryptoPSBT.fromCBOR(ur.cbor).getPSBT().toString('base64');
-        return { route: ['PSBT', { psbt }] };
+        // fromCBOR does not check that this is a PSBT
+        const data = CryptoPSBT.fromCBOR(ur.cbor).getPSBT();
+        const psbt = Buffer.isBuffer(data) ? data.toString('base64') : '';
+        if (AddressUtils.isPsbt(psbt)) return { route: ['PSBT', { psbt }] };
+        throw new Error(localeString('utils.handleAnything.notValid'));
     }
 
     if (ur.type === 'bytes') {

@@ -186,6 +186,23 @@ describe('HandleAnythingQRScanner BC-UR', () => {
         expect(mockHandleAnything).toHaveBeenCalledWith('hello from a UR');
     });
 
+    it('shows an error for a crypto-psbt UR without a PSBT', async () => {
+        const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+        const ur = new CryptoPSBT(Buffer.from([1, 2, 3])).toUR();
+
+        const navigation = await mount();
+        await scan(new UREncoder(ur, 10000).nextPart());
+
+        expect(alert).toHaveBeenCalledWith(
+            'general.error',
+            'utils.handleAnything.notValid',
+            expect.any(Array),
+            { cancelable: false }
+        );
+        expect(navigation.navigate).not.toHaveBeenCalled();
+        expect(navigation.goBack).toHaveBeenCalledTimes(1);
+    });
+
     it('drops a malformed UR and accepts the next scan', async () => {
         const navigation = await mount();
         await scan(MALFORMED_ACCOUNT_UR);
