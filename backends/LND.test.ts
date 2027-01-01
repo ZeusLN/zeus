@@ -1652,6 +1652,51 @@ describe('LND activity date filtering', () => {
         );
     });
 
+    it('passes indexOffset to ListInvoices, ListPayments and GetTransactions', async () => {
+        getRequest.mockResolvedValueOnce({
+            invoices: [],
+            first_index_offset: '51',
+            last_index_offset: '100'
+        });
+        await lnd.getInvoices({ limit: 50, indexOffset: 101 });
+        expect(getRequest).toHaveBeenNthCalledWith(
+            1,
+            '/v1/invoices?reversed=true&num_max_invoices=50&index_offset=101'
+        );
+
+        getRequest.mockResolvedValueOnce({
+            payments: [],
+            first_index_offset: '51',
+            last_index_offset: '100'
+        });
+        await lnd.getPayments({ maxPayments: 50, indexOffset: 101 });
+        expect(getRequest).toHaveBeenNthCalledWith(
+            2,
+            '/v1/payments?include_incomplete=true&max_payments=50&reversed=true&index_offset=101'
+        );
+
+        getRequest.mockResolvedValueOnce({
+            transactions: [{ tx_hash: 'tx1' }],
+            first_index: '50',
+            last_index: '99'
+        });
+        const txPage = await lnd.getTransactions({
+            start_height: -1,
+            end_height: 1,
+            index_offset: 50,
+            max_transactions: 50
+        });
+        expect(getRequest).toHaveBeenNthCalledWith(
+            3,
+            '/v1/transactions?end_height=1&start_height=-1&index_offset=50&max_transactions=50'
+        );
+        expect(txPage).toEqual({
+            transactions: [{ tx_hash: 'tx1' }],
+            first_index: '50',
+            last_index: '99'
+        });
+    });
+
     // pre-0.16 nodes ignore these fields rather than erroring on them: the
     // REST gateway drops unknown query parameters and lnd drops unknown
     // protobuf fields, so the bounds are always sent

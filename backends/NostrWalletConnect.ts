@@ -114,6 +114,15 @@ export default class NostrWalletConnect {
             unpaid: true,
             ...(data?.limit && {
                 limit: data.limit
+            }),
+            ...(data?.offset && {
+                offset: data.offset
+            }),
+            ...(data?.creationDateStart !== undefined && {
+                from: data.creationDateStart
+            }),
+            ...(data?.creationDateEnd !== undefined && {
+                until: data.creationDateEnd
             })
         });
         const invoices = transactions
@@ -166,6 +175,9 @@ export default class NostrWalletConnect {
     getPayments = async (
         params: {
             maxPayments?: number;
+            offset?: number;
+            creationDateStart?: number;
+            creationDateEnd?: number;
         } = {
             maxPayments: 500
         }
@@ -174,6 +186,15 @@ export default class NostrWalletConnect {
             type: 'outgoing',
             ...(params?.maxPayments && {
                 limit: params.maxPayments
+            }),
+            ...(params?.offset && {
+                offset: params.offset
+            }),
+            ...(params?.creationDateStart !== undefined && {
+                from: params.creationDateStart
+            }),
+            ...(params?.creationDateEnd !== undefined && {
+                until: params.creationDateEnd
             })
         });
         const payments = transactions.filter(
@@ -397,4 +418,6 @@ export default class NostrWalletConnect {
     supportsCashuWallet = () => false;
     supportsSettingInvoiceExpiration = () => false;
     supportsNostrWalletConnectService = () => false;
+    supportsActivityPaging = () => true;
+    supportsActivityDateFilter = () => true;
 }

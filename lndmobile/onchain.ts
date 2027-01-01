@@ -19,6 +19,9 @@ export const getTransactions = async (
         options: {
             start_height: data?.start_height,
             end_height: data?.end_height,
+            ...(data?.index_offset !== undefined && {
+                index_offset: data.index_offset
+            }),
             max_transactions: data?.max_transactions ?? 500
         }
     });

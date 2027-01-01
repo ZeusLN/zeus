@@ -273,6 +273,27 @@ describe('NostrWalletConnect.getInvoices', () => {
         ]);
         expect(invoices.every((i: any) => new Invoice(i).isExpired)).toBe(true);
     });
+
+    it('forwards offset, creationDateStart and creationDateEnd as NIP-47 offset, from and until', async () => {
+        const { backend, client } = await setup();
+        client.listTransactions.mockResolvedValue({ transactions: [] });
+
+        await backend.getInvoices({
+            limit: 50,
+            offset: 50,
+            creationDateStart: 1_700_000_000,
+            creationDateEnd: 1_700_086_399
+        });
+
+        expect(client.listTransactions).toHaveBeenCalledWith({
+            type: 'incoming',
+            unpaid: true,
+            limit: 50,
+            offset: 50,
+            from: 1_700_000_000,
+            until: 1_700_086_399
+        });
+    });
 });
 
 describe('NostrWalletConnect.getPayments', () => {
@@ -340,6 +361,26 @@ describe('NostrWalletConnect.getPayments', () => {
         client.listTransactions.mockRejectedValue(error);
 
         await expect(backend.getPayments()).rejects.toBe(error);
+    });
+
+    it('forwards offset and date bounds as NIP-47 offset, from and until', async () => {
+        const { backend, client } = await setup();
+        client.listTransactions.mockResolvedValue({ transactions: [] });
+
+        await backend.getPayments({
+            maxPayments: 50,
+            offset: 100,
+            creationDateStart: 1_700_000_000,
+            creationDateEnd: 1_700_086_399
+        });
+
+        expect(client.listTransactions).toHaveBeenCalledWith({
+            type: 'outgoing',
+            limit: 50,
+            offset: 100,
+            from: 1_700_000_000,
+            until: 1_700_086_399
+        });
     });
 });
 
@@ -1449,7 +1490,9 @@ describe('NostrWalletConnect capability flags', () => {
         supportsSettingInvoiceExpiration: false,
         supportsNostrWalletConnectService: false,
         supportsPaymentLookup: true,
-        supportsChannelMemo: false
+        supportsChannelMemo: false,
+        supportsActivityPaging: true,
+        supportsActivityDateFilter: true
     };
 
     const backend = new NostrWalletConnect();

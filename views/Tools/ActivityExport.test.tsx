@@ -33,6 +33,9 @@ jest.mock('../../utils/DateTimeUtils', () => ({
         formatDate: jest.fn(() => '2026-01-01')
     }
 }));
+jest.mock('../../utils/ActivityPagingUtils', () => ({
+    ActivityExportLimitError: class ActivityExportLimitError extends Error {}
+}));
 jest.mock('../../utils/ActivityCsvUtils', () => ({
     getFormattedDateTime: jest.fn(() => '20260101'),
     convertActivityToCsv: jest.fn(() => ''),

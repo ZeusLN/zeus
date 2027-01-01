@@ -186,21 +186,35 @@ export default class LND {
         this.getRequest(
             `/v1/transactions?end_height=${data?.end_height ?? -1}${
                 data?.start_height ? `&start_height=${data.start_height}` : ''
+            }${
+                data?.index_offset !== undefined
+                    ? `&index_offset=${data.index_offset}`
+                    : ''
             }&max_transactions=${
                 data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
             }`
         ).then((data: any) => ({
-            transactions: data.transactions || []
+            transactions: data.transactions || [],
+            ...(data.first_index !== undefined && {
+                first_index: data.first_index
+            }),
+            ...(data.last_index !== undefined && {
+                last_index: data.last_index
+            })
         }));
     getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
-        // callers that pick their own range get exactly that range
+        // callers that pick their own range or offset get exactly that page
         if (
             data?.start_height !== undefined ||
-            data?.end_height !== undefined
+            data?.end_height !== undefined ||
+            data?.index_offset !== undefined
         ) {
             return await this.getTransactionsPage({
                 start_height: data.start_height,
                 end_height: data.end_height,
+                ...(data.index_offset !== undefined && {
+                    index_offset: data.index_offset
+                }),
                 max_transactions:
                     data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
             });
@@ -291,6 +305,10 @@ export default class LND {
 
         return this.getRequest(
             `/v1/invoices?reversed=${reversed}&num_max_invoices=${limit}${
+                params.indexOffset !== undefined
+                    ? `&index_offset=${params.indexOffset}`
+                    : ''
+            }${
                 params.creationDateStart !== undefined
                     ? `&creation_date_start=${params.creationDateStart}`
                     : ''
@@ -323,6 +341,10 @@ export default class LND {
 
         return this.getRequest(
             `/v1/payments?include_incomplete=true&max_payments=${maxPayments}&reversed=${reversed}${
+                params.indexOffset !== undefined
+                    ? `&index_offset=${params.indexOffset}`
+                    : ''
+            }${
                 params.creationDateStart !== undefined
                     ? `&creation_date_start=${params.creationDateStart}`
                     : ''
@@ -1128,4 +1150,6 @@ export default class LND {
     supportsAddressMessageSigning = () => true;
     supportsSettingInvoiceExpiration = () => true;
     supportsNostrWalletConnectService = () => true;
+    supportsActivityPaging = () => true;
+    supportsActivityDateFilter = () => true;
 }

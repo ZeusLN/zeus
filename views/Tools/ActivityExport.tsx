@@ -25,6 +25,8 @@ import LoadingIndicator from '../../components/LoadingIndicator';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import DateTimeUtils from '../../utils/DateTimeUtils';
+import { ActivityExportLimitError } from '../../utils/ActivityPagingUtils';
+import { promptActivityExportLimit } from '../Activity/promptActivityExportLimit';
 import {
     getFormattedDateTime,
     convertActivityToCsv,
@@ -72,7 +74,7 @@ export default class ActivityExport extends React.Component<
         super(props);
         this.state = {
             isCsvLoading: false,
-            isActivityFetching: true,
+            isActivityFetching: false,
             filteredActivity: [],
             isModalVisible: false,
             showInfoModal: false,
@@ -85,30 +87,6 @@ export default class ActivityExport extends React.Component<
             showToDatePicker: false
         };
     }
-
-    componentDidMount() {
-        this.fetchAndFilterActivity();
-    }
-
-    fetchAndFilterActivity = async () => {
-        const { SettingsStore, ActivityStore } = this.props;
-        const { locale } = SettingsStore.settings;
-
-        try {
-            // Call getActivityAndFilter to fetch and filter activity data
-            await ActivityStore.getActivityAndFilter(locale);
-
-            // Update filteredActivity in state
-            this.setState({
-                filteredActivity: ActivityStore.filteredActivity,
-                isActivityFetching: false
-            });
-        } catch (err) {
-            console.error('Failed to fetch activity data:', err);
-            this.setState({ isActivityFetching: false });
-            Alert.alert(localeString('general.error'));
-        }
-    };
 
     filterDataByDate = (data: any) => {
         const { fromDate, toDate, downloadCompleteData } = this.state;
@@ -128,7 +106,84 @@ export default class ActivityExport extends React.Component<
     downloadCsv = async (type: 'invoice' | 'payment' | 'transaction') => {
         this.setState({ isCsvLoading: true }, async () => {
             await new Promise((resolve) => setTimeout(resolve, 0));
-            let { filteredActivity } = this.state;
+            const { ActivityStore } = this.props;
+            const { fromDate, toDate, downloadCompleteData } = this.state;
+
+            const typeFilters =
+                type === 'invoice'
+                    ? {
+                          lightning: true,
+                          onChain: false,
+                          cashu: true,
+                          sent: false,
+                          received: true,
+                          unpaid: true,
+                          swaps: false,
+                          splices: false,
+                          lsps1: false,
+                          lsps7: false
+                      }
+                    : type === 'payment'
+                    ? {
+                          lightning: true,
+                          onChain: false,
+                          cashu: true,
+                          sent: true,
+                          received: false,
+                          unpaid: false,
+                          swaps: false,
+                          splices: false,
+                          lsps1: false,
+                          lsps7: false
+                      }
+                    : {
+                          lightning: false,
+                          onChain: true,
+                          cashu: false,
+                          sent: true,
+                          received: true,
+                          unpaid: false,
+                          swaps: false,
+                          splices: false,
+                          lsps1: false,
+                          lsps7: false
+                      };
+
+            let filteredActivity: any[];
+            let isPartialExport = false;
+            try {
+                const result =
+                    await ActivityStore.fetchAllFilteredActivityForExport(
+                        {
+                            ...typeFilters,
+                            startDate: downloadCompleteData
+                                ? undefined
+                                : fromDate || undefined,
+                            endDate: downloadCompleteData
+                                ? undefined
+                                : toDate || undefined
+                        },
+                        {
+                            onLimitReached: promptActivityExportLimit
+                        }
+                    );
+                if (result.cancelled) {
+                    this.setState({ isCsvLoading: false });
+                    return;
+                }
+                filteredActivity = result.items;
+                isPartialExport = result.truncated;
+            } catch (err) {
+                console.error('Failed to fetch activity data:', err);
+                Alert.alert(
+                    localeString('general.error'),
+                    err instanceof ActivityExportLimitError
+                        ? localeString('views.ActivityExport.incompleteExport')
+                        : localeString('views.ActivityToCsv.csvDownloadFailed')
+                );
+                this.setState({ isCsvLoading: false });
+                return;
+            }
 
             if (!filteredActivity || filteredActivity.length === 0) {
                 Alert.alert(
@@ -190,8 +245,16 @@ export default class ActivityExport extends React.Component<
                 this.closeAndClearInput();
 
                 Alert.alert(
-                    localeString('general.success'),
-                    localeString('views.ActivityToCsv.csvDownloaded')
+                    isPartialExport
+                        ? localeString(
+                              'views.ActivityExport.partialExportTitle'
+                          )
+                        : localeString('general.success'),
+                    isPartialExport
+                        ? localeString(
+                              'views.ActivityExport.partialExportSaved'
+                          )
+                        : localeString('views.ActivityToCsv.csvDownloaded')
                 );
             } catch (err) {
                 console.error('Failed to save CSV file:', err);

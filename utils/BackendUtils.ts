@@ -239,6 +239,8 @@ class BackendUtils {
     // services
     supportsNostrWalletConnectService = () =>
         this.call('supportsNostrWalletConnectService');
+    supportsActivityPaging = () => this.call('supportsActivityPaging');
+    supportsActivityDateFilter = () => this.call('supportsActivityDateFilter');
     supportsWatchtowerClient = () => this.call('supportsWatchtowerClient');
     supportsPeers = () => this.call('supportsPeers');
     supportsFlowLSP = () => this.call('supportsFlowLSP');

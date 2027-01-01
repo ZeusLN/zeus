@@ -3,6 +3,7 @@ export const DEFAULT_MAX_TRANSACTIONS = 500;
 export interface TransactionPageRequest {
     start_height?: number;
     end_height?: number;
+    index_offset?: number;
     // 0 returns every transaction in range
     max_transactions: number;
 }

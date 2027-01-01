@@ -300,4 +300,6 @@ export default class LndHub extends LND {
     supportsAddressMessageSigning = () => false;
     supportsSettingInvoiceExpiration = () => false;
     supportsNostrWalletConnectService = () => true;
+    supportsActivityPaging = () => false;
+    supportsActivityDateFilter = () => false;
 }

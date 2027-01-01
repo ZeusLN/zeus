@@ -1,4 +1,5 @@
 import { action, computed, observable, reaction, runInAction } from 'mobx';
+import isEqual from 'lodash/isEqual';
 
 // LN
 import Payment from './../models/Payment';
@@ -32,11 +33,25 @@ import {
     neutralizeUnsupportedFilters
 } from '../utils/ActivityFilterSupportUtils';
 import ActivityFilterUtils from '../utils/ActivityFilterUtils';
+import {
+    ACTIVITY_PAGE_SIZE,
+    ActivityExportResult,
+    ActivityPager,
+    getNextLndIndexCursor,
+    getNextLndTransactionCursor,
+    getNextOffsetCursor,
+    OnActivityExportLimitReached,
+    PagedSourceConfig
+} from '../utils/ActivityPagingUtils';
 import DateTimeUtils from '../utils/DateTimeUtils';
 import {
     getLndCreationDateRange,
     getLndInvoiceCreationDateRange
 } from '../utils/LndUtils';
+import {
+    NEWEST_CONFIRMED,
+    UNCONFIRMED
+} from '../utils/OnchainTransactionUtils';
 
 import Storage from '../storage';
 
@@ -59,6 +74,10 @@ const createSwapStateRecord = (
         return acc;
     }, {} as Record<SwapState, boolean>);
 };
+
+type RemoteActivitySource = 'payments' | 'invoices' | 'transactions';
+
+const MAX_PAGER_RELOAD_ATTEMPTS = 3;
 
 type ActivityItem =
     | Invoice
@@ -150,6 +169,9 @@ export default class ActivityStore {
     @observable public error = false;
     @observable public activity: Array<ActivityItem> = [];
     @observable public filteredActivity: Array<ActivityItem> = [];
+    @observable public loadingMore = false;
+    @observable public hasMore = false;
+    @observable public loadMoreError = false;
 
     // The filtered activity as listed: a splice's row stands in for its own on-chain transaction.
     // Exports take `filteredActivity`, which keeps the transaction and its fee.
@@ -169,6 +191,16 @@ export default class ActivityStore {
     nodeInfoStore: NodeInfoStore;
     private activityPayments?: Array<Payment | any>;
     private activityInvoices?: Array<Invoice>;
+    private pager?: ActivityPager;
+    private activeSessionId = 0;
+    private headRefreshSeq = 0;
+    private pagerReloadSeq = 0;
+    private sourceRefreshSeq: Record<RemoteActivitySource, number> = {
+        payments: 0,
+        invoices: 0,
+        transactions: 0
+    };
+    private loadedFilters?: Filter;
 
     private loadsInFlight = 0;
     private spliceRebuildSeq = 0;
@@ -208,7 +240,14 @@ export default class ActivityStore {
             return;
         }
         const seq = ++this.spliceRebuildSeq;
-        const activity = await this.getSortedActivity();
+        const activity = this.pager
+            ? this.pager.replaceLocalItems(
+                  ActivityFilterUtils.filterActivities(
+                      await this.getLocalActivityItems(),
+                      this.loadedFilters || this.getEffectiveFilters()
+                  )
+              )
+            : await this.getSortedActivity();
         if (seq !== this.spliceRebuildSeq || this.loadsInFlight > 0) return;
         runInAction(() => {
             this.activity = activity;
@@ -365,55 +404,57 @@ export default class ActivityStore {
         }
     }
 
-    getSortedActivity = async () => {
-        const activity: any[] = [];
-        const payments = this.activityPayments ?? this.paymentsStore.payments;
-        const transactions = this.transactionsStore.transactions;
-        const invoices = this.activityInvoices ?? this.invoicesStore.invoices;
-        const swaps = this.swapStore.swaps;
+    private getLocalActivityItems = async (): Promise<any[]> => {
+        const swaps = this.swapStore?.swaps || [];
         const lspOrders = await this.getLSPOrders();
-        const splices = this.spliceStore.splices.map(
+        const splices = (this.spliceStore?.splices || []).map(
             (splice) => new Splice(splice)
         );
 
-        let additions = payments.concat(invoices);
-
-        additions = additions.concat(swaps);
-        additions = additions.concat(lspOrders);
-        additions = additions.concat(splices);
-
-        if (BackendUtils.supportsOnchainSends()) {
-            additions = additions.concat(transactions);
-        }
+        let local: any[] = [...swaps, ...lspOrders, ...splices];
 
         if (
             BackendUtils.supportsCashuWallet() &&
             this.settingsStore.settings?.ecash?.enableCashu
         ) {
             // CDK transaction history (completed, pending and failed receives)
-            additions = additions.concat(this.cashuStore.cdkInvoices);
-            additions = additions.concat(this.cashuStore.payments || []);
+            local = local.concat(this.cashuStore.cdkInvoices || []);
+            local = local.concat(this.cashuStore.payments || []);
             // CDK-recorded melts (settled or in flight) missing from local storage
-            additions = additions.concat(this.cashuStore.cdkPayments);
+            local = local.concat(this.cashuStore.cdkPayments || []);
 
             // Include pending/unpaid Cashu invoices (from local storage)
             const pendingCashuInvoices = this.cashuStore.invoices?.filter(
                 (invoice) => !invoice.isPaid
             );
             if (pendingCashuInvoices) {
-                additions = additions.concat(pendingCashuInvoices);
+                local = local.concat(pendingCashuInvoices);
             }
 
             // Include sent Cashu tokens (received tokens are tracked
             // via CDK transaction history in cdkInvoices above)
             if (this.cashuStore.sentTokens) {
-                additions = additions.concat(this.cashuStore.sentTokens);
+                local = local.concat(this.cashuStore.sentTokens);
             }
             if (this.cashuStore.offlinePendingTokens) {
-                additions = additions.concat(
-                    this.cashuStore.offlinePendingTokens
-                );
+                local = local.concat(this.cashuStore.offlinePendingTokens);
             }
+        }
+
+        return local;
+    };
+
+    getSortedActivity = async () => {
+        const activity: any[] = [];
+        const payments = this.activityPayments ?? this.paymentsStore.payments;
+        const transactions = this.transactionsStore.transactions;
+        const invoices = this.activityInvoices ?? this.invoicesStore.invoices;
+        const local = await this.getLocalActivityItems();
+
+        let additions = payments.concat(invoices).concat(local);
+
+        if (BackendUtils.supportsOnchainSends()) {
+            additions = additions.concat(transactions);
         }
 
         // push payments, txs, invoices to one array
@@ -433,14 +474,263 @@ export default class ActivityStore {
         return sortedActivity;
     };
 
+    private canUseActivityPaging = (): boolean =>
+        Boolean(BackendUtils.supportsActivityPaging?.()) &&
+        typeof this.paymentsStore?.fetchPaymentsPage === 'function' &&
+        typeof this.invoicesStore?.fetchInvoices === 'function';
+
+    private getEffectiveFiltersFor = (filters: Filter): Filter =>
+        neutralizeUnsupportedFilters(
+            filters,
+            DEFAULT_FILTERS as Filter,
+            getSupportedActivityFilters({
+                testnet: !!this.nodeInfoStore.testnet,
+                lightningAddressEnabled:
+                    !!this.settingsStore.settings?.lightningAddress?.enabled,
+                cashuEnabled: !!this.settingsStore.settings?.ecash?.enableCashu
+            })
+        );
+
+    private createPagerForFilters = async (
+        filters: Filter
+    ): Promise<ActivityPager> => {
+        const effectiveFilters = this.getEffectiveFiltersFor(filters);
+        const supportsDateFilter = Boolean(
+            BackendUtils.supportsActivityDateFilter?.()
+        );
+        const isLnd = Boolean(BackendUtils.isLNDBased());
+        const paymentDateRange = supportsDateFilter
+            ? getLndCreationDateRange(
+                  effectiveFilters.startDate,
+                  effectiveFilters.endDate
+              )
+            : undefined;
+        // Paid invoices are displayed and filtered by settlement time. A
+        // creation-date lower bound would exclude invoices created earlier
+        // but settled inside the selected range. The upper bound is safe:
+        // an invoice cannot settle before it is created.
+        const invoiceDateRange = supportsDateFilter
+            ? getLndInvoiceCreationDateRange(effectiveFilters.endDate)
+            : undefined;
+
+        const sources: PagedSourceConfig[] = [];
+
+        if (effectiveFilters.lightning && effectiveFilters.sent) {
+            sources.push({
+                name: 'payments',
+                fetchPage: async (cursor) => {
+                    if (isLnd) {
+                        const page = await this.paymentsStore.fetchPaymentsPage(
+                            {
+                                ...paymentDateRange,
+                                maxPayments: ACTIVITY_PAGE_SIZE,
+                                reversed: true,
+                                ...(cursor !== undefined && {
+                                    indexOffset: cursor
+                                })
+                            }
+                        );
+                        const next = getNextLndIndexCursor(
+                            page.firstIndexOffset,
+                            page.rawCount,
+                            ACTIVITY_PAGE_SIZE,
+                            cursor
+                        );
+                        return {
+                            items: page.payments,
+                            nextCursor: next.nextCursor,
+                            hasMore: next.hasMore
+                        };
+                    }
+
+                    const offset = typeof cursor === 'number' ? cursor : 0;
+                    const page = await this.paymentsStore.fetchPaymentsPage({
+                        ...paymentDateRange,
+                        maxPayments: ACTIVITY_PAGE_SIZE,
+                        ...(offset > 0 && { offset })
+                    });
+                    const next = getNextOffsetCursor(
+                        page.rawCount,
+                        ACTIVITY_PAGE_SIZE,
+                        offset
+                    );
+                    return {
+                        items: page.payments,
+                        nextCursor: next.nextOffset,
+                        hasMore: next.hasMore
+                    };
+                }
+            });
+        }
+
+        if (
+            effectiveFilters.lightning &&
+            (effectiveFilters.received || effectiveFilters.unpaid)
+        ) {
+            sources.push({
+                name: 'invoices',
+                fetchPage: async (cursor) => {
+                    if (isLnd) {
+                        const page = await this.invoicesStore.fetchInvoices({
+                            ...invoiceDateRange,
+                            limit: ACTIVITY_PAGE_SIZE,
+                            reversed: true,
+                            ...(cursor !== undefined && {
+                                indexOffset: cursor
+                            })
+                        });
+                        const next = getNextLndIndexCursor(
+                            page.firstIndexOffset,
+                            page.rawCount,
+                            ACTIVITY_PAGE_SIZE,
+                            cursor
+                        );
+                        return {
+                            items: page.invoices,
+                            nextCursor: next.nextCursor,
+                            hasMore: next.hasMore
+                        };
+                    }
+
+                    const offset = typeof cursor === 'number' ? cursor : 0;
+                    const page = await this.invoicesStore.fetchInvoices({
+                        ...invoiceDateRange,
+                        limit: ACTIVITY_PAGE_SIZE,
+                        ...(offset > 0 && { offset })
+                    });
+                    const next = getNextOffsetCursor(
+                        page.rawCount,
+                        ACTIVITY_PAGE_SIZE,
+                        offset
+                    );
+                    return {
+                        items: page.invoices,
+                        nextCursor: next.nextOffset,
+                        hasMore: next.hasMore
+                    };
+                }
+            });
+        }
+
+        if (
+            BackendUtils.supportsOnchainSends() &&
+            effectiveFilters.onChain &&
+            (effectiveFilters.sent || effectiveFilters.received) &&
+            typeof this.transactionsStore?.fetchTransactionsPage === 'function'
+        ) {
+            sources.push({
+                name: 'transactions',
+                fetchPage: async (cursor) => {
+                    if (isLnd) {
+                        const offset = typeof cursor === 'number' ? cursor : 0;
+                        const confirmedPage =
+                            await this.transactionsStore.fetchTransactionsPage({
+                                ...NEWEST_CONFIRMED,
+                                index_offset: offset,
+                                max_transactions: ACTIVITY_PAGE_SIZE
+                            });
+                        const next = getNextLndTransactionCursor(
+                            confirmedPage.lastIndex,
+                            confirmedPage.rawCount,
+                            ACTIVITY_PAGE_SIZE,
+                            offset
+                        );
+                        let items = confirmedPage.transactions;
+                        if (offset === 0 && next.hasMore) {
+                            const unconfirmedPage =
+                                await this.transactionsStore.fetchTransactionsPage(
+                                    UNCONFIRMED
+                                );
+                            items = unconfirmedPage.transactions.concat(items);
+                        }
+                        return {
+                            items,
+                            nextCursor: next.nextOffset,
+                            hasMore: next.hasMore
+                        };
+                    }
+
+                    const page =
+                        await this.transactionsStore.fetchTransactionsPage();
+                    return {
+                        items: page.transactions,
+                        hasMore: false
+                    };
+                }
+            });
+        }
+
+        if (
+            effectiveFilters.cashu &&
+            BackendUtils.supportsCashuWallet() &&
+            this.settingsStore.settings?.ecash?.enableCashu
+        ) {
+            await this.cashuStore.loadTransactions();
+        }
+
+        if (effectiveFilters.swaps) {
+            await this.swapStore.fetchAndUpdateSwaps();
+        }
+        const localItems = ActivityFilterUtils.filterActivities(
+            await this.getLocalActivityItems(),
+            effectiveFilters
+        );
+
+        return new ActivityPager({
+            sources,
+            localItems,
+            pageSize: ACTIVITY_PAGE_SIZE
+        });
+    };
+
+    private bumpAllSourceRefreshSeqs = () => {
+        this.sourceRefreshSeq.payments++;
+        this.sourceRefreshSeq.invoices++;
+        this.sourceRefreshSeq.transactions++;
+    };
+
     private getActivity = async (filters: Filter) => {
+        const sessionId = ++this.activeSessionId;
+        this.headRefreshSeq++;
+        this.pagerReloadSeq++;
+        this.bumpAllSourceRefreshSeqs();
         this.loadsInFlight++;
         // a splice rebuild still running would land older data over this load
         this.spliceRebuildSeq++;
         try {
-            this.activity = [];
+            runInAction(() => {
+                this.activity = [];
+                this.loadingMore = false;
+                this.hasMore = false;
+                this.loadMoreError = false;
+            });
             this.activityPayments = undefined;
             this.activityInvoices = undefined;
+            this.pager = undefined;
+
+            const effectiveFilters = this.getEffectiveFiltersFor(filters);
+
+            if (this.canUseActivityPaging()) {
+                const pager = await this.createPagerForFilters(filters);
+                await pager.loadNextPage((items) =>
+                    ActivityFilterUtils.filterActivities(
+                        items,
+                        effectiveFilters
+                    )
+                );
+                if (sessionId !== this.activeSessionId) return;
+
+                this.pager = pager;
+                this.loadedFilters = effectiveFilters;
+                runInAction(() => {
+                    this.activity = pager.items;
+                    this.filteredActivity = this.activity;
+                    this.hasMore = pager.hasMore;
+                    this.loadMoreError = pager.hasRetryableError;
+                });
+                return;
+            }
+
             const paymentDateRange = BackendUtils.isLNDBased()
                 ? getLndCreationDateRange(filters.startDate, filters.endDate)
                 : undefined;
@@ -489,10 +779,14 @@ export default class ActivityStore {
 
             await this.swapStore.fetchAndUpdateSwaps();
             const sortedActivity = await this.getSortedActivity();
+            if (sessionId !== this.activeSessionId) return;
 
+            this.loadedFilters = effectiveFilters;
             runInAction(() => {
                 this.activity = sortedActivity;
                 this.filteredActivity = this.activity;
+                this.hasMore = false;
+                this.loadMoreError = false;
             });
         } finally {
             this.loadsInFlight--;
@@ -503,10 +797,615 @@ export default class ActivityStore {
         }
     };
 
+    public hasLoadedForFilters = (filters: Filter): boolean => {
+        if (!this.loadedFilters) return false;
+        return isEqual(
+            this.getEffectiveFiltersFor(filters),
+            this.loadedFilters
+        );
+    };
+
+    public loadMoreActivity = async (locale?: string) => {
+        if (
+            !this.pager ||
+            !this.hasMore ||
+            this.loadingMore ||
+            this.loadsInFlight > 0
+        ) {
+            return;
+        }
+        const sessionId = this.activeSessionId;
+        runInAction(() => {
+            this.loadingMore = true;
+            this.loadMoreError = false;
+        });
+
+        try {
+            const effectiveFilters = this.getEffectiveFilters();
+            await this.pager.loadNextPage((items) =>
+                ActivityFilterUtils.filterActivities(items, effectiveFilters)
+            );
+            if (sessionId !== this.activeSessionId || !this.pager) return;
+
+            const filtered = ActivityFilterUtils.filterActivities(
+                this.pager.items,
+                effectiveFilters
+            );
+            filtered.forEach((activity) => {
+                if (activity instanceof Invoice) {
+                    activity.determineFormattedRemainingTimeUntilExpiry(locale);
+                }
+            });
+
+            runInAction(() => {
+                this.activity = this.pager!.items;
+                this.filteredActivity = filtered;
+                this.hasMore = this.pager!.hasMore;
+                this.loadMoreError = this.pager!.hasRetryableError;
+                this.loadingMore = false;
+            });
+        } catch {
+            if (sessionId !== this.activeSessionId) return;
+            runInAction(() => {
+                this.loadMoreError = true;
+                this.loadingMore = false;
+            });
+        }
+    };
+
+    private reloadPagedActivityInPlace = async (
+        effectiveFilters: Filter,
+        sessionId: number,
+        expectedPager: ActivityPager,
+        locale?: string,
+        expectedHeadRefreshSeq?: number
+    ) => {
+        const reloadSeq = ++this.pagerReloadSeq;
+        const isSuperseded = () =>
+            sessionId !== this.activeSessionId ||
+            reloadSeq !== this.pagerReloadSeq ||
+            (expectedHeadRefreshSeq !== undefined &&
+                expectedHeadRefreshSeq !== this.headRefreshSeq) ||
+            this.pager !== expectedPager ||
+            this.loadsInFlight > 0 ||
+            this.loadingMore;
+
+        for (let attempt = 0; attempt < MAX_PAGER_RELOAD_ATTEMPTS; attempt++) {
+            const freshPager = await this.createPagerForFilters(
+                effectiveFilters
+            );
+            if (isSuperseded()) {
+                return;
+            }
+            const sourceSeqSnapshot: Record<RemoteActivitySource, number> = {
+                ...this.sourceRefreshSeq
+            };
+            await freshPager.loadNextPage((items) =>
+                ActivityFilterUtils.filterActivities(items, effectiveFilters)
+            );
+            if (freshPager.hasRetryableError || isSuperseded()) {
+                return;
+            }
+            const hasStaleSource = (
+                Object.keys(sourceSeqSnapshot) as RemoteActivitySource[]
+            ).some(
+                (source) =>
+                    sourceSeqSnapshot[source] !== this.sourceRefreshSeq[source]
+            );
+            if (hasStaleSource) {
+                continue;
+            }
+            const filtered = ActivityFilterUtils.filterActivities(
+                freshPager.items,
+                effectiveFilters
+            );
+            filtered.forEach((activity) => {
+                if (activity instanceof Invoice) {
+                    activity.determineFormattedRemainingTimeUntilExpiry(locale);
+                }
+            });
+            this.pager = freshPager;
+            this.loadedFilters = effectiveFilters;
+            runInAction(() => {
+                this.activity = freshPager.items;
+                this.filteredActivity = filtered;
+                this.hasMore = freshPager.hasMore;
+                this.loadMoreError = false;
+            });
+            return;
+        }
+    };
+
+    /**
+     * Refreshes the head of the currently loaded Activity list without
+     * discarding older loaded pages or resetting scroll position (used when
+     * returning to Activity on focus with unchanged filters). If any remote
+     * source returns a full page with more records behind it and no overlap
+     * with previously loaded items, reloads from page 1 so intermediate items
+     * are not silently skipped.
+     */
+    public refreshActivityHead = async (locale?: string) => {
+        if (this.loadsInFlight > 0 || this.loadingMore) {
+            return;
+        }
+        const sessionId = this.activeSessionId;
+        const refreshSeq = ++this.headRefreshSeq;
+        const effectiveFilters =
+            this.loadedFilters || this.getEffectiveFilters();
+
+        if (this.pager) {
+            const originalPager = this.pager;
+            const supportsDateFilter = Boolean(
+                BackendUtils.supportsActivityDateFilter?.()
+            );
+            const isLnd = Boolean(BackendUtils.isLNDBased());
+            const paymentDateRange = supportsDateFilter
+                ? getLndCreationDateRange(
+                      effectiveFilters.startDate,
+                      effectiveFilters.endDate
+                  )
+                : undefined;
+            const invoiceDateRange = supportsDateFilter
+                ? getLndInvoiceCreationDateRange(effectiveFilters.endDate)
+                : undefined;
+
+            type RemoteHeadPage = {
+                source: RemoteActivitySource;
+                seq: number;
+                items: any[];
+                pagedItems: any[];
+                hasMore: boolean;
+            };
+            const makeEmptyHeadPage = (
+                source: RemoteActivitySource,
+                seq: number
+            ): RemoteHeadPage => ({
+                source,
+                seq,
+                items: [],
+                pagedItems: [],
+                hasMore: false
+            });
+
+            const remoteFetches: Array<Promise<RemoteHeadPage>> = [];
+
+            if (effectiveFilters.lightning && effectiveFilters.sent) {
+                const paymentSeq = ++this.sourceRefreshSeq.payments;
+                remoteFetches.push(
+                    this.paymentsStore
+                        .fetchPaymentsPage(
+                            isLnd
+                                ? {
+                                      ...paymentDateRange,
+                                      maxPayments: ACTIVITY_PAGE_SIZE,
+                                      reversed: true
+                                  }
+                                : {
+                                      ...paymentDateRange,
+                                      maxPayments: ACTIVITY_PAGE_SIZE
+                                  }
+                        )
+                        .then((page): RemoteHeadPage => {
+                            const items = page.payments || [];
+                            const rawCount =
+                                typeof page.rawCount === 'number'
+                                    ? page.rawCount
+                                    : items.length;
+                            const next = isLnd
+                                ? getNextLndIndexCursor(
+                                      page.firstIndexOffset,
+                                      rawCount,
+                                      ACTIVITY_PAGE_SIZE
+                                  )
+                                : getNextOffsetCursor(
+                                      rawCount,
+                                      ACTIVITY_PAGE_SIZE,
+                                      0
+                                  );
+                            return {
+                                source: 'payments',
+                                seq: paymentSeq,
+                                items,
+                                pagedItems: items,
+                                hasMore: next.hasMore
+                            };
+                        })
+                        .catch(() => makeEmptyHeadPage('payments', paymentSeq))
+                );
+            }
+
+            if (
+                effectiveFilters.lightning &&
+                (effectiveFilters.received || effectiveFilters.unpaid)
+            ) {
+                const invoiceSeq = ++this.sourceRefreshSeq.invoices;
+                remoteFetches.push(
+                    this.invoicesStore
+                        .fetchInvoices(
+                            isLnd
+                                ? {
+                                      ...invoiceDateRange,
+                                      limit: ACTIVITY_PAGE_SIZE,
+                                      reversed: true
+                                  }
+                                : {
+                                      ...invoiceDateRange,
+                                      limit: ACTIVITY_PAGE_SIZE
+                                  }
+                        )
+                        .then((page): RemoteHeadPage => {
+                            const items = page.invoices || [];
+                            const rawCount =
+                                typeof page.rawCount === 'number'
+                                    ? page.rawCount
+                                    : items.length;
+                            const next = isLnd
+                                ? getNextLndIndexCursor(
+                                      page.firstIndexOffset,
+                                      rawCount,
+                                      ACTIVITY_PAGE_SIZE
+                                  )
+                                : getNextOffsetCursor(
+                                      rawCount,
+                                      ACTIVITY_PAGE_SIZE,
+                                      0
+                                  );
+                            return {
+                                source: 'invoices',
+                                seq: invoiceSeq,
+                                items,
+                                pagedItems: items,
+                                hasMore: next.hasMore
+                            };
+                        })
+                        .catch(() => makeEmptyHeadPage('invoices', invoiceSeq))
+                );
+            }
+
+            if (
+                BackendUtils.supportsOnchainSends() &&
+                effectiveFilters.onChain &&
+                (effectiveFilters.sent || effectiveFilters.received) &&
+                typeof this.transactionsStore?.fetchTransactionsPage ===
+                    'function'
+            ) {
+                const txSeq = ++this.sourceRefreshSeq.transactions;
+                remoteFetches.push(
+                    isLnd
+                        ? Promise.all([
+                              this.transactionsStore
+                                  .fetchTransactionsPage(UNCONFIRMED)
+                                  .then((page) => page.transactions || [])
+                                  .catch(() => []),
+                              this.transactionsStore
+                                  .fetchTransactionsPage({
+                                      ...NEWEST_CONFIRMED,
+                                      index_offset: 0,
+                                      max_transactions: ACTIVITY_PAGE_SIZE
+                                  })
+                                  .then((page) => {
+                                      const confirmed = page.transactions || [];
+                                      const rawCount =
+                                          typeof page.rawCount === 'number'
+                                              ? page.rawCount
+                                              : confirmed.length;
+                                      const next = getNextLndTransactionCursor(
+                                          page.lastIndex,
+                                          rawCount,
+                                          ACTIVITY_PAGE_SIZE,
+                                          0
+                                      );
+                                      return {
+                                          confirmed,
+                                          hasMore: next.hasMore
+                                      };
+                                  })
+                                  .catch(() => ({
+                                      confirmed: [],
+                                      hasMore: false
+                                  }))
+                          ]).then(
+                              ([unconf, conf]): RemoteHeadPage => ({
+                                  source: 'transactions',
+                                  seq: txSeq,
+                                  items: unconf.concat(conf.confirmed),
+                                  pagedItems: conf.confirmed,
+                                  hasMore: conf.hasMore
+                              })
+                          )
+                        : this.transactionsStore
+                              .fetchTransactionsPage()
+                              .then(
+                                  (page): RemoteHeadPage => ({
+                                      source: 'transactions',
+                                      seq: txSeq,
+                                      items: page.transactions || [],
+                                      pagedItems: [],
+                                      hasMore: false
+                                  })
+                              )
+                              .catch(() =>
+                                  makeEmptyHeadPage('transactions', txSeq)
+                              )
+                );
+            }
+
+            const localRefresh = async () => {
+                if (
+                    effectiveFilters.cashu &&
+                    BackendUtils.supportsCashuWallet() &&
+                    this.settingsStore.settings?.ecash?.enableCashu
+                ) {
+                    this.cashuStore.checkPendingItems?.();
+                    try {
+                        await this.cashuStore.loadTransactions?.();
+                    } catch {
+                        // keep existing local items on transient refresh error
+                    }
+                }
+                if (effectiveFilters.swaps) {
+                    try {
+                        await this.swapStore.fetchAndUpdateSwaps?.();
+                    } catch {
+                        // keep existing local items on transient refresh error
+                    }
+                }
+                return ActivityFilterUtils.filterActivities(
+                    await this.getLocalActivityItems(),
+                    effectiveFilters
+                );
+            };
+
+            const [remotePages, localItems] = await Promise.all([
+                Promise.all(remoteFetches),
+                localRefresh()
+            ]);
+
+            if (
+                sessionId !== this.activeSessionId ||
+                refreshSeq !== this.headRefreshSeq ||
+                this.pager !== originalPager ||
+                this.loadsInFlight > 0 ||
+                this.loadingMore
+            ) {
+                return;
+            }
+
+            const currentRemotePages = remotePages.filter(
+                (page) => page.seq === this.sourceRefreshSeq[page.source]
+            );
+
+            const hasGap = currentRemotePages.some(
+                (page) =>
+                    page.hasMore &&
+                    page.pagedItems.length > 0 &&
+                    !this.pager!.hasSeenAny(page.pagedItems)
+            );
+            if (hasGap) {
+                try {
+                    await this.reloadPagedActivityInPlace(
+                        effectiveFilters,
+                        sessionId,
+                        originalPager,
+                        locale,
+                        refreshSeq
+                    );
+                } catch {
+                    // keep existing items on transient focus-refresh error
+                }
+                return;
+            }
+
+            const freshRemote = currentRemotePages.flatMap(
+                (page) => page.items
+            );
+            if (freshRemote.length > 0) {
+                this.pager.mergeFreshItems(freshRemote);
+            }
+            const updated = this.pager.replaceLocalItems(localItems);
+            const filtered = ActivityFilterUtils.filterActivities(
+                updated,
+                effectiveFilters
+            );
+            filtered.forEach((activity) => {
+                if (activity instanceof Invoice) {
+                    activity.determineFormattedRemainingTimeUntilExpiry(locale);
+                }
+            });
+
+            runInAction(() => {
+                this.activity = updated;
+                this.filteredActivity = filtered;
+                this.hasMore = this.pager!.hasMore;
+            });
+            return;
+        }
+
+        if (!this.loadedFilters) {
+            return;
+        }
+
+        try {
+            await this.paymentsStore.getPayments?.();
+            if (BackendUtils.supportsOnchainSends()) {
+                await this.transactionsStore.getTransactions?.();
+            }
+            await this.invoicesStore.getInvoices?.();
+            if (
+                BackendUtils.supportsCashuWallet() &&
+                this.settingsStore.settings?.ecash?.enableCashu
+            ) {
+                this.cashuStore.checkPendingItems?.();
+                await this.cashuStore.loadTransactions?.();
+            }
+            await this.swapStore.fetchAndUpdateSwaps?.();
+            const sortedActivity = await this.getSortedActivity();
+            if (
+                sessionId !== this.activeSessionId ||
+                refreshSeq !== this.headRefreshSeq ||
+                this.loadsInFlight > 0
+            ) {
+                return;
+            }
+            const filtered = ActivityFilterUtils.filterActivities(
+                sortedActivity,
+                effectiveFilters
+            );
+            filtered.forEach((activity) => {
+                if (activity instanceof Invoice) {
+                    activity.determineFormattedRemainingTimeUntilExpiry(locale);
+                }
+            });
+            runInAction(() => {
+                this.activity = sortedActivity;
+                this.filteredActivity = filtered;
+            });
+        } catch {
+            // keep existing items on transient focus-refresh error
+        }
+    };
+
+    /**
+     * Returns the filtered activity list for CSV export by draining all pages
+     * on a dedicated pager so the visible Activity list and scroll position
+     * are not affected. When `onLimitReached` is provided, pauses at each
+     * chunk boundary so the caller can continue loading, save a partial
+     * export, or cancel.
+     */
+    public fetchAllFilteredActivityForExport = async (
+        overrideFilters?: Partial<Filter>,
+        options?: {
+            onLimitReached?: OnActivityExportLimitReached;
+            maxPagesPerChunk?: number;
+        }
+    ): Promise<ActivityExportResult<ActivityItem>> => {
+        const exportFilters: Filter = overrideFilters
+            ? { ...DEFAULT_FILTERS, ...overrideFilters }
+            : this.filters;
+        const effectiveFilters = this.getEffectiveFiltersFor(exportFilters);
+
+        if (this.canUseActivityPaging()) {
+            const exportPager = await this.createPagerForFilters(exportFilters);
+            const result = await exportPager.drainForExport({
+                maxPagesPerChunk: options?.maxPagesPerChunk,
+                onLimitReached: options?.onLimitReached
+            });
+            if (result.cancelled) {
+                return {
+                    items: [],
+                    truncated: true,
+                    cancelled: true
+                };
+            }
+            return {
+                items: ActivityFilterUtils.filterActivities(
+                    result.items,
+                    effectiveFilters
+                ),
+                truncated: result.truncated,
+                cancelled: false
+            };
+        }
+
+        if (!overrideFilters && this.loadedFilters) {
+            return {
+                items: this.filteredActivity,
+                truncated: false,
+                cancelled: false
+            };
+        }
+
+        if (overrideFilters) {
+            await this.getActivity(exportFilters);
+            return {
+                items: ActivityFilterUtils.filterActivities(
+                    this.activity,
+                    effectiveFilters
+                ),
+                truncated: false,
+                cancelled: false
+            };
+        }
+
+        await this.getActivityAndFilter(
+            this.settingsStore.settings?.locale,
+            exportFilters
+        );
+        return {
+            items: this.filteredActivity,
+            truncated: false,
+            cancelled: false
+        };
+    };
+
     public updateInvoices = async (locale: string | undefined) => {
+        const effectiveFilters =
+            this.loadedFilters || this.getEffectiveFilters();
         const invoiceDateRange = BackendUtils.isLNDBased()
-            ? getLndInvoiceCreationDateRange(this.filters.endDate)
+            ? getLndInvoiceCreationDateRange(effectiveFilters.endDate)
             : undefined;
+        if (this.pager) {
+            const sessionId = this.activeSessionId;
+            const originalPager = this.pager;
+            const canonicalRefresh = this.invoicesStore.getInvoices?.();
+            if (
+                !effectiveFilters.lightning ||
+                (!effectiveFilters.received && !effectiveFilters.unpaid)
+            ) {
+                if (canonicalRefresh) await canonicalRefresh;
+                return;
+            }
+            const invoiceSeq = ++this.sourceRefreshSeq.invoices;
+            try {
+                const page = await this.invoicesStore.fetchInvoices({
+                    ...invoiceDateRange,
+                    limit: ACTIVITY_PAGE_SIZE,
+                    reversed: true
+                });
+                const invoices = page.invoices || [];
+                const rawCount =
+                    typeof page.rawCount === 'number'
+                        ? page.rawCount
+                        : invoices.length;
+                const next = getNextLndIndexCursor(
+                    page.firstIndexOffset,
+                    rawCount,
+                    ACTIVITY_PAGE_SIZE
+                );
+                if (
+                    sessionId !== this.activeSessionId ||
+                    invoiceSeq !== this.sourceRefreshSeq.invoices ||
+                    this.pager !== originalPager ||
+                    this.loadsInFlight > 0 ||
+                    this.loadingMore
+                ) {
+                    if (canonicalRefresh) await canonicalRefresh;
+                    return;
+                }
+                if (
+                    next.hasMore &&
+                    invoices.length > 0 &&
+                    !this.pager.hasSeenAny(invoices)
+                ) {
+                    await this.reloadPagedActivityInPlace(
+                        this.loadedFilters || this.getEffectiveFilters(),
+                        sessionId,
+                        originalPager,
+                        locale
+                    );
+                } else {
+                    const updated = this.pager.mergeFreshItems(invoices);
+                    runInAction(() => {
+                        this.activity = updated;
+                    });
+                    await this.setFilters(this.filters, locale);
+                }
+            } catch {
+                // keep existing pages on transient live-update error
+            }
+            if (canonicalRefresh) await canonicalRefresh;
+            return;
+        }
         if (invoiceDateRange) {
             const canonicalRefresh = this.invoicesStore.getInvoices();
             try {
@@ -529,8 +1428,87 @@ export default class ActivityStore {
     };
 
     public updateTransactions = async (locale: string | undefined) => {
-        if (BackendUtils.supportsOnchainSends())
-            await this.transactionsStore.getTransactions();
+        if (!BackendUtils.supportsOnchainSends()) return;
+        if (
+            this.pager &&
+            typeof this.transactionsStore?.fetchTransactionsPage === 'function'
+        ) {
+            const effectiveFilters =
+                this.loadedFilters || this.getEffectiveFilters();
+            if (
+                !effectiveFilters.onChain ||
+                (!effectiveFilters.sent && !effectiveFilters.received)
+            ) {
+                return;
+            }
+            const sessionId = this.activeSessionId;
+            const originalPager = this.pager;
+            const txSeq = ++this.sourceRefreshSeq.transactions;
+            try {
+                let fresh: any[] = [];
+                let pagedConfirmed: any[] = [];
+                let hasMoreConfirmed = false;
+                if (BackendUtils.isLNDBased()) {
+                    const [unconf, conf] = await Promise.all([
+                        this.transactionsStore.fetchTransactionsPage(
+                            UNCONFIRMED
+                        ),
+                        this.transactionsStore.fetchTransactionsPage({
+                            ...NEWEST_CONFIRMED,
+                            index_offset: 0,
+                            max_transactions: ACTIVITY_PAGE_SIZE
+                        })
+                    ]);
+                    pagedConfirmed = conf.transactions || [];
+                    const rawCount =
+                        typeof conf.rawCount === 'number'
+                            ? conf.rawCount
+                            : pagedConfirmed.length;
+                    hasMoreConfirmed = getNextLndTransactionCursor(
+                        conf.lastIndex,
+                        rawCount,
+                        ACTIVITY_PAGE_SIZE,
+                        0
+                    ).hasMore;
+                    fresh = (unconf.transactions || []).concat(pagedConfirmed);
+                } else {
+                    fresh =
+                        (await this.transactionsStore.fetchTransactionsPage())
+                            .transactions || [];
+                }
+                if (
+                    sessionId !== this.activeSessionId ||
+                    txSeq !== this.sourceRefreshSeq.transactions ||
+                    this.pager !== originalPager ||
+                    this.loadsInFlight > 0 ||
+                    this.loadingMore
+                ) {
+                    return;
+                }
+                if (
+                    hasMoreConfirmed &&
+                    pagedConfirmed.length > 0 &&
+                    !this.pager.hasSeenAny(pagedConfirmed)
+                ) {
+                    await this.reloadPagedActivityInPlace(
+                        this.loadedFilters || this.getEffectiveFilters(),
+                        sessionId,
+                        originalPager,
+                        locale
+                    );
+                } else {
+                    const updated = this.pager.mergeFreshItems(fresh);
+                    runInAction(() => {
+                        this.activity = updated;
+                    });
+                    await this.setFilters(this.filters, locale);
+                }
+            } catch {
+                // keep existing pages on transient live-update error
+            }
+            return;
+        }
+        await this.transactionsStore.getTransactions();
         await runInAction(async () => {
             this.activity = await this.getSortedActivity();
             await this.setFilters(this.filters, locale);
@@ -584,16 +1562,7 @@ export default class ActivityStore {
     // here instead of filtering activity with a value the user cannot see.
     // The saved filters are not changed.
     public getEffectiveFilters = (): Filter =>
-        neutralizeUnsupportedFilters(
-            this.filters,
-            DEFAULT_FILTERS as Filter,
-            getSupportedActivityFilters({
-                testnet: !!this.nodeInfoStore.testnet,
-                lightningAddressEnabled:
-                    !!this.settingsStore.settings?.lightningAddress?.enabled,
-                cashuEnabled: !!this.settingsStore.settings?.ecash?.enableCashu
-            })
-        );
+        this.getEffectiveFiltersFor(this.filters);
 
     @action
     public setFilters = async (filters: Filter, locale?: string) => {
@@ -637,7 +1606,14 @@ export default class ActivityStore {
      * only returns the list, so calling it alone changes nothing on screen.
      */
     public refreshActivity = async () => {
-        const sortedActivity = await this.getSortedActivity();
+        const sortedActivity = this.pager
+            ? this.pager.replaceLocalItems(
+                  ActivityFilterUtils.filterActivities(
+                      await this.getLocalActivityItems(),
+                      this.loadedFilters || this.getEffectiveFilters()
+                  )
+              )
+            : await this.getSortedActivity();
         runInAction(() => {
             this.activity = sortedActivity;
         });

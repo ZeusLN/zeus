@@ -63,6 +63,19 @@ describe('getTransactions', () => {
         expect(request.end_height).toBe(0);
         expect(request.max_transactions).toBe(500);
     });
+
+    it('encodes index_offset when provided', async () => {
+        await getTransactions({
+            start_height: -1,
+            end_height: 1,
+            index_offset: 50,
+            max_transactions: 50
+        });
+
+        const request = sentRequest();
+        expect(request.index_offset).toBe(50);
+        expect(request.max_transactions).toBe(50);
+    });
 });
 
 describe('sendCoins', () => {

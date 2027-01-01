@@ -701,11 +701,17 @@ describe('listPayments', () => {
 
         expect(options().reversed).toBe(false);
     });
+
+    it('passes indexOffset as index_offset Long', async () => {
+        await listPayments({ maxPayments: 50, indexOffset: 101 });
+
+        expect(String(options().index_offset)).toBe('101');
+    });
 });
 
 describe('lndmobile.listInvoices', () => {
-    it('honors invoice limit and ordering options', async () => {
-        await listInvoices({ limit: 10, reversed: false });
+    it('honors invoice limit, indexOffset and ordering options', async () => {
+        await listInvoices({ limit: 10, reversed: false, indexOffset: 42 });
 
         expect(sendCommand).toHaveBeenCalledWith(
             expect.objectContaining({
@@ -714,6 +720,9 @@ describe('lndmobile.listInvoices', () => {
                     reversed: false,
                     num_max_invoices: expect.objectContaining({
                         low: 10
+                    }),
+                    index_offset: expect.objectContaining({
+                        low: 42
                     })
                 })
             })

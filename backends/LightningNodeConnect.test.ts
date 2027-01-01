@@ -1295,6 +1295,30 @@ describe('LightningNodeConnect', () => {
 
             expect(transactions).toEqual([]);
         });
+
+        it('passes indexOffset and preserves first_index and last_index cursors', async () => {
+            lnc.lnd.lightning.getTransactions.mockResolvedValue({
+                transactions: NEWEST,
+                firstIndex: '50',
+                lastIndex: '51'
+            });
+
+            const page = await backend.getTransactions({
+                start_height: -1,
+                end_height: 1,
+                index_offset: 50,
+                max_transactions: 2
+            });
+
+            expect(lnc.lnd.lightning.getTransactions).toHaveBeenCalledWith({
+                startHeight: -1,
+                endHeight: 1,
+                indexOffset: 50,
+                maxTransactions: 2
+            });
+            expect(page.first_index).toBe('50');
+            expect(page.last_index).toBe('51');
+        });
     });
 
     // Native LNC streams cannot be cancelled and every stream of a method

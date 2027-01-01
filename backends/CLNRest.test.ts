@@ -302,6 +302,98 @@ describe('CLNRest.getPayments', () => {
         expect(payment.amount_msat).toBe(0);
         expect(payment.amount_sent_msat).toBeNull();
     });
+
+    it('supports maxPayments, offset, and creation date bounds in SQL', async () => {
+        const db = new DatabaseSync(':memory:');
+        db.exec(
+            `create table sendpays (created_index integer primary key,
+            payment_hash text, groupid integer, partid integer, status text,
+            destination text, created_at integer, description text,
+            bolt11 text, bolt12 text, amount_sent_msat integer,
+            amount_msat integer, payment_preimage text)`
+        );
+        const insert = db.prepare(
+            `insert into sendpays (payment_hash, groupid, partid, status,
+            created_at, amount_sent_msat, amount_msat, payment_preimage)
+            values (?, ?, 0, 'complete', ?, 1000, 1000, 'aa')`
+        );
+        insert.run('p1', 1, 100);
+        insert.run('p2', 1, 200);
+        insert.run('p3', 1, 300);
+        insert.run('p4', 1, 400);
+
+        const cln = new CLNRest();
+        (cln as any).postRequest = jest.fn(
+            async (_route: string, { query }: { query: string }) => ({
+                rows: db
+                    .prepare(query)
+                    .all()
+                    .map((row: any) => Object.values(row))
+            })
+        );
+
+        const page1 = await cln.getPayments({
+            maxPayments: 2,
+            creationDateStart: 150,
+            creationDateEnd: 350
+        });
+        expect(page1.payments.map((p: any) => p.payment_hash)).toEqual([
+            'p3',
+            'p2'
+        ]);
+
+        const page2 = await cln.getPayments({
+            maxPayments: 2,
+            offset: 2
+        });
+        expect(page2.payments.map((p: any) => p.payment_hash)).toEqual([
+            'p2',
+            'p1'
+        ]);
+    });
+
+    it('filters MPP payment groups after aggregating all parts', async () => {
+        const db = new DatabaseSync(':memory:');
+        db.exec(
+            `create table sendpays (created_index integer primary key,
+            payment_hash text, groupid integer, partid integer, status text,
+            destination text, created_at integer, description text,
+            bolt11 text, bolt12 text, amount_sent_msat integer,
+            amount_msat integer, payment_preimage text)`
+        );
+        const insert = db.prepare(
+            `insert into sendpays (payment_hash, groupid, partid, status,
+            created_at, amount_sent_msat, amount_msat, payment_preimage)
+            values (?, ?, ?, ?, ?, ?, ?, ?)`
+        );
+        // Group straddling creationDateStart=100 (created at 99): must be
+        // excluded entirely, not included with only its second part
+        insert.run('straddle-start', 1, 0, 'complete', 99, 5000, 5000, 'aa');
+        insert.run('straddle-start', 1, 1, 'complete', 101, 5000, 5000, 'aa');
+        // Group straddling creationDateEnd=200 (created at 199): must be
+        // included with both parts summed
+        insert.run('straddle-end', 1, 0, 'complete', 199, 6000, 6000, 'bb');
+        insert.run('straddle-end', 1, 1, 'complete', 205, 4000, 4000, 'bb');
+
+        const cln = new CLNRest();
+        (cln as any).postRequest = jest.fn(
+            async (_route: string, { query }: { query: string }) => ({
+                rows: db
+                    .prepare(query)
+                    .all()
+                    .map((row: any) => Object.values(row))
+            })
+        );
+
+        const { payments } = await cln.getPayments({
+            creationDateStart: 100,
+            creationDateEnd: 200
+        });
+        expect(payments).toHaveLength(1);
+        expect(payments[0].payment_hash).toBe('straddle-end');
+        expect(payments[0].amount_msat).toBe(10000);
+        expect(payments[0].amount_sent_msat).toBe(10000);
+    });
 });
 
 describe('CLNRest.createWithdrawalRequest', () => {
