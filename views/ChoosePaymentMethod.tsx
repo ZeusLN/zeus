@@ -258,10 +258,14 @@ export default class ChoosePaymentMethod extends React.Component<
     };
 
     get usesSendingCapacity() {
+        // LND Accounts (litd) report a virtual balance via ChannelBalance while
+        // ListChannels returns an empty list, so only substitute channel-derived
+        // sending capacity when open channels are actually present.
         return (
             this.state.lnurlParams?.tag !== 'withdrawRequest' &&
             BackendUtils.supportsChannelManagement() &&
-            !!this.props.ChannelsStore?.hasChannelData
+            !!this.props.ChannelsStore?.hasChannelData &&
+            (this.props.ChannelsStore?.channels?.length ?? 0) > 0
         );
     }
 
