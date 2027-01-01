@@ -355,7 +355,11 @@ export class ActivityPager {
                         page.hasMore &&
                         prevCursor !== undefined &&
                         page.nextCursor === prevCursor;
-                    if (cursorStalled || !page.hasMore) {
+                    // A non-empty page with nothing unseen means the backend
+                    // is replaying pages (e.g. ignoring the offset).
+                    const allDuplicates =
+                        (page.items || []).length > 0 && accepted.length === 0;
+                    if (cursorStalled || allDuplicates || !page.hasMore) {
                         source.hasMore = false;
                         source.cursor = undefined;
                     } else {

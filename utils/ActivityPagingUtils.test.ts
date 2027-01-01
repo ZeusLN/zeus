@@ -634,4 +634,58 @@ describe('ActivityPager', () => {
             false
         );
     });
+
+    describe('sources that replay the same page', () => {
+        const replaySource = () => {
+            const page = [item('a', 300), item('b', 200), item('c', 100)];
+            let offset = 0;
+            const fetchPage = jest.fn(async () => {
+                offset += page.length;
+                return { items: page, nextCursor: offset, hasMore: true };
+            });
+            return { fetchPage };
+        };
+
+        it('loadNextPage stops when a source ignores the offset', async () => {
+            const src = replaySource();
+            const pager = new ActivityPager({
+                sources: [{ name: 'nwc', fetchPage: src.fetchPage }],
+                pageSize: 10
+            });
+            const out = await pager.loadNextPage();
+            expect(out.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+            expect(pager.hasMore).toBe(false);
+            expect(src.fetchPage).toHaveBeenCalledTimes(2);
+        });
+
+        it('drainAll terminates cleanly', async () => {
+            const src = replaySource();
+            const pager = new ActivityPager({
+                sources: [{ name: 'nwc', fetchPage: src.fetchPage }],
+                pageSize: 2
+            });
+            const out = await pager.drainAll();
+            expect(out.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+            expect(src.fetchPage).toHaveBeenCalledTimes(2);
+        });
+
+        it('keeps paging when pages only partially overlap', async () => {
+            const pages = [
+                [item('a', 500), item('b', 400)],
+                [item('b', 400), item('c', 300)],
+                [item('d', 200)]
+            ];
+            let i = 0;
+            const fetchPage = jest.fn(async () => {
+                const items = pages[i++];
+                return { items, nextCursor: i, hasMore: i < pages.length };
+            });
+            const pager = new ActivityPager({
+                sources: [{ name: 'x', fetchPage }],
+                pageSize: 10
+            });
+            const out = await pager.drainAll();
+            expect(out.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd']);
+        });
+    });
 });
