@@ -25,6 +25,7 @@ jest.mock('../components/Screen', () => {
 jest.mock('../components/layout/Row', () => ({ Row: 'Row' }));
 jest.mock('../components/PaymentSuccessView', () => 'PaymentSuccessView');
 jest.mock('../components/PaymentErrorView', () => 'PaymentErrorView');
+jest.mock('../components/PendingAnimation', () => 'PendingAnimation');
 jest.mock('../components/DonationInfoModal', () => 'DonationInfoModal');
 jest.mock('../components/SendingLoadingView', () => 'SendingLoadingView');
 jest.mock('../components/DonationGiftIcon', () => 'DonationGiftIcon');
@@ -62,12 +63,11 @@ jest.mock('../storage', () => ({
     getItem: jest.fn().mockResolvedValue('')
 }));
 jest.mock('../stores/Stores');
-jest.mock('../assets/images/SVG/Clock.svg', () => 'Clock');
 jest.mock('../assets/images/SVG/wordmark-black.svg', () => 'Wordmark');
 jest.mock('../utils/AmountUtils', () => ({ getFeePercentage: jest.fn() }));
 
 import * as React from 'react';
-import { BackHandler, Dimensions, StyleSheet } from 'react-native';
+import { BackHandler, StyleSheet } from 'react-native';
 import {
     act,
     fireEvent,
@@ -165,14 +165,10 @@ describe('SendingLightning retry', () => {
         ).toBeOnTheScreen();
     });
 
-    it('shows the in-transit clock at 16% of the window height', async () => {
+    it('shows the in-transit pending animation', async () => {
         await renderView({ status: 'IN_FLIGHT' });
 
-        const clocks = hosts('Clock');
-        expect(clocks).toHaveLength(1);
-        const size = Dimensions.get('window').height * 0.16;
-        expect(clocks[0].props.width).toBeCloseTo(size);
-        expect(clocks[0].props.height).toBeCloseTo(size);
+        expect(hosts('PendingAnimation')).toHaveLength(1);
     });
 
     it('shows the success screen for a completed payment', async () => {

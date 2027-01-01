@@ -12,6 +12,7 @@ import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import LightningLoadingPattern from '../components/LightningLoadingPattern';
+import ErrorAnimation from '../components/ErrorAnimation';
 import SuccessAnimation from '../components/SuccessAnimation';
 import Screen from '../components/Screen';
 import CopyBox from '../components/CopyBox';
@@ -31,7 +32,6 @@ import {
 import { themeColor } from '../utils/ThemeUtils';
 
 import Wordmark from '../assets/images/SVG/wordmark-black.svg';
-import ErrorIcon from '../assets/images/SVG/ErrorIcon.svg';
 
 import InvoicesStore from '../stores/InvoicesStore';
 import NotesStore from '../stores/NotesStore';
@@ -266,10 +266,7 @@ export default class RedeemWithdrawalRequest extends React.Component<
                                     justifyContent: 'center'
                                 }}
                             >
-                                <ErrorIcon
-                                    width={windowSize.height * 0.13}
-                                    height={windowSize.height * 0.13}
-                                />
+                                <ErrorAnimation />
                                 <Text
                                     style={{
                                         color: themeColor('warning'),
