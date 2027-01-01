@@ -132,7 +132,7 @@ export default class WalletSettings extends React.Component<
     };
 
     render() {
-        const { navigation } = this.props;
+        const { navigation, route } = this.props;
         const {
             clipboard,
             fiatEnabled,
@@ -427,19 +427,23 @@ export default class WalletSettings extends React.Component<
                     </View>
                 </ScrollView>
 
-                <View
-                    style={{
-                        padding: 20,
-                        paddingBottom: 40
-                    }}
-                >
-                    <Button
-                        title={localeString(
-                            'views.WalletSettings.createWallet'
-                        )}
-                        onPress={this.handleCreateWallet}
-                    />
-                </View>
+                {/* Opened from the summary, the wallet is created there: it
+                has the mints, and waits for them to load */}
+                {!route.params?.returnTo && (
+                    <View
+                        style={{
+                            padding: 20,
+                            paddingBottom: 40
+                        }}
+                    >
+                        <Button
+                            title={localeString(
+                                'views.WalletSettings.createWallet'
+                            )}
+                            onPress={this.handleCreateWallet}
+                        />
+                    </View>
+                )}
             </Screen>
         );
     }

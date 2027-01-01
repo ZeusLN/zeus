@@ -195,6 +195,26 @@ describe('onboarding WalletSettings', () => {
         expect(currencyRow()).toHaveTextContent(/\(USD\)/);
     });
 
+    // The summary passes no mints here, so a wallet created on this screen
+    // would have ecash on and no mints
+    it('has no Create wallet button when opened from the summary', async () => {
+        await renderView(
+            {},
+            {
+                returnTo: 'RecommendedSettings',
+                enableCashu: true,
+                implementation: 'ldk-node'
+            }
+        );
+
+        expect(switches().clipboard).toBeOnTheScreen();
+        expect(
+            screen.queryByRole('button', {
+                name: 'views.WalletSettings.createWallet'
+            })
+        ).not.toBeOnTheScreen();
+    });
+
     it('creates the wallet with the choices on screen', async () => {
         const { SettingsStore } = await renderView(
             { privacy: { clipboard: true }, fiatEnabled: true, fiat: 'EUR' },
