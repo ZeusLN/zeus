@@ -2380,7 +2380,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                             if (f.exists()) {
                                 if (f.delete()) {
                                     deletedUnopened = true
-                                } else {
+                                } else if (f.exists()) {
                                     unopenedError = IllegalStateException("Failed to delete $p")
                                 }
                             }
@@ -2423,7 +2423,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         for (p in listOf(path, "$path-wal", "$path-shm")) {
             try {
                 val f = File(p)
-                if (f.exists() && !f.delete()) {
+                if (f.exists() && !f.delete() && f.exists()) {
                     deleteError = IllegalStateException("Failed to delete $p")
                 }
             } catch (e: Exception) {

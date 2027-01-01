@@ -1924,6 +1924,19 @@ class CashuDevKitModule: RCTEventEmitter {
 
     // MARK: - Database Deletion
 
+    private func isFileNotFoundError(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        if nsError.domain == NSCocoaErrorDomain &&
+            nsError.code == NSFileNoSuchFileError {
+            return true
+        }
+        if nsError.domain == NSPOSIXErrorDomain &&
+            nsError.code == Int(POSIXError.Code.ENOENT.rawValue) {
+            return true
+        }
+        return false
+    }
+
     /// Closes the repository/database handles and deletes the proof db (and
     /// its WAL/SHM sidecars) from disk. Used by "Delete Cashu data" so
     /// plaintext bearer proofs do not survive the user's deletion. Dropping
@@ -1982,9 +1995,11 @@ class CashuDevKitModule: RCTEventEmitter {
                             try fm.removeItem(atPath: p)
                             deletedAny = true
                         } catch {
-                            print("CashuDevKit: failed to delete \(p): \(error)")
-                            if firstError == nil {
-                                firstError = error
+                            if !self.isFileNotFoundError(error) {
+                                print("CashuDevKit: failed to delete \(p): \(error)")
+                                if firstError == nil {
+                                    firstError = error
+                                }
                             }
                         }
                     }
@@ -2022,9 +2037,11 @@ class CashuDevKitModule: RCTEventEmitter {
                     do {
                         try fm.removeItem(atPath: p)
                     } catch {
-                        print("CashuDevKit: failed to delete \(p): \(error)")
-                        if firstError == nil {
-                            firstError = error
+                        if !isFileNotFoundError(error) {
+                            print("CashuDevKit: failed to delete \(p): \(error)")
+                            if firstError == nil {
+                                firstError = error
+                            }
                         }
                     }
                 }
