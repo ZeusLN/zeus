@@ -191,6 +191,12 @@ const bitcoinQrParser = (input: string, prefix: string) => {
     ] as const;
 };
 
+export type OnchainAddressIssue =
+    | 'mainnet'
+    | 'testNetwork'
+    | 'otherTestNetwork'
+    | 'invalid';
+
 class AddressUtils {
     processBIP21Uri = (input: string) => {
         let value, satAmount, lightning, offer, clinkNoffer, creq;
@@ -368,6 +374,30 @@ class AddressUtils {
         } catch {
             return null;
         }
+    };
+
+    // nodeInfo is a plain {} until the first getNodeInfo resolves, and then
+    // every address looks like it is for mainnet
+    isNodeInfoLoaded = (nodeInfo: any = nodeInfoStore?.nodeInfo) =>
+        !!nodeInfo && Object.keys(nodeInfo).length > 0;
+
+    // Why the connected node can't pay this on-chain address, or undefined
+    // if it can
+    onchainAddressIssue = (
+        input: string,
+        nodeInfo: any = nodeInfoStore?.nodeInfo
+    ): OnchainAddressIssue | undefined => {
+        if (this.isAddressForNodeNetwork(input, nodeInfo)) return undefined;
+        if (this.isAddressForNodeNetwork(input, {})) return 'mainnet';
+        if (
+            this.isAddressForNodeNetwork(input, { isTestNet: true }) ||
+            this.isAddressForNodeNetwork(input, { isRegTest: true })
+        ) {
+            return this.isNodeOnTestNetwork(nodeInfo)
+                ? 'otherTestNetwork'
+                : 'testNetwork';
+        }
+        return 'invalid';
     };
 
     // For inputs not tied to the connected node's network, such as contacts

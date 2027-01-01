@@ -14,6 +14,7 @@ jest.mock('react-native-reanimated', () => {
         withTiming: (toValue: number) => toValue
     };
 });
+jest.mock('../components/CopiedToast', () => ({ showCopiedToast: jest.fn() }));
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
@@ -45,7 +46,12 @@ jest.mock('../utils/BackendUtils', () => ({
     decodeOffer: jest.fn(),
     fetchInvoiceFromOffer: jest.fn()
 }));
+const mockNodeInfoLoaded = { current: true };
 jest.mock('../utils/AddressUtils', () => ({
+    isNodeInfoLoaded: () => mockNodeInfoLoaded.current,
+    isAddressForNodeNetwork: (value: string) => value !== 'invalid',
+    onchainAddressIssue: (value: string) =>
+        value === 'invalid' ? 'invalid' : undefined,
     extractBolt12Offer: (value: string) =>
         value.startsWith('lno1') ? value : undefined
 }));
@@ -65,6 +71,7 @@ jest.mock('../utils/GraphSyncUtils', () => ({
 }));
 jest.mock('../utils/LocaleUtils');
 jest.mock('../utils/ThemeUtils', () => ({
+    addressGroupColors: () => ['#89D8FF', '#FFD580'],
     themeColor: () => '#000000'
 }));
 jest.mock('../components/AmountInput', () => 'AmountInput');
@@ -137,6 +144,7 @@ const renderView = async ({
 } = {}) => {
     const navigation = {
         navigate: jest.fn(),
+        setParams: jest.fn(),
         addListener: jest.fn(() => jest.fn())
     };
     const BalanceStore = {
@@ -458,7 +466,7 @@ describe('Send on-chain amount card', () => {
         screen.queryAllByRole('button', { name: 'views.Send.removeOutput' });
     // the destination and amount inputs of each additional output, in order
     const outputInputs = () => ({
-        addresses: hosts('TextInput').slice(1),
+        addresses: hosts('TextInput'),
         amounts: hosts('AmountInput').slice(1)
     });
     const fillOutput = async (index: number, address: string, sats: number) => {
@@ -534,6 +542,39 @@ describe('Send on-chain amount card', () => {
         await fireEvent.changeText(outputInputs().addresses[0], 'bcrt1qsecond');
 
         expect(isProceedDisabled()).toBe(true);
+    });
+
+    it('blocks Proceed for an output on the wrong network', async () => {
+        await renderView();
+        await enterAmount('50000', 50000);
+        await addOutput();
+        await fillOutput(0, 'bcrt1qsecond', 2000);
+        expect(isProceedDisabled()).toBe(false);
+
+        await fillOutput(0, 'invalid', 2000);
+
+        expect(isProceedDisabled()).toBe(true);
+    });
+
+    it('waits until the address field is left to report its issue', async () => {
+        await renderView();
+        await addOutput();
+
+        await fireEvent(outputInputs().addresses[0], 'focus');
+        await fireEvent.changeText(outputInputs().addresses[0], 'invalid');
+        expect(
+            screen.queryByText('views.Send.addressIssue.invalid')
+        ).toBeNull();
+
+        await fireEvent(outputInputs().addresses[0], 'blur');
+        expect(
+            screen.getByText('views.Send.addressIssue.invalid')
+        ).toBeTruthy();
+
+        await fireEvent(outputInputs().addresses[0], 'focus');
+        expect(
+            screen.queryByText('views.Send.addressIssue.invalid')
+        ).toBeNull();
     });
 
     it('hides Add output while send max is on', async () => {
@@ -1218,6 +1259,80 @@ describe('Send swap shortcut', () => {
         await render(hosts('Header')[0].props.rightComponent);
         return screen.queryByTestId('send-swap-shortcut');
     };
+
+    it('blocks Proceed and the swap shortcut for an invalid destination', async () => {
+        await renderView({
+            params: {
+                destination: 'invalid',
+                transactionType: 'On-chain',
+                isValid: true
+            },
+            SwapStore: swappable()
+        });
+        await enterAmount('50000', 50000);
+        expect(
+            screen.getByText('views.Send.addressIssue.invalid')
+        ).toBeTruthy();
+        expect(isProceedDisabled()).toBe(true);
+        expect(await swapShortcut()).toBeNull();
+    });
+
+    it('shows every group of the address', async () => {
+        const address = 'bc1qzx06grqtkp0kmjlyjenwss47mk67aqsj32kjez';
+        await renderView({
+            params: {
+                destination: address,
+                transactionType: 'On-chain',
+                isValid: true
+            }
+        });
+        address.match(/.{4}/g)!.forEach((group) => {
+            expect(screen.getByText(group)).toBeTruthy();
+        });
+        expect(screen.getByText('ez')).toBeTruthy();
+    });
+
+    it('offers to change a valid address and clears it', async () => {
+        const { navigation } = await renderView({
+            params: {
+                destination: 'bc1qzx06grqtkp0kmjlyjenwss47mk67aqsj32kjez',
+                transactionType: 'On-chain',
+                isValid: true
+            }
+        });
+
+        await fireEvent.press(
+            screen.getByRole('button', { name: 'general.change' })
+        );
+
+        expect(navigation.setParams).toHaveBeenCalledWith(
+            expect.objectContaining({ destination: '', transactionType: '' })
+        );
+        expect(
+            screen.queryByRole('button', { name: 'general.change' })
+        ).toBeNull();
+    });
+
+    it('judges no address before the node reports its network', async () => {
+        mockNodeInfoLoaded.current = false;
+        try {
+            await renderView({
+                params: {
+                    destination: 'invalid',
+                    transactionType: 'On-chain',
+                    isValid: true
+                }
+            });
+            await enterAmount('50000', 50000);
+
+            expect(
+                screen.queryByText('views.Send.addressIssue.invalid')
+            ).toBeNull();
+            expect(isProceedDisabled()).toBe(true);
+        } finally {
+            mockNodeInfoLoaded.current = true;
+        }
+    });
 
     it('fetches swap rates once an on-chain amount is entered', async () => {
         const { SwapStore } = await renderView();

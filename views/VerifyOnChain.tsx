@@ -6,6 +6,8 @@ import { Route } from '@react-navigation/native';
 
 import { AdditionalOutput } from '../models/TransactionRequest';
 
+import AddressUtils from '../utils/AddressUtils';
+import OnchainDestination from '../components/OnchainDestination';
 import Screen from '../components/Screen';
 import Header from '../components/Header';
 import KeyValue from '../components/KeyValue';
@@ -131,19 +133,19 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
 
         return (
             <View style={styles.summary}>
-                <Text
-                    style={{
-                        fontSize: 14,
-                        color: themeColor('secondaryText'),
-                        textAlign: 'center'
-                    }}
-                >
-                    {`${addresses.length} ${localeString(
-                        hasMultipleOutputs
-                            ? 'general.destinations'
-                            : 'general.destination'
-                    )}`}
-                </Text>
+                {hasMultipleOutputs && (
+                    <Text
+                        style={{
+                            fontSize: 14,
+                            color: themeColor('secondaryText'),
+                            textAlign: 'center'
+                        }}
+                    >
+                        {`${addresses.length} ${localeString(
+                            'general.destinations'
+                        )}`}
+                    </Text>
+                )}
 
                 {utxoCount > 0 && (
                     <Text
@@ -165,6 +167,17 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         );
     };
 
+    destinationsValid = () => {
+        const { destination, additionalOutputs } = this.props.route.params;
+        return (
+            AddressUtils.isAddressForNodeNetwork(destination) &&
+            (!additionalOutputs ||
+                additionalOutputs.every((output) =>
+                    AddressUtils.isAddressForNodeNetwork(output?.address)
+                ))
+        );
+    };
+
     onConfirm = () => {
         const { navigation, TransactionsStore, SettingsStore, route } =
             this.props;
@@ -172,7 +185,12 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         // an earlier send still holds the store's guard, so sendCoins would
         // refuse this one and SendingOnChain would show the earlier send's
         // outcome as this one's
-        if (this.confirmed || TransactionsStore.onchainSendInFlight) return;
+        if (
+            this.confirmed ||
+            TransactionsStore.onchainSendInFlight ||
+            !this.destinationsValid()
+        )
+            return;
         this.confirmed = true;
 
         const {
@@ -218,14 +236,15 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         return (
             <View style={{ marginTop: 10 }}>
                 <View style={{ marginTop: 10 }}>
-                    <KeyValue
-                        keyValue={
+                    <OnchainDestination
+                        small
+                        label={
                             hasAdditional
                                 ? `${localeString('general.destination')} #1`
                                 : localeString('general.destination')
                         }
-                        value={destination}
-                        showCopyIcon
+                        address={destination || ''}
+                        issue={AddressUtils.onchainAddressIssue(destination)}
                     />
                     {hasAdditional && (
                         <TouchableOpacity onPress={this.toggleBitcoinUnits}>
@@ -252,12 +271,15 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                 {Array.isArray(additionalOutputs) &&
                     additionalOutputs.map((o: any, idx: number) => (
                         <View key={`output-${idx}`} style={{ marginTop: 10 }}>
-                            <KeyValue
-                                keyValue={`${localeString(
+                            <OnchainDestination
+                                small
+                                label={`${localeString(
                                     'general.destination'
                                 )} #${idx + 2}`}
-                                value={o?.address}
-                                showCopyIcon
+                                address={o?.address || ''}
+                                issue={AddressUtils.onchainAddressIssue(
+                                    o?.address
+                                )}
                             />
                             <TouchableOpacity onPress={this.toggleBitcoinUnits}>
                                 <KeyValue
@@ -365,6 +387,8 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         const { slideToPayThreshold } = this.state;
 
         const totalAmount = this.getTotalAmount();
+        const disabled =
+            TransactionsStore.onchainSendInFlight || !this.destinationsValid();
         const shouldUseSwipeButton = totalAmount >= slideToPayThreshold;
 
         return (
@@ -414,7 +438,7 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                     {shouldUseSwipeButton ? (
                         <SwipeButton
                             onSwipeSuccess={this.onConfirm}
-                            disabled={TransactionsStore.onchainSendInFlight}
+                            disabled={disabled}
                             instructionText={localeString(
                                 'views.PaymentRequest.slideToPay'
                             )}
@@ -434,7 +458,7 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                                     size: 25
                                 }}
                                 onPress={this.onConfirm}
-                                disabled={TransactionsStore.onchainSendInFlight}
+                                disabled={disabled}
                             />
                         </View>
                     )}
