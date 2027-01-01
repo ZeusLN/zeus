@@ -568,4 +568,23 @@ describe('Swaps reverse swap prefilled with an amount', () => {
             byType('ErrorMessage').map((e: any) => e.props.message)
         ).toContain('views.Swaps.reverseClaimFeeRateRequired');
     });
+
+    it('keeps Initiate disabled when submarine swap fees have not loaded', async () => {
+        const store = await renderView(mempool(1), 300, {
+            initialReverse: false
+        });
+        store.subInfo = {};
+        await act(async () =>
+            screen.rerender(
+                <Swaps
+                    {...viewProps}
+                    route={{ params: { initialReverse: false } }}
+                />
+            )
+        );
+        await enterAddress('lnbc500u1validinvoice');
+        await enter(sendInput(), '50000');
+
+        expect(initiate().props.disabled).toBe(true);
+    });
 });

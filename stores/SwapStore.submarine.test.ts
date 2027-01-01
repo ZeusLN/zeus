@@ -452,6 +452,62 @@ describe('SwapStore.createSubmarineSwap response verification', () => {
         expect(navigation.navigate).not.toHaveBeenCalled();
         expect(fetchMock).not.toHaveBeenCalled();
     });
+
+    it.each([
+        [
+            'HTML gateway error page (HTTP 502)',
+            502,
+            '<html><body>502 Bad Gateway</body></html>',
+            'views.Swaps.createSwapHttpError'
+        ],
+        ['empty 404 body', 404, '', 'views.Swaps.createSwapHttpError'],
+        [
+            'HTML body with HTTP 200',
+            200,
+            '<!doctype html><html></html>',
+            'views.Swaps.createSwapInvalidResponse'
+        ],
+        [
+            'non-2xx JSON body with no error field',
+            503,
+            '{}',
+            'views.Swaps.createSwapHttpError'
+        ],
+        [
+            'non-2xx JSON body with a message field',
+            403,
+            JSON.stringify({ message: 'Region blocked' }),
+            'Region blocked'
+        ]
+    ])(
+        'reports a clean error for %s instead of a JSON parse error',
+        async (_, status, body, expectedError) => {
+            storageBacking[SWAPS_RESCUE_KEY] = RESCUE_MNEMONIC;
+            storageBacking[SWAPS_LAST_USED_KEY] = '0';
+            fetchMock.mockImplementation(
+                async (_method: string, url: string) => {
+                    if (url === TIP_URL) {
+                        return {
+                            info: () => ({ status: 200 }),
+                            text: () => String(TIP)
+                        };
+                    }
+                    return {
+                        info: () => ({ status }),
+                        data: body
+                    };
+                }
+            );
+            const store = newStore();
+            const navigation = { navigate: jest.fn() };
+            await store.createSubmarineSwap(INVOICE, navigation);
+
+            expect(store.apiError).toBe(expectedError);
+            expect(store.loading).toBe(false);
+            expect(storedSwaps()).toHaveLength(0);
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
 });
 
 describe('Swap.qrCodeValue for a rescued submarine swap', () => {

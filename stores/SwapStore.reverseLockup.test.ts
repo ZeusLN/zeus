@@ -1679,4 +1679,77 @@ describe('SwapStore.createReverseSwap on-chain amount minimum', () => {
             expect(stored).toHaveLength(0);
         });
     });
+
+    it('does not ask the host for a reverse swap when no fee quote was loaded', async () => {
+        storageBacking[SWAPS_RESCUE_KEY] = RESCUE_MNEMONIC;
+        storageBacking[SWAPS_LAST_USED_KEY] = '0';
+        const store = newStore();
+        store.reverseInfo = {};
+        const navigation = { navigate: jest.fn() };
+
+        await store.createReverseSwap(
+            'bc1qdestination',
+            INVOICE_AMOUNT,
+            '2',
+            navigation
+        );
+
+        expect(store.apiError).toBe('views.Swaps.fetchFeesFailed');
+        expect(store.loading).toBe(false);
+        expect(fetchMock).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+        [
+            'HTML gateway error page (HTTP 502)',
+            502,
+            '<html><body>502 Bad Gateway</body></html>',
+            'views.Swaps.createSwapHttpError'
+        ],
+        ['empty 404 body', 404, '', 'views.Swaps.createSwapHttpError'],
+        [
+            'HTML body with HTTP 200',
+            200,
+            '<!doctype html><html></html>',
+            'views.Swaps.createSwapInvalidResponse'
+        ],
+        [
+            'non-2xx JSON body with no error field',
+            503,
+            '{}',
+            'views.Swaps.createSwapHttpError'
+        ],
+        [
+            'non-2xx JSON body with a message field',
+            403,
+            JSON.stringify({ message: 'Region blocked' }),
+            'Region blocked'
+        ]
+    ])(
+        'reports a clean error for %s instead of a JSON parse error',
+        async (_, status, body, expectedError) => {
+            storageBacking[SWAPS_RESCUE_KEY] = RESCUE_MNEMONIC;
+            storageBacking[SWAPS_LAST_USED_KEY] = '0';
+            fetchMock.mockResolvedValueOnce({
+                info: () => ({ status }),
+                data: body
+            });
+            const store = newStore();
+            store.reverseInfo = REVERSE_INFO;
+            const navigation = { navigate: jest.fn() };
+
+            await store.createReverseSwap(
+                'bc1qdestination',
+                INVOICE_AMOUNT,
+                '2',
+                navigation
+            );
+
+            expect(store.apiError).toBe(expectedError);
+            expect(store.loading).toBe(false);
+            expect(storageBacking[REVERSE_SWAPS_KEY]).toBeUndefined();
+            expect(navigation.navigate).not.toHaveBeenCalled();
+        }
+    );
 });

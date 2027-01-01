@@ -452,6 +452,58 @@ describe('SwapStore.getSwapFees', () => {
             expect(store.loading).toBe(false);
         }
     );
+
+    it('clears previously loaded rates when fetching from a new host fails', async () => {
+        const store = buildStore();
+        const fetchMock = ReactNativeBlobUtil.fetch as jest.Mock;
+        fetchMock
+            .mockResolvedValueOnce(ratesResponse(300))
+            .mockResolvedValueOnce(ratesResponse(300));
+        await store.getSwapFees();
+        expect(store.subInfo.fees).toBeDefined();
+        expect(store.reverseInfo.fees).toBeDefined();
+        expect(store.fetchedRatesHost).toBe('https://satsrouting.exchange/v2');
+
+        fetchMock
+            .mockResolvedValueOnce({
+                info: () => ({ status: 404 }),
+                json: () => ({})
+            })
+            .mockResolvedValueOnce({
+                info: () => ({ status: 404 }),
+                json: () => ({})
+            });
+        await store.getSwapFees();
+
+        expect(store.apiError).toBe('views.Swaps.fetchFeesFailed');
+        expect(store.subInfo).toEqual({});
+        expect(store.reverseInfo).toEqual({});
+        expect(store.fetchedRatesHost).toBeUndefined();
+        expect(store.fetchedRatesAt).toBeUndefined();
+        expect(store.loading).toBe(false);
+    });
+
+    it('clears stale rates on HTTP 403 and falls back when body has no error message', async () => {
+        const store = buildStore();
+        const fetchMock = ReactNativeBlobUtil.fetch as jest.Mock;
+        fetchMock
+            .mockResolvedValueOnce(ratesResponse(300))
+            .mockResolvedValueOnce(ratesResponse(300));
+        await store.getSwapFees();
+
+        fetchMock.mockResolvedValueOnce({
+            info: () => ({ status: 403 }),
+            json: () => ({})
+        });
+        await store.getSwapFees();
+
+        expect(store.apiError).toBe('views.Swaps.fetchFeesFailed');
+        expect(store.subInfo).toEqual({});
+        expect(store.reverseInfo).toEqual({});
+        expect(store.fetchedRatesHost).toBeUndefined();
+        expect(store.fetchedRatesAt).toBeUndefined();
+        expect(store.loading).toBe(false);
+    });
 });
 
 describe('SwapStore swap status from the host', () => {
@@ -961,7 +1013,9 @@ describe('SwapStore swap shortcuts', () => {
             });
             await store.fetchSwapFeesForShortcut();
 
-            expect(store.fetchedRatesHost).toBe(HOST);
+            expect(store.fetchedRatesHost).toBeUndefined();
+            expect(store.subInfo).toEqual({});
+            expect(store.reverseInfo).toEqual({});
             expect(store.canReverseSwap(50000)).toBe(false);
             expect(store.canSubmarineSwap(100000)).toBe(false);
         });

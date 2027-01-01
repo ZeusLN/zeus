@@ -178,6 +178,50 @@ const pickFields = (source: any, fields: string[]): { [key: string]: any } => {
     return picked;
 };
 
+/**
+ * Parses a swap-creation HTTP response into its expected fields or a
+ * user-facing error. Non-JSON responses (for example HTML gateway/rate-limit
+ * pages or empty 404 bodies) and non-2xx responses without a provider `error`
+ * string are mapped to a clear message instead of throwing a raw SyntaxError.
+ */
+const parseSwapCreationResponse = (
+    response: any,
+    fields: string[]
+): { data?: { [key: string]: any }; error?: string } => {
+    const httpStatus = response?.info?.()?.status;
+    const isNon2xx =
+        typeof httpStatus === 'number' &&
+        httpStatus >= 100 &&
+        (httpStatus < 200 || httpStatus >= 300);
+    const fallbackError = () =>
+        isNon2xx
+            ? localeString('views.Swaps.createSwapHttpError', {
+                  status: httpStatus
+              })
+            : localeString('views.Swaps.createSwapInvalidResponse');
+
+    let parsed: any;
+    try {
+        parsed = JSON.parse(response?.data);
+    } catch {
+        return { error: fallbackError() };
+    }
+
+    const data = pickFields(parsed, fields);
+    if (isNon2xx && !data.error) {
+        const hostMessage =
+            parsed &&
+            typeof parsed === 'object' &&
+            typeof parsed.message === 'string' &&
+            parsed.message.trim()
+                ? parsed.message.trim()
+                : undefined;
+        return { error: hostMessage || fallbackError() };
+    }
+
+    return { data };
+};
+
 const hasPreimage = (swap: any) => !!preimageHexFrom(swap?.preimage);
 
 // The amount in sats of a stored swap's invoice, or undefined when there is
@@ -535,19 +579,29 @@ export default class SwapStore {
                         'Unexpected submarine swap fee response:',
                         JSON.stringify(data)
                     );
+                    this.subInfo = {};
                     this.apiError = localeString('views.Swaps.fetchFeesFailed');
                 }
             } else if (status == 403) {
                 const data = response.json();
-                this.apiError = data?.error || data?.message;
+                this.subInfo = {};
+                this.reverseInfo = {};
+                this.fetchedRatesHost = undefined;
+                this.fetchedRatesAt = undefined;
+                this.apiError =
+                    data?.error ||
+                    data?.message ||
+                    localeString('views.Swaps.fetchFeesFailed');
                 this.loading = false;
                 return;
             } else {
+                this.subInfo = {};
                 this.apiError = localeString('views.Swaps.fetchFeesFailed');
             }
         } catch (e) {
             if (superseded()) return;
             console.error('Error fetching submarine swap fees:', e);
+            this.subInfo = {};
             this.apiError = localeString('views.Swaps.fetchFeesFailed');
         }
 
@@ -570,19 +624,28 @@ export default class SwapStore {
                         'Unexpected reverse swap fee response:',
                         JSON.stringify(data)
                     );
+                    this.reverseInfo = {};
                     this.apiError = localeString('views.Swaps.fetchFeesFailed');
                 }
             } else if (status == 403) {
                 const data = response.json();
-                this.apiError = data?.error || data?.message;
+                this.reverseInfo = {};
+                this.fetchedRatesHost = undefined;
+                this.fetchedRatesAt = undefined;
+                this.apiError =
+                    data?.error ||
+                    data?.message ||
+                    localeString('views.Swaps.fetchFeesFailed');
                 this.loading = false;
                 return;
             } else {
+                this.reverseInfo = {};
                 this.apiError = localeString('views.Swaps.fetchFeesFailed');
             }
         } catch (e) {
             if (superseded()) return;
             console.error('Error fetching reverse swap fees:', e);
+            this.reverseInfo = {};
             this.apiError = localeString('views.Swaps.fetchFeesFailed');
         }
         // only record the host once both fetches succeed, so a failed
@@ -590,6 +653,9 @@ export default class SwapStore {
         if (!this.apiError) {
             this.fetchedRatesHost = host;
             this.fetchedRatesAt = Date.now();
+        } else {
+            this.fetchedRatesHost = undefined;
+            this.fetchedRatesAt = undefined;
         }
         this.loading = false;
     };
@@ -933,10 +999,25 @@ export default class SwapStore {
                 })
             );
 
-            const responseData = pickFields(
-                JSON.parse(response.data),
+            const parsedResponse = parseSwapCreationResponse(
+                response,
                 SUBMARINE_SWAP_FIELDS
             );
+            if (parsedResponse.error || !parsedResponse.data) {
+                runInAction(() => {
+                    this.apiError =
+                        parsedResponse.error ||
+                        localeString('views.Swaps.createSwapInvalidResponse');
+                    this.loading = false;
+                });
+                console.error(
+                    'Error parsing submarine swap response:',
+                    response?.info?.()?.status
+                );
+                return;
+            }
+
+            const responseData = parsedResponse.data;
             console.log('Parsed Response Data:', responseData);
 
             // Check for errors in the response
@@ -1128,6 +1209,14 @@ export default class SwapStore {
         const fees = this.reverseInfo?.fees;
         const pairHash = this.reverseInfo?.hash;
 
+        if (!fees) {
+            runInAction(() => {
+                this.apiError = localeString('views.Swaps.fetchFeesFailed');
+                this.loading = false;
+            });
+            return;
+        }
+
         // Decided once, before the invoice exists, and stored with the
         // swap: the Swaps screen showed this fee, and the claim pays it
         const claimMinerFee = this.getReverseClaimMinerFee(fee);
@@ -1190,10 +1279,25 @@ export default class SwapStore {
                 data
             );
 
-            const responseData = pickFields(
-                JSON.parse(response.data),
+            const parsedResponse = parseSwapCreationResponse(
+                response,
                 REVERSE_SWAP_FIELDS
             );
+            if (parsedResponse.error || !parsedResponse.data) {
+                runInAction(() => {
+                    this.apiError =
+                        parsedResponse.error ||
+                        localeString('views.Swaps.createSwapInvalidResponse');
+                    this.loading = false;
+                });
+                console.error(
+                    'Error parsing reverse swap response:',
+                    response?.info?.()?.status
+                );
+                return;
+            }
+
+            const responseData = parsedResponse.data;
             console.log('Created reverse swap:', responseData);
 
             // The provider's fees changed since the quote: fetch the new
