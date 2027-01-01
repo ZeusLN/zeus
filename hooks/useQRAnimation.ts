@@ -17,6 +17,12 @@ import {
 export type QREncoderType = 'psbt' | 'transaction' | 'generic';
 export type BBQrFileType = 'P' | 'T' | 'U'; // PSBT, Transaction, Unicode
 
+const toBytes: Record<QREncoderType, (data: string) => Uint8Array> = {
+    psbt: Base64Utils.base64ToBytes,
+    transaction: Base64Utils.hexToBytes,
+    generic: Base64Utils.utf8ToBytes
+};
+
 interface UseQRAnimationOptions {
     data: string;
     encoderType: QREncoderType;
@@ -55,7 +61,7 @@ export const useQRAnimation = ({
         // a throw on malformed data would take down the whole app
         try {
             // BBQr encoding
-            const input = Base64Utils.base64ToBytes(data);
+            const input = toBytes[encoderType](data);
             const splitResult = splitQRs(
                 input,
                 fileType,
