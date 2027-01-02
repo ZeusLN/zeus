@@ -576,4 +576,74 @@ describe('PosStore.getOrdersHistorical', () => {
         expect(store.completedOrders).toEqual([]);
         expect(store.loading).toBe(false);
     });
+
+    it('uses the recorded payment total over the stored total', async () => {
+        // Payment: 12000 sats at 100000 = $12.00, no tip
+        // Stored total_money.amount: 1080 cents = $10.80
+        storePayment({ orderTotal: '12000', orderTip: '0' });
+
+        const store = await recon([squareOrder()]);
+
+        // Fail-before: '10.80' (stored total); pass: '12.00' (payment)
+        expect(store.reconTotal).toBe('12.00');
+    });
+
+    it('excludes a recorded tip from the recon total', async () => {
+        // Payment: 12000 sats at 100000 = $12.00, of which $2.00 is tip
+        storePayment({ orderTotal: '12000', orderTip: '2000' });
+
+        const store = await recon([squareOrder()]);
+
+        // orderTotal includes the tip; the total excludes it and
+        // reconTips reports it separately
+        expect(store.reconTotal).toBe('10.00');
+        expect(store.reconTips).toBe('2.00');
+    });
+
+    it('does not subtract an auto-gratuity line item from the payment total', async () => {
+        // A gratuity line item is part of the order's line items and the
+        // invoiced total; it is reported in reconTips separately, as before
+        storePayment({ orderTotal: '11000', orderTip: '0' });
+
+        const store = await recon([
+            squareOrder({
+                line_items: [
+                    squareItem('Coffee', 1000),
+                    squareItem('Gratuity', 100)
+                ],
+                total_money: { amount: 1100, currency: 'USD' },
+                total_tax_money: { amount: 0, currency: 'USD' }
+            })
+        ]);
+
+        expect(store.reconTotal).toBe('11.00');
+        expect(store.reconTips).toBe('1.00');
+    });
+
+    it('does not subtract the tip when the recorded total is blank', async () => {
+        storePayment({ orderTotal: '', orderTip: '2000' });
+
+        const store = await recon([squareOrder()]);
+
+        expect(store.reconTotal).toBe('10.80');
+        expect(store.reconTips).toBe('2.00');
+    });
+
+    it('counts a blank orderTip as zero', async () => {
+        storePayment({ orderTotal: '12000', orderTip: '' });
+
+        const store = await recon([squareOrder()]);
+
+        expect(store.reconTotal).toBe('12.00');
+        expect(store.reconTips).toBe('0.00');
+    });
+
+    it('counts a missing orderTip as zero', async () => {
+        storePayment({ orderTotal: '12000', orderTip: undefined });
+
+        const store = await recon([squareOrder()]);
+
+        expect(store.reconTotal).toBe('12.00');
+        expect(store.reconTips).toBe('0.00');
+    });
 });

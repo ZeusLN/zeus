@@ -13,7 +13,9 @@ import { SATS_PER_BTC } from '../utils/BitcoinConstants';
 import {
     calculateSubTotalSats,
     calculateTaxSats,
-    isPayableSatsAmount
+    calculatePaidOrderFiatTotal,
+    isPayableSatsAmount,
+    hasUsableRecordedPayment
 } from '../utils/PosUtils';
 import { toCsvRow } from '../utils/CsvUtils';
 import BackendUtils from '../utils/BackendUtils';
@@ -641,7 +643,7 @@ export default class PosStore {
                             const payment = await Storage.getItem(
                                 `pos-${order.id}`
                             );
-                            let tip;
+                            let tip = '0.00';
                             // mark order if hidden
                             if (hiddenOrders.includes(order.id)) {
                                 order.hidden = true;
@@ -657,10 +659,26 @@ export default class PosStore {
                                     type,
                                     tx
                                 } = order.payment;
-                                tip = new BigNumber(orderTip)
-                                    .multipliedBy(rate)
-                                    .dividedBy(SATS_PER_BTC)
-                                    .toFixed(2);
+
+                                const hasOrderTip =
+                                    orderTip !== undefined &&
+                                    orderTip !== null &&
+                                    String(orderTip).trim() !== '';
+                                const hasTipRate =
+                                    rate !== undefined &&
+                                    rate !== null &&
+                                    String(rate).trim() !== '';
+                                tip =
+                                    hasOrderTip &&
+                                    hasTipRate &&
+                                    Number.isFinite(Number(orderTip)) &&
+                                    Number(orderTip) > 0 &&
+                                    Number(rate) > 0
+                                        ? new BigNumber(orderTip)
+                                              .multipliedBy(rate)
+                                              .dividedBy(SATS_PER_BTC)
+                                              .toFixed(2)
+                                        : '0.00';
 
                                 exportString += `${toCsvRow([
                                     orderId,
@@ -673,14 +691,33 @@ export default class PosStore {
                                 ])}\n`;
                             }
 
-                            // tally totals (total_money already includes tax)
-                            total += Number(order.getTotalMoney);
-                            tax += Number(order.getTaxMoney);
-                            tips += tip
-                                ? Number(tip)
+                            // The recorded payment's orderTotal is the
+                            // invoiced amount: it includes tax and the
+                            // tip recorded in orderTip. The recon total
+                            // has always excluded that tip, which is
+                            // reported separately below, so subtract
+                            // only the recorded tip when the total comes
+                            // from the payment. A stored total already
+                            // excludes it. An auto-gratuity line item is
+                            // part of the order's line items and the
+                            // invoiced total, so it is not subtracted.
+                            const fiatTotal =
+                                calculatePaidOrderFiatTotal(order);
+                            const recordedTipFiat = Number(tip) || 0;
+                            const tipFiat = recordedTipFiat
+                                ? recordedTipFiat
                                 : order.autoGratuity
                                 ? Number(order.autoGratuity)
                                 : 0;
+                            const paidFromPayment = hasUsableRecordedPayment(
+                                order.payment
+                            );
+                            total += fiatTotal
+                                ? Number(fiatTotal) -
+                                  (paidFromPayment ? recordedTipFiat : 0)
+                                : Number(order.getTotalMoney);
+                            tax += Number(order.getTaxMoney);
+                            tips += tipFiat;
                             return order;
                         })
                     );

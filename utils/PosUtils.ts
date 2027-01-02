@@ -268,3 +268,145 @@ export const calculateFiatAmountsWithoutRate = (
         totalFiat: toFiat(subTotal.plus(tax).plus(tipAmount))
     };
 };
+
+/**
+ * Fiat total of an open/cart order at the current rate, including tax.
+ * Returns undefined when a sats-priced item needs a usable rate.
+ */
+export const calculateOrderFiatTotal = (
+    order: {
+        line_items?: Array<LineItem>;
+        total_money?: { amount: number; currency?: string };
+        total_tax_money?: { amount: number };
+    },
+    rate: number | string,
+    taxPercentage?: string,
+    isSquare?: boolean
+): string | undefined => {
+    if (isSquare) {
+        const stored = Number(order?.total_money?.amount);
+        return Number.isFinite(stored)
+            ? new BigNumber(stored).div(100).toFixed(2)
+            : undefined;
+    }
+
+    const lineItems = order?.line_items || [];
+    if (!lineItems.length) return '0.00';
+
+    if (Number(rate) > 0) {
+        const subTotalSats = calculateSubTotalSats(lineItems, rate);
+        const taxSats = Number(
+            calculateTaxSats(lineItems, subTotalSats, rate, taxPercentage)
+        );
+        return new BigNumber(subTotalSats || 0)
+            .plus(taxSats || 0)
+            .multipliedBy(rate)
+            .dividedBy(SATS_PER_BTC)
+            .toFixed(2);
+    }
+
+    // No usable rate: only an order with no sats-priced items can still
+    // show a total. A free item (amount 0, sats 0) is fiat-priced.
+    const allFiat = lineItems.every(
+        (item) => !(Number(item.base_price_money.sats) > 0)
+    );
+    if (!allFiat) return undefined;
+
+    const subTotalFiat = lineItems
+        .reduce(
+            (sum, item) =>
+                sum.plus(
+                    new BigNumber(
+                        item.base_price_money.amount || 0
+                    ).multipliedBy(item.quantity)
+                ),
+            new BigNumber(0)
+        )
+        .toFixed(2);
+
+    // Apply the same tax rules as the rate path above so the two paths
+    // agree even when the stored tax is missing or stale.
+    const hasIndividualTaxRates = lineItems.some(
+        (item) => item.taxPercentage && item.taxPercentage !== ''
+    );
+    let taxFiat = new BigNumber(0);
+    if (hasIndividualTaxRates) {
+        lineItems.forEach((item) => {
+            const itemTaxRate =
+                item.taxPercentage && item.taxPercentage !== ''
+                    ? item.taxPercentage
+                    : taxPercentage || '0';
+            taxFiat = taxFiat.plus(
+                new BigNumber(item.base_price_money.amount || 0)
+                    .multipliedBy(item.quantity)
+                    .multipliedBy(itemTaxRate)
+                    .dividedBy(100)
+            );
+        });
+    } else if (taxPercentage) {
+        taxFiat = new BigNumber(subTotalFiat)
+            .multipliedBy(taxPercentage)
+            .dividedBy(100);
+    }
+
+    return new BigNumber(subTotalFiat).plus(taxFiat).toFixed(2);
+};
+
+export const hasUsableRecordedPayment = (payment?: {
+    orderTotal?: string | number;
+    rate?: string | number;
+}): boolean => {
+    if (!payment) return false;
+    const rawOrderTotal = payment.orderTotal;
+    const rawRate = payment.rate;
+    const hasOrderTotal =
+        rawOrderTotal !== undefined &&
+        rawOrderTotal !== null &&
+        String(rawOrderTotal).trim() !== '';
+    const hasRate =
+        rawRate !== undefined &&
+        rawRate !== null &&
+        String(rawRate).trim() !== '';
+    const sats = Number(rawOrderTotal);
+    const rate = Number(rawRate);
+    return hasOrderTotal && hasRate && Number.isFinite(sats) && rate > 0;
+};
+
+/**
+ * Fiat total of a paid order from the recorded payment.
+ * orderTotal is sats, rate is fiat per BTC. Falls back to the stored
+ * total_money.amount (cents) for old records.
+ */
+export const calculatePaidOrderFiatTotal = (order: {
+    line_items?: Array<LineItem>;
+    total_money?: { amount: number };
+    payment?: {
+        orderTotal?: string | number;
+        rate?: string | number;
+    };
+}): string | undefined => {
+    const payment = order?.payment;
+
+    if (hasUsableRecordedPayment(payment)) {
+        const sats = Number(payment?.orderTotal);
+        const rate = Number(payment?.rate);
+        return new BigNumber(sats)
+            .multipliedBy(rate)
+            .dividedBy(SATS_PER_BTC)
+            .toFixed(2);
+    }
+
+    // A sats-priced item paid without a usable rate cannot be shown in
+    // fiat; the stored total is 0 for a sats-only order added without a
+    // rate. Show N/A as the Order screen does.
+    const hasSatsItem = (order?.line_items || []).some(
+        (item) => Number(item.base_price_money.sats) > 0
+    );
+    if (hasSatsItem) return undefined;
+
+    const stored = Number(order?.total_money?.amount);
+    if (Number.isFinite(stored)) {
+        return new BigNumber(stored).div(100).toFixed(2);
+    }
+    return undefined;
+};
