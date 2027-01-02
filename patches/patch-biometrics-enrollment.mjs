@@ -8,7 +8,12 @@
 // - iOS: createKeys() uses kSecAccessControlBiometryAny, which accepts any
 //   enrolled finger or face, including one added after the key was made.
 //   kSecAccessControlBiometryCurrentSet makes the key unusable once the
-//   enrolled set changes.
+//   enrolled set changes. Because iOS 15+ can return errSecAuthFailed rather
+//   than errSecItemNotFound for an invalidated item (and doesBiometricKeyExist
+//   may still report it), we also record LAContext.evaluatedPolicyDomainState
+//   when creating a biometric-only key and reject createSignature() with
+//   'key_invalidated' if the enrolled domain state changed (or biometrics
+//   were unenrolled) before invoking SecItemCopyMatching.
 // - Android: setUserAuthenticationRequired(true) already defaults to
 //   invalidating the key on new enrollment; this patch sets
 //   setInvalidatedByBiometricEnrollment(true) explicitly, and makes
@@ -41,6 +46,48 @@ const PATCHES = [
     },
     {
         path: IOS_PATH,
+        name: 'createKeys save domain state',
+        buggy: `    if(privateKey != nil) {
+      id publicKey = CFBridgingRelease(SecKeyCopyPublicKey((SecKeyRef)privateKey));`,
+        fixed: `    if(privateKey != nil) {
+      if (allowDeviceCredentials != TRUE) {
+        [self saveBiometricDomainState];
+      }
+      id publicKey = CFBridgingRelease(SecKeyCopyPublicKey((SecKeyRef)privateKey));`
+    },
+    {
+        path: IOS_PATH,
+        name: 'deleteKeys clean up domain state',
+        buggy: `    } else {
+        NSDictionary *result = @{
+          @"keysDeleted": @(NO),
+        };
+        resolve(result);
+    }`,
+        fixed: `    } else {
+        [self deleteBiometricDomainState];
+        NSDictionary *result = @{
+          @"keysDeleted": @(NO),
+        };
+        resolve(result);
+    }`
+    },
+    {
+        path: IOS_PATH,
+        name: 'createSignature check domain state',
+        buggy: `RCT_EXPORT_METHOD(createSignature: (NSDictionary *)params resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject) {
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    NSString *promptMessage = [RCTConvert NSString:params[@"promptMessage"]];`,
+        fixed: `RCT_EXPORT_METHOD(createSignature: (NSDictionary *)params resolver:(RCTPromiseResolveBlock)resolve rejecter:(RCTPromiseRejectBlock)reject) {
+  dispatch_async(dispatch_get_global_queue(DISPATCH_QUEUE_PRIORITY_DEFAULT, 0), ^{
+    if ([self isBiometricDomainStateChanged]) {
+      reject(@"key_invalidated", @"Biometric key permanently invalidated", nil);
+      return;
+    }
+    NSString *promptMessage = [RCTConvert NSString:params[@"promptMessage"]];`
+    },
+    {
+        path: IOS_PATH,
         name: 'createSignature cancel during key lookup',
         buggy: `    } else {
       NSString *message = [NSString stringWithFormat:@"Key not found: %@",[self keychainErrorToString:status]];
@@ -56,6 +103,85 @@ const PATCHES = [
       NSString *message = [NSString stringWithFormat:@"Key not found: %@",[self keychainErrorToString:status]];
       reject(@"storage_error", message, nil);
     }`
+    },
+    {
+        path: IOS_PATH,
+        name: 'deleteBiometricKey clean up domain state',
+        buggy: `  OSStatus status = SecItemDelete((__bridge CFDictionaryRef)deleteQuery);
+  return status;
+}`,
+        fixed: `  OSStatus status = SecItemDelete((__bridge CFDictionaryRef)deleteQuery);
+  [self deleteBiometricDomainState];
+  return status;
+}`
+    },
+    {
+        path: IOS_PATH,
+        name: 'domain state helpers',
+        buggy: `- (NSData *) getBiometricKeyTag {`,
+        fixed: `// ZEUS PATCH: biometric-domain-state
+- (NSDictionary *)getBiometricDomainStateQuery {
+  NSString *service = @"com.rnbiometrics.biometricKey.domainState";
+  return @{
+    (id)kSecClass: (id)kSecClassGenericPassword,
+    (id)kSecAttrService: service,
+    (id)kSecAttrAccount: service
+  };
+}
+
+- (void)deleteBiometricDomainState {
+  SecItemDelete((__bridge CFDictionaryRef)[self getBiometricDomainStateQuery]);
+}
+
+- (void)saveBiometricDomainState {
+  [self deleteBiometricDomainState];
+  LAContext *context = [[LAContext alloc] init];
+  NSError *laError = nil;
+  [context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&laError];
+  NSData *domainState = context.evaluatedPolicyDomainState;
+  if (domainState == nil) {
+    return;
+  }
+  NSMutableDictionary *addQuery = [[self getBiometricDomainStateQuery] mutableCopy];
+  addQuery[(id)kSecValueData] = domainState;
+  addQuery[(id)kSecAttrAccessible] = (id)kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly;
+  SecItemAdd((__bridge CFDictionaryRef)addQuery, nil);
+}
+
+- (NSData *)loadBiometricDomainState {
+  NSMutableDictionary *query = [[self getBiometricDomainStateQuery] mutableCopy];
+  query[(id)kSecReturnData] = @YES;
+  query[(id)kSecMatchLimit] = (id)kSecMatchLimitOne;
+  CFTypeRef result = NULL;
+  OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, &result);
+  if (status == errSecSuccess && result != NULL) {
+    NSData *data = CFBridgingRelease(result);
+    return [data isKindOfClass:[NSData class]] ? data : nil;
+  }
+  if (result != NULL) {
+    CFRelease(result);
+  }
+  return nil;
+}
+
+- (BOOL)isBiometricDomainStateChanged {
+  NSData *savedState = [self loadBiometricDomainState];
+  if (savedState == nil) {
+    return NO;
+  }
+
+  LAContext *context = [[LAContext alloc] init];
+  NSError *laError = nil;
+  [context canEvaluatePolicy:LAPolicyDeviceOwnerAuthenticationWithBiometrics error:&laError];
+  NSData *currentState = context.evaluatedPolicyDomainState;
+
+  if (currentState != nil) {
+    return ![currentState isEqualToData:savedState];
+  }
+  return laError != nil && laError.code == LAErrorBiometryNotEnrolled;
+}
+
+- (NSData *) getBiometricKeyTag {`
     },
     {
         path: ANDROID_PATH,

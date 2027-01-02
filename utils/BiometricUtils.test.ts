@@ -67,16 +67,17 @@ describe('verifyBiometry', () => {
         expect(mockBiometrics.biometricKeysExist).not.toHaveBeenCalled();
     });
 
-    it('reports an invalidated key on the Android key_invalidated code', async () => {
+    it('reports an invalidated key on the key_invalidated code', async () => {
         mockBiometrics.createSignature.mockRejectedValue(
             nativeError(KEY_INVALIDATED)
         );
-        // Android keeps the invalidated alias in the keystore
+        // Key may still exist in Android Keystore or iOS Keychain (iOS 15+)
         mockBiometrics.biometricKeysExist.mockResolvedValue({
             keysExist: true
         });
 
         await expect(verifyBiometry('Unlock')).resolves.toBe('invalidated');
+        expect(mockBiometrics.biometricKeysExist).not.toHaveBeenCalled();
     });
 
     it('reports an invalidated key when the keychain no longer returns it', async () => {

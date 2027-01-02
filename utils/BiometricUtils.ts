@@ -9,7 +9,8 @@ const rnBiometrics = new ReactNativeBiometrics({
 });
 
 // Rejection code from createSignature when the OS invalidated the key because
-// the enrolled biometrics changed (Android, see
+// the enrolled biometrics changed (Android KeyPermanentlyInvalidatedException
+// and iOS LAContext.evaluatedPolicyDomainState mismatch, see
 // patches/patch-biometrics-enrollment.mjs)
 export const KEY_INVALIDATED = 'key_invalidated';
 
@@ -69,8 +70,9 @@ export const verifyBiometry = async (
         if (error?.code === KEY_INVALIDATED) return 'invalidated';
     }
 
-    // iOS has no distinct error for a key invalidated by an enrollment
-    // change, but the keychain stops returning the item
+    // Fallback if a key was removed from the keychain without a recorded
+    // domain state (e.g. legacy keys created before the domain-state patch
+    // or passcode removal)
     try {
         const { keysExist } = await rnBiometrics.biometricKeysExist();
         if (!keysExist) return 'invalidated';
