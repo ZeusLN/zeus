@@ -110,4 +110,20 @@ describe('Tools', () => {
 
         expect(screen.getByText(title)).toBeTruthy();
     });
+
+    it('offers old export files recovery on iOS only', async () => {
+        jest.replaceProperty(Platform, 'OS', 'ios');
+        const navigation = await renderTools({ nodes: [] });
+
+        await fireEvent.press(
+            screen.getByText('views.Tools.legacyExports.title')
+        );
+        expect(navigation.navigate).toHaveBeenCalledWith('LegacyExports');
+
+        jest.replaceProperty(Platform, 'OS', 'android');
+        await renderTools({ nodes: [] });
+        expect(
+            screen.queryByText('views.Tools.legacyExports.title')
+        ).toBeNull();
+    });
 });

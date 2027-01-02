@@ -38,6 +38,7 @@ jest.mock('../../utils/MigrationUtils', () => ({
     purgeRescueKeyFiles: jest.fn().mockResolvedValue(undefined),
     purgeNodeConfigStagingFiles: jest.fn().mockResolvedValue(undefined),
     purgeChannelExportFiles: jest.fn().mockResolvedValue(undefined),
+    checkLegacyExportFiles: jest.fn().mockResolvedValue(undefined),
     runSettingsMigrations: jest.fn().mockImplementation(async (s) => s),
     legacySettingsMigrations: jest.fn().mockResolvedValue({}),
     storageMigrationV2: jest.fn().mockResolvedValue(undefined)

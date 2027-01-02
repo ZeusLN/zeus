@@ -875,6 +875,46 @@ export default class Tools extends React.Component<ToolsProps, ToolsState> {
                         </TouchableOpacity>
                     </View>
 
+                    {Platform.OS === 'ios' && (
+                        <View
+                            style={{
+                                backgroundColor: themeColor('secondary'),
+                                width: '90%',
+                                borderRadius: 10,
+                                alignSelf: 'center',
+                                marginVertical: 5
+                            }}
+                        >
+                            <TouchableOpacity
+                                style={styles.columnField}
+                                onPress={() =>
+                                    navigation.navigate('LegacyExports')
+                                }
+                            >
+                                <View style={styles.icon}>
+                                    <Feather
+                                        name="folder"
+                                        size={22}
+                                        color={themeColor('text')}
+                                    />
+                                </View>
+                                <Text
+                                    style={{
+                                        ...styles.columnText,
+                                        color: themeColor('text')
+                                    }}
+                                >
+                                    {localeString(
+                                        'views.Tools.legacyExports.title'
+                                    )}
+                                </Text>
+                                <View style={styles.ForwardArrow}>
+                                    <ForwardIcon stroke={forwardArrowColor} />
+                                </View>
+                            </TouchableOpacity>
+                        </View>
+                    )}
+
                     {implementation === 'embedded-lnd' &&
                         !isChannelMigrating &&
                         canExportChannels && (

@@ -310,6 +310,7 @@ import NostrKeysTools from './views/Tools/NostrKeys';
 import NostrMintSync from './views/Tools/NostrKeys/NostrMintSync';
 import NodeConfigExportImport from './views/Tools/NodeConfigExportImport';
 import KeychainCleanup from './views/Tools/KeychainCleanup';
+import LegacyExports from './views/Tools/LegacyExports';
 import Watchtowers from './views/Tools/Watchtowers/WatchtowerList';
 import AddWatchtower from './views/Tools/Watchtowers/AddWatchtower';
 import WatchtowerDetails from './views/Tools/Watchtowers/WatchtowerDetails';
@@ -1881,6 +1882,12 @@ export default class App extends React.PureComponent {
                                                                 name="KeychainCleanup" // @ts-ignore:next-line
                                                                 component={
                                                                     KeychainCleanup
+                                                                }
+                                                            />
+                                                            <Stack.Screen
+                                                                name="LegacyExports" // @ts-ignore:next-line
+                                                                component={
+                                                                    LegacyExports
                                                                 }
                                                             />
                                                             <Stack.Screen

@@ -30,7 +30,7 @@ import { promptActivityExportLimit } from '../Activity/promptActivityExportLimit
 import {
     getFormattedDateTime,
     convertActivityToCsv,
-    saveCsvFile,
+    shareCsvFiles,
     CSV_KEYS
 } from '../.././utils/ActivityCsvUtils';
 
@@ -238,26 +238,20 @@ export default class ActivityExport extends React.Component<
                     ? `${this.state.customFileName}.csv`
                     : `zeus_${dateTime}_${type}.csv`;
 
-                await saveCsvFile(baseFileName, csvData);
+                await shareCsvFiles([{ fileName: baseFileName, csvData }]);
 
                 this.setState({ isModalVisible: false });
 
                 this.closeAndClearInput();
 
-                Alert.alert(
-                    isPartialExport
-                        ? localeString(
-                              'views.ActivityExport.partialExportTitle'
-                          )
-                        : localeString('general.success'),
-                    isPartialExport
-                        ? localeString(
-                              'views.ActivityExport.partialExportSaved'
-                          )
-                        : localeString('views.ActivityToCsv.csvDownloaded')
-                );
+                if (isPartialExport) {
+                    Alert.alert(
+                        localeString('views.ActivityExport.partialExportTitle'),
+                        localeString('views.ActivityExport.partialExportSaved')
+                    );
+                }
             } catch (err) {
-                console.error('Failed to save CSV file:', err);
+                console.error('Failed to share CSV file:', err);
                 Alert.alert(
                     localeString('general.error'),
                     localeString('views.ActivityToCsv.csvDownloadFailed')
@@ -619,13 +613,7 @@ export default class ActivityExport extends React.Component<
                                 marginBottom: 20
                             }}
                         >
-                            {Platform.OS === 'android'
-                                ? localeString(
-                                      'views.ActivityExport.explainerAndroid'
-                                  )
-                                : localeString(
-                                      'views.ActivityExport.explaineriOS'
-                                  )}
+                            {localeString('views.ActivityExport.explainer')}
                         </Text>
                         <Button
                             title={localeString('general.close')}
