@@ -23,6 +23,7 @@ jest.mock('../../utils/ThemeUtils', () => ({
 }));
 jest.mock('../../components/WalletHeader', () => 'WalletHeader');
 jest.mock('../../components/Amount', () => 'Amount');
+jest.mock('../../components/BalanceLayerPill', () => 'BalanceLayerPill');
 jest.mock('../../components/Conversion', () => 'Conversion');
 // the app's Modal reads the login state from SettingsStore, which the
 // Stores mock does not have

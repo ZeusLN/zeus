@@ -25,7 +25,7 @@ jest.mock('./CoreLightningRequestHandler', () => ({
 
 import { createHash } from 'crypto';
 
-import CLNRest from './CLNRest';
+import CLNRest, { sqlLimit } from './CLNRest';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -780,5 +780,41 @@ describe('CLNRest splicing', () => {
         nodeInfoStore.nodeInfo = { version };
 
         expect(cln.supportsSplicing()).toBe(supported);
+    });
+});
+
+describe('CLNRest.sqlLimit and list query limits', () => {
+    it('accepts positive integers and falls back to 150 otherwise', () => {
+        expect(sqlLimit(20)).toBe(20);
+        expect(sqlLimit(undefined)).toBe(150);
+        expect(sqlLimit(0)).toBe(150);
+        expect(sqlLimit(-5)).toBe(150);
+        expect(sqlLimit(1.5)).toBe(150);
+        expect(sqlLimit('20; DROP TABLE invoices' as any)).toBe(150);
+    });
+
+    it('passes the requested limits to invoice and payment SQL queries', async () => {
+        const cln = new CLNRest();
+        const post = jest
+            .spyOn(cln, 'postRequest')
+            .mockResolvedValue({ rows: [] });
+
+        await cln.getInvoices({ limit: 20 });
+        await cln.getPayments({ maxPayments: 20 });
+
+        expect(post).toHaveBeenNthCalledWith(
+            1,
+            '/v1/sql',
+            expect.objectContaining({
+                query: expect.stringContaining('LIMIT 20;')
+            })
+        );
+        expect(post).toHaveBeenNthCalledWith(
+            2,
+            '/v1/sql',
+            expect.objectContaining({
+                query: expect.stringContaining('limit 20')
+            })
+        );
     });
 });

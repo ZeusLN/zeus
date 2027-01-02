@@ -35,12 +35,15 @@ jest.mock('react-native-qrcode-svg', () => {
 jest.mock('../../assets/images/SVG/Add.svg', () => 'AddIcon');
 jest.mock('../../assets/images/SVG/Arrow_left.svg', () => 'ArrowLeftIcon');
 jest.mock('../../assets/images/SVG/Bitcoin.svg', () => 'BitcoinIcon');
-jest.mock('../../assets/images/SVG/Caret Up.svg', () => 'CaretUpIcon');
+jest.mock('../../assets/images/SVG/Caret Down.svg', () => 'CaretDownIcon');
+jest.mock('../../assets/images/SVG/Caret Right.svg', () => 'CaretRightIcon');
 jest.mock('../../assets/images/SVG/Channels.svg', () => 'ChannelsIcon');
 jest.mock('../../assets/images/SVG/DeleteKey.svg', () => 'DeleteKeyIcon');
 jest.mock('../../assets/images/SVG/Menu.svg', () => 'MenuIcon');
+jest.mock('../../assets/images/SVG/Receive.svg', () => 'ReceiveIcon');
 jest.mock('../../assets/images/SVG/Scan.svg', () => 'ScanIcon');
 jest.mock('../../assets/images/SVG/Search.svg', () => 'SearchIcon');
+jest.mock('../../assets/images/SVG/Send.svg', () => 'SendIcon');
 jest.mock('../../assets/images/SVG/Temple.svg', () => 'TempleIcon');
 
 import * as React from 'react';
@@ -94,16 +97,17 @@ describe('ThemePreview', () => {
     });
 
     describe('balance', () => {
-        it('fills the layer rows with the button background', async () => {
+        it('shows the unified balance, layer icons pill, and recent activity preview', async () => {
             await renderPreview('ember', 'balance');
-            const rows = screen
-                .getAllByTestId('linear')
-                .map((row) => row.props.colors);
-            expect(rows).toEqual([
-                ['#FFA900', '#FFA900'],
-                ['#FFA900', '#FFA900']
-            ]);
-            expect(colorOf('general.lightning')).toBe('#1A1814');
+            expect(colorOf('1,250,000')).toBe('#FFFFFF');
+            expect(screen.getByText('general.balances')).toBeOnTheScreen();
+            expect(
+                screen.getByText('components.RecentActivityPreview.title')
+            ).toBeOnTheScreen();
+            expect(
+                screen.getByText('components.RecentActivityPreview.viewAll')
+            ).toBeOnTheScreen();
+            expect(screen.queryByText('general.activity')).toBeNull();
             expect(screen.getByTestId('lightning-svg')).toHaveProp(
                 'theme',
                 'ember'
@@ -114,30 +118,21 @@ describe('ThemePreview', () => {
             );
         });
 
-        it('prefers the button gradient when the theme has one', async () => {
-            await renderPreview('kyriaki', 'balance');
-            const rows = screen
-                .getAllByTestId('linear')
-                .map((row) => row.props.colors)
-                // The first linear gradient is the screen background
-                .slice(1);
-            expect(rows).toEqual([
-                ['#FF9000', '#FFA900'],
-                ['#FF9000', '#FFA900']
-            ]);
+        it('uses light surfaces for the layer pill and activity card on Light theme', async () => {
+            await renderPreview('light', 'balance');
+            expect(colorOf('1,250,000')).toBe('black');
+            expect(backgrounds()).toContain('#F3F4F6');
+            expect(backgrounds()).toContain('#FFFFFF');
         });
 
-        it('falls back to the secondary color without button colors', async () => {
-            await renderPreview('blueberry', 'balance');
-            const rows = screen
-                .getAllByTestId('linear')
-                .map((row) => row.props.colors)
-                .slice(1);
-            expect(rows).toEqual([
-                ['#064490', '#064490'],
-                ['#064490', '#064490']
-            ]);
-        });
+        it.each(['popsicle', 'orange-cream-soda'])(
+            'uses dark styling for %s instead of light-theme pill and card surfaces',
+            async (theme) => {
+                await renderPreview(theme, 'balance');
+                expect(backgrounds()).not.toContain('#FFFFFF');
+                expect(backgrounds()).not.toContain('#F3F4F6');
+            }
+        );
     });
 
     it('draws keypad buttons in the button colors', async () => {
@@ -194,12 +189,11 @@ describe('ThemePreview', () => {
 
         // Amount, which the real rows and QR panel use, falls back to text
         // for the number and secondaryText for the unit
-        it('colors the layer row amounts like Amount does', async () => {
+        it('colors the unified balance like Amount does', async () => {
             await render(<BalancePreview theme="dark" color={color} />);
-            expect(colorOf('845,210')).toBe(color('text'));
+            expect(colorOf('1,250,000')).toBe(color('text'));
             const units = screen.getAllByText(' general.sats');
-            // The first unit belongs to the total balance
-            expect(StyleSheet.flatten(units[1].props.style).color).toBe(
+            expect(StyleSheet.flatten(units[0].props.style).color).toBe(
                 color('secondaryText')
             );
         });

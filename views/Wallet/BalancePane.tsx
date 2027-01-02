@@ -15,6 +15,7 @@ import RNRestart from 'react-native-restart';
 
 import WalletHeader from '../../components/WalletHeader';
 import Amount from '../../components/Amount';
+import BalanceLayerPill from '../../components/BalanceLayerPill';
 import Button from '../../components/Button';
 import Modal from '../../components/Modal';
 import Conversion from '../../components/Conversion';
@@ -298,6 +299,7 @@ export default class BalancePane extends React.PureComponent<
                         />
                     </View>
                 )}
+                <BalanceLayerPill navigation={navigation} />
             </View>
         );
         const BalanceViewCombined = () => {
@@ -362,6 +364,7 @@ export default class BalancePane extends React.PureComponent<
                             />
                         </View>
                     )}
+                    <BalanceLayerPill navigation={navigation} />
                 </View>
             );
         };
@@ -1388,8 +1391,8 @@ const styles = StyleSheet.create({
         marginTop: 6
     },
     balanceContainer: {
-        marginTop: 60,
-        marginBottom: 30
+        marginTop: 34,
+        marginBottom: 14
     },
     errorPane: {
         flex: 1

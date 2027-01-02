@@ -32,6 +32,13 @@ import { executeRestRequest } from '../utils/RestClientUtils';
 
 const calls = new Map<string, Promise<any>>();
 
+const DEFAULT_SQL_LIMIT = 150;
+// limits are interpolated into SQL, so only positive integers pass
+export const sqlLimit = (limit?: number) =>
+    Number.isInteger(limit) && (limit as number) > 0
+        ? (limit as number)
+        : DEFAULT_SQL_LIMIT;
+
 // a splice needs a round of messages with the peer before it is broadcast
 const SPLICE_TIMEOUT_MS = 120000;
 
@@ -345,12 +352,7 @@ export default class CLNRest {
     // expires_at), and ActivityStore only passes creationDateEnd for invoices
     // because paid invoices are filtered by settlement time.
     getInvoices = (data?: any) => {
-        const limit =
-            typeof data?.limit === 'number' &&
-            Number.isInteger(data.limit) &&
-            data.limit > 0
-                ? data.limit
-                : 150;
+        const limit = sqlLimit(data?.limit);
         const offset =
             typeof data?.offset === 'number' &&
             Number.isInteger(data.offset) &&
@@ -447,12 +449,7 @@ export default class CLNRest {
     // an in-flight payment shows its amount and the fee stays consistent
     // while some parts are complete and others pending.
     getPayments = (params?: any) => {
-        const maxPayments =
-            typeof params?.maxPayments === 'number' &&
-            Number.isInteger(params.maxPayments) &&
-            params.maxPayments > 0
-                ? params.maxPayments
-                : 150;
+        const maxPayments = sqlLimit(params?.maxPayments);
         const offset =
             typeof params?.offset === 'number' &&
             Number.isInteger(params.offset) &&

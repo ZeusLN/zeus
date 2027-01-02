@@ -1,17 +1,13 @@
 import * as React from 'react';
 import {
-    Animated,
     AppState,
     AppStateStatus,
     BackHandler,
     EmitterSubscription,
     Linking,
     NativeEventSubscription,
-    PanResponder,
-    PanResponderInstance,
     Platform,
     Text,
-    TouchableOpacity,
     View,
     Alert,
     AlertButton
@@ -34,7 +30,7 @@ import StandalonePosPane from './StandalonePosPane';
 import StandalonePosKeypadPane from './StandalonePosKeypadPane';
 
 import Button from '../../components/Button';
-import LayerBalances from '../../components/LayerBalances';
+import RecentActivityPreview from '../../components/RecentActivityPreview';
 import LoadingColumns from '../../components/LoadingColumns';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import Screen from '../../components/Screen';
@@ -99,6 +95,7 @@ import Storage from '../../storage';
 import { autoPurgeLegacyKeychain } from '../../utils/KeychainPurgeUtils';
 import { isWipePending } from '../../utils/DataClearUtils';
 
+import ActivityStore from '../../stores/ActivityStore';
 import AlertStore from '../../stores/AlertStore';
 import BalanceStore from '../../stores/BalanceStore';
 import CashuStore from '../../stores/CashuStore';
@@ -131,7 +128,6 @@ import SwapStore from '../../stores/SwapStore';
 import NostrWalletConnectStore from '../../stores/NostrWalletConnectStore';
 
 import Bitcoin from '../../assets/images/SVG/Bitcoin.svg';
-import CaretUp from '../../assets/images/SVG/Caret Up.svg';
 import ChannelsIcon from '../../assets/images/SVG/Channels.svg';
 import POS from '../../assets/images/SVG/POS.svg';
 import Temple from '../../assets/images/SVG/Temple.svg';
@@ -146,6 +142,7 @@ interface WalletProps {
     exitTransaction: any;
     navigation: NativeStackNavigationProp<any, any>;
     route?: any;
+    ActivityStore: ActivityStore;
     AlertStore: AlertStore;
     BalanceStore: BalanceStore;
     CashuStore: CashuStore;
@@ -189,6 +186,7 @@ interface WalletState {
 }
 
 @inject(
+    'ActivityStore',
     'AlertStore',
     'BalanceStore',
     'CashuStore',
@@ -215,11 +213,10 @@ interface WalletState {
 @observer
 export default class Wallet extends React.Component<WalletProps, WalletState> {
     private tabNavigationRef = React.createRef<NavigationContainerRef<any>>();
-    private pan: Animated.ValueXY;
-    private panResponder: PanResponderInstance;
     private handleAppStateChangeSubscription: NativeEventSubscription;
     private backPressSubscription: NativeEventSubscription;
     private linkingSubscription: EmitterSubscription | undefined;
+    private unsubscribeActivityUpdates?: () => void;
     private startupTimeoutId?: ReturnType<typeof setTimeout>;
     private refreshRunner: WalletRefreshRunner;
     // Set once this instance replaces itself with the startup wallet
@@ -245,23 +242,6 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             () => this.props.navigation.isFocused(),
             () => this.getSettingsAndNavigate()
         );
-        this.pan = new Animated.ValueXY();
-        this.panResponder = PanResponder.create({
-            onMoveShouldSetPanResponder: () => true,
-            onPanResponderMove: Animated.event(
-                [null, { dx: this.pan.x, dy: this.pan.y }],
-                { useNativeDriver: false }
-            ),
-            onPanResponderRelease: () => {
-                Animated.spring(this.pan, {
-                    toValue: { x: 0, y: 0 },
-                    useNativeDriver: false
-                }).start();
-                props.navigation.navigate('Activity', {
-                    animation: 'slide_from_bottom'
-                });
-            }
-        });
     }
 
     private handleBackButton() {
@@ -294,7 +274,13 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             this.handleBackButton.bind(this)
         );
 
-        const { SettingsStore, CashuStore, route } = this.props;
+        const {
+            ActivityStore,
+            NodeInfoStore,
+            SettingsStore,
+            CashuStore,
+            route
+        } = this.props;
 
         const shareIntentData = route?.params?.shareIntentData;
         if (shareIntentData) {
@@ -335,6 +321,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     this.getSettingsAndNavigate(shareIntentData)
                 );
             }
+        } else if (
+            !SettingsStore.connecting &&
+            !SettingsStore.initialStart &&
+            !this.refreshRunner.running &&
+            !NodeInfoStore.error
+        ) {
+            ActivityStore.getRecentActivity(
+                SettingsStore.settings?.locale
+            ).catch(() => {});
         }
 
         // Every wallet switch sets connecting before it navigates here, but
@@ -400,11 +395,37 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         this.handleAppStateChangeSubscription?.remove();
         this.backPressSubscription?.remove();
         this.linkingSubscription?.remove();
+        this.stopActivityUpdates();
         if (this.startupTimeoutId) {
             clearTimeout(this.startupTimeoutId);
             this.startupTimeoutId = undefined;
         }
     }
+
+    private stopActivityUpdates = () => {
+        if (this.unsubscribeActivityUpdates) {
+            this.unsubscribeActivityUpdates();
+            this.unsubscribeActivityUpdates = undefined;
+        }
+    };
+
+    private startActivityUpdates = () => {
+        this.stopActivityUpdates();
+        const { ActivityStore, SettingsStore } = this.props;
+        if (SettingsStore.implementation !== 'lightning-node-connect') return;
+        const refreshRecent = () => {
+            ActivityStore.getRecentActivity(
+                SettingsStore.settings?.locale
+            ).catch(() => {});
+        };
+        const unsub = BackendUtils.watchActivityUpdates(
+            refreshRecent,
+            refreshRecent
+        );
+        if (typeof unsub === 'function') {
+            this.unsubscribeActivityUpdates = unsub;
+        }
+    };
 
     handleAppStateChange = (nextAppState: AppStateStatus) => {
         const { SettingsStore, NostrWalletConnectStore } = this.props;
@@ -702,6 +723,7 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         isCurrent: () => boolean
     ) {
         const {
+            ActivityStore,
             AlertStore,
             NodeInfoStore,
             BalanceStore,
@@ -783,6 +805,8 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         let start;
         if (connecting) {
             start = new Date().getTime();
+            this.stopActivityUpdates();
+            ActivityStore.resetRecentActivity();
             AlertStore.reset();
             NodeInfoStore.reset();
             BalanceStore.reset();
@@ -1559,6 +1583,9 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
 
         if (BackendUtils.supportsSplicing()) SpliceStore.trackSplices();
 
+        ActivityStore.getRecentActivity(settings?.locale).catch(() => {});
+        this.startActivityUpdates();
+
         if (
             lightningAddress.enabled &&
             !NodeInfoStore.testnet &&
@@ -1622,7 +1649,15 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
         // NOTE: swap rates are only fetched from the Swaps view
         if (!isCurrent()) return;
         if (connecting) {
-            SwapStore.fetchAndUpdateSwaps();
+            SwapStore.fetchAndUpdateSwaps()
+                .then(() => {
+                    if (isCurrent() && SwapStore.swaps.length > 0) {
+                        ActivityStore.getRecentActivity(settings?.locale).catch(
+                            () => {}
+                        );
+                    }
+                })
+                .catch(() => {});
         }
 
         if (connecting && start != null) {
@@ -1871,54 +1906,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                     )}
 
                     {dataAvailable && !error && !isChannelMigrating && (
-                        <>
-                            <LayerBalances
-                                navigation={navigation}
-                                onRefresh={() => this.getSettingsAndNavigate()}
-                                consolidated
-                            />
-
-                            <Animated.View
-                                style={{
-                                    position: 'absolute',
-                                    bottom: 10,
-                                    width: '100%',
-                                    height: 80,
-                                    transform: [{ translateY: this.pan.y }],
-                                    justifyContent: 'center',
-                                    alignItems: 'center'
-                                }}
-                                {...this.panResponder.panHandlers}
-                            >
-                                <TouchableOpacity
-                                    onPress={() =>
-                                        this.props.navigation.navigate(
-                                            'Activity',
-                                            { animation: 'slide_from_bottom' }
-                                        )
-                                    }
-                                    accessibilityLabel={localeString(
-                                        'general.activity'
-                                    )}
-                                    style={{
-                                        alignItems: 'center',
-                                        padding: 10
-                                    }}
-                                >
-                                    <CaretUp fill={themeColor('text')} />
-                                    <Text
-                                        style={{
-                                            marginTop: 7,
-                                            textAlign: 'center',
-                                            fontFamily: 'Roboto-Regular',
-                                            color: themeColor('text')
-                                        }}
-                                    >
-                                        {localeString('general.activity')}
-                                    </Text>
-                                </TouchableOpacity>
-                            </Animated.View>
-                        </>
+                        <RecentActivityPreview
+                            navigation={navigation}
+                            onRefresh={() => this.getSettingsAndNavigate()}
+                        />
                     )}
                 </Screen>
             );

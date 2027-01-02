@@ -42,7 +42,7 @@ export default class PaymentsStore {
 
     public fetchPaymentsPage = async (params?: LndPaymentListParams) => {
         const data = await BackendUtils.getPayments(params);
-        const rawPayments = data.payments || [];
+        const rawPayments = data?.payments || [];
         const payments = rawPayments
             .slice()
             .reverse()
@@ -51,8 +51,8 @@ export default class PaymentsStore {
             );
         return {
             payments,
-            firstIndexOffset: data.first_index_offset,
-            lastIndexOffset: data.last_index_offset,
+            firstIndexOffset: data?.first_index_offset,
+            lastIndexOffset: data?.last_index_offset,
             rawCount: rawPayments.length
         };
     };

@@ -17,8 +17,8 @@ import ActivityToCsv from './ActivityToCsv';
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
 import { getActivityItemKey } from '../../utils/ActivityPagingUtils';
+import { navigateToActivityItem } from '../../utils/ActivityNavigationUtils';
 import { themeColor } from '../../utils/ThemeUtils';
-import UrlUtils from '../../utils/UrlUtils';
 import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
 import { numberWithCommas, numberWithDecimals } from '../../utils/UnitsUtils';
 
@@ -32,9 +32,6 @@ import SpliceStore from '../../stores/SpliceStore';
 import SwapStore from '../../stores/SwapStore';
 
 import Filter from '../../assets/images/SVG/Filter On.svg';
-
-import { LSPOrderState } from '../../models/LSP';
-import Splice from '../../models/Splice';
 
 interface ActivityProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -165,75 +162,11 @@ export default class Activity extends React.PureComponent<
             }
             return;
         }
-        if (item.model === localeString('views.Swaps.title')) {
-            navigation.navigate('SwapDetails', {
-                swapData: item,
-                keys: item.keys,
-                endpoint: item.endpoint,
-                invoice: item.invoice
-            });
-        }
-
-        if (item instanceof Splice) {
-            // LDK names the channel by user_channel_id, Core Lightning by
-            // its channel id
-            const channel = this.props.ChannelsStore.enrichedChannels.find(
-                (c) =>
-                    item.userChannelId
-                        ? c.user_channel_id === item.userChannelId
-                        : c.chan_id === item.channelId
-            );
-            if (channel) {
-                navigation.navigate('Channel', { channel });
-            } else {
-                UrlUtils.goToBlockExplorerTXID(
-                    item.txid,
-                    this.props.NodeInfoStore.testnet
-                );
-            }
-            return;
-        }
-
-        if (item.model === 'LSPS1Order') {
-            const orderShouldUpdate =
-                item.state === LSPOrderState.FAILED ||
-                item.state === LSPOrderState.COMPLETED;
-            navigation.navigate('LSPS1Order', {
-                orderId: item.id,
-                orderShouldUpdate
-            });
-            return;
-        }
-
-        if (item.model === 'LSPS7Order') {
-            const orderShouldUpdate =
-                item.state === LSPOrderState.FAILED ||
-                item.state === LSPOrderState.COMPLETED;
-            navigation.navigate('LSPS7Order', {
-                orderId: item.id,
-                orderShouldUpdate
-            });
-            return;
-        }
-
-        if (item.model === localeString('views.Invoice.title')) {
-            navigation.navigate('Invoice', { invoice: item });
-        }
-        if (item.model === localeString('views.Cashu.CashuInvoice.title')) {
-            navigation.navigate('CashuInvoice', { invoice: item });
-        }
-        if (item.model === localeString('views.Cashu.CashuPayment.title')) {
-            navigation.navigate('CashuPayment', { payment: item });
-        }
-        if (item.model === localeString('cashu.token')) {
-            navigation.navigate('CashuToken', { decoded: item });
-        }
-        if (item.model === localeString('general.transaction')) {
-            navigation.navigate('Transaction', { transaction: item });
-        }
-        if (item.model === localeString('views.Payment.title')) {
-            navigation.navigate('Payment', { payment: item });
-        }
+        navigateToActivityItem(item, {
+            navigation,
+            channels: this.props.ChannelsStore.enrichedChannels,
+            testnet: this.props.NodeInfoStore.testnet
+        });
     };
 
     render() {

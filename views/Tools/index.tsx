@@ -254,7 +254,9 @@ export default class Tools extends React.Component<ToolsProps, ToolsState> {
                             }}
                         >
                             <TouchableOpacity
-                                onPress={() => navigation.navigate('Accounts')}
+                                onPress={() =>
+                                    navigation.navigate('ImportAccount')
+                                }
                             >
                                 <View style={styles.columnField}>
                                     <View style={styles.icon}>
@@ -268,7 +270,9 @@ export default class Tools extends React.Component<ToolsProps, ToolsState> {
                                             color: themeColor('text')
                                         }}
                                     >
-                                        {localeString('views.Accounts.title')}
+                                        {localeString(
+                                            'views.ImportAccount.title'
+                                        )}
                                     </Text>
                                     <View style={styles.ForwardArrow}>
                                         <ForwardIcon
