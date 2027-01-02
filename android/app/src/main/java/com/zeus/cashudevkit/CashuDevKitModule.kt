@@ -338,6 +338,24 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         return current
     }
 
+    /**
+     * Captures the initialized repository and its currency unit synchronously
+     * under handleLock at bridge entry so an async coroutine stays bound to
+     * the wallet that dispatched it instead of resolving repo after a wallet
+     * switch (project-loupe/audit-zeus#34).
+     */
+    private fun captureInitializedWallet(promise: Promise): Pair<WalletRepository, CurrencyUnit>? {
+        val captured = synchronized(handleLock) {
+            val current = repo
+            if (!isInitialized || current == null) null else Pair(current, walletUnit)
+        }
+        if (captured == null) {
+            promise.reject("NO_WALLET", "Wallet not initialized")
+            return null
+        }
+        return captured
+    }
+
     private fun normalizeMintUrl(mintUrl: String): String = mintUrl.trimEnd('/')
 
     /**
@@ -395,14 +413,19 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      * demand preserves the 0.14.x MultiMintWallet behavior where
      * receive/restore operated with allowUntrusted: true.
      */
-    private suspend fun getWallet(mintUrl: String): Wallet {
+    private suspend fun getWallet(
+        mintUrl: String,
+        currentRepo: WalletRepository,
+        expectedUnit: CurrencyUnit
+    ): Wallet {
         val normalized = normalizeMintUrl(mintUrl)
-        wallets[normalized]?.let { return it }
-
-        val currentRepo = repo
-        if (!isInitialized || currentRepo == null) {
-            throw FfiException.Internal("Wallet not initialized")
+        val cached = synchronized(handleLock) {
+            if (!isInitialized || repo !== currentRepo) {
+                throw FfiException.Internal("Wallet changed while operation was queued")
+            }
+            wallets[normalized]
         }
+        if (cached != null) return cached
 
         val url = MintUrl(normalized)
         // Try the (URL, unit)-keyed lookup first and only create on a miss:
@@ -413,23 +436,22 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         // insert, and a concurrent double-create is a benign same-config
         // overwrite
         val wallet = try {
-            currentRepo.getWallet(url, walletUnit)
+            currentRepo.getWallet(url, expectedUnit)
         } catch (e: FfiException) {
-            currentRepo.createWallet(url, walletUnit, null)
-            currentRepo.getWallet(url, walletUnit)
+            currentRepo.createWallet(url, expectedUnit, null)
+            currentRepo.getWallet(url, expectedUnit)
         }
         // Insert under handleLock with a staleness check: this is the one
-        // map write that can land after a teardown drained the map (the repo
-        // was read before the create above, outside the lock), and an
-        // unconditional insert would park an undestroyed Wallet - holding
-        // its own reference to the closed database - in the map until the
-        // next initializeWallet drains it, briefly reopening the
-        // reachability window the wipe paths exist to close. The insert is
-        // also first-wins: two callers racing the first access to the same
+        // map write that can land after a teardown or wallet switch drained
+        // the map, and an unconditional insert would park an undestroyed
+        // Wallet - holding its own reference to the closed database - in the
+        // map until the next initializeWallet drains it, briefly reopening
+        // the reachability window the wipe paths exist to close. The insert
+        // is also first-wins: two callers racing the first access to the same
         // mint both reach here with a fresh handle, and an overwrite would
         // orphan the earlier one to the Cleaner the same way
         val winner = synchronized(handleLock) {
-            if (repo === currentRepo) {
+            if (isInitialized && repo === currentRepo) {
                 wallets[normalized] ?: wallet.also {
                     wallets[normalized] = wallet
                 }
@@ -439,7 +461,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
         }
         if (winner == null) {
             destroyHandles(listOf(wallet))
-            throw FfiException.Internal("Wallet not initialized")
+            throw FfiException.Internal("Wallet changed while operation was queued")
         }
         if (winner !== wallet) {
             destroyHandles(listOf(wallet))
@@ -1000,12 +1022,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMintQuote(mintUrl: String, amount: Double, description: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 val amt = Amount(amount.toLong().toULong())
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.mintQuote(
                     paymentMethod = PaymentMethod.Bolt11,
                     amount = amt,
@@ -1033,11 +1055,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun checkMintQuote(mintUrl: String, quoteId: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.checkMintQuote(quoteId)
 
                 withContext(Dispatchers.Main) {
@@ -1364,13 +1386,13 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      */
     @ReactMethod
     fun mintExternal(mintUrl: String, quoteId: String, amount: Double, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 Log.d(TAG, "mintExternal: Attempting to mint quote from $mintUrl")
 
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val proofs = wallet.mint(
                     quoteId = quoteId,
                     amountSplitTarget = SplitTarget.None,
@@ -1404,7 +1426,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun mint(mintUrl: String, quoteId: String, conditionsJson: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
@@ -1416,7 +1438,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                 val conditions = conditionsJson?.let { json ->
                     parseP2PKConditions(JSONObject(json))
                 }
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val proofs = wallet.mint(
                     quoteId = quoteId,
                     amountSplitTarget = SplitTarget.None,
@@ -1453,12 +1475,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMeltQuote(mintUrl: String, request: String, optionsJson: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 val options = parseMeltOptions(optionsJson)
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.meltQuote(
                     method = PaymentMethod.Bolt11,
                     request = request,
@@ -1486,11 +1508,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun checkMeltQuote(mintUrl: String, quoteId: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.checkMeltQuoteStatus(quoteId)
 
                 withContext(Dispatchers.Main) {
@@ -1513,11 +1535,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun melt(mintUrl: String, quoteId: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val melted = wallet.prepareMelt(quoteId).useHandle { it.confirm() }
 
                 withContext(Dispatchers.Main) {
@@ -1540,12 +1562,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun meltPartial(mintUrl: String, bolt11: String, mppAmountMsat: Double, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 val mppAmount = Amount(mppAmountMsat.toLong().toULong())
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
 
                 // Step 1: Create melt quote via CDK with MPP options
                 val options = MeltOptions.Mpp(mppAmount)
@@ -1593,7 +1615,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun prepareSend(mintUrl: String, amount: Double, optionsJson: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
@@ -1640,14 +1662,25 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                     p2pkLockedProofSendMode = P2pkLockedProofSendMode.SWAP
                 )
 
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val prepared = wallet.prepareSend(amt, sendOptions)
 
                 val preparedId = prepared.operationId()
                 val preparedAmount = prepared.amount().value.toLong()
                 val preparedFee = prepared.fee().value.toLong()
 
-                preparedSends[preparedId] = prepared
+                val stored = synchronized(handleLock) {
+                    if (isInitialized && repo === capturedRepo) {
+                        preparedSends[preparedId] = prepared
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!stored) {
+                    destroyHandles(listOf(prepared))
+                    throw FfiException.Internal("Wallet changed while operation was queued")
+                }
 
                 val result = org.json.JSONObject()
                 result.put("id", preparedId)
@@ -1712,7 +1745,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun receive(encodedToken: String, optionsJson: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
@@ -1754,7 +1787,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
                 // The token's mint is added on demand, matching the 0.14.x
                 // MultiMintWallet behavior of allowUntrusted: true
-                val wallet = getWallet(token.mintUrl().url)
+                val wallet = getWallet(token.mintUrl(, capturedRepo, capturedUnit).url)
                 val amount = wallet.receive(token, receiveOptions)
 
                 withContext(Dispatchers.Main) {
@@ -1864,11 +1897,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun restore(mintUrl: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 // Restored splits the result into spent/unspent/pending;
                 // the bridge contract is the recovered spendable amount
                 val restored = wallet.restore()
@@ -1893,7 +1926,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun restoreFromSeed(mintUrl: String, seedHex: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
@@ -1918,7 +1951,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                     metadata = emptyMap()
                 )
 
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val amount = wallet.receive(token, receiveOptions)
 
                 withContext(Dispatchers.Main) {
@@ -1950,11 +1983,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun recoverIncompleteSagas(mintUrl: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val report = wallet.recoverIncompleteSagas()
                 val json = JSONObject().apply {
                     put("recovered", report.recovered.toLong())
@@ -1987,7 +2020,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun checkProofsState(mintUrl: String, proofsJson: String, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
@@ -2008,7 +2041,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                     proofs.add(proof)
                 }
 
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val spentFlags = wallet.checkProofsSpent(proofs)
 
                 val result = JSONArray()
@@ -2040,13 +2073,13 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMintBolt12Quote(mintUrl: String, amount: Double?, description: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 val amt = amount?.let { Amount(it.toLong().toULong()) } ?: Amount(0UL)
 
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.mintQuote(
                     paymentMethod = PaymentMethod.Bolt12,
                     amount = amt,
@@ -2074,12 +2107,12 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMeltBolt12Quote(mintUrl: String, request: String, optionsJson: String?, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
                 val options = parseMeltOptions(optionsJson)
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.meltQuote(
                     method = PaymentMethod.Bolt12,
                     request = request,
@@ -2107,11 +2140,11 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun createMeltHumanReadableQuote(mintUrl: String, address: String, amountMsat: Double, promise: Promise) {
-        getInitializedRepo(promise) ?: return
+        val (capturedRepo, capturedUnit) = captureInitializedWallet(promise) ?: return
 
         scope.launch {
             try {
-                val wallet = getWallet(mintUrl)
+                val wallet = getWallet(mintUrl, capturedRepo, capturedUnit)
                 val quote = wallet.meltHumanReadableQuote(
                     address = address,
                     amountMsat = Amount(amountMsat.toLong().toULong()),
@@ -2261,10 +2294,20 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun removeProofs(proofsYJson: String, promise: Promise) {
-        if (!isInitialized || db == null) {
+        val captured = synchronized(handleLock) {
+            val currentDb = db
+            val currentRepo = repo
+            if (!isInitialized || currentDb == null || currentRepo == null) {
+                null
+            } else {
+                Pair(currentDb, currentRepo)
+            }
+        }
+        if (captured == null) {
             promise.reject("NO_WALLET", "Wallet not initialized")
             return
         }
+        val (capturedDb, capturedRepo) = captured
 
         scope.launch {
             try {
@@ -2280,7 +2323,14 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                     PublicKey(yArray.getString(i))
                 }
 
-                db!!.updateProofs(added = emptyList(), removedYs = ys)
+                val stillCurrent = synchronized(handleLock) {
+                    isInitialized && repo === capturedRepo && db === capturedDb
+                }
+                if (!stillCurrent) {
+                    throw FfiException.Internal("Wallet changed while operation was queued")
+                }
+
+                capturedDb.updateProofs(added = emptyList(), removedYs = ys)
 
                 withContext(Dispatchers.Main) {
                     promise.resolve(null)

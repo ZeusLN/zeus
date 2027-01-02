@@ -691,9 +691,24 @@ class CashuDevKit {
         };
 
         // Recovery compensates a send saga left between prepare and
-        // confirm, so both steps run as one operation
+        // confirm, so both steps run as one operation. Bind both steps to
+        // the wallet generation active when send() was called so a wallet
+        // switch cannot confirm a send prepared on a different wallet.
+        const generation = this.walletGeneration;
         return this.gate.runOperation(mintUrl, async () => {
+            if (this.walletGeneration !== generation) {
+                throw {
+                    type: CDKErrorType.Wallet,
+                    message: 'Wallet changed while send was in progress'
+                };
+            }
             const prepared = await this.prepareSend(mintUrl, amount, options);
+            if (this.walletGeneration !== generation) {
+                throw {
+                    type: CDKErrorType.Wallet,
+                    message: 'Wallet changed while send was in progress'
+                };
+            }
             return await this.confirmSend(prepared.id, memo);
         });
     }
