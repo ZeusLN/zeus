@@ -113,6 +113,8 @@ import handleAnything from '../utils/handleAnything';
 import { scanNfcTag } from '../utils/NFCUtils';
 import { getSatAmount } from '../components/AmountInput';
 import InvoicesStore from '../stores/InvoicesStore';
+import PosStore from '../stores/PosStore';
+import Storage from '../storage';
 
 // value is in the display unit (here fiat), satAmount in sats, as set by
 // AmountInput's onAmountChange
@@ -1683,5 +1685,107 @@ describe('Receive LNURL-withdraw', () => {
             'views.Receive.successCreateAndSentTo other.example'
         );
         expect(text).not.toContain('faucet.example');
+    });
+});
+
+// The other Receive tests stub PosStore.canReuseInvoice; these run the
+// real PosStore so the reuse check and the arguments Receive passes it are
+// exercised together (#5435)
+describe('Receive POS order invoice reuse with the real PosStore', () => {
+    let stored: Record<string, string>;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        stored = {};
+        jest.spyOn(Storage, 'setItem').mockImplementation(
+            async (key: string, value: any) => {
+                stored[key] =
+                    typeof value === 'string' ? value : JSON.stringify(value);
+                return true;
+            }
+        );
+        jest.spyOn(Storage, 'getItem').mockImplementation(
+            async (key: string) => stored[key] ?? false
+        );
+    });
+
+    afterEach(() => jest.restoreAllMocks());
+
+    const makeOrderView = () => {
+        const posStore = new PosStore(
+            { settings: {} } as any,
+            {} as any,
+            { units: 'fiat' } as any
+        );
+        const InvoicesStore: any = {
+            createUnifiedInvoice: jest.fn(async () => ({
+                rHash: 'hash-order',
+                paymentRequest: 'lnbc-order',
+                lspFeeSats: null
+            })),
+            showStoredInvoice: jest.fn(),
+            reset: jest.fn()
+        };
+        const view = new Receive({
+            navigation: { navigate: jest.fn() },
+            route: { params: {} },
+            InvoicesStore,
+            LSPStore: { reset: jest.fn() },
+            PosStore: posStore,
+            SettingsStore: { settings: {} },
+            NodeInfoStore: { nodeInfo: { block_height: 900000 } }
+        } as unknown as React.ComponentProps<typeof Receive>);
+        view.state = {
+            ...view.state,
+            orderId: 'order',
+            orderTip: '0',
+            exchangeRate: '$100,000.00'
+        };
+        view.subscribeInvoice = jest.fn();
+        return { view, InvoicesStore };
+    };
+
+    it('reuses the order invoice after the exchange rate string changes', async () => {
+        const { view, InvoicesStore } = makeOrderView();
+
+        view.autoGenerateInvoice('7100');
+        await flush();
+        expect(InvoicesStore.createUnifiedInvoice).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(stored['pos-invoice-order'])).toEqual(
+            expect.objectContaining({
+                payment_request: 'lnbc-order',
+                amount: '7100',
+                exchangeRate: '$100,000.00'
+            })
+        );
+
+        // a rate refresh changes the formatted rate, not the sat amount
+        view.state = { ...view.state, exchangeRate: '$100,012.34' };
+        view.autoGenerateInvoice('7100');
+        await flush();
+
+        expect(InvoicesStore.createUnifiedInvoice).toHaveBeenCalledTimes(1);
+        expect(InvoicesStore.showStoredInvoice).toHaveBeenCalledWith({
+            paymentRequest: 'lnbc-order',
+            amount: '7100',
+            lspFeeSats: null
+        });
+        expect(view.subscribeInvoice).toHaveBeenLastCalledWith('hash-order');
+    });
+
+    it('creates a new invoice when a repriced order changes the sat amount', async () => {
+        const { view, InvoicesStore } = makeOrderView();
+
+        view.autoGenerateInvoice('7100');
+        await flush();
+        view.state = { ...view.state, exchangeRate: '$90,000.00' };
+        view.autoGenerateInvoice('7889');
+        await flush();
+
+        expect(InvoicesStore.createUnifiedInvoice).toHaveBeenCalledTimes(2);
+        expect(InvoicesStore.createUnifiedInvoice).toHaveBeenLastCalledWith(
+            expect.objectContaining({ value: '7889' })
+        );
+        expect(InvoicesStore.showStoredInvoice).not.toHaveBeenCalled();
     });
 });

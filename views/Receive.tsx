@@ -694,8 +694,7 @@ export default class Receive extends React.Component<
                         PosStore.canReuseInvoice(
                             existingInvoice,
                             amount || '0',
-                            orderTip,
-                            exchangeRate
+                            orderTip
                         )
                     ) {
                         // Reuse existing invoice
