@@ -149,9 +149,9 @@ export const formFromConnection = (
             ? NostrConnectUtils.EXPIRY_PRESETS.indexOf(expiryPreset)
             : NO_EXPIRY_PRESET,
         customExpiryValue: connection.customExpiryValue || null,
-        customExpiryUnit: NostrConnectUtils.normalizeTimeUnit(
-            connection.customExpiryUnit
-        ),
+        customExpiryUnit: connection.customExpiryUnit
+            ? NostrConnectUtils.normalizeTimeUnit(connection.customExpiryUnit)
+            : NostrConnectUtils.TIME_UNITS[1],
         expiresAt: connection.expiresAt
             ? new Date(connection.expiresAt)
             : undefined

@@ -28,7 +28,9 @@ const mockGermanUnits: Record<string, string> = {
 };
 let mockGerman = false;
 jest.mock('./LocaleUtils', () => ({
-    localeString: (key: string) => (mockGerman && mockGermanUnits[key]) || key
+    localeString: (key: string) => (mockGerman && mockGermanUnits[key]) || key,
+    allLocaleStrings: (key: string) =>
+        jest.requireActual('./LocaleUtils').allLocaleStrings(key)
 }));
 
 jest.mock('./BackendUtils', () => ({
@@ -3335,13 +3337,14 @@ describe('NostrConnectUtils custom expiry units', () => {
         ]);
     });
 
-    it('reads a unit saved in the app language before', () => {
+    it('reads a unit saved in the app language before and falls back to Hours', () => {
         mockGerman = true;
         expect(NostrConnectUtils.normalizeTimeUnit('Stunden')).toBe('Hours');
         expect(NostrConnectUtils.normalizeTimeUnit('wochen')).toBe('Weeks');
         expect(NostrConnectUtils.normalizeTimeUnit('Hours')).toBe('Hours');
-        expect(NostrConnectUtils.normalizeTimeUnit('???')).toBe('Days');
-        expect(NostrConnectUtils.normalizeTimeUnit(undefined)).toBe('Days');
+        expect(NostrConnectUtils.normalizeTimeUnit('???')).toBe('Hours');
+        expect(NostrConnectUtils.normalizeTimeUnit('')).toBe('Hours');
+        expect(NostrConnectUtils.normalizeTimeUnit(undefined)).toBe('Hours');
     });
 
     it('works out hours in another language as hours, not days', () => {
@@ -3357,5 +3360,50 @@ describe('NostrConnectUtils custom expiry units', () => {
                 'Stunden' as any
             ).getTime()
         ).toBe(now + 3 * HOUR);
+        expect(
+            NostrConnectUtils.calculateCustomExpiryDate(
+                2,
+                'xyz' as any
+            ).getTime()
+        ).toBe(now + 2 * HOUR);
+    });
+
+    it('maps labels saved in any locale even after a language change', () => {
+        mockGerman = false;
+        expect(NostrConnectUtils.normalizeTimeUnit('Heures')).toBe('Hours');
+        expect(NostrConnectUtils.normalizeTimeUnit('Ans')).toBe('Years');
+        expect(NostrConnectUtils.normalizeTimeUnit('Jahre')).toBe('Years');
+        expect(NostrConnectUtils.normalizeTimeUnit('일')).toBe('Days');
+        expect(NostrConnectUtils.normalizeTimeUnit('Wochen')).toBe('Weeks');
+        expect(NostrConnectUtils.normalizeTimeUnit('xyz')).toBe('Hours');
+    });
+
+    it('regenerates a German label saved before switching to English', () => {
+        jest.useFakeTimers().setSystemTime(new Date('2024-01-15T12:00:00Z'));
+        mockGerman = false;
+        const { expiresAt, customExpiryUnit } =
+            NostrConnectUtils.refreshExpiryForRegenerate({
+                expiresAt: new Date('2024-01-17T12:00:00Z'),
+                createdAt: new Date('2024-01-15T12:00:00Z'),
+                customExpiryValue: 2,
+                customExpiryUnit: 'Tage' as any
+            });
+        expect(expiresAt!.getTime() - Date.now()).toBe(48 * HOUR);
+        expect(customExpiryUnit).toBe('Days');
+    });
+
+    it('has no translated label that means two different units', () => {
+        const { allLocaleStrings } = jest.requireActual('./LocaleUtils');
+        const unitByLabel: { [label: string]: string } = {};
+        NostrConnectUtils.TIME_UNITS.forEach((unit) => {
+            allLocaleStrings(
+                NostrConnectUtils.TIME_UNIT_LABEL_KEYS[unit]
+            ).forEach((label: string) => {
+                const lower = label.toLowerCase();
+                expect([undefined, unit]).toContain(unitByLabel[lower]);
+                unitByLabel[lower] = unit;
+            });
+        });
+        expect(Object.keys(unitByLabel).length).toBeGreaterThan(5);
     });
 });
