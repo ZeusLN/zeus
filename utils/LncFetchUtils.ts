@@ -7,9 +7,18 @@ interface LncFetchStores {
         clearConnectError: () => void;
     };
     NodeInfoStore: { getNodeInfo: () => Promise<any> };
-    UTXOsStore: { listAccounts: () => Promise<any> };
-    BalanceStore: { getCombinedBalance: () => Promise<any> };
-    ChannelsStore: { getChannels: () => Promise<any> };
+    UTXOsStore: {
+        listAccounts: (data?: any, isCurrent?: () => boolean) => Promise<any>;
+    };
+    BalanceStore: {
+        getCombinedBalance: (
+            reset?: boolean,
+            isCurrent?: () => boolean
+        ) => Promise<any>;
+    };
+    ChannelsStore: {
+        getChannels: (isCurrent?: () => boolean) => Promise<any>;
+    };
 }
 
 // The LNC branch of the Wallet's fetchDataCore. Resolves false when
@@ -55,12 +64,15 @@ export const fetchLncData = async (
         if (!isCurrent()) return false;
         await NodeInfoStore.getNodeInfo();
         if (!isCurrent()) return false;
-        if (BackendUtils.supportsAccounts()) await UTXOsStore.listAccounts();
-        if (!isCurrent()) return false;
-        await BalanceStore.getCombinedBalance();
-        if (!isCurrent()) return false;
-        if (BackendUtils.supportsChannelManagement())
-            await ChannelsStore.getChannels();
+        await Promise.all([
+            BackendUtils.supportsAccounts()
+                ? UTXOsStore.listAccounts(undefined, isCurrent)
+                : Promise.resolve(),
+            BalanceStore.getCombinedBalance(false, isCurrent),
+            BackendUtils.supportsChannelManagement()
+                ? ChannelsStore.getChannels(isCurrent)
+                : Promise.resolve()
+        ]);
         if (!isCurrent()) return false;
         // The session may have come up in the background after an
         // earlier connect() timed out and left its error set

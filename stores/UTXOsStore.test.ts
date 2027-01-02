@@ -268,3 +268,147 @@ describe('UTXOsStore.importAccount', () => {
         });
     });
 });
+
+describe('UTXOsStore.listAccounts stale-session guards', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+    });
+
+    it('discards delayed listAccounts responses after session invalidation and reset', async () => {
+        let resolveWalletA = (_value: unknown) => {};
+        (BackendUtils.listAccounts as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveWalletA = resolve;
+            })
+        );
+
+        const store = newStore();
+        let walletACurrent = true;
+        const walletAPending = store.listAccounts(
+            undefined,
+            () => walletACurrent
+        );
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Switch to Wallet B
+        walletACurrent = false;
+        store.reset();
+        (BackendUtils.listAccounts as jest.Mock).mockResolvedValueOnce({
+            accounts: [{ name: 'wallet-b-vault', master_key_fingerprint: '' }]
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '222'
+        });
+        await store.listAccounts(undefined, () => true);
+
+        expect(store.accounts).toHaveLength(1);
+        expect(store.accounts[0].name).toBe('wallet-b-vault');
+        expect(store.accounts[0].balance).toBe('222');
+
+        // Resolve delayed Wallet A response
+        resolveWalletA({
+            accounts: [{ name: 'wallet-a-vault', master_key_fingerprint: '' }]
+        });
+        await walletAPending;
+
+        expect(store.accounts).toHaveLength(1);
+        expect(store.accounts[0].name).toBe('wallet-b-vault');
+        expect(BackendUtils.getBlockchainBalance).toHaveBeenCalledTimes(1);
+    });
+
+    it('stops fetching per-account balances when invalidated mid-loop', async () => {
+        let resolveFirstBalance = (_value: unknown) => {};
+        (BackendUtils.listAccounts as jest.Mock).mockResolvedValueOnce({
+            accounts: [
+                { name: 'acct-1', master_key_fingerprint: '' },
+                { name: 'acct-2', master_key_fingerprint: '' }
+            ]
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveFirstBalance = resolve;
+            })
+        );
+
+        const store = newStore();
+        let current = true;
+        const pending = store.listAccounts(undefined, () => current);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        current = false;
+        resolveFirstBalance({ total_balance: '100' });
+        await pending;
+
+        expect(BackendUtils.getBlockchainBalance).toHaveBeenCalledTimes(1);
+        expect(store.accounts).toEqual([]);
+    });
+
+    it('ignores delayed listAccounts errors after session invalidation', async () => {
+        let rejectWalletA = (_error: Error) => {};
+        (BackendUtils.listAccounts as jest.Mock).mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectWalletA = reject;
+            })
+        );
+
+        const store = newStore();
+        let walletACurrent = true;
+        const walletAPending = store.listAccounts(
+            undefined,
+            () => walletACurrent
+        );
+        await new Promise((resolve) => setImmediate(resolve));
+
+        walletACurrent = false;
+        store.reset();
+        store.utxos = [{ amount: 500 } as any];
+
+        rejectWalletA(new Error('old session closed'));
+        await walletAPending;
+
+        expect(store.error).toBe(false);
+        expect(store.errorMsg).toBe('');
+        expect(store.utxos).toHaveLength(1);
+    });
+
+    it('clears loadingAccounts when a newer overlapping listAccounts request rejects before an older one resolves', async () => {
+        let resolveFirst = (_value: unknown) => {};
+        let rejectSecond = (_error: Error) => {};
+        (BackendUtils.listAccounts as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFirst = resolve;
+                })
+            )
+            .mockReturnValueOnce(
+                new Promise((_, reject) => {
+                    rejectSecond = reject;
+                })
+            );
+
+        const store = newStore();
+        const first = store.listAccounts();
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(store.loadingAccounts).toBe(true);
+
+        const second = store.listAccounts();
+        await new Promise((resolve) => setImmediate(resolve));
+
+        rejectSecond(new Error('network error'));
+        await second;
+
+        expect(store.loadingAccounts).toBe(false);
+        expect(store.error).toBe(true);
+        expect(store.errorMsg).toBe('Error: network error');
+
+        resolveFirst({
+            accounts: [{ name: 'stale-vault', master_key_fingerprint: '' }]
+        });
+        await first;
+
+        expect(store.loadingAccounts).toBe(false);
+        expect(store.accounts).toEqual([]);
+        expect(store.error).toBe(true);
+        expect(BackendUtils.getBlockchainBalance).not.toHaveBeenCalled();
+    });
+});

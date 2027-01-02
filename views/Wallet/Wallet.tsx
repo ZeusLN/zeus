@@ -1331,9 +1331,10 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
                 await NodeInfoStore.getNodeInfo();
                 if (!isCurrent()) return;
                 NodeInfoStore.getNetworkInfo();
-                await UTXOsStore.listAccounts();
-                if (!isCurrent()) return;
-                await BalanceStore.getCombinedBalance(false);
+                await Promise.all([
+                    UTXOsStore.listAccounts(undefined, isCurrent),
+                    BalanceStore.getCombinedBalance(false, isCurrent)
+                ]);
                 if (!isCurrent()) return;
                 ChannelsStore.getChannelsWithPolling().then(() => {
                     if (!isCurrent()) return;
@@ -1540,13 +1541,13 @@ export default class Wallet extends React.Component<WalletProps, WalletState> {
             try {
                 await NodeInfoStore.getNodeInfo();
                 if (!isCurrent()) return;
-                if (BackendUtils.supportsAccounts()) {
-                    await UTXOsStore.listAccounts();
-                    if (!isCurrent()) return;
-                }
-                await BalanceStore.getCombinedBalance();
-                if (!isCurrent()) return;
-                await ChannelsStore.getChannels();
+                await Promise.all([
+                    BackendUtils.supportsAccounts()
+                        ? UTXOsStore.listAccounts(undefined, isCurrent)
+                        : Promise.resolve(),
+                    BalanceStore.getCombinedBalance(false, isCurrent),
+                    ChannelsStore.getChannels(isCurrent)
+                ]);
                 if (!isCurrent()) return;
             } catch (connectionError) {
                 console.log('Node connection failed:', connectionError);

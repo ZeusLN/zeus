@@ -261,6 +261,305 @@ describe('BalanceStore balance fetch', () => {
 
         expect(store.error).toBe(false);
     });
+
+    it('drops stale getCombinedBalance results when the session changes', async () => {
+        let resolveWalletALightning = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveWalletALightning = resolve;
+            })
+        );
+        const store = new BalanceStore();
+        let walletACurrent = true;
+
+        const walletAFetch = store.getCombinedBalance(
+            false,
+            () => walletACurrent
+        );
+
+        // Switch from Wallet A to Wallet B while A's request is still in flight
+        walletACurrent = false;
+        store.reset();
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '222',
+            pending_open_balance: '0'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '333',
+            confirmed_balance: '333',
+            unconfirmed_balance: '0'
+        });
+        await store.getCombinedBalance(false, () => true);
+
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.totalBlockchainBalance).toEqual(333);
+
+        // Delayed response from Wallet A must not overwrite Wallet B or trigger
+        // a follow-up on-chain balance fetch
+        resolveWalletALightning({ balance: '111', pending_open_balance: '50' });
+        await walletAFetch;
+
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.pendingOpenBalance).toEqual(0);
+        expect(store.totalBlockchainBalance).toEqual(333);
+        expect(BackendUtils.getBlockchainBalance).toHaveBeenCalledTimes(1);
+        expect(store.error).toBe(false);
+    });
+
+    it('drops stale on-chain balance responses and errors after session invalidation', async () => {
+        let resolveWalletABlockchain = (_value: unknown) => {};
+        let rejectWalletALightning = (_error: Error) => {};
+
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '111',
+            pending_open_balance: '0'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveWalletABlockchain = resolve;
+            })
+        );
+
+        const store = new BalanceStore();
+        let walletACurrent = true;
+        const walletACombined = store.getCombinedBalance(
+            false,
+            () => walletACurrent
+        );
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Switch wallets while A's on-chain request is in flight
+        walletACurrent = false;
+        store.reset();
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '222',
+            pending_open_balance: '0'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '444',
+            confirmed_balance: '444',
+            unconfirmed_balance: '0'
+        });
+        await store.getCombinedBalance(false, () => true);
+
+        resolveWalletABlockchain({
+            total_balance: '111',
+            confirmed_balance: '11',
+            unconfirmed_balance: '100'
+        });
+        await walletACombined;
+
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.totalBlockchainBalance).toEqual(444);
+        expect(BackendUtils.getTransactions).not.toHaveBeenCalled();
+        expect(store.error).toBe(false);
+
+        // Also ensure a stale failure after reset does not flip error on Wallet B
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectWalletALightning = reject;
+            })
+        );
+        const staleFail = store.getCombinedBalance(false, () => true);
+        store.reset();
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '555',
+            pending_open_balance: '0'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '666',
+            confirmed_balance: '666',
+            unconfirmed_balance: '0'
+        });
+        await store.getCombinedBalance(false, () => true);
+
+        rejectWalletALightning(new Error('old wallet disconnected'));
+        await staleFail;
+
+        expect(store.lightningBalance).toEqual(555);
+        expect(store.totalBlockchainBalance).toEqual(666);
+        expect(store.error).toBe(false);
+    });
+
+    it('returns successful values to superseded same-session getLightningBalance callers without reverting store state', async () => {
+        let resolveFirst = (_value: unknown) => {};
+        let resolveSecond = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFirst = resolve;
+                })
+            )
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveSecond = resolve;
+                })
+            );
+
+        const store = new BalanceStore();
+        const first = store.getLightningBalance(true);
+        const second = store.getLightningBalance(true);
+
+        resolveSecond({ balance: '222', pending_open_balance: '10' });
+        expect(await second).toEqual({
+            lightningBalance: 222,
+            pendingOpenBalance: 10
+        });
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.pendingOpenBalance).toEqual(10);
+        expect(store.loadingLightningBalance).toBe(false);
+
+        resolveFirst({ balance: '111', pending_open_balance: '5' });
+        expect(await first).toEqual({
+            lightningBalance: 111,
+            pendingOpenBalance: 5
+        });
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.pendingOpenBalance).toEqual(10);
+        expect(store.loadingLightningBalance).toBe(false);
+        expect(store.error).toBe(false);
+    });
+
+    it('returns successful values to superseded same-session getBlockchainBalance callers without reverting store state', async () => {
+        let resolveFirst = (_value: unknown) => {};
+        let resolveSecond = (_value: unknown) => {};
+        (BackendUtils.getBlockchainBalance as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveFirst = resolve;
+                })
+            )
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveSecond = resolve;
+                })
+            );
+
+        const store = new BalanceStore();
+        const first = store.getBlockchainBalance(true, false);
+        const second = store.getBlockchainBalance(true, false);
+
+        resolveSecond({
+            total_balance: '444',
+            confirmed_balance: '444',
+            unconfirmed_balance: '0'
+        });
+        const secondResult = await second;
+        expect(secondResult?.totalBlockchainBalance).toEqual(444);
+        expect(store.totalBlockchainBalance).toEqual(444);
+
+        resolveFirst({
+            total_balance: '111',
+            confirmed_balance: '111',
+            unconfirmed_balance: '0'
+        });
+        const firstResult = await first;
+        expect(firstResult?.totalBlockchainBalance).toEqual(111);
+        expect(store.totalBlockchainBalance).toEqual(444);
+        expect(store.error).toBe(false);
+    });
+
+    it('returns undefined from getLightningBalance when the wallet session is invalidated', async () => {
+        let resolveWalletA = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveWalletA = resolve;
+            })
+        );
+
+        const store = new BalanceStore();
+        let current = true;
+        const walletAFetch = store.getLightningBalance(
+            true,
+            false,
+            () => current
+        );
+
+        current = false;
+        store.reset();
+        resolveWalletA({ balance: '111', pending_open_balance: '0' });
+
+        expect(await walletAFetch).toBeUndefined();
+        expect(store.lightningBalance).toEqual(0);
+    });
+
+    it('preserves a newer standalone Lightning balance when getCombinedBalance finishes its delayed on-chain fetch', async () => {
+        let resolveCombinedBlockchain = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '111',
+            pending_open_balance: '5'
+        });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveCombinedBlockchain = resolve;
+            })
+        );
+
+        const store = new BalanceStore();
+        const combined = store.getCombinedBalance(false);
+        await new Promise((resolve) => setImmediate(resolve));
+
+        // Standalone Lightning refresh completes while combined on-chain is still in flight
+        (BackendUtils.getLightningBalance as jest.Mock).mockResolvedValueOnce({
+            balance: '222',
+            pending_open_balance: '20'
+        });
+        const standalone = await store.getLightningBalance(true);
+        expect(standalone).toEqual({
+            lightningBalance: 222,
+            pendingOpenBalance: 20
+        });
+        expect(store.lightningBalance).toEqual(222);
+
+        // Original combined on-chain response resolves: keep 222 Lightning, apply 444 on-chain
+        resolveCombinedBlockchain({
+            total_balance: '444',
+            confirmed_balance: '444',
+            unconfirmed_balance: '0'
+        });
+        await combined;
+
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.pendingOpenBalance).toEqual(20);
+        expect(store.totalBlockchainBalance).toEqual(444);
+        expect(store.hasBlockchainBalanceData).toBe(true);
+        expect(store.error).toBe(false);
+    });
+
+    it('preserves a newer standalone Lightning balance that completes during getCombinedBalance Lightning fetch', async () => {
+        let resolveCombinedLightning = (_value: unknown) => {};
+        (BackendUtils.getLightningBalance as jest.Mock)
+            .mockReturnValueOnce(
+                new Promise((resolve) => {
+                    resolveCombinedLightning = resolve;
+                })
+            )
+            .mockResolvedValueOnce({
+                balance: '222',
+                pending_open_balance: '0'
+            });
+        (BackendUtils.getBlockchainBalance as jest.Mock).mockResolvedValueOnce({
+            total_balance: '333',
+            confirmed_balance: '333',
+            unconfirmed_balance: '0'
+        });
+
+        const store = new BalanceStore();
+        const combined = store.getCombinedBalance(false);
+
+        await store.getLightningBalance(true);
+        expect(store.lightningBalance).toEqual(222);
+
+        resolveCombinedLightning({
+            balance: '111',
+            pending_open_balance: '0'
+        });
+        await combined;
+
+        expect(store.lightningBalance).toEqual(222);
+        expect(store.totalBlockchainBalance).toEqual(333);
+        expect(store.error).toBe(false);
+    });
 });
 
 describe('BalanceStore cooperative close overlap', () => {

@@ -38,6 +38,7 @@ export default class UTXOsStore {
     //
     settingsStore: SettingsStore;
     syncStore: SyncStore;
+    private listAccountsSeq = 0;
 
     constructor(settingsStore: SettingsStore, syncStore: SyncStore) {
         this.settingsStore = settingsStore;
@@ -46,6 +47,7 @@ export default class UTXOsStore {
 
     @action
     public reset = () => {
+        this.listAccountsSeq++;
         this.error = false;
         this.loading = false;
         this.success = false;
@@ -135,7 +137,14 @@ export default class UTXOsStore {
     };
 
     @action
-    public listAccounts = async (data?: any) => {
+    public listAccounts = async (
+        data?: any,
+        isCurrent: () => boolean = () => true
+    ) => {
+        if (!isCurrent()) return;
+        const seq = ++this.listAccountsSeq;
+        const active = () => seq === this.listAccountsSeq && isCurrent();
+
         let hiddenAccounts: Array<string> = [];
         try {
             const hiddenString = await Storage.getItem(HIDDEN_ACCOUNTS_KEY);
@@ -146,6 +155,7 @@ export default class UTXOsStore {
             console.log('Error loading hidden account list:', error);
         }
 
+        if (!active()) return;
         runInAction(() => {
             this.errorMsg = '';
             this.loadingAccounts = true;
@@ -153,8 +163,10 @@ export default class UTXOsStore {
 
         return BackendUtils.listAccounts(data)
             .then(async (data: any) => {
+                if (!active()) return;
                 const accounts: any = [];
                 for (const i in data.accounts) {
+                    if (!active()) return;
                     const account = new Account(data.accounts[i]);
                     const { name } = account;
                     if (
@@ -183,8 +195,10 @@ export default class UTXOsStore {
                                 );
                                 return;
                             });
+                        if (!active()) return;
                     }
                 }
+                if (!active()) return;
                 runInAction(() => {
                     this.accounts = accounts;
                     this.loadingAccounts = false;
@@ -193,8 +207,10 @@ export default class UTXOsStore {
                 return this.accounts;
             })
             .catch((error: any) => {
+                if (!active()) return;
                 runInAction(() => {
                     this.errorMsg = error.toString();
+                    this.loadingAccounts = false;
                     this.getUtxosError();
                 });
             });

@@ -6,6 +6,7 @@ jest.mock('../utils/BackendUtils', () => ({
     getPendingChannels: jest.fn(),
     getClosedChannels: jest.fn(),
     getNodeInfo: jest.fn(() => Promise.resolve(null)),
+    getPayments: jest.fn(() => Promise.resolve({ payments: [] })),
     closeChannel: jest.fn(),
     connectPeer: jest.fn(),
     openChannelSync: jest.fn(),
@@ -15,7 +16,7 @@ jest.mock('../utils/BackendUtils', () => ({
     fundingStateStep: jest.fn(),
     supportsClosedChannels: jest.fn(() => false),
     supportsPendingChannels: jest.fn(() => false),
-    isLNDBased: () => false
+    isLNDBased: jest.fn(() => false)
 }));
 jest.mock('../utils/LocaleUtils');
 // the real BackendUtils, loaded below with jest.requireActual, reads the
@@ -180,6 +181,444 @@ describe('ChannelsStore.getChannels', () => {
         expect(store.totalOffline).toBe(0);
         expect(store.channels).toEqual([]);
         expect(store.error).toBe(true);
+    });
+
+    it('drops stale channel, closed, and pending responses after session invalidation', async () => {
+        const balanceStore = { setPendingCloseBalance: jest.fn() };
+        const scopedStore = new ChannelsStore(
+            { implementation: 'cln-rest' } as any,
+            balanceStore as any
+        );
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(true);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(true);
+
+        let resolveAChannels = (_value: any) => {};
+        let resolveAClosed = (_value: any) => {};
+        let resolveAPending = (_value: any) => {};
+        jest.mocked(BackendUtils.getChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAChannels = resolve;
+            }) as any
+        );
+        jest.mocked(BackendUtils.getClosedChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAClosed = resolve;
+            }) as any
+        );
+        jest.mocked(BackendUtils.getPendingChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveAPending = resolve;
+            }) as any
+        );
+
+        let walletACurrent = true;
+        const walletAPending = scopedStore.getChannels(() => walletACurrent);
+
+        // Switch to Wallet B
+        walletACurrent = false;
+        scopedStore.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [channel(22200, 5000, true)]
+        } as any);
+        jest.mocked(BackendUtils.getClosedChannels).mockResolvedValueOnce({
+            channels: []
+        } as any);
+        jest.mocked(BackendUtils.getPendingChannels).mockResolvedValueOnce({
+            total_limbo_balance: '500',
+            pending_open_channels: [],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        } as any);
+        await scopedStore.getChannels(() => true);
+
+        expect(scopedStore.totalOutbound).toBe(22200);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledTimes(1);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledWith(
+            '500',
+            [],
+            []
+        );
+
+        // Delayed Wallet A responses must not overwrite Wallet B
+        resolveAChannels({ channels: [channel(11100, 1000, true)] });
+        resolveAClosed({
+            channels: [{ ...channel(0, 0, false), close_type: 'REMOTE' }]
+        });
+        resolveAPending({
+            total_limbo_balance: '999',
+            pending_open_channels: [],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        });
+        await walletAPending;
+
+        expect(scopedStore.totalOutbound).toBe(22200);
+        expect(scopedStore.channels).toHaveLength(1);
+        expect(scopedStore.closedChannels).toHaveLength(0);
+        expect(balanceStore.setPendingCloseBalance).toHaveBeenCalledTimes(1);
+        expect(scopedStore.error).toBe(false);
+
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(false);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(
+            false
+        );
+    });
+
+    it('ignores stale getChannels rejections after session invalidation', async () => {
+        let rejectAChannels = (_error: Error) => {};
+        jest.mocked(BackendUtils.getChannels).mockReturnValueOnce(
+            new Promise((_, reject) => {
+                rejectAChannels = reject;
+            }) as any
+        );
+
+        let walletACurrent = true;
+        const walletAPending = store.getChannels(() => walletACurrent);
+
+        walletACurrent = false;
+        store.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [channel(22200, 5000, true)]
+        } as any);
+        await store.getChannels(() => true);
+
+        rejectAChannels(new Error('old wallet disconnected'));
+        await walletAPending;
+
+        expect(store.hasChannelData).toBe(true);
+        expect(store.totalOutbound).toBe(22200);
+        expect(store.channels).toHaveLength(1);
+        expect(store.error).toBe(false);
+    });
+});
+
+describe('ChannelsStore enrichment staleness guards', () => {
+    const flush = () => new Promise((resolve) => setImmediate(resolve));
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.mocked(BackendUtils.getNodeInfo).mockImplementation(() =>
+            Promise.resolve(null)
+        );
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(false);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(
+            false
+        );
+        jest.mocked(BackendUtils.isLNDBased).mockReturnValue(false);
+    });
+
+    afterEach(() => {
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(false);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(
+            false
+        );
+        jest.mocked(BackendUtils.isLNDBased).mockReturnValue(false);
+    });
+
+    it('drops stale open-channel enrichment after reset and wallet switch', async () => {
+        jest.mocked(BackendUtils.isLNDBased).mockReturnValue(true);
+        const lndStore = new ChannelsStore(
+            { implementation: 'lnd' } as any,
+            { setPendingCloseBalance: jest.fn() } as any
+        );
+
+        let resolvePeerA = (_value: any) => {};
+        jest.mocked(BackendUtils.getNodeInfo).mockImplementation(
+            ([pubkey]: any) => {
+                if (pubkey === 'pubkey-a') {
+                    return new Promise((resolve) => {
+                        resolvePeerA = resolve;
+                    }) as any;
+                }
+                return Promise.resolve({
+                    node: { alias: 'Peer B', pub_key: 'pubkey-b' }
+                }) as any;
+            }
+        );
+
+        // Wallet A loads a channel whose peer lookup stays pending
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(11100, 1000, true),
+                    remote_pubkey: 'pubkey-a',
+                    channel_id: 'chan-a',
+                    pending_htlcs: [
+                        {
+                            incoming: false,
+                            amount: '100',
+                            hash_lock: 'hash-a',
+                            expiration_height: 10
+                        }
+                    ]
+                }
+            ]
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        expect(BackendUtils.getNodeInfo).toHaveBeenCalledWith(['pubkey-a']);
+
+        // Switch to Wallet B while Wallet A's peer lookup is still pending
+        lndStore.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(22200, 5000, true),
+                    remote_pubkey: 'pubkey-b',
+                    channel_id: 'chan-b',
+                    pending_htlcs: [
+                        {
+                            incoming: true,
+                            amount: '200',
+                            hash_lock: 'hash-b',
+                            expiration_height: 20
+                        }
+                    ]
+                }
+            ]
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        expect(lndStore.channels.map((c) => c.channelId)).toEqual(['chan-b']);
+        expect(lndStore.enrichedChannels.map((c) => c.channelId)).toEqual([
+            'chan-b'
+        ]);
+        expect(lndStore.filteredChannels.map((c) => c.channelId)).toEqual([
+            'chan-b'
+        ]);
+        expect(lndStore.pendingHTLCs.map((h) => h.hash_lock)).toEqual([
+            'hash-b'
+        ]);
+
+        // Resolve Wallet A's delayed peer lookup
+        resolvePeerA({ node: { alias: 'Peer A', pub_key: 'pubkey-a' } });
+        await flush();
+
+        expect(lndStore.channels.map((c) => c.channelId)).toEqual(['chan-b']);
+        expect(lndStore.enrichedChannels.map((c) => c.channelId)).toEqual([
+            'chan-b'
+        ]);
+        expect(lndStore.filteredChannels.map((c) => c.channelId)).toEqual([
+            'chan-b'
+        ]);
+        expect(lndStore.nodes['pubkey-a']).toBeUndefined();
+        expect(lndStore.aliasMap.get('pubkey-a')).toBeUndefined();
+        expect(lndStore.pendingHTLCs.map((h) => h.hash_lock)).toEqual([
+            'hash-b'
+        ]);
+    });
+
+    it('drops stale pending and closed channel enrichments after reset', async () => {
+        jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(true);
+        jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(true);
+        const lndStore = new ChannelsStore(
+            { implementation: 'lnd' } as any,
+            { setPendingCloseBalance: jest.fn() } as any
+        );
+
+        let resolvePendingPeerA = (_value: any) => {};
+        let resolveClosedPeerA = (_value: any) => {};
+        jest.mocked(BackendUtils.getNodeInfo).mockImplementation(
+            ([pubkey]: any) => {
+                if (pubkey === 'pending-peer-a') {
+                    return new Promise((resolve) => {
+                        resolvePendingPeerA = resolve;
+                    }) as any;
+                }
+                if (pubkey === 'closed-peer-a') {
+                    return new Promise((resolve) => {
+                        resolveClosedPeerA = resolve;
+                    }) as any;
+                }
+                return Promise.resolve({
+                    node: { alias: `Alias ${pubkey}`, pub_key: pubkey }
+                }) as any;
+            }
+        );
+
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: []
+        } as any);
+        jest.mocked(BackendUtils.getClosedChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(0, 0, false),
+                    remote_pubkey: 'closed-peer-a',
+                    channel_id: 'closed-a',
+                    close_type: 'REMOTE'
+                }
+            ]
+        } as any);
+        jest.mocked(BackendUtils.getPendingChannels).mockResolvedValueOnce({
+            total_limbo_balance: '0',
+            pending_open_channels: [
+                {
+                    channel: {
+                        ...channel(1000, 0, false),
+                        remote_pubkey: 'pending-peer-a',
+                        remote_node_pub: 'pending-peer-a',
+                        channel_point: 'pending-a:0'
+                    },
+                    confirmations_until_active: 3,
+                    confirmation_height: 0
+                }
+            ],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        expect(BackendUtils.getNodeInfo).toHaveBeenCalledWith([
+            'pending-peer-a'
+        ]);
+        expect(BackendUtils.getNodeInfo).toHaveBeenCalledWith([
+            'closed-peer-a'
+        ]);
+
+        // Switch to Wallet B
+        lndStore.reset();
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: []
+        } as any);
+        jest.mocked(BackendUtils.getClosedChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(0, 0, false),
+                    remote_pubkey: 'closed-peer-b',
+                    channel_id: 'closed-b',
+                    close_type: 'REMOTE'
+                }
+            ]
+        } as any);
+        jest.mocked(BackendUtils.getPendingChannels).mockResolvedValueOnce({
+            total_limbo_balance: '0',
+            pending_open_channels: [
+                {
+                    channel: {
+                        ...channel(2000, 0, false),
+                        remote_pubkey: 'pending-peer-b',
+                        remote_node_pub: 'pending-peer-b',
+                        channel_point: 'pending-b:0'
+                    },
+                    confirmations_until_active: 1,
+                    confirmation_height: 0
+                }
+            ],
+            pending_closing_channels: [],
+            waiting_close_channels: [],
+            pending_force_closing_channels: []
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        resolvePendingPeerA({
+            node: { alias: 'Pending A', pub_key: 'pending-peer-a' }
+        });
+        resolveClosedPeerA({
+            node: { alias: 'Closed A', pub_key: 'closed-peer-a' }
+        });
+        await flush();
+
+        expect(
+            lndStore.enrichedPendingChannels.map((c) => c.remotePubkey)
+        ).toEqual(['pending-peer-b']);
+        expect(
+            lndStore.filteredPendingChannels.map((c) => c.remotePubkey)
+        ).toEqual(['pending-peer-b']);
+        expect(lndStore.enrichedClosedChannels.map((c) => c.channelId)).toEqual(
+            ['closed-b']
+        );
+        expect(lndStore.filteredClosedChannels.map((c) => c.channelId)).toEqual(
+            ['closed-b']
+        );
+    });
+
+    it('drops superseded enrichment on same-wallet refresh and does not clear active loading', async () => {
+        const lndStore = new ChannelsStore(
+            { implementation: 'lnd' } as any,
+            { setPendingCloseBalance: jest.fn() } as any
+        );
+
+        let resolveFirstPeer = (_value: any) => {};
+        jest.mocked(BackendUtils.getNodeInfo).mockImplementation(
+            ([pubkey]: any) => {
+                if (pubkey === 'peer-old') {
+                    return new Promise((resolve) => {
+                        resolveFirstPeer = resolve;
+                    }) as any;
+                }
+                return Promise.resolve({
+                    node: { alias: 'Peer New', pub_key: 'peer-new' }
+                }) as any;
+            }
+        );
+
+        // First refresh starts slow peer lookup
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(1000, 1000, true),
+                    remote_pubkey: 'peer-old',
+                    channel_id: 'chan-old'
+                }
+            ]
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        // Second refresh in the same wallet completes first
+        jest.mocked(BackendUtils.getChannels).mockResolvedValueOnce({
+            channels: [
+                {
+                    ...channel(5000, 5000, true),
+                    remote_pubkey: 'peer-new',
+                    channel_id: 'chan-new'
+                }
+            ]
+        } as any);
+        await lndStore.getChannels();
+        await flush();
+
+        // Start a third fetch that is still loading while the first peer lookup resolves
+        let resolveThirdChannels = (_value: any) => {};
+        jest.mocked(BackendUtils.getChannels).mockReturnValueOnce(
+            new Promise((resolve) => {
+                resolveThirdChannels = resolve;
+            }) as any
+        );
+        const thirdFetch = lndStore.getChannels();
+        expect(lndStore.loading).toBe(true);
+
+        resolveFirstPeer({ node: { alias: 'Peer Old', pub_key: 'peer-old' } });
+        await flush();
+
+        expect(lndStore.loading).toBe(true);
+        expect(lndStore.enrichedChannels.map((c) => c.channelId)).toEqual([
+            'chan-new'
+        ]);
+        expect(lndStore.filteredChannels.map((c) => c.channelId)).toEqual([
+            'chan-new'
+        ]);
+
+        resolveThirdChannels({
+            channels: [
+                {
+                    ...channel(5000, 5000, true),
+                    remote_pubkey: 'peer-new',
+                    channel_id: 'chan-new'
+                }
+            ]
+        });
+        await thirdFetch;
+        await flush();
+
+        expect(lndStore.loading).toBe(false);
     });
 });
 
