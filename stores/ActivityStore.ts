@@ -1564,6 +1564,11 @@ export default class ActivityStore {
     public getEffectiveFilters = (): Filter =>
         this.getEffectiveFiltersFor(this.filters);
 
+    @computed
+    public get filtersAreDefault(): boolean {
+        return isEqual(this.getEffectiveFilters(), DEFAULT_FILTERS);
+    }
+
     @action
     public setFilters = async (filters: Filter, locale?: string) => {
         this.filters = {
