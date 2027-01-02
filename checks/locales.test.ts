@@ -1,13 +1,14 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-const enLocale: { [key: string]: string } = require('./locales/en.json');
+const REPO_ROOT = path.resolve(__dirname, '..');
+const enLocale: { [key: string]: string } = require('../locales/en.json');
 
 describe('locale keys', () => {
     it('every localeString() literal key must exist in locales/en.json', () => {
-        // anchor the scan to the repo root (where this test lives) so
-        // results don't depend on the working directory jest runs from
-        const root = __dirname;
+        // anchor the scan to the repo root so results don't depend on the
+        // working directory jest runs from
+        const root = REPO_ROOT;
         const dirs = fs
             .readdirSync(root, { withFileTypes: true })
             .filter(
@@ -114,7 +115,7 @@ describe('locale placeholders', () => {
     const tokensIn = (value: string): string[] =>
         [...new Set(value.match(tokenRegExp) || [])].sort();
 
-    const localesDir = path.join(__dirname, 'locales');
+    const localesDir = path.join(REPO_ROOT, 'locales');
 
     const localeFiles = fs
         .readdirSync(localesDir)

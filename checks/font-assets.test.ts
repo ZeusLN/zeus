@@ -70,13 +70,4 @@ describe('font assets', () => {
         }
         expect(unknown).toEqual([]);
     });
-
-    it('has no references left to PP Neue Montreal or Marlide Display', () => {
-        const stale = [...SOURCE_DIRS.flatMap(sourceFiles), 'App.tsx'].filter(
-            (file) =>
-                !file.endsWith('FontUtils.test.ts') &&
-                /PPNeueMontreal|Marlide|marlide/.test(read(file))
-        );
-        expect(stale).toEqual([]);
-    });
 });

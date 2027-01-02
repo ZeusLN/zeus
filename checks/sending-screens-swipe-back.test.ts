@@ -34,7 +34,7 @@ const attribute = (
 
 // screen name -> the source text of its gestureEnabled option
 const gestureEnabledByScreen = (): Map<string, string | undefined> => {
-    const filename = path.resolve(__dirname, 'App.tsx');
+    const filename = path.resolve(__dirname, '..', 'App.tsx');
     const source = ts.createSourceFile(
         filename,
         fs.readFileSync(filename, 'utf8'),
