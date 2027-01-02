@@ -5,8 +5,6 @@ import { patchJcenter } from './patch-jcenter.mjs';
 import { patchNativeEventEmitter } from './patch-native-event-emitter.mjs';
 import { patchReactNativeNotifications } from './patch-react-native-notifications.mjs';
 import { patchNobleHashes } from './patch-noble-hashes.mjs';
-import { verifyKeychainCloudSync } from './verify-keychain-cloudsync.mjs';
-import { patchKeychainAtomicUpdate } from './patch-keychain-atomic-update.mjs';
 import { patchBlobUtilNoRetry } from './patch-blob-util-no-retry.mjs';
 import { patchVisionCameraNullability } from './patch-vision-camera-nullability.mjs';
 
@@ -18,8 +16,6 @@ console.log('Running postinstall patches...\n');
         patchNativeEventEmitter();
         patchReactNativeNotifications();
         patchNobleHashes();
-        verifyKeychainCloudSync();
-        patchKeychainAtomicUpdate();
         patchBlobUtilNoRetry();
         patchVisionCameraNullability();
     } catch (error) {
