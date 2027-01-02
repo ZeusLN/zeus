@@ -46,6 +46,9 @@ import {
 import Header from '../components/Header';
 import OutlinedButton from '../components/OutlinedButton';
 import OnchainFeePicker from '../components/OnchainFeePicker';
+import OnchainDestination, {
+    AddressIssue
+} from '../components/OnchainDestination';
 import Screen from '../components/Screen';
 import SectionCard from '../components/SectionCard';
 import SwipeButton from '../components/SwipeButton';
@@ -130,6 +133,8 @@ interface SendState {
     clearOnBackPress: boolean;
     account: string;
     additionalOutputs: Array<AdditionalOutput>;
+    // The address field being edited, whose issue waits until it is left
+    focusedOutputIndex: number | null;
     fundMax: boolean;
     nfcSupported: boolean;
     swipeButtonKey: number;
@@ -201,6 +206,7 @@ export default class Send extends React.Component<SendProps, SendState> {
             clearOnBackPress,
             account: 'default',
             additionalOutputs: [],
+            focusedOutputIndex: null,
             fundMax: false,
             nfcSupported: false,
             swipeButtonKey: 0
@@ -476,6 +482,8 @@ export default class Send extends React.Component<SendProps, SendState> {
                 this.validateAdditionalOutputFields(output);
             return (
                 ((hasAddress || hasAmount) && !(hasAddress && hasAmount)) ||
+                (hasAddress &&
+                    !AddressUtils.isAddressForNodeNetwork(output.address)) ||
                 (hasAmount && !isWholeSatAmount(output.satAmount))
             );
         });
@@ -512,6 +520,17 @@ export default class Send extends React.Component<SendProps, SendState> {
         return additionalOutputs.filter((output) =>
             this.isValidAdditionalOutput(output)
         );
+    };
+
+    clearDestination = () => {
+        const cleared = {
+            contactName: '',
+            destination: '',
+            transactionType: '',
+            amountUnreadable: false
+        };
+        this.setState(cleared);
+        this.props.navigation.setParams(cleared);
     };
 
     validateAddress = (text: string) => {
@@ -853,6 +872,7 @@ export default class Send extends React.Component<SendProps, SendState> {
             loading,
             contactName,
             additionalOutputs,
+            focusedOutputIndex,
             fundMax,
             account,
             utxos,
@@ -907,11 +927,24 @@ export default class Send extends React.Component<SendProps, SendState> {
             !fundMax && !isWholeSatAmount(satAmount);
         const canAddOutput = BackendUtils.supportsOnchainBatching() && !fundMax;
 
+        // Until the node reports its network, no address can be judged
+        const nodeInfoLoaded = AddressUtils.isNodeInfoLoaded();
+        const destinationIssue =
+            transactionType === 'On-chain' && nodeInfoLoaded
+                ? AddressUtils.onchainAddressIssue(destination)
+                : undefined;
+        const validDestination =
+            transactionType === 'On-chain' &&
+            nodeInfoLoaded &&
+            !destinationIssue;
+        const invalidDestinations =
+            !validDestination || this.hasInvalidAdditionalOutputs();
+
         // Offer to pay the address from lightning with a reverse swap. A
         // swap pays one address a fixed amount, so not with send max or
         // extra outputs.
         const showSwapShortcut =
-            transactionType === 'On-chain' &&
+            validDestination &&
             BackendUtils.supportsOnchainSends() &&
             !fundMax &&
             additionalOutputs.length === 0 &&
@@ -1057,7 +1090,13 @@ export default class Send extends React.Component<SendProps, SendState> {
                                 />
                             </View>
                         )}
-                    {transactionType ? (
+                    {transactionType === 'On-chain' ? (
+                        <OnchainDestination
+                            address={destination}
+                            issue={destinationIssue}
+                            onChange={this.clearDestination}
+                        />
+                    ) : transactionType ? (
                         <>
                             <Text
                                 style={{
@@ -1140,20 +1179,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                             }}
                                         />
                                         <TouchableOpacity
-                                            onPress={() => {
-                                                this.setState({
-                                                    contactName: '',
-                                                    destination: '',
-                                                    transactionType: '',
-                                                    amountUnreadable: false
-                                                });
-                                                navigation.setParams({
-                                                    contactName: '',
-                                                    destination: '',
-                                                    transactionType: '',
-                                                    amountUnreadable: false
-                                                });
-                                            }}
+                                            onPress={this.clearDestination}
                                             style={{
                                                 position: 'absolute',
                                                 right: 8,
@@ -1356,7 +1382,36 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                         address: text
                                                     })
                                                 }
+                                                onFocus={() =>
+                                                    this.setState({
+                                                        focusedOutputIndex:
+                                                            index
+                                                    })
+                                                }
+                                                onBlur={() =>
+                                                    this.setState(
+                                                        ({
+                                                            focusedOutputIndex
+                                                        }) => ({
+                                                            focusedOutputIndex:
+                                                                focusedOutputIndex ===
+                                                                index
+                                                                    ? null
+                                                                    : focusedOutputIndex
+                                                        })
+                                                    )
+                                                }
                                             />
+                                            {!!output?.address &&
+                                                nodeInfoLoaded &&
+                                                focusedOutputIndex !==
+                                                    index && (
+                                                    <AddressIssue
+                                                        issue={AddressUtils.onchainAddressIssue(
+                                                            output.address
+                                                        )}
+                                                    />
+                                                )}
                                             <AmountInput
                                                 amount={output?.amount.toString()}
                                                 title={localeString(
@@ -1460,7 +1515,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                     0 ||
                                                 isInvalidFee ||
                                                 isFractionalOnchainAmount ||
-                                                this.hasInvalidAdditionalOutputs() ||
+                                                invalidDestinations ||
                                                 (fundMax &&
                                                     (!satAmount ||
                                                         Number(satAmount) <=
@@ -1497,7 +1552,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                                 0 ||
                                             isInvalidFee ||
                                             isFractionalOnchainAmount ||
-                                            this.hasInvalidAdditionalOutputs() ||
+                                            invalidDestinations ||
                                             (fundMax &&
                                                 (!satAmount ||
                                                     Number(satAmount) <= 0)) ||

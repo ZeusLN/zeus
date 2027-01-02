@@ -1,3 +1,7 @@
+jest.mock('@react-native-clipboard/clipboard', () => ({
+    setString: jest.fn()
+}));
+jest.mock('../components/CopiedToast', () => ({ showCopiedToast: jest.fn() }));
 jest.mock('mobx-react', () => ({
     inject: () => (component: any) => component,
     observer: (component: any) => component
@@ -16,7 +20,10 @@ jest.mock('../utils/BackendUtils', () => ({
     }
 }));
 jest.mock('../utils/LocaleUtils', () => ({ localeString: (s: string) => s }));
-jest.mock('../utils/ThemeUtils', () => ({ themeColor: () => '#000000' }));
+jest.mock('../utils/ThemeUtils', () => ({
+    addressGroupColors: () => ['#89D8FF', '#FFD580'],
+    themeColor: () => '#000000'
+}));
 jest.mock('../utils/UrlUtils', () => ({ __esModule: true, default: {} }));
 jest.mock('../utils/GraphSyncUtils', () => ({
     checkGraphSyncBeforePayment: () => true
@@ -53,6 +60,7 @@ jest.mock('../components/Button', () => {
 import * as React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react-native';
 
+import Clipboard from '@react-native-clipboard/clipboard';
 import VerifyOnChain from './VerifyOnChain';
 import TransactionsStore from '../stores/TransactionsStore';
 import BackendUtils from '../utils/BackendUtils';
@@ -78,20 +86,34 @@ const navigation = {
 };
 const focus = () => focusListeners.forEach((listener) => listener());
 
-const renderConfirm = (store: TransactionsStore, amount = 5000) =>
+const recipient = '1BoatSLRHtKNngkdXEeobR76b53LETtpyT';
+const renderConfirm = (
+    store: TransactionsStore,
+    amount = 5000,
+    destination = recipient,
+    extra?: string
+) =>
     render(
         <VerifyOnChain
             {...({
                 navigation,
                 route: {
                     params: {
-                        destination: 'bc1qrecipient',
+                        destination,
                         amount: String(amount),
                         satAmount: amount,
                         fee: '2',
                         utxos: [],
                         account: 'default',
-                        additionalOutputs: [],
+                        additionalOutputs: extra
+                            ? [
+                                  {
+                                      address: extra,
+                                      amount: '1000',
+                                      satAmount: 1000
+                                  }
+                              ]
+                            : [],
                         fundMax: false
                     }
                 },
@@ -113,6 +135,52 @@ describe('VerifyOnChain', () => {
         navigation.navigate.mockReset();
         focusListeners.length = 0;
         mockSwipeProps.current = null;
+    });
+
+    it('shows groups but copies and announces the original address', async () => {
+        await renderConfirm(newStore());
+        expect(screen.getByLabelText(recipient)).toBeTruthy();
+        expect(screen.getByText('1Boa')).toHaveStyle({ color: '#89D8FF' });
+        expect(screen.getByText('tSLR')).toHaveStyle({ color: '#FFD580' });
+        expect(screen.getByText('yT')).toBeTruthy();
+        await fireEvent(screen.getByLabelText(recipient), 'longPress');
+        expect(Clipboard.setString).toHaveBeenCalledWith(recipient);
+    });
+
+    it('offers copy to screen readers as an action', async () => {
+        (Clipboard.setString as jest.Mock).mockClear();
+        await renderConfirm(newStore());
+
+        await fireEvent(
+            screen.getByLabelText(recipient),
+            'accessibilityAction',
+            { nativeEvent: { actionName: 'copy' } }
+        );
+
+        expect(Clipboard.setString).toHaveBeenCalledWith(recipient);
+    });
+
+    it('blocks a one-character checksum error', async () => {
+        await renderConfirm(newStore(), 5000, recipient.slice(0, -1) + 'U');
+        expect(
+            screen.getByText('views.Send.addressIssue.invalid')
+        ).toBeTruthy();
+        expect(
+            screen.getByRole('button', { name: 'views.Send.sendCoins' })
+        ).toBeDisabled();
+    });
+
+    it('rejects a wrong-network batch output even if a swipe completes', async () => {
+        await renderConfirm(
+            newStore(),
+            20000,
+            recipient,
+            'bcrt1qqgdrlt97x4847rf85utak8gre5q7k83uwh3ajj'
+        );
+        expect(mockSwipeProps.current.disabled).toBe(true);
+        mockSwipeProps.current.onSwipeSuccess();
+        expect(sendCoins).not.toHaveBeenCalled();
+        expect(navigation.navigate).not.toHaveBeenCalled();
     });
 
     it('sends once when the first send answers before the second press', async () => {
@@ -234,7 +302,7 @@ describe('VerifyOnChain', () => {
             mockSwipeProps.current.onSwipeSuccess();
 
             expect(sendCoins).toHaveBeenCalledTimes(2);
-            expect(sendCoins.mock.calls[1][0].addr).toBe('bc1qrecipient');
+            expect(sendCoins.mock.calls[1][0].addr).toBe(recipient);
             expect(navigation.navigate).toHaveBeenCalledWith('SendingOnChain');
         });
     });

@@ -472,7 +472,10 @@ export function placeholderColor(): string {
 
 // based on https://stackoverflow.com/a/41491220/1836528
 export function isLightTheme(theme?: string) {
-    let backgroundColor = themeColorFor(theme, 'background');
+    return relativeLuminance(themeColorFor(theme, 'background')) > 0.179;
+}
+
+function relativeLuminance(backgroundColor: string) {
     if (backgroundColor.startsWith('#') && backgroundColor.length === 4) {
         backgroundColor =
             '#' +
@@ -494,8 +497,28 @@ export function isLightTheme(theme?: string) {
         }
         return Math.pow((col + 0.055) / 1.055, 2.4);
     });
-    var L = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-    return L > 0.179;
+    return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+
+// Two shades for the alternating groups of an address: black or white,
+// whichever reads better on the background, and that color faded into the
+// background while it keeps a 4.5:1 contrast. Not the theme's text color,
+// which can be a name or too faint for an address.
+export function addressGroupColors(background: string): [string, string] {
+    const luminance = relativeLuminance(background);
+    const contrast = (color: string) => {
+        const other = relativeLuminance(color);
+        return (
+            (Math.max(luminance, other) + 0.05) /
+            (Math.min(luminance, other) + 0.05)
+        );
+    };
+    const strong = luminance > 0.179 ? '#000000' : '#ffffff';
+    for (let step = 7; step > 0; step--) {
+        const faded = blendHexColors(strong, background, step / 20);
+        if (contrast(faded) >= 4.5) return [strong, faded];
+    }
+    return [strong, strong];
 }
 
 export function blendHexColors(hex1: string, hex2: string, t = 0.5) {

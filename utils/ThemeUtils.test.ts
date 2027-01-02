@@ -8,6 +8,7 @@ jest.mock('../stores/Stores', () => ({
 }));
 
 import {
+    addressGroupColors,
     blendHexColors,
     getUpgradeBackgroundColor,
     getUpgradeIntensity,
@@ -330,5 +331,52 @@ describe('ThemeUtils', () => {
         it('is a dark theme', () => {
             expect(isLightTheme()).toBe(false);
         });
+    });
+});
+
+describe('addressGroupColors', () => {
+    afterEach(() => {
+        mockSettings.display.theme = 'dark';
+    });
+
+    it.each([
+        'dark',
+        'kyriaki',
+        'light',
+        'orange',
+        'blacked-out',
+        'scarlet',
+        'purple',
+        'blueberry',
+        'deep-purple',
+        'deadpool',
+        'mighty',
+        'green',
+        'pub',
+        'popsicle',
+        'nostrich',
+        'orange-cream-soda',
+        'red-metallic',
+        'radioactive',
+        'gilded',
+        'ember'
+    ])('gives two readable shades on %s', (theme) => {
+        mockSettings.display.theme = theme;
+        const background = themeColor('secondary');
+        const colors = addressGroupColors(background);
+        const luminance = (hex: string) => {
+            const [r, g, b] = [1, 3, 5].map((start) => {
+                const value = parseInt(hex.slice(start, start + 2), 16) / 255;
+                return value <= 0.04045
+                    ? value / 12.92
+                    : ((value + 0.055) / 1.055) ** 2.4;
+            });
+            return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        for (const color of colors) {
+            const ratio =
+                (luminance(color) + 0.05) / (luminance(background) + 0.05);
+            expect(Math.max(ratio, 1 / ratio)).toBeGreaterThanOrEqual(4.5);
+        }
     });
 });

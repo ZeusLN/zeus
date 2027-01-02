@@ -1200,6 +1200,45 @@ describe('AddressUtils', () => {
         });
     });
 
+    describe('isNodeInfoLoaded', () => {
+        it('is false until the node info has arrived', () => {
+            expect(AddressUtils.isNodeInfoLoaded({})).toBe(false);
+            expect(AddressUtils.isNodeInfoLoaded(null)).toBe(false);
+            expect(AddressUtils.isNodeInfoLoaded({ chains: [] })).toBe(true);
+        });
+    });
+
+    describe('onchainAddressIssue', () => {
+        const MAINNET = 'bc1q7065ezyhcd3qtqlcvwcmp9t2weaxc4sguuvlwu';
+        const TB1 = 'tb1qw508d6qejxtdg4y5r3zarvary0c5xw7kxpjzsx';
+        const BCRT1 = 'bcrt1qqgdrlt97x4847rf85utak8gre5q7k83uwh3ajj';
+
+        it.each([
+            ['its own network', MAINNET, {}, undefined],
+            ['its own test network', TB1, { isSigNet: true }, undefined],
+            ['a tb1 address on mainnet', TB1, {}, 'testNetwork'],
+            ['a bcrt1 address on mainnet', BCRT1, {}, 'testNetwork'],
+            [
+                'a mainnet address on testnet',
+                MAINNET,
+                { isTestNet: true },
+                'mainnet'
+            ],
+            [
+                'a tb1 address on regtest',
+                TB1,
+                { isRegTest: true },
+                'otherTestNetwork'
+            ],
+            ['a typo', MAINNET.slice(0, -1) + 'q', {}, 'invalid'],
+            ['an empty input', '', {}, 'invalid']
+        ])('reports %s', (_, address, nodeInfo, issue) => {
+            expect(AddressUtils.onchainAddressIssue(address, nodeInfo)).toBe(
+                issue
+            );
+        });
+    });
+
     describe('isAddressForNodeNetwork', () => {
         const MAINNET_NODE = {
             isTestNet: false,
