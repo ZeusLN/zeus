@@ -424,7 +424,7 @@ export default class PaymentMethodList extends Component<
             DATA.push({
                 layer: 'Offer',
                 subtitle: offer,
-                disabled: !nodeInfoStore.supportsOffers,
+                disabled: !nodeInfoStore.supportsPayingOffers,
                 balance: lightningBalance,
                 balanceLabel: this.props.lightningBalanceLabel,
                 eligibilityBalance: lightningEligibility,

@@ -20,6 +20,7 @@ jest.mock('../utils/BackendUtils', () => ({
         getMyNodeInfo: jest.fn(),
         getNetworkInfo: jest.fn(),
         supportsOffers: jest.fn(() => false),
+        supportsPayingOffers: jest.fn(() => false),
         supportsListingOffers: jest.fn(() => false),
         isLocalWallet: jest.fn(() => false)
     }

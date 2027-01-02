@@ -809,9 +809,9 @@ describe('LND capability flags', () => {
         ['supportsChannelFundMax', true],
         ['supportsLSPScustomMessage', true],
         ['supportsLSPS1rest', true],
-        ['supportsOffers', false],
-        ['supportsListingOffers', false],
-        ['supportsBolt12Address', false],
+        ['supportsPayingOffers', false],
+        ['supportsOfferLabels', false],
+        ['supportsSingleUseOffers', false],
         ['supportsCustomFeeLimit', true],
         ['isLNDBased', true],
         ['supportsForwardingHistory', true],
@@ -841,7 +841,11 @@ describe('LND capability flags', () => {
         ['supportsAddressesWithDerivationPaths', '0.18.0-beta', '0.17.9-beta'],
         ['supportInboundFees', '0.18.0-beta', '0.17.9-beta'],
         ['supportsOnchainSendMax', '0.18.3-beta', '0.18.2-beta'],
-        ['supportsBolt11BlindedRoutes', '0.18.3-beta', '0.18.2-beta']
+        ['supportsBolt11BlindedRoutes', '0.18.3-beta', '0.18.2-beta'],
+        ['supportsOffers', '0.22.0-beta', '0.21.9-beta'],
+        ['supportsListingOffers', '0.22.0-beta', '0.21.9-beta'],
+        ['supportsEnablingOffers', '0.22.0-beta', '0.21.9-beta'],
+        ['supportsBolt12Address', '0.22.0-beta', '0.21.9-beta']
     ];
 
     it.each(gatedFlags)(
@@ -865,9 +869,157 @@ describe('LND capability flags', () => {
     });
 
     it('enables every gated flag on a current release', () => {
-        nodeInfo.nodeInfo = { version: '0.20.0-beta commit=v0.20.0-beta' };
+        nodeInfo.nodeInfo = { version: '0.22.0-beta commit=v0.22.0-beta' };
         for (const [flag] of gatedFlags) {
             expect((lnd[flag] as () => boolean)()).toBe(true);
         }
+    });
+});
+
+describe('LND BOLT 12 offers', () => {
+    const HASH_HEX = '12'.repeat(32);
+    const HASH_B64 = Buffer.from(HASH_HEX, 'hex').toString('base64');
+    let lnd: LND;
+
+    beforeEach(() => {
+        resetSettings();
+        nodeInfo.nodeInfo = { version: '0.22.0-beta' };
+        mockFetch.mockReset();
+        mockConfig.mockClear();
+        lnd = new LND();
+        lnd.clearCachedCalls();
+    });
+
+    it('creates an offer via POST /v2/invoices/createoffer', async () => {
+        mockFetch.mockResolvedValueOnce(
+            response(
+                200,
+                JSON.stringify({ offer: 'lno1created', offer_hash: HASH_B64 })
+            )
+        );
+
+        const result = await lnd.createOffer({ description: 'Coffee' });
+
+        expect(mockFetch).toHaveBeenCalledWith(
+            'post',
+            'https://node.example.com:8080/v2/invoices/createoffer',
+            expect.any(Object),
+            JSON.stringify({ description: 'Coffee' })
+        );
+        expect(result).toEqual({
+            bolt12: 'lno1created',
+            offer_id: HASH_HEX,
+            description: 'Coffee',
+            active: true
+        });
+    });
+
+    it('lists offers via GET /v2/invoices/offers with optional pagination', async () => {
+        mockFetch.mockResolvedValueOnce(
+            response(
+                200,
+                JSON.stringify({
+                    offers: [
+                        {
+                            index: '1',
+                            offer: 'lno1listed',
+                            offer_hash: HASH_B64,
+                            disabled: false,
+                            creation_date: '1766000000'
+                        }
+                    ],
+                    last_index_offset: '1'
+                })
+            )
+        );
+
+        const result = await lnd.listOffers();
+
+        expect(mockFetch).toHaveBeenCalledWith(
+            'get',
+            'https://node.example.com:8080/v2/invoices/offers',
+            expect.any(Object),
+            null
+        );
+        expect(result.offers).toEqual([
+            {
+                offer_id: HASH_HEX,
+                bolt12: 'lno1listed',
+                active: true,
+                description: '',
+                creation_date: 1766000000,
+                index: 1
+            }
+        ]);
+
+        mockFetch.mockResolvedValueOnce(
+            response(
+                200,
+                JSON.stringify({ offers: [], last_index_offset: '0' })
+            )
+        );
+        await lnd.listOffers({ index_offset: 5, num_max_offers: 20 });
+        expect(mockFetch).toHaveBeenLastCalledWith(
+            'get',
+            'https://node.example.com:8080/v2/invoices/offers?index_offset=5&num_max_offers=20',
+            expect.any(Object),
+            null
+        );
+    });
+
+    it('disables and enables an offer with base64-encoded offer_hash', async () => {
+        mockFetch.mockResolvedValueOnce(response(200, JSON.stringify({})));
+        expect(await lnd.disableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: false
+        });
+        expect(mockFetch).toHaveBeenLastCalledWith(
+            'post',
+            'https://node.example.com:8080/v2/invoices/disableoffer',
+            expect.any(Object),
+            JSON.stringify({ offer_hash: HASH_B64 })
+        );
+
+        mockFetch.mockResolvedValueOnce(response(200, JSON.stringify({})));
+        expect(await lnd.enableOffer({ offer_id: HASH_HEX })).toEqual({
+            offer_id: HASH_HEX,
+            active: true
+        });
+        expect(mockFetch).toHaveBeenLastCalledWith(
+            'post',
+            'https://node.example.com:8080/v2/invoices/enableoffer',
+            expect.any(Object),
+            JSON.stringify({ offer_hash: HASH_B64 })
+        );
+    });
+
+    it('decodes an offer via GET /v2/invoices/decodeoffer/{offer}', async () => {
+        mockFetch.mockResolvedValueOnce(
+            response(
+                200,
+                JSON.stringify({
+                    offer_hash: HASH_B64,
+                    description: 'Tips',
+                    amount: '10000',
+                    issuer: 'Bob'
+                })
+            )
+        );
+
+        const decoded = await lnd.decodeOffer({ offer: 'lno1abc' });
+
+        expect(mockFetch).toHaveBeenCalledWith(
+            'get',
+            'https://node.example.com:8080/v2/invoices/decodeoffer/lno1abc',
+            expect.any(Object),
+            null
+        );
+        expect(decoded).toMatchObject({
+            offerId: HASH_HEX,
+            description: 'Tips',
+            amountType: 'bitcoin',
+            amountMsats: 10000,
+            issuer: 'Bob'
+        });
     });
 });

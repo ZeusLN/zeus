@@ -16,6 +16,7 @@ import TextInput from '../../components/TextInput';
 
 import { localeString } from '../../utils/LocaleUtils';
 import BackendUtils from '../../utils/BackendUtils';
+import { listAllOffers } from '../../utils/Bolt12OfferUtils';
 import { getButtonGroupStyles } from '../../utils/buttonGroupStyles';
 
 import SettingsStore from '../../stores/SettingsStore';
@@ -36,12 +37,12 @@ interface Bolt12AddressSettingsState {
 }
 
 type CreateOfferResponse = {
-    active: boolean;
+    active?: boolean;
     bolt12: string;
-    created: boolean;
-    offerId: string;
-    singleUse: boolean;
-    used: boolean;
+    created?: boolean;
+    offer_id?: string;
+    single_use?: boolean;
+    used?: boolean;
 };
 
 const HOST = 'twelve.cash';
@@ -62,6 +63,12 @@ export default class Bolt12AddressSettings extends React.Component<
         error: ''
     };
 
+    private isUnmounted = false;
+
+    componentWillUnmount() {
+        this.isUnmounted = true;
+    }
+
     async componentDidMount() {
         const { SettingsStore } = this.props;
         const { getSettings } = SettingsStore;
@@ -70,15 +77,18 @@ export default class Bolt12AddressSettings extends React.Component<
         const existingLocalPart = settings?.bolt12Address?.localPart || '';
         const existingOffer = settings?.bolt12Address?.offer || '';
 
-        this.setState({
-            newLocalPart: '',
-            existingLocalPart,
-            existingOffer
-        });
-
-        if (existingLocalPart && !existingOffer) {
-            this.lookupOffer(existingLocalPart);
-        }
+        this.setState(
+            {
+                newLocalPart: '',
+                existingLocalPart,
+                existingOffer
+            },
+            () => {
+                if (existingLocalPart && !existingOffer) {
+                    this.lookupOffer(existingLocalPart);
+                }
+            }
+        );
 
         if (Platform.OS === 'android') {
             try {
@@ -95,16 +105,29 @@ export default class Bolt12AddressSettings extends React.Component<
     async lookupOffer(localPart: string) {
         const { SettingsStore } = this.props;
         const { updateSettings } = SettingsStore;
+        const isConnectionCurrent = SettingsStore.getConnectionGuard
+            ? SettingsStore.getConnectionGuard()
+            : () => true;
+        const isCurrent = () =>
+            !this.isUnmounted &&
+            isConnectionCurrent() &&
+            this.state.existingLocalPart === localPart;
 
         const address = `${localPart}@${HOST}`;
+        const isMatchingOffer = (offer: any) =>
+            offer.label === address && !!offer.bolt12;
 
         try {
-            const data = await BackendUtils.listOffers();
-            const match = (data?.offers || []).find(
-                (offer: any) => offer.label === address && offer.bolt12
+            const offers = await listAllOffers(
+                (params) => BackendUtils.listOffers(params),
+                {
+                    stopWhen: isMatchingOffer,
+                    shouldContinue: isCurrent
+                }
             );
+            if (!isCurrent()) return;
+            const match = offers.find(isMatchingOffer);
             if (!match) return;
-            if (this.state.existingLocalPart !== localPart) return;
 
             await updateSettings({
                 bolt12Address: {
@@ -112,6 +135,7 @@ export default class Bolt12AddressSettings extends React.Component<
                     offer: match.bolt12
                 }
             });
+            if (!isCurrent()) return;
             this.setState({ existingOffer: match.bolt12 });
         } catch (e) {
             console.error('Failed to look up BOLT 12 address offer:', e);
@@ -122,9 +146,13 @@ export default class Bolt12AddressSettings extends React.Component<
         const { SettingsStore } = this.props;
         const { newLocalPart } = this.state;
         const { updateSettings } = SettingsStore;
+        const isConnectionCurrent = SettingsStore.getConnectionGuard
+            ? SettingsStore.getConnectionGuard()
+            : () => true;
 
         this.setState({
-            loading: true
+            loading: true,
+            error: ''
         });
 
         const address = `${newLocalPart}@${HOST}`;
@@ -135,7 +163,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 description: address,
                 label: address
             });
-            if (!data.bolt12)
+            if (!data?.bolt12)
                 throw localeString(
                     'views.Settings.Bolt12Address.error.noBolt12'
                 );
@@ -150,6 +178,25 @@ export default class Bolt12AddressSettings extends React.Component<
             return;
         }
 
+        const disableCreatedOffer = async () => {
+            if (
+                !data.offer_id ||
+                data.created === false ||
+                !isConnectionCurrent()
+            ) {
+                return;
+            }
+            try {
+                await BackendUtils.disableOffer({ offer_id: data.offer_id });
+            } catch (cleanupErr) {
+                console.error(
+                    'Failed to disable orphaned BOLT 12 offer:',
+                    cleanupErr
+                );
+            }
+        };
+
+        let registered = false;
         try {
             const res = await fetch(`https://${HOST}/record`, {
                 method: 'POST',
@@ -160,6 +207,7 @@ export default class Bolt12AddressSettings extends React.Component<
             });
 
             if (res.status === 409) {
+                await disableCreatedOffer();
                 this.setState({
                     loading: false,
                     error: localeString(
@@ -168,6 +216,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 });
                 return;
             } else if (res.status !== 201) {
+                await disableCreatedOffer();
                 this.setState({
                     loading: false,
                     error: localeString(
@@ -177,6 +226,7 @@ export default class Bolt12AddressSettings extends React.Component<
                 return;
             }
 
+            registered = true;
             await updateSettings({
                 bolt12Address: {
                     localPart: this.state.newLocalPart,
@@ -188,10 +238,14 @@ export default class Bolt12AddressSettings extends React.Component<
                 existingLocalPart: this.state.newLocalPart,
                 existingOffer: data.bolt12,
                 selectedIndex: 0,
-                loading: false
+                loading: false,
+                error: ''
             });
         } catch (e) {
             console.error(e);
+            if (!registered) {
+                await disableCreatedOffer();
+            }
             this.setState({
                 loading: false,
                 error: localeString(
@@ -273,7 +327,7 @@ export default class Bolt12AddressSettings extends React.Component<
                     navigation={navigation}
                 />
                 <ScrollView style={{ flex: 1 }}>
-                    {error && <ErrorMessage message={error} />}
+                    {!!error && <ErrorMessage message={error} />}
                     {existingLocalPart ? (
                         <View style={{ paddingHorizontal: 15 }}>
                             {existingOffer && (
@@ -312,7 +366,8 @@ export default class Bolt12AddressSettings extends React.Component<
                                             existingLocalPart: '',
                                             existingOffer: '',
                                             newLocalPart: '',
-                                            selectedIndex: 0
+                                            selectedIndex: 0,
+                                            error: ''
                                         });
                                     }}
                                 />
@@ -344,7 +399,8 @@ export default class Bolt12AddressSettings extends React.Component<
                                     value={newLocalPart}
                                     onChangeText={(text: string) => {
                                         this.setState({
-                                            newLocalPart: text
+                                            newLocalPart: text,
+                                            error: ''
                                         });
                                     }}
                                     autoCapitalize="none"

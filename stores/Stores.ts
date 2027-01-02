@@ -33,7 +33,7 @@ import SpliceStore from './SpliceStore';
 export const settingsStore = new SettingsStore();
 export const connectivityStore = new ConnectivityStore(settingsStore);
 export const modalStore = new ModalStore();
-export const offersStore = new OffersStore();
+export const offersStore = new OffersStore(settingsStore);
 export const fiatStore = new FiatStore(settingsStore);
 export const balanceStore = new BalanceStore();
 export const channelsStore = new ChannelsStore(settingsStore, balanceStore);

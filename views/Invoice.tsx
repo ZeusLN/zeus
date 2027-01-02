@@ -227,6 +227,8 @@ export default class InvoiceView extends React.Component<
             getNoteKey,
             getAmount,
             bolt12,
+            getOfferHash,
+            getPayerNote,
             payment_preimage
         } = invoice;
         const privateInvoice = invoice.private;
@@ -333,6 +335,16 @@ export default class InvoiceView extends React.Component<
                             <KeyValue
                                 keyValue={localeString('views.Invoice.memo')}
                                 value={getMemo}
+                                sensitive
+                            />
+                        )}
+
+                        {getPayerNote && (
+                            <KeyValue
+                                keyValue={localeString(
+                                    'views.Invoice.payerNote'
+                                )}
+                                value={getPayerNote}
                                 sensitive
                             />
                         )}
@@ -471,6 +483,15 @@ export default class InvoiceView extends React.Component<
                             <KeyValue
                                 keyValue={localeString('views.PayCode.bolt12')}
                                 value={bolt12}
+                                sensitive
+                                showCopyIcon
+                            />
+                        )}
+
+                        {!!getOfferHash && (
+                            <KeyValue
+                                keyValue={localeString('views.PayCode.offerId')}
+                                value={getOfferHash}
                                 sensitive
                                 showCopyIcon
                             />

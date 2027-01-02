@@ -442,3 +442,30 @@ describe('Invoice.getTimestamp', () => {
         expect(new Invoice({}).getTimestamp).toBe(0);
     });
 });
+
+describe('Invoice BOLT 12 detail', () => {
+    const HASH_HEX = 'ef'.repeat(32);
+    const HASH_B64 = Buffer.from(HASH_HEX, 'hex').toString('base64');
+
+    it('exposes offer_hash and payer_note from LND REST and embedded LND invoices', () => {
+        const restInvoice = new Invoice({
+            payment_request: '',
+            bolt12_detail: {
+                offer_hash: HASH_B64,
+                payer_note: 'Thanks!'
+            }
+        });
+        expect(restInvoice.getOfferHash).toBe(HASH_HEX);
+        expect(restInvoice.getPayerNote).toBe('Thanks!');
+
+        const embeddedInvoice = new Invoice({
+            payment_request: '',
+            bolt12_detail: {
+                offer_hash: Uint8Array.from(Buffer.from(HASH_HEX, 'hex')),
+                payer_note: ''
+            }
+        });
+        expect(embeddedInvoice.getOfferHash).toBe(HASH_HEX);
+        expect(embeddedInvoice.getPayerNote).toBeUndefined();
+    });
+});

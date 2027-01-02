@@ -15,6 +15,7 @@ import Text from '../components/Text';
 import { ErrorMessage } from '../components/SuccessErrorMessage';
 
 import { confirmAction } from '../utils/ActionUtils';
+import BackendUtils from '../utils/BackendUtils';
 import { getButtonGroupStyles } from '../utils/buttonGroupStyles';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -57,11 +58,20 @@ export default class PayCodeView extends React.Component<
     }
 
     render() {
-        const { navigation, OffersStore, SettingsStore } = this.props;
+        const { navigation, OffersStore } = this.props;
         const { payCode, infoIndex } = this.state;
-        const { active, label, single_use, offer_id, bolt12, used } = payCode;
+        const {
+            active,
+            label,
+            description,
+            single_use,
+            offer_id,
+            bolt12,
+            used
+        } = payCode;
         const { loading, error_msg } = OffersStore;
-        const supportsLabels = SettingsStore!.implementation !== 'ldk-node';
+        const supportsLabels = BackendUtils.supportsOfferLabels();
+        const supportsEnabling = BackendUtils.supportsEnablingOffers();
 
         const qrValue = `lightning:${bolt12}`;
 
@@ -152,30 +162,45 @@ export default class PayCodeView extends React.Component<
                                 }
                             />
 
-                            <KeyValue
-                                keyValue={localeString('general.used')}
-                                value={
-                                    used
-                                        ? localeString('general.true')
-                                        : localeString('general.false')
-                                }
-                                color={
-                                    used
-                                        ? themeColor('success')
-                                        : themeColor('error')
-                                }
-                            />
+                            {used !== undefined && (
+                                <KeyValue
+                                    keyValue={localeString('general.used')}
+                                    value={
+                                        used
+                                            ? localeString('general.true')
+                                            : localeString('general.false')
+                                    }
+                                    color={
+                                        used
+                                            ? themeColor('success')
+                                            : themeColor('error')
+                                    }
+                                />
+                            )}
 
-                            <KeyValue
-                                keyValue={localeString('general.type')}
-                                value={
-                                    single_use
-                                        ? localeString(
-                                              'views.PayCode.singleUse'
-                                          )
-                                        : localeString('views.PayCode.multiUse')
-                                }
-                            />
+                            {single_use !== undefined && (
+                                <KeyValue
+                                    keyValue={localeString('general.type')}
+                                    value={
+                                        single_use
+                                            ? localeString(
+                                                  'views.PayCode.singleUse'
+                                              )
+                                            : localeString(
+                                                  'views.PayCode.multiUse'
+                                              )
+                                    }
+                                />
+                            )}
+
+                            {!!description && (
+                                <KeyValue
+                                    keyValue={localeString(
+                                        'views.PaymentRequest.description'
+                                    )}
+                                    value={description}
+                                />
+                            )}
 
                             {supportsLabels && (
                                 <KeyValue
@@ -242,9 +267,61 @@ export default class PayCodeView extends React.Component<
                                                 OffersStore.disableOffer(
                                                     offer_id
                                                 ).then((data: any) => {
-                                                    this.setState({
-                                                        payCode: data
-                                                    });
+                                                    if (data) {
+                                                        this.setState(
+                                                            (prev) => ({
+                                                                payCode: {
+                                                                    ...prev.payCode,
+                                                                    ...data
+                                                                }
+                                                            })
+                                                        );
+                                                    }
+                                                });
+                                            }
+                                        },
+                                        {
+                                            text: localeString(
+                                                'general.cancel'
+                                            ),
+                                            onPress: () => void 0,
+                                            isPreferred: true
+                                        }
+                                    );
+                                }}
+                            />
+                        )}
+                        {!loading && !active && supportsEnabling && (
+                            <Button
+                                title={localeString(
+                                    'views.PayCode.enableOffer'
+                                )}
+                                onPress={() => {
+                                    confirmAction(
+                                        localeString(
+                                            'views.PayCode.enableOffer'
+                                        ),
+                                        localeString(
+                                            'views.PayCode.enableOffer.confirm'
+                                        ),
+                                        {
+                                            text: localeString(
+                                                'views.PayCode.enableOffer'
+                                            ),
+                                            onPress: () => {
+                                                OffersStore.enableOffer(
+                                                    offer_id
+                                                ).then((data: any) => {
+                                                    if (data) {
+                                                        this.setState(
+                                                            (prev) => ({
+                                                                payCode: {
+                                                                    ...prev.payCode,
+                                                                    ...data
+                                                                }
+                                                            })
+                                                        );
+                                                    }
                                                 });
                                             }
                                         },
