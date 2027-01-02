@@ -106,8 +106,7 @@ export default class SetWalletPicture extends React.Component<
         const { navigation } = this.props;
 
         navigation.popTo('WalletConfiguration', {
-            photo: this.state.photo,
-            saved: false
+            photo: this.state.photo
         });
     };
 

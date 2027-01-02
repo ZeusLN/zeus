@@ -82,6 +82,12 @@ import {
     resolveWalletIndex
 } from '../../utils/WalletIdentityUtils';
 import {
+    NormalizedWalletForm,
+    WalletFormValues,
+    isWalletFormUnchanged,
+    normalizeWalletForm
+} from '../../utils/WalletFormUtils';
+import {
     clearNodeKeychainData,
     clearCDKDatabase,
     clearCDKDatabaseForNode,
@@ -114,7 +120,6 @@ interface WalletConfigurationProps {
             index: any;
             active: boolean;
             enableTor: boolean;
-            saved: boolean;
             newEntry: boolean;
             photo: string;
         }
@@ -136,7 +141,8 @@ interface WalletConfigurationState {
     dismissCustodialWarning: boolean;
     implementation: Implementations;
     certVerification: boolean;
-    saved: boolean;
+    // The stored wallet's form values, null for an entry not stored yet
+    storedForm: NormalizedWalletForm | null;
     active: boolean;
     index: number | null;
     newEntry: boolean;
@@ -224,7 +230,7 @@ export default class WalletConfiguration extends React.Component<
         port: '',
         macaroonHex: '',
         rune: '',
-        saved: false,
+        storedForm: null,
         index: null as number | null,
         active: false,
         newEntry: false,
@@ -292,7 +298,7 @@ export default class WalletConfiguration extends React.Component<
     // A different interface means a different server, so drop the previous
     // server's address, credentials and input errors. Fields a form hides
     // are still saved with the node, and a stale error flag keeps Save
-    // disabled. saved: false shows Save on an existing wallet.
+    // disabled.
     //
     // keepCertVerification (used by the clipboard imports) keeps the
     // user's Certificate Verification choice instead of the dropdown's
@@ -306,7 +312,6 @@ export default class WalletConfiguration extends React.Component<
         }: { keepCertVerification?: boolean } = {}
     ) => ({
         implementation,
-        saved: false,
         certVerification:
             keepCertVerification &&
             implementation !== 'lndhub' &&
@@ -494,19 +499,17 @@ export default class WalletConfiguration extends React.Component<
         const { route } = props;
 
         // When returning from SetWalletPicture, only update the photo
-        // to avoid overwriting unsaved edits (e.g. nickname) from node
-        if (route.params.photo && !route.params.node) {
-            this.setState({
-                photo: route.params.photo,
-                saved: route.params.saved ?? this.state.saved
-            });
+        // to avoid overwriting unsaved edits (e.g. nickname) from node.
+        // The photo is '' when none was picked.
+        if (route.params.photo != null && !route.params.node) {
+            this.setState({ photo: route.params.photo });
             return;
         }
 
         // A node passed without its index (a scanned or linked connection
         // string) is a new entry, even when it replaces the form of a
         // stored wallet on this screen: it must not take over that
-        // wallet's index, active flag or saved state
+        // wallet's index or active flag
         const unsavedNode = !!route.params.node && route.params.index == null;
         const node = route.params.node ?? this.state.node;
         const index = unsavedNode
@@ -516,9 +519,6 @@ export default class WalletConfiguration extends React.Component<
             ? false
             : route.params.active ?? this.state.active;
         const tor = route.params.enableTor ?? this.state.enableTor;
-        const saved = unsavedNode
-            ? route.params.saved ?? false
-            : route.params.saved ?? this.state.saved;
         const newEntry = route.params.newEntry ?? this.state.newEntry;
         const newPhoto = route.params.photo ?? this.state.photo;
 
@@ -576,8 +576,13 @@ export default class WalletConfiguration extends React.Component<
                 certVerification,
                 index,
                 active,
-                saved,
                 newEntry,
+                // From the node, not the form: photo and enableTor below
+                // can carry over unsaved edits
+                storedForm:
+                    index != null && !newEntry
+                        ? normalizeWalletForm(node as WalletFormValues)
+                        : null,
                 enableTor: tor || enableTor,
                 photo: newPhoto || photo || '',
                 // LNDHub,
@@ -736,7 +741,7 @@ export default class WalletConfiguration extends React.Component<
         // Delete) firing mid-write would re-persist the stale nodes array.
         this.setState({ saving: true });
 
-        const node = {
+        const node: WalletFormValues = {
             nickname,
             dismissCustodialWarning,
             host,
@@ -861,8 +866,11 @@ export default class WalletConfiguration extends React.Component<
                         console.error('Error updating NWC connections:', error);
                     }
                 }
+                // What was written, not the form: it can be edited while
+                // the save is running
                 this.setState({
-                    saved: true
+                    node,
+                    storedForm: normalizeWalletForm(node)
                 });
 
                 // From the settings as saved, like the index written: a
@@ -981,7 +989,6 @@ export default class WalletConfiguration extends React.Component<
             node,
             newEntry: true,
             active: false,
-            saved: false,
             index: nodes!.length
         });
     };
@@ -1589,7 +1596,9 @@ export default class WalletConfiguration extends React.Component<
                 selectedNode: nodes.length - 1
             };
         }).then(async () => {
-            this.setState({ saved: true });
+            // Keeps Save disabled until the screen is left: pressing it
+            // would add the wallet a second time
+            this.setState({ saving: true });
             setConnectingStatus(true);
 
             if (nodes.length === 1) {
@@ -1717,7 +1726,6 @@ export default class WalletConfiguration extends React.Component<
 
         const { navigation, SettingsStore } = this.props;
         const {
-            node,
             nickname,
             host,
             port,
@@ -1726,7 +1734,8 @@ export default class WalletConfiguration extends React.Component<
             rune,
             username,
             password,
-            saved,
+            storedForm,
+            index,
             active,
             newEntry,
             implementation,
@@ -1777,6 +1786,13 @@ export default class WalletConfiguration extends React.Component<
             createAccountSuccess,
             createAccount
         } = SettingsStore;
+
+        // Reverting every edit of a stored wallet makes this true again. A
+        // new, duplicated or scanned entry is never saved.
+        const saved =
+            index != null &&
+            !newEntry &&
+            isWalletFormUnchanged(storedForm, this.state);
 
         // A save or delete in flight: block every action button so a
         // concurrent updateSettings cannot re-persist stale node configs
@@ -1850,8 +1866,7 @@ export default class WalletConfiguration extends React.Component<
                     selectedValue={mailboxServer}
                     onValueChange={(value: string) => {
                         this.setState({
-                            mailboxServer: value,
-                            saved: false
+                            mailboxServer: value
                         });
                     }}
                     values={LNC_MAILBOX_KEYS}
@@ -2141,34 +2156,13 @@ export default class WalletConfiguration extends React.Component<
                             <View style={styles.container}>
                                 <TouchableOpacity
                                     onPress={
-                                        (!node || !node.photo) && !photo
+                                        !photo
                                             ? () =>
                                                   navigation.navigate(
                                                       'SetWalletPicture',
                                                       { implementation }
                                                   )
-                                            : () => {
-                                                  if (node) {
-                                                      this.setState({
-                                                          node: {
-                                                              ...node,
-                                                              photo: undefined
-                                                          }
-                                                      });
-                                                  }
-                                                  this.setState(
-                                                      {
-                                                          photo: undefined,
-                                                          saved: false
-                                                      },
-                                                      () => {
-                                                          node
-                                                              ? (node.photo =
-                                                                    '')
-                                                              : null;
-                                                      }
-                                                  );
-                                              }
+                                            : () => this.setState({ photo: '' })
                                     }
                                 >
                                     <View
@@ -2178,12 +2172,10 @@ export default class WalletConfiguration extends React.Component<
                                                 themeColor('secondaryText')
                                         }}
                                     >
-                                        {node?.photo || photo ? (
+                                        {photo ? (
                                             <Image
                                                 source={{
-                                                    uri: getPhoto(
-                                                        node?.photo || photo
-                                                    )
+                                                    uri: getPhoto(photo)
                                                 }}
                                                 style={styles.imageBackground}
                                             />
@@ -2206,8 +2198,7 @@ export default class WalletConfiguration extends React.Component<
                                         value={nickname}
                                         onChangeText={(text: string) =>
                                             this.setState({
-                                                nickname: text,
-                                                saved: false
+                                                nickname: text
                                             })
                                         }
                                         locked={loading}
@@ -2418,8 +2409,7 @@ export default class WalletConfiguration extends React.Component<
                                                 this.setState({
                                                     nostrWalletConnectUrl: text
                                                         .trim()
-                                                        .replace(/\s+/g, ' '),
-                                                    saved: false
+                                                        .replace(/\s+/g, ' ')
                                                 });
                                             }}
                                             locked={loading}
@@ -2468,8 +2458,7 @@ export default class WalletConfiguration extends React.Component<
                                                 (lndhubUrl?.length || 0)
                                             ) {
                                                 this.setState({
-                                                    lndhubUrl: text,
-                                                    saved: false
+                                                    lndhubUrl: text
                                                 });
                                                 return;
                                             }
@@ -2488,8 +2477,7 @@ export default class WalletConfiguration extends React.Component<
                                                         ''
                                                     );
                                                 this.setState({
-                                                    lndhubUrl: cleanedText,
-                                                    saved: false
+                                                    lndhubUrl: cleanedText
                                                 });
                                                 return;
                                             }
@@ -2502,8 +2490,7 @@ export default class WalletConfiguration extends React.Component<
                                                     !ValidationUtils.isValidServerAddress(
                                                         trimmedText,
                                                         { allowPort: true }
-                                                    ),
-                                                saved: false
+                                                    )
                                             });
                                         }}
                                         onBlur={() => {
@@ -2583,8 +2570,7 @@ export default class WalletConfiguration extends React.Component<
                                                         (username?.length || 0)
                                                     ) {
                                                         this.setState({
-                                                            username: text,
-                                                            saved: false
+                                                            username: text
                                                         });
                                                         return;
                                                     }
@@ -2600,8 +2586,7 @@ export default class WalletConfiguration extends React.Component<
                                                             text.trim();
                                                         this.setState({
                                                             username:
-                                                                cleanedText,
-                                                            saved: false
+                                                                cleanedText
                                                         });
                                                         return;
                                                     }
@@ -2614,8 +2599,7 @@ export default class WalletConfiguration extends React.Component<
                                                         usernameError:
                                                             /\s/.test(
                                                                 trimmedText
-                                                            ),
-                                                        saved: false
+                                                            )
                                                     });
                                                 }}
                                                 locked={loading}
@@ -2648,8 +2632,7 @@ export default class WalletConfiguration extends React.Component<
                                                     ) =>
                                                         this.setState({
                                                             password:
-                                                                text.trim(),
-                                                            saved: false
+                                                                text.trim()
                                                         })
                                                     }
                                                     locked={loading}
@@ -2725,8 +2708,7 @@ export default class WalletConfiguration extends React.Component<
                                                 (host?.length || 0)
                                             ) {
                                                 this.setState({
-                                                    host: text,
-                                                    saved: false
+                                                    host: text
                                                 });
                                                 return;
                                             }
@@ -2745,8 +2727,7 @@ export default class WalletConfiguration extends React.Component<
                                                         ''
                                                     );
                                                 this.setState({
-                                                    host: cleanedText,
-                                                    saved: false
+                                                    host: cleanedText
                                                 });
                                                 return;
                                             }
@@ -2758,8 +2739,7 @@ export default class WalletConfiguration extends React.Component<
                                                 hostError:
                                                     !ValidationUtils.isValidServerAddress(
                                                         trimmedText
-                                                    ),
-                                                saved: false
+                                                    )
                                             });
                                         }}
                                         onBlur={() => {
@@ -2802,8 +2782,7 @@ export default class WalletConfiguration extends React.Component<
                                                 (port?.length || 0)
                                             ) {
                                                 this.setState({
-                                                    port: text,
-                                                    saved: false
+                                                    port: text
                                                 });
                                                 return;
                                             }
@@ -2817,8 +2796,7 @@ export default class WalletConfiguration extends React.Component<
                                                     .replace(/[^0-9]/g, '')
                                                     .replace(/^0+/, '');
                                                 this.setState({
-                                                    port: cleanedText,
-                                                    saved: false
+                                                    port: cleanedText
                                                 });
                                                 return;
                                             }
@@ -2830,8 +2808,7 @@ export default class WalletConfiguration extends React.Component<
                                                 portError:
                                                     !ValidationUtils.isValidPort(
                                                         trimmedText
-                                                    ),
-                                                saved: false
+                                                    )
                                             });
                                         }}
                                         onBlur={() => {
@@ -2898,8 +2875,7 @@ export default class WalletConfiguration extends React.Component<
                                                             (rune?.length || 0)
                                                         ) {
                                                             this.setState({
-                                                                rune: text,
-                                                                saved: false
+                                                                rune: text
                                                             });
                                                             return;
                                                         }
@@ -2917,8 +2893,7 @@ export default class WalletConfiguration extends React.Component<
                                                                     ''
                                                                 );
                                                             this.setState({
-                                                                rune: cleanedText,
-                                                                saved: false
+                                                                rune: cleanedText
                                                             });
                                                             return;
                                                         }
@@ -2931,8 +2906,7 @@ export default class WalletConfiguration extends React.Component<
                                                             runeError:
                                                                 !ValidationUtils.hasValidRuneChars(
                                                                     trimmedText
-                                                                ),
-                                                            saved: false
+                                                                )
                                                         });
                                                     }}
                                                     locked={loading}
@@ -3001,8 +2975,7 @@ export default class WalletConfiguration extends React.Component<
                                                         ) {
                                                             this.setState({
                                                                 macaroonHex:
-                                                                    text,
-                                                                saved: false
+                                                                    text
                                                             });
                                                             return;
                                                         }
@@ -3021,8 +2994,7 @@ export default class WalletConfiguration extends React.Component<
                                                                 );
                                                             this.setState({
                                                                 macaroonHex:
-                                                                    cleanedText,
-                                                                saved: false
+                                                                    cleanedText
                                                             });
                                                             return;
                                                         }
@@ -3036,8 +3008,7 @@ export default class WalletConfiguration extends React.Component<
                                                             macaroonHexError:
                                                                 !ValidationUtils.hasValidMacaroonChars(
                                                                     trimmedText
-                                                                ),
-                                                            saved: false
+                                                                )
                                                         });
                                                     }}
                                                     locked={loading}
@@ -3101,8 +3072,7 @@ export default class WalletConfiguration extends React.Component<
                                                     ) {
                                                         this.setState({
                                                             customMailboxServer:
-                                                                text,
-                                                            saved: false
+                                                                text
                                                         });
                                                         return;
                                                     }
@@ -3127,8 +3097,7 @@ export default class WalletConfiguration extends React.Component<
                                                             );
                                                         this.setState({
                                                             customMailboxServer:
-                                                                cleanedText,
-                                                            saved: false
+                                                                cleanedText
                                                         });
                                                         return;
                                                     }
@@ -3148,8 +3117,7 @@ export default class WalletConfiguration extends React.Component<
                                                                     requireHttps:
                                                                         true
                                                                 }
-                                                            ),
-                                                        saved: false
+                                                            )
                                                     });
                                                 }}
                                                 onBlur={() => {
@@ -3214,8 +3182,7 @@ export default class WalletConfiguration extends React.Component<
                                                     (pairingPhrase?.length || 0)
                                                 ) {
                                                     this.setState({
-                                                        pairingPhrase: text,
-                                                        saved: false
+                                                        pairingPhrase: text
                                                     });
                                                     return;
                                                 }
@@ -3238,8 +3205,7 @@ export default class WalletConfiguration extends React.Component<
                                                         );
                                                     this.setState({
                                                         pairingPhrase:
-                                                            cleanedText,
-                                                        saved: false
+                                                            cleanedText
                                                     });
                                                     return;
                                                 }
@@ -3254,8 +3220,7 @@ export default class WalletConfiguration extends React.Component<
                                                     pairingPhraseError:
                                                         !ValidationUtils.hasValidPairingPhraseCharsAndWordcount(
                                                             normalizedPhrase
-                                                        ),
-                                                    saved: false
+                                                        )
                                                 });
                                             }}
                                             onBlur={() => {
@@ -3269,8 +3234,7 @@ export default class WalletConfiguration extends React.Component<
                                                     pairingPhraseError:
                                                         !ValidationUtils.hasValidPairingPhraseCharsAndWordcount(
                                                             normalizedPhrase
-                                                        ),
-                                                    saved: false
+                                                        )
                                                 });
                                             }}
                                             locked={loading}
@@ -3350,8 +3314,7 @@ export default class WalletConfiguration extends React.Component<
                                         value={enableTor}
                                         onValueChange={() =>
                                             this.setState({
-                                                enableTor: !enableTor,
-                                                saved: false
+                                                enableTor: !enableTor
                                             })
                                         }
                                     />
@@ -3375,8 +3338,7 @@ export default class WalletConfiguration extends React.Component<
                                         onValueChange={() =>
                                             this.setState({
                                                 certVerification:
-                                                    !certVerification,
-                                                saved: false
+                                                    !certVerification
                                             })
                                         }
                                     />

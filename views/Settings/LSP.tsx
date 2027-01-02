@@ -170,8 +170,7 @@ export default class LSP extends React.Component<LSPProps, LSPState> {
                                                         ],
                                                         index:
                                                             selectedNode || 0,
-                                                        active: true,
-                                                        saved: true
+                                                        active: true
                                                     }
                                                 )
                                             }
