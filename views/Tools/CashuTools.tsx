@@ -1,5 +1,12 @@
 import * as React from 'react';
-import { Alert, ScrollView, Text, View } from 'react-native';
+import {
+    Alert,
+    BackHandler,
+    NativeEventSubscription,
+    ScrollView,
+    Text,
+    View
+} from 'react-native';
 import { Icon, ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -22,9 +29,34 @@ interface CashuToolsProps {
     SettingsStore: SettingsStore;
 }
 
+interface CashuToolsState {
+    deleting: boolean;
+}
+
 @inject('CashuStore', 'SettingsStore')
 @observer
-export default class CashuTools extends React.Component<CashuToolsProps, {}> {
+export default class CashuTools extends React.Component<
+    CashuToolsProps,
+    CashuToolsState
+> {
+    private backHandlerSub?: NativeEventSubscription;
+
+    state: CashuToolsState = {
+        deleting: false
+    };
+
+    componentDidMount() {
+        this.backHandlerSub = BackHandler.addEventListener(
+            'hardwareBackPress',
+            () => this.state.deleting && this.props.navigation.isFocused()
+        );
+    }
+
+    componentWillUnmount() {
+        this.backHandlerSub?.remove();
+        this.props.navigation.setOptions({ gestureEnabled: true });
+    }
+
     handleDeleteData = () => {
         Alert.alert(
             localeString('views.Tools.cashu.deleteData.confirmTitle'),
@@ -38,7 +70,18 @@ export default class CashuTools extends React.Component<CashuToolsProps, {}> {
                     text: localeString('general.delete'),
                     style: 'destructive',
                     onPress: async () => {
-                        await this.props.CashuStore.deleteCashuData();
+                        this.setState({ deleting: true });
+                        this.props.navigation.setOptions({
+                            gestureEnabled: false
+                        });
+                        try {
+                            await this.props.CashuStore.deleteCashuData();
+                        } finally {
+                            this.props.navigation.setOptions({
+                                gestureEnabled: true
+                            });
+                            this.setState({ deleting: false });
+                        }
                     }
                 }
             ],
@@ -49,12 +92,13 @@ export default class CashuTools extends React.Component<CashuToolsProps, {}> {
     render() {
         const { navigation, CashuStore, SettingsStore } = this.props;
         const { seedVersion, loading } = CashuStore;
+        const { deleting } = this.state;
         const isLdk = SettingsStore.implementation === 'ldk-node';
         return (
             <Screen>
                 <View style={{ flex: 1 }}>
                     <Header
-                        leftComponent="Back"
+                        leftComponent={deleting ? undefined : 'Back'}
                         centerComponent={{
                             text: localeString('views.Tools.cashu'),
                             style: {

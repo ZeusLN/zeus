@@ -15,7 +15,9 @@ jest.mock('react-native', () => {
         'receive',
         'decodeToken',
         'restore',
-        'restoreFromSeed'
+        'restoreFromSeed',
+        'deleteWalletDatabase',
+        'closeWalletDatabase'
     ];
     return {
         NativeModules: {
@@ -29,6 +31,7 @@ jest.mock('react-native', () => {
 import { NativeModules } from 'react-native';
 import { CashuDevKit, mapCDKError } from './CashuDevKit';
 import { CDKErrorType } from './types';
+import { sha256StringToHex } from '../utils/HashingUtils';
 
 const mockNative = (NativeModules as any).CashuDevKitModule as Record<
     string,
@@ -681,5 +684,153 @@ describe('mapCDKError', () => {
             message:
                 'Http transport error None: error sending request for url (https://mint.test/v1/keys)'
         });
+    });
+});
+
+describe('CashuDevKit.deleteWalletDatabase', () => {
+    let cdk: CashuDevKit;
+
+    beforeEach(() => {
+        Object.values(mockNative).forEach((fn) => fn.mockReset());
+        cdk = new CashuDevKit();
+    });
+
+    it('passes null for full-wipe deletion and resets initialized when native deletes', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        mockNative.deleteWalletDatabase.mockResolvedValue(true);
+
+        await expect(cdk.deleteWalletDatabase()).resolves.toBe(true);
+        expect(mockNative.deleteWalletDatabase).toHaveBeenCalledWith(null);
+        expect(cdk.isInitialized()).toBe(false);
+    });
+
+    it('forwards dbFileName and leaves initialized intact when native refuses a mismatched wallet', async () => {
+        await cdk.initializeWallet('wallet two', 'sat');
+        mockNative.deleteWalletDatabase.mockResolvedValue(false);
+
+        await expect(
+            cdk.deleteWalletDatabase('cashu_wallet_aaaaaaaaaaaaaaaa.db')
+        ).resolves.toBe(false);
+        expect(mockNative.deleteWalletDatabase).toHaveBeenCalledWith(
+            'cashu_wallet_aaaaaaaaaaaaaaaa.db'
+        );
+        expect(cdk.isInitialized()).toBe(true);
+    });
+
+    it('maps native DATABASE_MISMATCH rejection and leaves active wallet initialized', async () => {
+        await cdk.initializeWallet('wallet two', 'sat');
+        mockNative.deleteWalletDatabase.mockRejectedValue(
+            Object.assign(
+                new Error('Open Cashu database does not match target wallet'),
+                { code: 'DATABASE_MISMATCH' }
+            )
+        );
+
+        await expect(
+            cdk.deleteWalletDatabase('cashu_wallet_aaaaaaaaaaaaaaaa.db')
+        ).rejects.toEqual({
+            type: CDKErrorType.Database,
+            message: 'Open Cashu database does not match target wallet'
+        });
+        expect(cdk.isInitialized()).toBe(true);
+    });
+
+    it('prevents an in-flight initializeWallet from marking initialized when full-wipe deletion starts', async () => {
+        let releaseInit = () => {};
+        mockNative.initializeWallet.mockImplementation(
+            () =>
+                new Promise<void>((resolve) => {
+                    releaseInit = resolve;
+                })
+        );
+        mockNative.deleteWalletDatabase.mockResolvedValue(true);
+
+        const initPromise = cdk.initializeWallet('wallet one', 'sat');
+        const deletePromise = cdk.deleteWalletDatabase();
+
+        releaseInit();
+        await initPromise;
+        await expect(deletePromise).resolves.toBe(true);
+        expect(cdk.isInitialized()).toBe(false);
+    });
+
+    it('does not clobber a newer initializeWallet that completes while deleteWalletDatabase is in flight', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        let releaseDelete = (_v: boolean) => {};
+        mockNative.deleteWalletDatabase.mockImplementation(
+            () =>
+                new Promise<boolean>((resolve) => {
+                    releaseDelete = resolve;
+                })
+        );
+        mockNative.initializeWallet.mockResolvedValue(undefined);
+
+        const deletePromise = cdk.deleteWalletDatabase();
+        await cdk.initializeWallet('wallet two', 'sat');
+        expect(cdk.isInitialized()).toBe(true);
+
+        releaseDelete(true);
+        await expect(deletePromise).resolves.toBe(true);
+        expect(cdk.isInitialized()).toBe(true);
+    });
+
+    it('keeps a pending initializeWallet for wallet B valid when scoped delete targets wallet A', async () => {
+        const dbA = `cashu_wallet_${sha256StringToHex('wallet one').slice(
+            0,
+            16
+        )}.db`;
+        mockNative.initializeWallet.mockResolvedValueOnce(undefined);
+        await cdk.initializeWallet('wallet one', 'sat');
+
+        const initB = deferred<void>();
+        mockNative.initializeWallet.mockImplementationOnce(() => initB.promise);
+        mockNative.deleteWalletDatabase.mockResolvedValueOnce(true);
+
+        const initBPromise = cdk.initializeWallet('wallet two', 'sat');
+        await expect(cdk.deleteWalletDatabase(dbA)).resolves.toBe(true);
+        expect(cdk.isInitialized()).toBe(false);
+
+        initB.resolve();
+        await initBPromise;
+        expect(cdk.isInitialized()).toBe(true);
+    });
+
+    it('keeps a pending initializeWallet for wallet B valid when scoped close targets wallet A', async () => {
+        const dbA = `cashu_wallet_${sha256StringToHex('wallet one').slice(
+            0,
+            16
+        )}.db`;
+        mockNative.initializeWallet.mockResolvedValueOnce(undefined);
+        await cdk.initializeWallet('wallet one', 'sat');
+
+        const initB = deferred<void>();
+        mockNative.initializeWallet.mockImplementationOnce(() => initB.promise);
+        mockNative.closeWalletDatabase.mockResolvedValueOnce(true);
+
+        const initBPromise = cdk.initializeWallet('wallet two', 'sat');
+        await expect(cdk.closeWalletDatabase(dbA)).resolves.toBe(true);
+        expect(cdk.isInitialized()).toBe(false);
+
+        initB.resolve();
+        await initBPromise;
+        expect(cdk.isInitialized()).toBe(true);
+    });
+
+    it('invalidates a pending initializeWallet for wallet A when scoped delete targets wallet A before init completes', async () => {
+        const dbA = `cashu_wallet_${sha256StringToHex('wallet one').slice(
+            0,
+            16
+        )}.db`;
+        const initA = deferred<void>();
+        mockNative.initializeWallet.mockImplementationOnce(() => initA.promise);
+        mockNative.deleteWalletDatabase.mockResolvedValueOnce(true);
+
+        const initAPromise = cdk.initializeWallet('wallet one', 'sat');
+        const deletePromise = cdk.deleteWalletDatabase(dbA);
+
+        initA.resolve();
+        await initAPromise;
+        await expect(deletePromise).resolves.toBe(true);
+        expect(cdk.isInitialized()).toBe(false);
     });
 });

@@ -752,7 +752,19 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
     @ReactMethod
     fun removeMint(mintUrl: String, promise: Promise) {
-        val repo = getInitializedRepo(promise) ?: return
+        val (currentRepo, currentDb) = synchronized(handleLock) {
+            val r = repo
+            val d = db
+            if (!isInitialized || r == null || d == null) {
+                Pair(null, null)
+            } else {
+                Pair(r, d)
+            }
+        }
+        if (currentRepo == null || currentDb == null) {
+            promise.reject("NO_WALLET", "Wallet not initialized")
+            return
+        }
 
         scope.launch {
             try {
@@ -766,13 +778,26 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
                 // case-insensitively since cdk canonicalizes scheme and
                 // host casing. removeWallet failures are tolerated (parity
                 // with the non-throwing 0.14.x removeMint)
-                repo.getWallets().forEach { wallet ->
+                currentRepo.getWallets().forEach { wallet ->
                     val wUrl = runCatching { wallet.mintUrl() }.getOrNull() ?: return@forEach
                     if (!wUrl.url.equals(normalized, ignoreCase = true)) return@forEach
-                    runCatching { repo.removeWallet(wUrl, wallet.unit()) }
+                    runCatching { currentRepo.removeWallet(wUrl, wallet.unit()) }
                 }
-                wallets.remove(normalized)
-                db!!.removeMint(url)
+                val stillActive = synchronized(handleLock) {
+                    if (repo === currentRepo && db === currentDb) {
+                        wallets.remove(normalized)
+                        true
+                    } else {
+                        false
+                    }
+                }
+                if (!stillActive) {
+                    withContext(Dispatchers.Main) {
+                        promise.reject("NO_WALLET", "Wallet not initialized")
+                    }
+                    return@launch
+                }
+                currentDb.removeMint(url)
 
                 withContext(Dispatchers.Main) {
                     promise.resolve(null)
@@ -2311,28 +2336,109 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
      * destroys the uniffi handles rather than only dropping the references, so
      * the SQLite connection is closed before the files are unlinked: unlinking
      * under a live connection succeeds but leaves the blocks allocated to it.
-     * Resolves false if no database was opened this session.
+     *
+     * When [dbFileName] is non-empty, the open database's basename is compared
+     * inside handleLock before taking handles or unlinking files, closing the
+     * wallet-switch race where a stale deletion targets a newly opened wallet's
+     * database. Rejects with DATABASE_MISMATCH if a different wallet's database
+     * is open, or DELETE_DB_ERROR if any file fails to unlink. If no database
+     * is open this session and [dbFileName] is provided, removes any matching
+     * on-disk files for that wallet under handleLock (resolving false if none
+     * exist). Full-wipe paths pass null to delete whichever database is open.
      */
     @ReactMethod
-    fun deleteWalletDatabase(promise: Promise) {
+    fun deleteWalletDatabase(dbFileName: String?, promise: Promise) {
+        val expected = dbFileName?.takeIf { it.isNotEmpty() }
+        if (
+            expected != null &&
+            (expected.contains('/') ||
+                expected.contains('\\') ||
+                expected == "." ||
+                expected == ".." ||
+                File(expected).name != expected)
+        ) {
+            promise.reject("INVALID_DB_NAME", "Invalid database filename")
+            return
+        }
+
+        var mismatch = false
+        var deletedUnopened = false
+        var unopenedError: Exception? = null
         // Read the path in the same critical section that takes the handles:
         // read outside it, a concurrent initializeWallet could swap wallets
         // in between, disposing one wallet's handles and unlinking another's
         // files
         val (path, taken) = synchronized(handleLock) {
-            Pair(currentDbPath, takeHandlesLocked())
+            val open = currentDbPath
+            if (open == null) {
+                if (expected != null) {
+                    val targetBase = File(reactContext.filesDir, expected).absolutePath
+                    val candidates = listOf(targetBase, "$targetBase-wal", "$targetBase-shm")
+                    for (p in candidates) {
+                        try {
+                            val f = File(p)
+                            if (f.exists()) {
+                                if (f.delete()) {
+                                    deletedUnopened = true
+                                } else if (f.exists()) {
+                                    unopenedError = IllegalStateException("Failed to delete $p")
+                                }
+                            }
+                        } catch (e: Exception) {
+                            Log.w(TAG, "deleteWalletDatabase: failed to delete $p", e)
+                            unopenedError = e
+                        }
+                    }
+                }
+                Pair(null, emptyList())
+            } else if (expected != null && File(open).name != expected) {
+                mismatch = true
+                Pair(null, emptyList())
+            } else {
+                Pair(open, takeHandlesLocked())
+            }
         }
         destroyHandles(taken)
-        if (path == null) {
-            promise.resolve(false)
+        if (mismatch) {
+            promise.reject(
+                "DATABASE_MISMATCH",
+                "Open Cashu database does not match target wallet"
+            )
             return
         }
+        val errUnopened = unopenedError
+        if (errUnopened != null) {
+            promise.reject(
+                "DELETE_DB_ERROR",
+                errUnopened.message ?: "Failed to delete wallet database",
+                errUnopened
+            )
+            return
+        }
+        if (path == null) {
+            promise.resolve(deletedUnopened)
+            return
+        }
+        var deleteError: Exception? = null
         for (p in listOf(path, "$path-wal", "$path-shm")) {
             try {
-                File(p).takeIf { it.exists() }?.delete()
+                val f = File(p)
+                if (f.exists() && !f.delete() && f.exists()) {
+                    deleteError = IllegalStateException("Failed to delete $p")
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "deleteWalletDatabase: failed to delete $p", e)
+                deleteError = e
             }
+        }
+        val errOpen = deleteError
+        if (errOpen != null) {
+            promise.reject(
+                "DELETE_DB_ERROR",
+                errOpen.message ?: "Failed to delete wallet database",
+                errOpen
+            )
+            return
         }
         promise.resolve(true)
     }
