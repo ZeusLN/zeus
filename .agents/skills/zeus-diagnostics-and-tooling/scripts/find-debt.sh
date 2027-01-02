@@ -3,12 +3,12 @@
 # find-debt.sh — list TODO/FIXME/HACK/XXX debt markers in HAND-WRITTEN Zeus code.
 #
 # Usage:
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh            # all markers
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh TODO      # one marker only
-#   .claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh --summary # per-file counts only
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh            # all markers
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh TODO      # one marker only
+#   .agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh --summary # per-file counts only
 #
 # Excludes generated/vendored code (uniffi bindings, protobuf output,
-# zeus_modules) and the agent skill docs under .claude/ (their prose
+# zeus_modules) and the agent skill docs under .agents/ (their prose
 # mentions TODO/XXX). node_modules/ios Pods/android build are gitignored
 # and skipped automatically because this uses `git grep`.
 #
@@ -35,6 +35,7 @@ done
 # --untracked or the files get committed.
 EXCLUDES=(
     ':(exclude)zeus_modules'
+    ':(exclude).agents'
     ':(exclude).claude'
     ':(exclude)proto/lightning.js'
     ':(exclude)proto/lightning.d.ts'

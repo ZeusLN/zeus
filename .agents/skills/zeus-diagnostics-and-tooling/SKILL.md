@@ -349,12 +349,13 @@ Generated and vendored files will bury your signal: the two committed LDK
 uniffi bindings alone are ~31k lines, `proto/lightning.js` is ~174k lines,
 the Swift protobuf output `ios/LndMobile/*.pb.swift` is ~18k lines, and
 `zeus_modules/` is vendored third-party code with its own node_modules. The
-agent skill docs under `.claude/` mention TODO/XXX in prose, so exclude them
+agent skill docs under `.agents/` mention TODO/XXX in prose, so exclude them
 too. Canonical grep:
 
 ```bash
 git grep -nIw -E 'YOUR_PATTERN' -- . \
   ':(exclude)zeus_modules' \
+  ':(exclude).agents' \
   ':(exclude).claude' \
   ':(exclude)proto/lightning.js' \
   ':(exclude)proto/lightning.d.ts' \
@@ -392,7 +393,7 @@ Rules of thumb:
 
 ## 5) Scripts
 
-All live in `.claude/skills/zeus-diagnostics-and-tooling/scripts/`, are
+All live in `.agents/skills/zeus-diagnostics-and-tooling/scripts/`, are
 executable, safe (read-only). `find-debt.sh` and `list-settings-defaults.sh`
 were fixed and re-run against master `3dc9f83e6` on 2026-10-24.
 Run them from anywhere inside the repo; they `cd` to the git root themselves.
@@ -400,9 +401,9 @@ Run them from anywhere inside the repo; they `cd` to the git root themselves.
 ### find-debt.sh — debt-marker census
 
 ```bash
-.claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh            # full listing
-.claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh --summary  # per-file counts
-.claude/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh TODO       # single marker
+.agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh            # full listing
+.agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh --summary  # per-file counts
+.agents/skills/zeus-diagnostics-and-tooling/scripts/find-debt.sh TODO       # single marker
 ```
 
 Sample output (2026-10-24 at `3dc9f83e6`, `--summary`, top of list):
@@ -440,8 +441,8 @@ date above).
 ### capability-matrix.sh — live supports* matrix
 
 ```bash
-.claude/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh                  # all flags
-.claude/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh supportsOffers   # filter (regex)
+.agents/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh                  # all flags
+.agents/skills/zeus-diagnostics-and-tooling/scripts/capability-matrix.sh supportsOffers   # filter (regex)
 ```
 
 Cell legend: `T`/`F` literal, `expr` computed (usually LND version gates like
@@ -483,8 +484,8 @@ changed from `T` to `F` in 63758ffc3.
 ### list-settings-defaults.sh — defaults drift review
 
 ```bash
-.claude/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh            # whole block
-.claude/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh 'Fee'      # filtered
+.agents/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh            # whole block
+.agents/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh 'Fee'      # filtered
 ```
 
 Prints the module-level `export const DEFAULT_SETTINGS: Settings = { ... }`
@@ -629,7 +630,7 @@ One-line re-verification commands for volatile facts:
 | timeout flag | `git grep -n 'payment_timed_out' backends/ stores/TransactionsStore.ts` |
 | WalletState machine + 60s timeout | `git grep -n 'LND_READY_TIMEOUT_MS\|WalletState\.' utils/LndMobileUtils.ts` |
 | Rescan log regex | `git grep -n 'Rescanned through block' stores/SyncStore.ts` |
-| defaults block location | `.claude/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh \| head -2` |
+| defaults block location | `.agents/skills/zeus-diagnostics-and-tooling/scripts/list-settings-defaults.sh \| head -2` |
 | capability matrix | rerun `capability-matrix.sh` and spot-check any 3 flags against `backends/*.ts` |
 | app/bundle ids | `git grep -n 'applicationId' android/app/build.gradle; git grep -n 'PRODUCT_BUNDLE_IDENTIFIER = com' ios/zeus.xcodeproj/project.pbxproj` |
 
