@@ -11,6 +11,19 @@ const storageKeys = (pairingPhrase: string) => {
     return [baseKey, `${baseKey}:host`];
 };
 
+/** Pairing phrases of the LNC wallets in a settings blob's `nodes` list */
+const lncPairingPhrases = (nodes: unknown): string[] =>
+    Array.isArray(nodes)
+        ? nodes
+              .filter(
+                  (node: any) =>
+                      node?.implementation === 'lightning-node-connect' &&
+                      typeof node.pairingPhrase === 'string' &&
+                      node.pairingPhrase
+              )
+              .map((node: any) => node.pairingPhrase)
+        : [];
+
 // Storage keys of pairing phrases whose wallet was deleted in this app run.
 // A store can outlive its wallet: the native dial cannot be cancelled, and a
 // connected session keeps reporting keys until another LNC wallet is opened.
@@ -263,4 +276,10 @@ export default class LncCredentialStore implements CredentialStore {
     }
 }
 
-export { LNC_STORAGE_KEY, hash, forgetCredentials, rememberCredentials };
+export {
+    LNC_STORAGE_KEY,
+    hash,
+    lncPairingPhrases,
+    forgetCredentials,
+    rememberCredentials
+};
