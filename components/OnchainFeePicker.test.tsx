@@ -104,7 +104,18 @@ const isOpen = () => toggle()!.props.accessibilityState.expanded;
 // Renders the picker in a host that keeps the rate the way Send does,
 // passing each reported rate back in. Unless `closed`, it then opens the
 // card the way a tap on its title does, so the presets can be pressed.
-const renderPicker = async (fee = '', { closed = false } = {}) => {
+const renderPicker = async (
+    fee = '',
+    {
+        closed = false,
+        autoFeeRate = false,
+        subSatFeeRate = false
+    }: {
+        closed?: boolean;
+        autoFeeRate?: boolean;
+        subSatFeeRate?: boolean;
+    } = {}
+) => {
     const onChangeFee = jest.fn();
     let setFee: (value: string) => void = () => {};
     function Host() {
@@ -117,6 +128,8 @@ const renderPicker = async (fee = '', { closed = false } = {}) => {
                     onChangeFee(rate);
                     setValue(rate);
                 }}
+                autoFeeRate={autoFeeRate}
+                subSatFeeRate={subSatFeeRate}
             />
         );
     }
@@ -766,5 +779,51 @@ it('explains the rate and presets from the info button', async () => {
             'components.OnchainFeePicker.info.rate',
             'components.OnchainFeePicker.info.presets'
         ]
+    });
+});
+
+describe('OnchainFeePicker auto and sub-sat fee rates', () => {
+    it('shows Automatic placeholder and summary when autoFeeRate is enabled and fee is empty', async () => {
+        await renderPicker('', { autoFeeRate: true });
+        await fireEvent.press(preset(CUSTOM));
+
+        expect(rateInput().props.placeholder).toBe('general.automatic');
+        expect(rateInput().props.error).toBe(false);
+        expect(
+            screen.queryByText('views.EditFee.customFeeOutOfRange')
+        ).toBeNull();
+
+        await fireEvent.press(toggle()!);
+        expect(screen.getByText('general.automatic')).toBeOnTheScreen();
+    });
+
+    it('accepts sub-sat rates and normalizes commas when subSatFeeRate is enabled', async () => {
+        const { onChangeFee } = await renderPicker('', { subSatFeeRate: true });
+        await fireEvent.press(preset(CUSTOM));
+
+        await fireEvent.changeText(rateInput(), '0,5');
+
+        expect(onChangeFee).toHaveBeenLastCalledWith('0.5');
+        expect(rateInput().props.value).toBe('0.5');
+        expect(rateInput().props.error).toBe(false);
+        expect(
+            screen.queryByText('views.EditFee.customFeeOutOfRange')
+        ).toBeNull();
+
+        await fireEvent.press(toggle()!);
+        expect(screen.getByText('general.custom')).toBeOnTheScreen();
+        expect(screen.getByText('0.5')).toBeOnTheScreen();
+    });
+
+    it('warns when a sub-sat rate is below the floor', async () => {
+        await renderPicker('', { subSatFeeRate: true });
+        await fireEvent.press(preset(CUSTOM));
+
+        await fireEvent.changeText(rateInput(), '0.05');
+
+        expect(rateInput().props.error).toBe(true);
+        expect(
+            screen.getByText('views.EditFee.customFeeOutOfRange')
+        ).toBeOnTheScreen();
     });
 });

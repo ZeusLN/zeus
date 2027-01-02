@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Text, TouchableWithoutFeedback, View } from 'react-native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
@@ -9,7 +9,11 @@ import { feeStore, settingsStore } from '../stores/Stores';
 
 import { themeColor } from '../utils/ThemeUtils';
 import { localeString } from '../utils/LocaleUtils';
-import { isPlausibleSatPerVbyte } from '../utils/FeeUtils';
+import {
+    isPlausibleSatPerVbyte,
+    minSatPerVbyte,
+    sanitizeFeeRateInput
+} from '../utils/FeeUtils';
 
 interface OnchainFeeInputProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -17,10 +21,25 @@ interface OnchainFeeInputProps {
     onChangeFee: (fee: string) => void;
     onFeeError?: (error: boolean) => void;
     onNavigateAway?: () => void;
+    // the backend picks its own fee rate when none is set, so an empty
+    // field is valid
+    autoFeeRate?: boolean;
+    // the backend takes rates below 1 sat/vB
+    subSatFeeRate?: boolean;
 }
 
+const hasValidFee = (value?: string): value is string =>
+    Boolean(value && Number.isFinite(Number(value)) && Number(value) > 0);
+
 export default function OnchainFeeInput(props: OnchainFeeInputProps) {
-    const { fee, onChangeFee, onNavigateAway, navigation } = props;
+    const {
+        fee,
+        onChangeFee,
+        onNavigateAway,
+        navigation,
+        autoFeeRate,
+        subSatFeeRate
+    } = props;
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferredMempoolRate =
@@ -30,11 +49,27 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
     const [loading, setLoading] = useState(false);
     const [errorOccurredLoadingFees, setErrorOccurredLoadingFees] =
         useState(false);
-
-    useEffect(() => setNewFee(fee), [fee]);
+    const manualFeeSelectedRef = useRef(false);
+    const latestFeeRef = useRef(fee);
+    latestFeeRef.current = fee;
 
     useEffect(() => {
+        setNewFee(fee);
+        if (hasValidFee(fee)) {
+            setErrorOccurredLoadingFees(false);
+            setLoading(false);
+        }
+    }, [fee]);
+
+    useEffect(() => {
+        let cancelled = false;
+        const isStale = () =>
+            cancelled ||
+            manualFeeSelectedRef.current ||
+            hasValidFee(latestFeeRef.current);
+
         const handleFeeError = () => {
+            if (isStale()) return;
             onChangeFee('0');
             setErrorOccurredLoadingFees(true);
             setLoading(false);
@@ -44,8 +79,7 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
         };
 
         if (enableMempoolRates) {
-            const hasValidFee = fee && Number(fee) > 0;
-            if (hasValidFee) {
+            if (hasValidFee(fee)) {
                 setNewFee(fee);
                 onChangeFee(fee);
                 setLoading(false);
@@ -55,6 +89,7 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
             feeStore
                 .getOnchainFeesviaMempool()
                 .then((recommendedFees) => {
+                    if (isStale()) return;
                     const recommended =
                         recommendedFees?.[preferredMempoolRate] ??
                         recommendedFees?.fastestFee ??
@@ -78,12 +113,19 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
                 })
                 .catch(handleFeeError);
         }
+
+        return () => {
+            cancelled = true;
+        };
     }, []);
 
     useEffect(() => {
         const unsubscribe = navigation.addListener('focus', () => {
             if (feeStore.tempFee) {
+                manualFeeSelectedRef.current = true;
                 setErrorOccurredLoadingFees(false);
+                setLoading(false);
+                setNewFee(feeStore.tempFee);
                 onChangeFee(feeStore.tempFee);
                 feeStore.setTempFee('');
             }
@@ -99,7 +141,8 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
                     onPress={() => {
                         if (onNavigateAway) onNavigateAway();
                         navigation.navigate('EditFee', {
-                            fee: newFee
+                            fee: newFee,
+                            subSatFeeRate
                         });
                     }}
                 >
@@ -136,15 +179,29 @@ export default function OnchainFeeInput(props: OnchainFeeInputProps) {
             ) : (
                 <TextInput
                     keyboardType="numeric"
-                    placeholder={localeString(
-                        'components.OnchainFeeInput.placeholder'
-                    )}
+                    placeholder={
+                        autoFeeRate
+                            ? localeString('general.automatic')
+                            : localeString(
+                                  'components.OnchainFeeInput.placeholder'
+                              )
+                    }
                     value={newFee}
                     onChangeText={(text: string) => {
-                        setNewFee(text);
-                        onChangeFee(text);
+                        const value = subSatFeeRate
+                            ? sanitizeFeeRateInput(text, true)
+                            : text;
+                        setNewFee(value);
+                        onChangeFee(value);
                     }}
-                    error={!newFee || !isPlausibleSatPerVbyte(newFee)}
+                    error={
+                        !newFee || newFee === '0'
+                            ? !autoFeeRate
+                            : !isPlausibleSatPerVbyte(
+                                  newFee,
+                                  minSatPerVbyte(subSatFeeRate)
+                              )
+                    }
                 />
             )}
         </>
