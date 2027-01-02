@@ -763,7 +763,7 @@ describe('CashuStore.checkInvoicePaid', () => {
 
             expect(result).toEqual({
                 isPaid: false,
-                quoteState: undefined,
+                quoteState: 'PAID',
                 isLegacy: true
             });
         });
@@ -821,6 +821,7 @@ describe('CashuStore.checkInvoicePaid', () => {
 
             expect(cdk.addExternalMintQuote).not.toHaveBeenCalled();
             expect(result.isPaid).toBe(false);
+            expect(result.quoteState).toBe('UNPAID');
         });
 
         it('reports a legacy quote when the mint does not know it either', async () => {
