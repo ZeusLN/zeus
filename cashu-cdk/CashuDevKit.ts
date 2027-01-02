@@ -201,9 +201,16 @@ class CashuDevKit {
     // wallet's repository
     private walletGeneration = 0;
     // Basename (`cashu_wallet_<hash>.db`) of the last wallet initialized via
-    // this bridge, used so a matching deleteWalletDatabase invalidates pending
-    // work before awaiting native without disturbing an unrelated active wallet
+    // this bridge, used so a matching deleteWalletDatabase or
+    // closeWalletDatabase invalidates active state without disturbing an
+    // unrelated wallet
     private currentDbFileName: string | null = null;
+    // Token and target basename for the latest in-flight initializeWallet
+    // call, tracked independently of walletGeneration so a scoped delete/close
+    // for wallet A does not invalidate an in-flight initializeWallet for
+    // wallet B while full wipes still invalidate all pending initialization
+    private initToken = 0;
+    private pendingInit: { token: number; dbFileName: string } | null = null;
 
     /**
      * Check if native module is available
@@ -232,28 +239,31 @@ class CashuDevKit {
         mnemonic: string,
         unit: string = 'sat'
     ): Promise<void> {
+        const walletKey = sha256StringToHex(mnemonic);
+        const dbFileName = `cashu_wallet_${walletKey.slice(0, 16)}.db`;
         this.walletGeneration++;
-        const generation = this.walletGeneration;
+        const token = ++this.initToken;
+        this.pendingInit = { token, dbFileName };
         try {
             await CashuDevKitModule.initializeWallet(mnemonic, unit);
             // Operations still running on this wallet's database keep
             // holding off recovery after it is initialized again, while
             // those on another wallet do not hold up recovery on this one
-            const walletKey = sha256StringToHex(mnemonic);
             let gate = this.gates.get(walletKey);
             if (!gate) {
                 gate = new MintOperationGate();
                 this.gates.set(walletKey, gate);
             }
-            if (this.walletGeneration === generation) {
+            if (this.pendingInit?.token === token) {
+                this.pendingInit = null;
                 this.gate = gate;
                 this.initialized = true;
-                this.currentDbFileName = `cashu_wallet_${walletKey.slice(
-                    0,
-                    16
-                )}.db`;
+                this.currentDbFileName = dbFileName;
             }
         } catch (error) {
+            if (this.pendingInit?.token === token) {
+                this.pendingInit = null;
+            }
             throw mapCDKError(error);
         }
     }
@@ -1162,12 +1172,22 @@ class CashuDevKit {
         if (target === null || target === this.currentDbFileName) {
             this.walletGeneration++;
         }
-        const genBefore = this.walletGeneration;
+        if (
+            this.pendingInit &&
+            (target === null || target === this.pendingInit.dbFileName)
+        ) {
+            this.pendingInit = null;
+        }
+        const initTokenBefore = this.initToken;
         try {
             const deleted = await CashuDevKitModule.deleteWalletDatabase(
                 target
             );
-            if (deleted && this.walletGeneration === genBefore) {
+            if (
+                deleted &&
+                this.initToken === initTokenBefore &&
+                (target === null || this.currentDbFileName === target)
+            ) {
                 this.walletGeneration++;
                 this.initialized = false;
                 this.currentDbFileName = null;
@@ -1187,12 +1207,22 @@ class CashuDevKit {
      * whether the handles were disposed.
      */
     async closeWalletDatabase(dbFileName: string): Promise<boolean> {
-        const genBefore = this.walletGeneration;
+        if (dbFileName === this.currentDbFileName) {
+            this.walletGeneration++;
+        }
+        if (this.pendingInit?.dbFileName === dbFileName) {
+            this.pendingInit = null;
+        }
+        const initTokenBefore = this.initToken;
         try {
             const disposed = await CashuDevKitModule.closeWalletDatabase(
                 dbFileName
             );
-            if (disposed && this.walletGeneration === genBefore) {
+            if (
+                disposed &&
+                this.initToken === initTokenBefore &&
+                this.currentDbFileName === dbFileName
+            ) {
                 this.walletGeneration++;
                 this.initialized = false;
                 this.currentDbFileName = null;

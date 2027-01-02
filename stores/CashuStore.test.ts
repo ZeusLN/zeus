@@ -7238,6 +7238,54 @@ describe('CashuStore.deleteCashuData wallet isolation', () => {
         );
     });
 
+    it('treats Storage.setItem resolving false for the empty mint list as a failure and allows retry', async () => {
+        const { store } = makeStore();
+        jest.spyOn(store, 'getNostrBackupSeed').mockReturnValue(
+            new Uint8Array(32).fill(1)
+        );
+        (CashuDevKit.deleteWalletDatabase as jest.Mock)
+            .mockResolvedValueOnce(true)
+            .mockResolvedValueOnce(false);
+        (Storage.setItem as jest.Mock).mockResolvedValueOnce(false);
+
+        await store.deleteCashuData();
+
+        expect(store.cdkInitialized).toBe(false);
+        expect(store.loading).toBe(false);
+        expect(store.error).toBe(true);
+        expect(Storage.removeItem).not.toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(backupMintsToNostr).not.toHaveBeenCalled();
+        expect(Alert.alert).toHaveBeenCalledWith(
+            'general.error',
+            expect.stringContaining('Failed to persist empty Cashu mint list')
+        );
+
+        (Alert.alert as jest.Mock).mockClear();
+        await store.deleteCashuData();
+
+        expect(CashuDevKit.deleteWalletDatabase).toHaveBeenCalledTimes(2);
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'walletA-cashu-mintUrls',
+            '[]'
+        );
+        expect(Storage.removeItem).toHaveBeenCalledWith(
+            'walletA-cashu-seed-phrase'
+        );
+        expect(backupMintsToNostr).toHaveBeenCalledWith(
+            'priv_1',
+            'pub_1',
+            [],
+            expect.any(Array)
+        );
+        expect(store.loading).toBe(false);
+        expect(Alert.alert).toHaveBeenCalledWith(
+            'general.success',
+            'stores.CashuStore.dataDeletedMessage'
+        );
+    });
+
     it('does not clear wallet B cdkInitialized when native delete resolves true after a wallet switch', async () => {
         const { store, settings } = makeStore();
         let resolveDelete: (deleted: boolean) => void = () => {};

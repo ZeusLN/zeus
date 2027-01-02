@@ -8518,10 +8518,13 @@ export default class CashuStore {
             // best-effort, so the stale non-empty backup can still be the
             // freshest on relays. An empty list records that the user
             // deliberately deleted their mints, matching removeMint
-            await Storage.setItem(
+            const mintListCleared = await Storage.setItem(
                 `${lndDir}-cashu-mintUrls`,
                 JSON.stringify([])
             );
+            if (!mintListCleared) {
+                throw new Error('Failed to persist empty Cashu mint list');
+            }
             await Storage.removeItem(`${lndDir}-cashu-totalBalanceSats`);
             await Storage.removeItem(
                 `${lndDir}-cashu-nostrMintBackupTimestamp`
