@@ -275,6 +275,19 @@ export async function deleteLndWallet(lndDir: string): Promise<boolean> {
 }
 
 /**
+ * Deletes the mark of the last graph download. LND sets it before a first
+ * download starts and skips every sync in the 24 hours after it.
+ */
+const deleteGraphSyncMark = async (): Promise<void> => {
+    try {
+        await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderLastrunFile();
+    } catch (error) {
+        // iOS rejects when there is no mark
+        log.d('Graph sync mark not deleted', [error]);
+    }
+};
+
+/**
  * Deletes the neutrino chain files of an embedded LND wallet so they are
  * fetched again on the next start.
  */
@@ -310,8 +323,8 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
 
         if (settingsStore?.settings?.resetExpressGraphSyncOnStartup) {
             log.d('Clearing speedloader files');
+            await deleteGraphSyncMark();
             try {
-                await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderLastrunFile();
                 await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderDgraphDirectory();
             } catch (error) {
                 log.e('Gossip files deletion failed', [error]);
@@ -357,6 +370,13 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
             resolve({ resetFailed });
         } catch (e) {
             log.e('GossipSync exception!', [e]);
+            // After a cancel LND refuses every later sync of this process,
+            // before it looks at the mark: it can be from a good download
+            const refused =
+                syncStore.isInExpressGraphSync &&
+                getErrorMessage(e).includes('context canceled');
+            // Without the mark the next startup tries the download again
+            if (!refused) await deleteGraphSyncMark();
             syncStore.setExpressGraphSyncStatus(false);
             resolve({ resetFailed });
         }
