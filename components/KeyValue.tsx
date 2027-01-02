@@ -230,22 +230,18 @@ export default class KeyValue extends React.Component<KeyValueProps> {
             Value = typeof value === 'object' ? value : ValueBase;
         }
 
-        const KeyValueRow = () => (
-            <Row justify="space-between">
-                <View style={rtl ? styles.rtlValue : styles.key}>
-                    {rtl ? Value : Key}
-                </View>
-                <View style={rtl ? styles.rtlKey : styles.value}>
-                    {rtl ? Key : Value}
-                </View>
-            </Row>
-        );
-
         return (
             <View
                 style={[{ paddingTop: 10, paddingBottom: 10 }, containerStyle]}
             >
-                <KeyValueRow />
+                <Row justify="space-between">
+                    <View style={rtl ? styles.rtlValue : styles.key}>
+                        {rtl ? Value : Key}
+                    </View>
+                    <View style={rtl ? styles.rtlKey : styles.value}>
+                        {rtl ? Key : Value}
+                    </View>
+                </Row>
             </View>
         );
     }

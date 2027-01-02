@@ -15,15 +15,6 @@ export default function PinCircles({
     numFilled,
     hidePinLength
 }: PinCirclesProps) {
-    const styles = StyleSheet.create({
-        pinCirclesRow: {
-            justifyContent: 'center'
-        },
-        circles: {
-            margin: 10
-        }
-    });
-
     const filled = [];
     for (let i = 0; i < numFilled; i++) {
         filled.push(<Filled key={`filled-${i}`} style={styles.circles} />);
@@ -45,3 +36,12 @@ export default function PinCircles({
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    pinCirclesRow: {
+        justifyContent: 'center'
+    },
+    circles: {
+        margin: 10
+    }
+});
