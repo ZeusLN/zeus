@@ -1,6 +1,8 @@
 jest.mock('react-native', () => ({
     NativeModules: {
         LdkNodeModule: {
+            receiveBolt11: jest.fn(),
+            receiveVariableAmountBolt11: jest.fn(),
             receiveBolt11WithDescriptionHash: jest.fn(),
             receiveVariableAmountBolt11WithDescriptionHash: jest.fn(),
             spliceIn: jest.fn(),
@@ -63,6 +65,48 @@ describe('LdkNodeInjection bolt11 with a description hash', () => {
             LdkNodeModule.receiveVariableAmountBolt11WithDescriptionHash
         ).toHaveBeenCalledWith(HASH, 3600);
         expect(invoice).toBe('lnbcrt-variable');
+    });
+});
+
+describe('LdkNodeInjection bolt11 route hints', () => {
+    const { bolt11 } = LdkNodeInjection;
+    const fixed = { amountMsat: 21000, description: 'memo', expirySecs: 3600 };
+    const variable = { description: 'memo', expirySecs: 3600 };
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        LdkNodeModule.receiveBolt11.mockResolvedValue({ invoice: 'lnbcrt' });
+        LdkNodeModule.receiveVariableAmountBolt11.mockResolvedValue({
+            invoice: 'lnbcrt'
+        });
+    });
+
+    it.each([
+        ['defaults to automatic', undefined, undefined, 'automatic', null],
+        ['passes custom ids', 'custom', ['a', 'b'], 'custom', ['a', 'b']],
+        ['leaves an empty mode for native to reject', '', undefined, '', null]
+    ])('%s', async (_name, mode, ids, nativeMode, nativeIds) => {
+        const hints = {
+            routeHintsMode: mode as any,
+            customRouteHintUserChannelIds: ids
+        };
+
+        await bolt11.receiveBolt11({ ...fixed, ...hints });
+        await bolt11.receiveVariableAmountBolt11({ ...variable, ...hints });
+
+        expect(LdkNodeModule.receiveBolt11).toHaveBeenCalledWith(
+            21000,
+            'memo',
+            3600,
+            nativeMode,
+            nativeIds
+        );
+        expect(LdkNodeModule.receiveVariableAmountBolt11).toHaveBeenCalledWith(
+            'memo',
+            3600,
+            nativeMode,
+            nativeIds
+        );
     });
 });
 
