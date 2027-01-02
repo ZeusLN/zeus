@@ -360,4 +360,50 @@ describe('FiatStore.getFiatRates from Yadio when rates are already loaded', () =
         expect(codes(store)).toEqual(['USD']);
         expect(store.loading).toBe(false);
     });
+
+    it('replaces the row of the fetched currency when the settings object is changed in place', async () => {
+        const { store, changeInPlace } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: 'Yadio'
+        });
+        store.getFiatRates();
+        await flush();
+        await answer(0);
+
+        store.getFiatRates();
+        await flush();
+        changeInPlace({ fiat: 'EUR' });
+        await answer(1, 110000);
+        await answer(2);
+
+        expect(requested()).toEqual(['yadio USD', 'yadio USD', 'yadio EUR']);
+        expect(codes(store)).toEqual(['USD', 'EUR']);
+        expect(store.fiatRates![0].rate).toBe(110000);
+    });
+});
+
+describe('FiatStore.getFiatRates when the first load after a source switch fails', () => {
+    it.each([
+        ['Zeus', 'Yadio'],
+        ['Yadio', 'Zeus']
+    ])('leaves the rates unset from %s to %s', async (from, to) => {
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        const { store, change } = newStore({
+            fiat: 'USD',
+            fiatRatesSource: from
+        });
+        store.getFiatRates();
+        await flush();
+        await answer(0);
+        expect(store.hasUsableRate).toBe(true);
+
+        change({ fiatRatesSource: to });
+        store.getFiatRates();
+        await flush();
+        requests[1].fail();
+        await flush();
+
+        expect(store.fiatRates).toBeUndefined();
+        expect(store.loading).toBe(false);
+    });
 });
