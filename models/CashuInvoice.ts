@@ -216,9 +216,13 @@ export default class CashuInvoice extends BaseModel {
             this.originalTimeUntilExpiryInSeconds;
 
         if (originalTimeUntilExpiryInSeconds == null) {
-            this.formattedOriginalTimeUntilExpiry = localeString(
-                'models.Invoice.never'
-            );
+            // an undecodable quote with a mint expiry has no original
+            // duration (no decoded timestamp), so hide the row instead of
+            // showing "Never" above a live countdown
+            this.formattedOriginalTimeUntilExpiry =
+                this.getExpiryUnixTimestamp() != null
+                    ? ''
+                    : localeString('models.Invoice.never');
             return;
         }
 
@@ -263,11 +267,14 @@ export default class CashuInvoice extends BaseModel {
     }
 
     private getExpiryUnixTimestamp(): number | undefined {
+        // the mint's own quote expiry (NUT-04), used when the request cannot
+        // be decoded; 0 or missing means the mint set none
+        const mintExpiry = this.expiry || undefined;
         const originalTimeUntilExpiryInSeconds =
             this.originalTimeUntilExpiryInSeconds;
 
         if (originalTimeUntilExpiryInSeconds == null) {
-            return undefined;
+            return mintExpiry;
         }
 
         try {
@@ -277,7 +284,7 @@ export default class CashuInvoice extends BaseModel {
 
             return paymentRequestTimestamp + originalTimeUntilExpiryInSeconds;
         } catch (e) {
-            return undefined;
+            return mintExpiry;
         }
     }
 
