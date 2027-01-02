@@ -343,6 +343,7 @@ export default class TransactionsStore {
             transactions,
             firstIndex: data.first_index,
             lastIndex: data.last_index,
+            nextCursor: data.nextCursor,
             rawCount: rawTransactions.length
         };
     };

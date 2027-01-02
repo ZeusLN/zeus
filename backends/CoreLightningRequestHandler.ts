@@ -1,3 +1,5 @@
+import chunk from 'lodash/chunk';
+
 import CLNRest from './CLNRest';
 import AddressUtils from '../utils/AddressUtils';
 import type { ReportedSplice } from '../utils/SpliceUtils';
@@ -346,34 +348,16 @@ export interface IClnSplice {
     timestamp: number;
 }
 
+// The columns the functions below read from a bookkeeper event, in order
+const EVENT_COLUMNS =
+    'account, tag, outpoint, credit_msat, debit_msat, txid, blockheight, timestamp';
+
 // A splice spends the channel's funding output and creates the new one in
 // the same transaction. Bookkeeper tags the spend channel_close (plus a
 // splice tag), keyed by the output spent with the splice as its txid, and
 // the new output channel_open. A close only spends and an open only
-// creates. Null when the node can't say. `listedTransactions` is a
-// listtransactions request the caller already made, as it's the largest
-// response we ask the node for
-export const findSplices = async (
-    listedTransactions?: Promise<any>
-): Promise<IClnSplice[] | null> => {
-    if (!api.supportsSplicing()) return null;
-    let rows: any[];
-    let transactions: any[];
-    try {
-        const [events, listed] = await Promise.all([
-            api.postRequest('/v1/sql', {
-                query: "SELECT account, tag, outpoint, credit_msat, debit_msat, txid, blockheight, timestamp FROM bkpr_accountevents WHERE tag IN ('channel_open', 'channel_close') OR (account = 'wallet' AND tag IN ('deposit', 'withdrawal')) ORDER BY timestamp DESC LIMIT 500"
-            }),
-            (
-                listedTransactions ?? api.postRequest('/v1/listtransactions')
-            ).catch(() => ({ transactions: [] }))
-        ]);
-        rows = events.rows;
-        transactions = listed?.transactions || [];
-    } catch (e) {
-        return null;
-    }
-
+// creates. `rows` are bookkeeper events with EVENT_COLUMNS
+const splicesIn = (rows: any[], transactions: any[] = []): IClnSplice[] => {
     // Bookkeeper's channel amounts are our balance in the channel, so the
     // capacity comes from the funding output itself, which listtransactions
     // shows for the funding and splice transactions the node took part in
@@ -426,6 +410,24 @@ export const findSplices = async (
     });
 };
 
+// Null when the node can't say
+export const findSplices = async (): Promise<IClnSplice[] | null> => {
+    if (!api.supportsSplicing()) return null;
+    try {
+        const [events, listed] = await Promise.all([
+            api.postRequest('/v1/sql', {
+                query: `SELECT ${EVENT_COLUMNS} FROM bkpr_accountevents WHERE tag IN ('channel_open', 'channel_close') OR (account = 'wallet' AND tag IN ('deposit', 'withdrawal')) ORDER BY timestamp DESC LIMIT 500`
+            }),
+            api
+                .postRequest('/v1/listtransactions')
+                .catch(() => ({ transactions: [] }))
+        ]);
+        return splicesIn(events.rows, listed?.transactions || []);
+    } catch (e) {
+        return null;
+    }
+};
+
 // Finished splices, as records like the ones ZEUS tracks for LDK. A splice
 // that moved wallet funds is ours: CLN adds nothing to a peer's splice
 export const getSpliceHistory = async (): Promise<{
@@ -462,159 +464,160 @@ export const getSpliceHistory = async (): Promise<{
     };
 };
 
-// Get all chain transactions from your core-lightnig node
-export const getChainTransactions = async () => {
-    const sqlQuery =
-        "SELECT account, tag, outpoint, credit_msat, debit_msat, timestamp, blockheight FROM bkpr_accountevents WHERE (tag='deposit' OR tag='to_them' OR tag='channel_open' OR tag='channel_close') ORDER BY timestamp DESC LIMIT 150";
+// JSON-RPC's "unknown command", which a node without the bookkeeper plugin
+// answers a query of its tables with
+const UNKNOWN_COMMAND = -32601;
+// The node refuses a query of over 10,000 characters, and a txid takes 68
+const TXIDS_PER_QUERY = 100;
 
-    const listedTransactions = api.postRequest('/v1/listtransactions');
-    const results = await Promise.allSettled([
-        api.postRequest('/v1/sql', { query: sqlQuery.trim() }),
-        listedTransactions,
-        api.postRequest('/v1/getinfo'),
-        findSplices(listedTransactions)
-    ]);
-    const [sqlResult, listTxsResult, getinfoResult, splicesResult]: any =
-        results;
-    const splices: IClnSplice[] | null =
-        splicesResult.status === 'fulfilled' ? splicesResult.value : null;
+const wholeNumber = (value: unknown): number | undefined =>
+    typeof value === 'number' && Number.isInteger(value) && value >= 0
+        ? value
+        : undefined;
 
-    listTxsResult?.value?.transactions?.forEach((tx: any) => {
-        const addresses: Array<string> = [];
-        tx.outputs.forEach((output: any) => {
-            try {
-                const address = AddressUtils.scriptPubKeyToAddress(
-                    output.scriptPubKey
-                );
-                if (address) addresses.push(address);
-            } catch (e) {}
-        });
-        tx.dest_addresses = addresses;
-    });
+// Get a page of chain transactions from your core-lightning node, newest
+// first.
+//
+// A transaction has several bookkeeper events: what it paid, its change, the
+// channel it opened. Their timestamps differ, as a payment is recorded when
+// it is broadcast and its change when it confirms, but they are all in one
+// block. So a page is the whole blocks of the newest `limit` events, and its
+// cursor is a blockheight. A page cut by count could split a transaction, and
+// a payment left with only its change looks like a deposit.
+export const getChainTransactions = async (params?: {
+    limit?: number;
+    // the nextCursor of the page before
+    cursor?: number;
+    creationDateStart?: number;
+    creationDateEnd?: number;
+}): Promise<{ transactions: any[]; nextCursor?: number }> => {
+    const limit = wholeNumber(params?.limit) || 150;
+    const cursor = wholeNumber(params?.cursor);
+    const start = wholeNumber(params?.creationDateStart);
+    const end = wholeNumber(params?.creationDateEnd);
 
-    // If getinfo fails, return blank txs
-    if (getinfoResult.status !== 'fulfilled') {
-        return { transactions: [] };
+    const tags = "'deposit', 'channel_open', 'channel_close'";
+    const splicing = api.supportsSplicing();
+    const conditions = [
+        `tag IN (${tags})`,
+        'blockheight > 0',
+        ...(cursor !== undefined ? [`blockheight < ${cursor}`] : []),
+        ...(start !== undefined ? [`timestamp >= ${start}`] : []),
+        ...(end !== undefined ? [`timestamp <= ${end}`] : [])
+    ].join(' AND ');
+    const blocks = `blockheight IN (SELECT blockheight FROM bkpr_accountevents WHERE ${conditions} ORDER BY blockheight DESC LIMIT ${limit})`;
+    // a payment has no block until it confirms, and goes on the first page
+    const inPage =
+        cursor === undefined
+            ? `(${blocks} OR coalesce(blockheight, 0) = 0)`
+            : blocks;
+
+    let rows: any[];
+    let tip: number;
+    try {
+        const [events, getinfo] = await Promise.all([
+            api.postRequest('/v1/sql', {
+                query: `SELECT ${EVENT_COLUMNS} FROM bkpr_accountevents WHERE tag IN (${tags}${
+                    splicing ? ", 'withdrawal'" : ''
+                }) AND ${inPage} ORDER BY timestamp DESC`
+            }),
+            api.postRequest('/v1/getinfo')
+        ]);
+        rows = events.rows;
+        tip = getinfo.blockheight;
+    } catch (e: any) {
+        // without bookkeeper there is no history to show. Any other error is
+        // thrown, so that the page is tried again and not taken for the last
+        if (e?.jsonRpcCode === UNKNOWN_COMMAND) return { transactions: [] };
+        throw e;
     }
 
-    const getinfo = getinfoResult.value;
-    const allTxs =
-        sqlResult.status === 'fulfilled' ? sqlResult.value : { rows: [] };
-
-    const walletTxs = allTxs.rows.filter(
-        (tx: any) =>
-            !!tx[1] && tx[1] === 'deposit' && !!tx[0] && tx[0] === 'wallet'
-    );
-
-    const externalTxs = allTxs.rows.filter(
-        (tx: any) =>
-            !!tx[1] && tx[1] === 'deposit' && !!tx[0] && tx[0] === 'external'
-    );
-
-    const listTxs =
-        listTxsResult.status === 'fulfilled'
-            ? listTxsResult.value
-            : { transactions: [] };
-
-    const transactions = listTxs.transactions
-        .map((tx: any) => {
-            const splice = splices?.find((n) => n.txid === tx.hash);
-            if (splice) {
-                // Listed by what it moved in or out of the wallet; a peer's
-                // splice that left the wallet alone is not an on-chain
-                // transaction of ours
-                if (!splice.walletNetMsat) return null;
-                return {
-                    amount: splice.walletNetMsat / 1000,
-                    block_height: splice.blockheight,
-                    num_confirmations: splice.blockheight
-                        ? getinfo.blockheight - splice.blockheight + 1
-                        : 0,
-                    time_stamp: splice.timestamp,
-                    txid: tx.hash,
-                    dest_addresses: tx.dest_addresses
-                };
-            }
-
-            const withdrawal = externalTxs.find((n: any) => {
-                const txid = n[2] ? n[2].split(':')[0] : null;
-
-                // Check if the deposit is associated with a channel open or close
-                const isChannelChange = allTxs.rows.find((c: any) => {
-                    if (!c[2]) {
-                        return undefined;
-                    }
-
-                    return (
-                        c[2].split(':')[0] === tx.hash &&
-                        (c[1] === 'channel_open' || c[1] === 'channel_close')
-                    );
-                });
-
-                if (isChannelChange) {
-                    return undefined;
-                }
-
-                return txid === tx.hash;
+    const splices = splicing ? splicesIn(rows) : [];
+    const deposits = rows.filter((row) => row[1] === 'deposit');
+    const txids = [
+        ...new Set([
+            ...deposits.map((row) => outpointTxid(row[2])),
+            // a splice without change has no deposit
+            ...splices.map((splice) => splice.txid)
+        ])
+    ];
+    const outputs = await Promise.all(
+        chunk(txids, TXIDS_PER_QUERY).map((batch) => {
+            const hashes = batch.map((txid) => `x'${txid}'`).join(', ');
+            return api.postRequest('/v1/sql', {
+                query: `SELECT t.hash, o.scriptPubKey FROM transactions t JOIN transactions_outputs o ON o.row = t.rowid WHERE t.hash IN (${hashes}) ORDER BY t.rowid, o.arrindex`
             });
-
-            const deposit = walletTxs.find((n: any) => {
-                const txid = n[2] ? n[2].split(':')[0] : null;
-
-                // Check if the deposit is associated with a channel open or close
-                const isChannelChange = allTxs.rows.find((c: any) => {
-                    if (!c[2]) {
-                        return undefined;
-                    }
-
-                    return (
-                        c[2].split(':')[0] === tx.hash &&
-                        (c[1] === 'channel_open' || c[1] === 'channel_close')
-                    );
-                });
-
-                if (isChannelChange) {
-                    return undefined;
-                }
-
-                return txid === tx.hash;
-            });
-
-            if (withdrawal) {
-                return {
-                    amount: -Math.abs(withdrawal[3]) / 1000,
-                    block_height: withdrawal[6],
-                    num_confirmations: withdrawal[6]
-                        ? getinfo.blockheight - withdrawal[6] + 1
-                        : 0,
-                    time_stamp: withdrawal[5],
-                    txid: tx.hash,
-                    dest_addresses: tx.dest_addresses
-                };
-            }
-
-            if (deposit) {
-                return {
-                    amount: deposit[3] / 1000,
-                    block_height: deposit[6],
-                    num_confirmations: deposit[6]
-                        ? getinfo.blockheight - deposit[6] + 1
-                        : 0,
-                    time_stamp: deposit[5],
-                    txid: tx.hash,
-                    dest_addresses: tx.dest_addresses
-                };
-            }
-
-            return null;
         })
-        .filter((n: any) => !!n);
+    );
+
+    const addresses = new Map<string, string[]>();
+    const outputRows = outputs.flatMap(({ rows }: any) => rows);
+    outputRows.forEach(([txid, scriptPubKey]: any) => {
+        if (!addresses.has(txid)) addresses.set(txid, []);
+        try {
+            const address = AddressUtils.scriptPubKeyToAddress(scriptPubKey);
+            if (address) addresses.get(txid)!.push(address);
+        } catch (e) {}
+    });
+
+    // What to list a transaction by, or null to leave it out
+    const entryOf = (txid: string) => {
+        const splice = splices.find((n) => n.txid === txid);
+        if (splice) {
+            // Listed by what it moved in or out of the wallet; a peer's
+            // splice that left the wallet alone is not an on-chain
+            // transaction of ours
+            return splice.walletNetMsat
+                ? { ...splice, msat: splice.walletNetMsat }
+                : null;
+        }
+
+        const events = rows.filter((row) => outpointTxid(row[2]) === txid);
+        // Check if the deposit is associated with a channel open or close
+        if (events.some((row) => row[1].startsWith('channel_'))) return null;
+        const depositTo = (account: string) =>
+            events.find((row) => row[0] === account && row[1] === 'deposit');
+        const sent = depositTo('external');
+        const event = sent ?? depositTo('wallet');
+        return event
+            ? {
+                  msat: sent ? -Math.abs(event[3]) : event[3],
+                  blockheight: event[6],
+                  timestamp: event[7]
+              }
+            : null;
+    };
+
+    const transactions = [...addresses].flatMap(([txid, dest_addresses]) => {
+        const entry = entryOf(txid);
+        if (!entry) return [];
+        return [
+            {
+                amount: entry.msat / 1000,
+                block_height: entry.blockheight,
+                num_confirmations: entry.blockheight
+                    ? tip - entry.blockheight + 1
+                    : 0,
+                time_stamp: entry.timestamp,
+                txid,
+                dest_addresses
+            }
+        ];
+    });
 
     // Sort the transactions array by the time_stamp field (descending order)
     transactions.sort((a: any, b: any) => b.time_stamp - a.time_stamp);
 
+    const heights = rows
+        .filter((row) => row[1] !== 'withdrawal' && row[6] > 0)
+        .map((row) => row[6]);
     return {
-        transactions
+        transactions,
+        // fewer events than asked for means these were the last blocks
+        nextCursor:
+            heights.length >= limit
+                ? heights.reduce((a, b) => Math.min(a, b))
+                : undefined
     };
 };
 

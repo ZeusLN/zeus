@@ -15,7 +15,7 @@ jest.mock('./CLNRest', () => ({
     }
 }));
 // AddressUtils is not mocked here: these tests cover the addresses it
-// derives from listtransactions outputs, on the connected node's network
+// derives from the outputs of a transaction, on the connected node's network
 jest.mock('react-native-encrypted-storage', () => ({
     setItem: jest.fn(() => Promise.resolve()),
     getItem: jest.fn(() => Promise.resolve()),
@@ -35,31 +35,25 @@ const TXID = 'ab'.repeat(32);
 // One wallet deposit whose transaction has the P2WPKH, P2WSH and P2TR output
 // scripts from the BIP173 and BIP350 test vectors
 const respond = () =>
-    mockPostRequest.mockImplementation((route: string) => {
+    mockPostRequest.mockImplementation((route: string, body: any) => {
+        if (route === '/v1/sql' && body.query.includes('transactions_outputs'))
+            return Promise.resolve({
+                rows: [
+                    [TXID, '0014751e76e8199196d454941c45d1b3a323f1433bd6'],
+                    [
+                        TXID,
+                        '00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262'
+                    ],
+                    [
+                        TXID,
+                        '512079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
+                    ]
+                ]
+            });
         if (route === '/v1/sql')
             return Promise.resolve({
-                rows: [['wallet', 'deposit', `${TXID}:0`, 21000000, 0, 1, 95]]
-            });
-        if (route === '/v1/listtransactions')
-            return Promise.resolve({
-                transactions: [
-                    {
-                        hash: TXID,
-                        outputs: [
-                            {
-                                scriptPubKey:
-                                    '0014751e76e8199196d454941c45d1b3a323f1433bd6'
-                            },
-                            {
-                                scriptPubKey:
-                                    '00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262'
-                            },
-                            {
-                                scriptPubKey:
-                                    '512079be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798'
-                            }
-                        ]
-                    }
+                rows: [
+                    ['wallet', 'deposit', `${TXID}:0`, 21000000, 0, null, 95, 1]
                 ]
             });
         if (route === '/v1/getinfo')
@@ -160,15 +154,21 @@ describe('CoreLightningRequestHandler splices', () => {
         5000
     ];
 
-    const isSpliceQuery = (body: any) =>
-        body?.query?.includes("tag IN ('channel_open', 'channel_close')");
     const respond = (
         spliceRows: Array<any> | Error,
         listed: Array<any> = [{ hash: SPLICE, outputs: [] }]
     ) =>
         mockPostRequest.mockImplementation((route: string, body: any) => {
             if (route === '/v1/sql') {
-                if (!isSpliceQuery(body)) return Promise.resolve({ rows: [] });
+                if (body.query.includes('transactions_outputs'))
+                    return Promise.resolve({
+                        rows: listed
+                            .filter(({ hash }) => body.query.includes(hash))
+                            .map(({ hash }) => [
+                                hash,
+                                '0014751e76e8199196d454941c45d1b3a323f1433bd6'
+                            ])
+                    });
                 return spliceRows instanceof Error
                     ? Promise.reject(spliceRows)
                     : Promise.resolve({ rows: spliceRows });
@@ -209,16 +209,18 @@ describe('CoreLightningRequestHandler splices', () => {
             ]);
         });
 
-        it('asks the node for its transactions once for both lists', async () => {
-            respond(spliceIn);
+        it('lists a splice-in that left no change', async () => {
+            respond([
+                walletSpend(100_258_000),
+                spendsOldFunding,
+                createsNewFunding(1_100_000_000)
+            ]);
 
-            await getChainTransactions();
+            const { transactions } = await getChainTransactions();
 
-            expect(
-                mockPostRequest.mock.calls.filter(
-                    ([route]: [string]) => route === '/v1/listtransactions'
-                )
-            ).toHaveLength(1);
+            expect(transactions).toEqual([
+                expect.objectContaining({ txid: SPLICE, amount: -100258 })
+            ]);
         });
 
         it('lists a splice-out by what it paid to the wallet', async () => {
@@ -255,25 +257,16 @@ describe('CoreLightningRequestHandler splices', () => {
             expect(transactions).toEqual([]);
         });
 
-        it('lists the rest as before when the splice query fails', async () => {
-            respond(new Error('no such column: txid'));
+        it('looks for no splices on a node that cannot splice', async () => {
+            mockSupportsSplicing.mockReturnValue(false);
+            respond(spliceIn);
 
             const { transactions } = await getChainTransactions();
 
             expect(transactions).toEqual([]);
-        });
-
-        it('asks nothing more of a node that cannot splice', async () => {
-            mockSupportsSplicing.mockReturnValue(false);
-            respond(spliceIn);
-
-            await getChainTransactions();
-
-            expect(
-                mockPostRequest.mock.calls.some(([, body]) =>
-                    isSpliceQuery(body)
-                )
-            ).toBe(false);
+            expect(mockPostRequest.mock.calls[0][1].query).not.toContain(
+                'withdrawal'
+            );
         });
     });
 
@@ -434,5 +427,239 @@ describe('CoreLightningRequestHandler splices', () => {
 
             await expect(getSpliceHistory()).rejects.toThrow();
         });
+    });
+});
+
+describe('CoreLightningRequestHandler.getChainTransactions pages', () => {
+    const { DatabaseSync } = require('node:sqlite');
+    // the longest query the node's sql plugin takes
+    const MAX_QUERY = 10000;
+    const TIP = 200;
+    let db: any;
+
+    const txidOf = (n: number) => n.toString(16).padStart(64, '0');
+    const addEvent = (
+        n: number,
+        account: string,
+        tag: string,
+        sats: number,
+        blockheight: number,
+        timestamp: number
+    ) => {
+        db.prepare(
+            `insert into bkpr_accountevents (account, tag, outpoint,
+            credit_msat, debit_msat, blockheight, timestamp)
+            values (?, ?, ?, ?, 0, ?, ?)`
+        ).run(
+            account,
+            tag,
+            `${txidOf(n)}:0`,
+            sats * 1000,
+            blockheight,
+            timestamp
+        );
+        const hash = Buffer.from(txidOf(n), 'hex');
+        if (db.prepare('select 1 from transactions where hash = ?').get(hash))
+            return;
+        const { lastInsertRowid } = db
+            .prepare('insert into transactions (hash) values (?)')
+            .run(hash);
+        db.prepare(
+            'insert into transactions_outputs (row, arrindex, scriptPubKey) values (?, 0, ?)'
+        ).run(
+            lastInsertRowid,
+            Buffer.from('0014751e76e8199196d454941c45d1b3a323f1433bd6', 'hex')
+        );
+    };
+    const deposit = (n: number, blockheight: number) =>
+        addEvent(n, 'wallet', 'deposit', n, blockheight, blockheight * 600);
+    // as a v25.12 node records it: the payment when it is broadcast, the
+    // change when it confirms
+    const send = (n: number, blockheight: number, broadcastAt: number) => {
+        addEvent(n, 'external', 'deposit', 300, blockheight, broadcastAt);
+        if (blockheight)
+            addEvent(
+                n,
+                'wallet',
+                'deposit',
+                9000,
+                blockheight,
+                blockheight * 600
+            );
+    };
+    const channelOpen = (n: number, blockheight: number) => {
+        const at = blockheight * 600;
+        addEvent(n, 'wallet', 'deposit', 9000, blockheight, at);
+        addEvent(n, 'channel', 'channel_open', 500, blockheight, at + 1);
+    };
+
+    const queries = () =>
+        mockPostRequest.mock.calls
+            .filter(([route]) => route === '/v1/sql')
+            .map(([, body]) => body.query);
+    const amounts = ({ transactions }: any) =>
+        transactions.map((tx: any) => [parseInt(tx.txid, 16), tx.amount]);
+    const allPages = async (params: any) => {
+        const pages: any[] = [];
+        let cursor: number | undefined;
+        do {
+            const page = await getChainTransactions({
+                ...params,
+                ...(cursor !== undefined && { cursor })
+            });
+            pages.push(amounts(page));
+            cursor = page.nextCursor;
+        } while (cursor !== undefined);
+        return pages;
+    };
+
+    beforeEach(() => {
+        db = new DatabaseSync(':memory:');
+        db.exec(
+            `create table bkpr_accountevents (account text, tag text,
+            outpoint text, credit_msat integer, debit_msat integer, txid blob,
+            blockheight integer, timestamp integer);
+            create table transactions (hash blob);
+            create table transactions_outputs (row integer, arrindex integer,
+            scriptPubKey blob)`
+        );
+        mockSupportsSplicing.mockReturnValue(true);
+        mockPostRequest.mockReset();
+        mockPostRequest.mockImplementation(async (route: string, body: any) => {
+            if (route === '/v1/getinfo') return { blockheight: TIP };
+            if (body.query.length > MAX_QUERY)
+                throw new Error('query failed with string or blob too big');
+            return {
+                rows: db
+                    .prepare(body.query)
+                    .all()
+                    .map((row: any) =>
+                        Object.values(row).map((value) =>
+                            value instanceof Uint8Array
+                                ? Buffer.from(value).toString('hex')
+                                : value
+                        )
+                    )
+            };
+        });
+    });
+    afterEach(() => db.close());
+
+    it('lists transactions beyond the first 150 events', async () => {
+        for (let n = 1; n <= 160; n++) deposit(n, n);
+
+        const pages = await allPages({ limit: 50 });
+
+        expect(pages.map((page) => page.length)).toEqual([50, 50, 50, 10]);
+        expect(pages.flat()).toEqual(
+            Array.from({ length: 160 }, (_, i) => [160 - i, 160 - i])
+        );
+    });
+
+    it.each([1, 2, 3, 4, 5, 50])(
+        'lists the same with %i events a page, never half a transaction',
+        async (limit) => {
+            deposit(1, 101);
+            // broadcast before the deposit above was seen
+            send(2, 102, 101 * 600 - 5);
+            channelOpen(3, 103);
+            send(4, 104, 103 * 600 + 5);
+            deposit(5, 104);
+
+            const pages = await allPages({ limit });
+
+            expect(pages.flat().sort()).toEqual([
+                [1, 1],
+                [2, -300],
+                [4, -300],
+                [5, 5]
+            ]);
+        }
+    );
+
+    it('puts an unconfirmed payment on the first page only', async () => {
+        deposit(1, 101);
+        deposit(2, 102);
+        send(3, 0, 102 * 600 + 5);
+
+        const page = await getChainTransactions({ limit: 1 });
+
+        expect(amounts(page)).toEqual([
+            [3, -300],
+            [2, 2]
+        ]);
+        expect(page.transactions[0].num_confirmations).toBe(0);
+        expect(page.transactions[1].num_confirmations).toBe(TIP - 102 + 1);
+        expect(page.nextCursor).toBe(102);
+        expect(
+            amounts(await getChainTransactions({ limit: 1, cursor: 102 }))
+        ).toEqual([[1, 1]]);
+    });
+
+    it('pages through a date range by whole blocks', async () => {
+        deposit(1, 101);
+        // only the payment is in the range, its change is not
+        send(2, 104, 102 * 600);
+        deposit(3, 103);
+        deposit(4, 110);
+
+        const pages = await allPages({
+            limit: 1,
+            creationDateStart: 102 * 600,
+            creationDateEnd: 103 * 600
+        });
+
+        expect(pages.flat()).toEqual([
+            [2, -300],
+            [3, 3]
+        ]);
+    });
+
+    it('lists a block with more transactions than fit in one query', async () => {
+        for (let n = 1; n <= 250; n++) deposit(n, 101);
+
+        const { transactions, nextCursor } = await getChainTransactions({
+            limit: 50
+        });
+
+        expect(transactions).toHaveLength(250);
+        expect(transactions[0].dest_addresses).toHaveLength(1);
+        expect(nextCursor).toBe(101);
+        expect(queries()).toHaveLength(4);
+        expect(await getChainTransactions({ limit: 50, cursor: 101 })).toEqual({
+            transactions: [],
+            nextCursor: undefined
+        });
+    });
+
+    it('takes only whole numbers into the query', async () => {
+        await getChainTransactions({
+            limit: '1; drop table transactions',
+            cursor: 1.5,
+            creationDateStart: -1,
+            creationDateEnd: NaN
+        } as any);
+
+        expect(queries()[0]).toContain('LIMIT 150)');
+        expect(queries()[0]).not.toMatch(/drop|1\.5|-1|NaN/);
+    });
+
+    it('lists nothing for a node without bookkeeper', async () => {
+        mockPostRequest.mockRejectedValue(
+            Object.assign(
+                new Error("Unknown command 'bkpr-listaccountevents'"),
+                { jsonRpcCode: -32601 }
+            )
+        );
+
+        expect(await getChainTransactions()).toEqual({ transactions: [] });
+    });
+
+    it('does not take a failed page for the last one', async () => {
+        mockPostRequest.mockRejectedValue(new Error('Request timed out'));
+
+        await expect(getChainTransactions({ limit: 50 })).rejects.toThrow(
+            'Request timed out'
+        );
     });
 });

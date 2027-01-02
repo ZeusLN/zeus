@@ -227,7 +227,8 @@ export default class CLNRest {
         this.postRequest('/v1/listnodes', { id: data.id }).then((res) => {
             return res;
         });
-    getTransactions = async () => await getChainTransactions();
+    getTransactions = async (params?: any) =>
+        await getChainTransactions(params);
     getChannels = async () => {
         const channels = await this.postRequest('/v1/listpeerchannels');
         return await listPeerChannels(channels);
