@@ -2,7 +2,7 @@ import BigNumber from 'bignumber.js';
 import { observable, computed } from 'mobx';
 
 import BaseModel from './BaseModel';
-import { lnrpc } from '../proto/lightning';
+import { CommitmentType, Initiator } from '../utils/LnrpcEnums';
 import { formatNonZeroScid, formatScid } from '../utils/ScidUtils';
 import type { ReportedSplice } from '../utils/SpliceUtils';
 
@@ -158,14 +158,14 @@ export default class Channel extends BaseModel {
     @computed
     public get getOpenInitiator(): string {
         return typeof this.open_initiator === 'number'
-            ? lnrpc.Initiator[this.open_initiator]
+            ? Initiator[this.open_initiator]
             : this.open_initiator || '';
     }
 
     @computed
     public get getCloseInitiator(): string {
         return typeof this.close_initiator === 'number'
-            ? lnrpc.Initiator[this.close_initiator]
+            ? Initiator[this.close_initiator]
             : this.close_initiator || '';
     }
 
@@ -301,7 +301,7 @@ export default class Channel extends BaseModel {
         return this.commitment_type
             ? Number.isNaN(Number(this.commitment_type))
                 ? this.commitment_type
-                : lnrpc.CommitmentType[Number(this.commitment_type)]
+                : CommitmentType[Number(this.commitment_type)]
             : undefined;
     }
 }

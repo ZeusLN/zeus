@@ -20,7 +20,7 @@ import { themeColor } from '../../../utils/ThemeUtils';
 
 import UTXOsStore from '../../../stores/UTXOsStore';
 
-import { walletrpc } from '../../../proto/lightning';
+import { WalletAddressType } from '../../../utils/LnrpcEnums';
 
 interface ImportingAccountProps {
     exitSetup: any;
@@ -147,9 +147,7 @@ export default class ImportingAccount extends React.Component<
 
                     <KeyValue
                         keyValue={localeString('general.addressType')}
-                        value={
-                            walletrpc.AddressType[address_type] || address_type
-                        }
+                        value={WalletAddressType[address_type] || address_type}
                     />
 
                     <KeyValue

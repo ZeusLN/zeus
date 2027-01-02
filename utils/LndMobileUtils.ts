@@ -31,7 +31,8 @@ import {
     DEFAULT_SPEEDLOADER
 } from '../stores/SettingsStore';
 
-import { lnrpc } from '../proto/lightning';
+import type { lnrpc } from '../proto/lightning';
+import { WalletState } from './LnrpcEnums';
 
 import {
     LndErrorCode,
@@ -860,13 +861,13 @@ async function waitForLndReady({
 
                 const handleAsync = async () => {
                     switch (state.state) {
-                        case lnrpc.WalletState.NON_EXISTING:
+                        case WalletState.NON_EXISTING:
                             log.d('Wallet does not exist - ready for creation');
                             await sleep(STATE_SUBSCRIPTION_SETTLE_MS);
                             settle(() => resolve(true));
                             break;
 
-                        case lnrpc.WalletState.LOCKED:
+                        case WalletState.LOCKED:
                             log.d('Wallet is locked');
                             if (!unlockAttempted && walletPassword) {
                                 unlockAttempted = true;
@@ -876,20 +877,20 @@ async function waitForLndReady({
                             }
                             break;
 
-                        case lnrpc.WalletState.UNLOCKED:
+                        case WalletState.UNLOCKED:
                             log.d(
                                 'Wallet unlocked - waiting for RPC to become active'
                             );
                             reportProgress('waitingForRpc');
                             break;
 
-                        case lnrpc.WalletState.RPC_ACTIVE:
+                        case WalletState.RPC_ACTIVE:
                             log.d('RPC is active');
                             await handleRpcReady('RPC_ACTIVE');
                             settle(() => resolve(true));
                             break;
 
-                        case lnrpc.WalletState.SERVER_ACTIVE:
+                        case WalletState.SERVER_ACTIVE:
                             log.d('Server is active');
                             try {
                                 await handleRpcReady('SERVER_ACTIVE');
