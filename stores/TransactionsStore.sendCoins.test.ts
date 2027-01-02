@@ -1,5 +1,10 @@
 jest.mock('../stores/Stores', () => ({}));
 jest.mock('react-native-blob-util', () => ({ fetch: jest.fn() }));
+jest.mock('../utils/TorUtils', () => ({
+    doTorRequest: jest.fn(),
+    doTorRequestRaw: jest.fn(),
+    RequestMethod: { GET: 'GET', POST: 'POST', DELETE: 'DELETE' }
+}));
 jest.mock('bitcoinjs-lib', () => ({
     Transaction: {
         fromHex: (hex: string) => ({
