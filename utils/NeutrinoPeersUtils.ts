@@ -448,19 +448,52 @@ export async function waitForNeutrinoPeers(
 }
 
 /**
+ * Whether a Neutrino peer list contains a host that ZEUS does not ship,
+ * i.e. one the user added. An empty list is also the user's doing.
+ */
+export function hasUserNeutrinoPeers(
+    peers: string[] | undefined,
+    knownPeers: string[]
+): boolean {
+    if (!peers) return false;
+    if (peers.length === 0) return true;
+    return peers.some((peer) => !knownPeers.includes(peer));
+}
+
+/**
  * Probe curated defaults, then the mainnet secondary lists, then DNS-derived IPs
  * if the curated peers cannot fill the list. Seed IPs only fill the empty slots.
  * Persists latency-tiered peers; keeps existing settings when nothing is under threshold.
  */
 export async function optimizeNeutrinoPeers(
     isTestnet?: boolean,
-    peerTargetCount: number = 3
+    peerTargetCount: number = 3,
+    overwriteUserPeers: boolean = false
 ): Promise<string[]> {
     const testnet = !!isTestnet;
     const defaultPort = bitcoinP2pPort(testnet);
     const curatedDefaults = testnet
         ? DEFAULT_NEUTRINO_PEERS_TESTNET
         : DEFAULT_NEUTRINO_PEERS_MAINNET;
+
+    // The peer lists are shared by every embedded LND wallet. Creating or
+    // restoring a wallet may re-pick among the peers ZEUS ships, but must not
+    // replace peers the user entered for the target network.
+    if (!overwriteUserPeers) {
+        const settings = settingsStore.settings;
+        const storedPeers = testnet
+            ? settings?.neutrinoPeersTestnet
+            : settings?.neutrinoPeersMainnet;
+        const knownPeers = testnet
+            ? DEFAULT_NEUTRINO_PEERS_TESTNET
+            : DEFAULT_NEUTRINO_PEERS_MAINNET.concat(
+                  ...SECONDARY_NEUTRINO_PEERS_MAINNET
+              );
+        if (hasUserNeutrinoPeers(storedPeers, knownPeers)) {
+            log.d('Neutrino optimize: keeping user-selected Neutrino peers');
+            return [];
+        }
+    }
 
     // The latency probes and DNS-over-HTTPS lookups go out over clearnet,
     // which would bypass embedded Tor, so keep the existing peers instead.
