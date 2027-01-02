@@ -17,8 +17,8 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import Button from '../../components/Button';
 import OrderList from '../POS/OrderList';
 import Layout from '../../views/POS/Layout';
-
 import Product, { PricedIn, ProductStatus } from '../../models/Product';
+import Order from '../../models/Order';
 
 import ActivityStore from '../../stores/ActivityStore';
 import FiatStore from '../../stores/FiatStore';
@@ -32,6 +32,7 @@ import { localeString } from '../../utils/LocaleUtils';
 import { placeholderColor, themeColor } from '../../utils/ThemeUtils';
 import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
 import { getFormattedAmount, getAmountFromSats } from '../../utils/AmountUtils';
+import { calculateOrderFiatTotal } from '../../utils/PosUtils';
 
 interface StandalonePosPaneProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -59,7 +60,6 @@ interface StandalonePosPaneState {
     fadeAnimation: any;
     productsList: Array<ProductSectionList>;
     itemQty: number;
-    totalMoneyDisplay: string;
 }
 
 @inject(
@@ -83,8 +83,7 @@ export default class StandalonePosPane extends React.PureComponent<
             search: '',
             fadeAnimation: new Animated.Value(1),
             productsList: [],
-            itemQty: 0,
-            totalMoneyDisplay: '0'
+            itemQty: 0
         };
 
         Animated.loop(
@@ -122,10 +121,26 @@ export default class StandalonePosPane extends React.PureComponent<
                     currentOrder?.line_items.reduce(
                         (n, { quantity }) => n + quantity,
                         0
-                    ) ?? 0,
-                totalMoneyDisplay: currentOrder!.getTotalMoneyDisplay
+                    ) ?? 0
             });
         }
+    };
+
+    getOrderFiatDisplay = (order: Order | undefined): string => {
+        if (!order) return '0';
+        const { FiatStore, SettingsStore } = this.props;
+        const fiatRates = FiatStore?.fiatRates;
+        const currency = SettingsStore?.settings?.fiat;
+        const fiatEntry = fiatRates?.filter(
+            (entry: any) => entry.code === currency
+        )[0];
+        const rate = fiatEntry?.rate ?? 0;
+        const taxPercentage = SettingsStore?.settings?.pos?.taxPercentage;
+        const fiat = calculateOrderFiatTotal(order, rate, taxPercentage);
+        if (fiat === undefined) return localeString('general.notAvailable');
+        return FiatStore?.formatAmountForDisplay
+            ? FiatStore.formatAmountForDisplay(fiat)
+            : fiat;
     };
 
     fetchProducts = async () => {
@@ -241,8 +256,7 @@ export default class StandalonePosPane extends React.PureComponent<
                 order?.line_items.reduce(
                     (n, { quantity }) => n + quantity,
                     0
-                ) ?? 0,
-            totalMoneyDisplay: order.getTotalMoneyDisplay
+                ) ?? 0
         });
     };
 
@@ -517,7 +531,9 @@ export default class StandalonePosPane extends React.PureComponent<
                                                   ? `${itemQty} - `
                                                   : '') +
                                               (fiatEnabled
-                                                  ? this.state.totalMoneyDisplay
+                                                  ? this.getOrderFiatDisplay(
+                                                        currentOrder
+                                                    )
                                                   : ` ${getAmountFromSats(
                                                         currentOrder
                                                             ?.total_money?.sats
@@ -576,8 +592,7 @@ export default class StandalonePosPane extends React.PureComponent<
                                 onPress={() => {
                                     PosStore?.clearCurrentOrder();
                                     this.setState({
-                                        itemQty: 0,
-                                        totalMoneyDisplay: '0'
+                                        itemQty: 0
                                     });
                                 }}
                                 disabled={disableButtons}

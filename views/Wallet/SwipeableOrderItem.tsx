@@ -9,12 +9,16 @@ import Animated, {
 import ReanimatedSwipeable, {
     SwipeableMethods
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import BigNumber from 'bignumber.js';
+import { observer } from 'mobx-react';
 
 import Button from '../../components/Button';
 import OrderItem from './OrderItem';
-import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
+import {
+    calculateOrderFiatTotal,
+    calculatePaidOrderFiatTotal
+} from '../../utils/PosUtils';
 import { themeColor } from '../../utils/ThemeUtils';
+import { localeString } from '../../utils/LocaleUtils';
 
 import Order from '../../models/Order';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -91,16 +95,35 @@ const SwipeableOrderItem = React.forwardRef<
         },
         ref
     ) => {
-        const { getSymbol } = fiatStore!;
         const isPaid = !!item.payment;
+        const currency = fiatStore?.settingsStore?.settings?.fiat;
+        const rate =
+            fiatStore?.fiatRates?.filter(
+                (entry: any) => entry.code === currency
+            )[0]?.rate ?? 0;
+        const taxPercentage =
+            fiatStore?.settingsStore?.settings?.pos?.taxPercentage;
+        const isSquare =
+            fiatStore?.settingsStore?.settings?.pos?.posEnabled ===
+            PosEnabled.Square;
 
-        let tip = '';
-        if (isPaid && item.payment?.orderTip) {
-            const { orderTip, rate } = item.payment;
-            tip = new BigNumber(orderTip)
-                .multipliedBy(rate)
-                .dividedBy(SATS_PER_BTC)
-                .toFixed(2);
+        let money: string;
+        if (isPaid) {
+            const paidFiat = calculatePaidOrderFiatTotal(item);
+            money = paidFiat
+                ? fiatStore?.formatAmountForDisplay(paidFiat) ?? paidFiat
+                : localeString('general.notAvailable');
+        } else {
+            const openFiat = calculateOrderFiatTotal(
+                item,
+                rate,
+                taxPercentage,
+                isSquare
+            );
+            money =
+                openFiat !== undefined
+                    ? fiatStore?.formatAmountForDisplay(openFiat) ?? openFiat
+                    : localeString('general.notAvailable');
         }
 
         const renderRightActions = (
@@ -147,13 +170,7 @@ const SwipeableOrderItem = React.forwardRef<
                 >
                     <OrderItem
                         title={item.getItemsList}
-                        money={
-                            isPaid
-                                ? `${item.getTotalMoneyDisplay} + ${
-                                      getSymbol().symbol
-                                  }${tip}`
-                                : item.getTotalMoneyDisplay
-                        }
+                        money={money}
                         date={item.getDisplayTime}
                     />
                 </TouchableHighlight>
@@ -187,4 +204,4 @@ const styles = StyleSheet.create({
     }
 });
 
-export default SwipeableOrderItem;
+export default observer(SwipeableOrderItem);

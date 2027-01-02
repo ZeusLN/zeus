@@ -8,7 +8,9 @@ import {
     calculateTaxSats,
     calculateTotalSats,
     formatDefaultCustomTipAmount,
-    isPayableSatsAmount
+    isPayableSatsAmount,
+    calculateOrderFiatTotal,
+    calculatePaidOrderFiatTotal
 } from './PosUtils';
 
 jest.mock('./UnitsUtils', () => ({
@@ -471,5 +473,186 @@ describe('calculateFiatAmountsWithoutRate', () => {
             tipFiat: '0.00',
             totalFiat: undefined
         });
+    });
+});
+
+describe('calculateOrderFiatTotal', () => {
+    const satsItem = {
+        name: 'Sticker',
+        quantity: 1,
+        base_price_money: { sats: 1000, amount: 0 }
+    };
+    const fiatItem = {
+        name: 'Coffee',
+        quantity: 1,
+        base_price_money: { sats: 0, amount: 5 }
+    };
+    const mixedOrder: any = {
+        line_items: [satsItem, fiatItem],
+        total_money: { amount: 500, currency: 'USD' },
+        total_tax_money: { amount: 0 }
+    };
+
+    it('returns 6.00 for a mixed order at rate 100000', () => {
+        expect(calculateOrderFiatTotal(mixedOrder, 100000, '0')).toBe('6.00');
+    });
+
+    it('returns undefined for a mixed order without a usable rate', () => {
+        expect(calculateOrderFiatTotal(mixedOrder, 0, '0')).toBeUndefined();
+        expect(calculateOrderFiatTotal(mixedOrder, '', '0')).toBeUndefined();
+    });
+
+    it('includes 10% tax', () => {
+        expect(calculateOrderFiatTotal(mixedOrder, 100000, '10')).toBe('6.60');
+    });
+
+    it('shows an all-fiat order without a rate', () => {
+        const order = { ...mixedOrder, line_items: [fiatItem] };
+        expect(calculateOrderFiatTotal(order, 0, '0')).toBe('5.00');
+    });
+
+    it('includes 10% tax for an all-fiat order without a rate', () => {
+        const order = { ...mixedOrder, line_items: [fiatItem] };
+        expect(calculateOrderFiatTotal(order, 0, '10')).toBe('5.50');
+    });
+
+    it('returns undefined for a sats-only order without a rate', () => {
+        const order = { ...mixedOrder, line_items: [satsItem] };
+        expect(calculateOrderFiatTotal(order, 0, '0')).toBeUndefined();
+    });
+
+    it('shows a sats-only order with a rate', () => {
+        const order = { ...mixedOrder, line_items: [satsItem] };
+        expect(calculateOrderFiatTotal(order, 100000, '0')).toBe('1.00');
+    });
+
+    it('returns 0.00 for an empty order', () => {
+        const order = { ...mixedOrder, line_items: [] };
+        expect(calculateOrderFiatTotal(order, 100000, '0')).toBe('0.00');
+    });
+
+    it('uses the stored total for a Square order', () => {
+        expect(calculateOrderFiatTotal(mixedOrder, 0, '0', true)).toBe('5.00');
+    });
+
+    it('treats a free fiat item as fiat without a rate', () => {
+        const freeItem = {
+            name: 'Free sample',
+            quantity: 1,
+            base_price_money: { sats: 0, amount: 0 }
+        };
+        const order = {
+            ...mixedOrder,
+            line_items: [fiatItem, freeItem]
+        };
+        expect(calculateOrderFiatTotal(order, 0, '0')).toBe('5.00');
+    });
+
+    it('includes tax for a free fiat item without a rate', () => {
+        const freeItem = {
+            name: 'Free sample',
+            quantity: 1,
+            base_price_money: { sats: 0, amount: 0 }
+        };
+        const order = {
+            ...mixedOrder,
+            line_items: [fiatItem, freeItem]
+        };
+        expect(calculateOrderFiatTotal(order, 0, '10')).toBe('5.50');
+    });
+
+    it('multiplies a free fiat item by its quantity without a rate', () => {
+        const freeItem = {
+            name: 'Free sample',
+            quantity: 2,
+            base_price_money: { sats: 0, amount: 0 }
+        };
+        const order = {
+            ...mixedOrder,
+            line_items: [fiatItem, freeItem]
+        };
+        expect(calculateOrderFiatTotal(order, 0, '0')).toBe('5.00');
+    });
+});
+
+describe('calculatePaidOrderFiatTotal', () => {
+    it('uses the recorded payment', () => {
+        expect(
+            calculatePaidOrderFiatTotal({
+                total_money: { amount: 500 },
+                payment: { orderTotal: '6600', rate: '100000.00' }
+            })
+        ).toBe('6.60');
+    });
+
+    it('accepts numeric payment fields', () => {
+        expect(
+            calculatePaidOrderFiatTotal({
+                total_money: { amount: 500 },
+                payment: { orderTotal: 6600, rate: 100000 }
+            })
+        ).toBe('6.60');
+    });
+
+    it('falls back to the stored total for an old record', () => {
+        expect(
+            calculatePaidOrderFiatTotal({ total_money: { amount: 500 } })
+        ).toBe('5.00');
+    });
+
+    it('falls back when the recorded rate is unusable', () => {
+        expect(
+            calculatePaidOrderFiatTotal({
+                total_money: { amount: 500 },
+                payment: { orderTotal: '6600', rate: '0' }
+            })
+        ).toBe('5.00');
+    });
+
+    it('falls back to the stored total for an empty orderTotal', () => {
+        expect(
+            calculatePaidOrderFiatTotal({
+                total_money: { amount: 500 },
+                payment: { orderTotal: '', rate: '100000.00' }
+            })
+        ).toBe('5.00');
+    });
+
+    it('falls back to the stored total for a blank orderTotal', () => {
+        expect(
+            calculatePaidOrderFiatTotal({
+                total_money: { amount: 500 },
+                payment: { orderTotal: '   ', rate: '100000.00' }
+            })
+        ).toBe('5.00');
+    });
+
+    it('returns undefined for a sats-only order without a usable rate', () => {
+        const satsItem = {
+            name: 'Sticker',
+            quantity: 1,
+            base_price_money: { sats: 1000, amount: 0 }
+        };
+        expect(
+            calculatePaidOrderFiatTotal({
+                line_items: [satsItem],
+                total_money: { amount: 0 },
+                payment: { orderTotal: '1000', rate: '0' }
+            })
+        ).toBeUndefined();
+    });
+
+    it('returns undefined for a sats-only order with no payment', () => {
+        const satsItem = {
+            name: 'Sticker',
+            quantity: 1,
+            base_price_money: { sats: 1000, amount: 0 }
+        };
+        expect(
+            calculatePaidOrderFiatTotal({
+                line_items: [satsItem],
+                total_money: { amount: 0 }
+            })
+        ).toBeUndefined();
     });
 });

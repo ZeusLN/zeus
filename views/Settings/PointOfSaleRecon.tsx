@@ -8,7 +8,6 @@ import {
 } from 'react-native';
 import { ButtonGroup } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
-import BigNumber from 'bignumber.js';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import Header from '../../components/Header';
@@ -25,7 +24,7 @@ import PosStore from '../../stores/PosStore';
 import BackendUtils from '../../utils/BackendUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
-import { SATS_PER_BTC } from '../../utils/BitcoinConstants';
+import { calculatePaidOrderFiatTotal } from '../../utils/PosUtils';
 
 import { ReconHeader } from './PointOfSaleReconHeader';
 
@@ -67,18 +66,11 @@ export default class PointOfSaleRecon extends React.PureComponent<
 
     renderItem = (order: any) => {
         const { navigation, FiatStore } = this.props;
-        const { getSymbol } = FiatStore;
         const { item } = order;
-        const isPaid: boolean = item && item.payment;
-
-        let tip = '';
-        if (isPaid) {
-            const { orderTip, rate } = item.payment;
-            tip = new BigNumber(orderTip)
-                .multipliedBy(rate)
-                .dividedBy(SATS_PER_BTC)
-                .toFixed(2);
-        }
+        const paidFiat = calculatePaidOrderFiatTotal(item);
+        const money = paidFiat
+            ? FiatStore?.formatAmountForDisplay(paidFiat) ?? paidFiat
+            : localeString('general.notAvailable');
 
         return (
             <TouchableHighlight
@@ -90,13 +82,7 @@ export default class PointOfSaleRecon extends React.PureComponent<
             >
                 <OrderItem
                     title={item.getItemsList}
-                    money={
-                        isPaid
-                            ? `${item.getTotalMoneyDisplay} + ${
-                                  getSymbol().symbol
-                              }${tip}`
-                            : item.getTotalMoneyDisplay
-                    }
+                    money={money}
                     date={item.getDisplayTime}
                 />
             </TouchableHighlight>
