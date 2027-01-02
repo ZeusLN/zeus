@@ -35,12 +35,15 @@ jest.mock('react-native-qrcode-svg', () => {
 jest.mock('../../assets/images/SVG/Add.svg', () => 'AddIcon');
 jest.mock('../../assets/images/SVG/Arrow_left.svg', () => 'ArrowLeftIcon');
 jest.mock('../../assets/images/SVG/Bitcoin.svg', () => 'BitcoinIcon');
+jest.mock('../../assets/images/SVG/Caret Down.svg', () => 'CaretDownIcon');
 jest.mock('../../assets/images/SVG/Caret Up.svg', () => 'CaretUpIcon');
 jest.mock('../../assets/images/SVG/Channels.svg', () => 'ChannelsIcon');
 jest.mock('../../assets/images/SVG/DeleteKey.svg', () => 'DeleteKeyIcon');
 jest.mock('../../assets/images/SVG/Menu.svg', () => 'MenuIcon');
+jest.mock('../../assets/images/SVG/Receive.svg', () => 'ReceiveIcon');
 jest.mock('../../assets/images/SVG/Scan.svg', () => 'ScanIcon');
 jest.mock('../../assets/images/SVG/Search.svg', () => 'SearchIcon');
+jest.mock('../../assets/images/SVG/Send.svg', () => 'SendIcon');
 jest.mock('../../assets/images/SVG/Temple.svg', () => 'TempleIcon');
 
 import * as React from 'react';
@@ -134,10 +137,31 @@ describe('ThemePreview', () => {
                 .map((row) => row.props.colors)
                 .slice(1);
             expect(rows).toEqual([
-                ['#064490', '#064490'],
-                ['#064490', '#064490']
+                ['#124d96', '#064490'],
+                ['#124d96', '#064490']
             ]);
         });
+
+        it('uses dark card headers with white text on Light theme', async () => {
+            await renderPreview('light', 'balance');
+            const rows = screen
+                .getAllByTestId('linear')
+                .map((row) => row.props.colors)
+                .slice(1);
+            expect(rows).toEqual([
+                ['#141414', '#1D1F23'],
+                ['#141414', '#1D1F23']
+            ]);
+            expect(colorOf('general.lightning')).toBe('#FFFFFF');
+        });
+
+        it.each(['popsicle', 'orange-cream-soda'])(
+            'uses dark card styling for %s instead of the light-theme white surface',
+            async (theme) => {
+                await renderPreview(theme, 'balance');
+                expect(backgrounds()).not.toContain('#FFFFFF');
+            }
+        );
     });
 
     it('draws keypad buttons in the button colors', async () => {
