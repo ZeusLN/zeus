@@ -13,7 +13,8 @@ import Header from '../../components/Header';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import {
     ErrorMessage,
-    SuccessMessage
+    SuccessMessage,
+    WarningMessage
 } from '../../components/SuccessErrorMessage';
 import { Row } from '../../components/layout/Row';
 
@@ -23,6 +24,7 @@ import SettingsStore from '../../stores/SettingsStore';
 import { localeString } from '../../utils/LocaleUtils';
 import { themeColor } from '../../utils/ThemeUtils';
 import ValidationUtils from '../../utils/ValidationUtils';
+import { checkNWCConnectionScope } from '../../utils/NWCScopeUtils';
 
 import ZeusPayIcon from '../../assets/images/SVG/zeus-pay.svg';
 
@@ -40,6 +42,12 @@ interface CreateNWCLightningAddressState {
     nwcConnectionString: string;
     tested: boolean;
     loading: boolean;
+    scopeError: string;
+    // set when the user must confirm before the server test runs
+    scopeWarning: string;
+    // only show LightningAddressStore.error_msg after a server request for
+    // the current connection string
+    showServerError: boolean;
 }
 
 @inject('LightningAddressStore', 'SettingsStore')
@@ -50,11 +58,65 @@ export default class CreateNWCLightningAddress extends React.Component<
 > {
     focusListener: any = null;
     leaveOnFocus = false;
+    private unmounted = false;
+    private submitting = false;
 
     state = {
         nwcConnectionString: '',
         tested: false,
-        loading: false
+        loading: false,
+        scopeError: '',
+        scopeWarning: '',
+        showServerError: false
+    };
+
+    // Checks the connection's own permissions before the string is sent
+    // to the ZEUS Pay server. Returns true when the test may proceed.
+    checkScope = async (nwcConnectionString: string): Promise<boolean> => {
+        // the user already saw the warning and chose to continue
+        if (this.state.scopeWarning) return true;
+
+        this.setState({
+            loading: true,
+            scopeError: '',
+            showServerError: false
+        });
+        const { status, methods } = await checkNWCConnectionScope(
+            nwcConnectionString
+        );
+        // the user left while get_info was pending
+        if (this.unmounted) return false;
+        this.setState({ loading: false });
+
+        if (status === 'receiveOnly') return true;
+        if (status === 'canSpend') {
+            this.setState({
+                scopeError: localeString(
+                    'views.LightningAddress.NWC.scopeCanSpend',
+                    { methods: methods.join(', ') }
+                )
+            });
+        } else if (status === 'missingMakeInvoice') {
+            this.setState({
+                scopeError: localeString(
+                    'views.LightningAddress.NWC.scopeMissingMakeInvoice'
+                )
+            });
+        } else if (status === 'unrecognized') {
+            this.setState({
+                scopeWarning: localeString(
+                    'views.LightningAddress.NWC.scopeUnrecognized',
+                    { methods: methods.join(', ') }
+                )
+            });
+        } else {
+            this.setState({
+                scopeWarning: localeString(
+                    'views.LightningAddress.NWC.scopeUnknown'
+                )
+            });
+        }
+        return false;
     };
 
     componentDidMount() {
@@ -65,6 +127,7 @@ export default class CreateNWCLightningAddress extends React.Component<
     }
 
     componentWillUnmount() {
+        this.unmounted = true;
         if (this.focusListener) {
             this.focusListener();
         }
@@ -95,7 +158,13 @@ export default class CreateNWCLightningAddress extends React.Component<
 
     render() {
         const { navigation, LightningAddressStore, route } = this.props;
-        const { nwcConnectionString, tested } = this.state;
+        const {
+            nwcConnectionString,
+            tested,
+            scopeError,
+            scopeWarning,
+            showServerError
+        } = this.state;
         const { createNWC, testNWCConnectionString, update, error_msg } =
             LightningAddressStore;
         const switchTo = route.params?.switchTo;
@@ -145,8 +214,14 @@ export default class CreateNWCLightningAddress extends React.Component<
                     />
                     <View style={{ flex: 1, margin: 5 }}>
                         {loading && <LoadingIndicator />}
-                        {!loading && !!error_msg && (
+                        {!loading && showServerError && !!error_msg && (
                             <ErrorMessage message={error_msg} dismissable />
+                        )}
+                        {!loading && !!scopeError && (
+                            <ErrorMessage message={scopeError} />
+                        )}
+                        {!loading && !!scopeWarning && !tested && (
+                            <WarningMessage message={scopeWarning} />
                         )}
                         {!loading && tested && (
                             <SuccessMessage
@@ -196,7 +271,12 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                         ) =>
                                                             this.setState({
                                                                 nwcConnectionString:
-                                                                    text.trim()
+                                                                    text.trim(),
+                                                                scopeError: '',
+                                                                scopeWarning:
+                                                                    '',
+                                                                showServerError:
+                                                                    false
                                                             })
                                                         }
                                                         autoCapitalize="none"
@@ -211,7 +291,11 @@ export default class CreateNWCLightningAddress extends React.Component<
                                 <View style={{ bottom: 15, margin: 10 }}>
                                     <Button
                                         title={
-                                            !tested
+                                            !tested && scopeWarning
+                                                ? localeString(
+                                                      'views.LightningAddress.NWC.continueUnchecked'
+                                                  )
+                                                : !tested
                                                 ? localeString(
                                                       'views.Settings.LightningAddress.testConnectionString'
                                                   )
@@ -228,28 +312,59 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                   )
                                         }
                                         onPress={async () => {
+                                            if (this.submitting) return;
+                                            this.submitting = true;
                                             if (!tested) {
-                                                testNWCConnectionString(
-                                                    nwcConnectionString
-                                                )
-                                                    .then((response) => {
-                                                        if (response.success) {
-                                                            this.setState({
-                                                                tested: true
-                                                            });
+                                                try {
+                                                    if (
+                                                        !(await this.checkScope(
+                                                            nwcConnectionString
+                                                        ))
+                                                    ) {
+                                                        return;
+                                                    }
+                                                    try {
+                                                        const response =
+                                                            await testNWCConnectionString(
+                                                                nwcConnectionString
+                                                            );
+                                                        if (!this.unmounted) {
+                                                            if (
+                                                                response.success
+                                                            ) {
+                                                                this.setState({
+                                                                    tested: true,
+                                                                    showServerError:
+                                                                        true
+                                                                });
+                                                            } else {
+                                                                this.setState({
+                                                                    showServerError:
+                                                                        true
+                                                                });
+                                                            }
                                                         }
-                                                    })
-                                                    .catch((e) =>
+                                                    } catch (e) {
                                                         console.log(
                                                             'Error testing NWC connection string',
                                                             e
-                                                        )
-                                                    );
+                                                        );
+                                                        if (!this.unmounted) {
+                                                            this.setState({
+                                                                showServerError:
+                                                                    true
+                                                            });
+                                                        }
+                                                    }
+                                                } finally {
+                                                    this.submitting = false;
+                                                }
                                             } else {
                                                 if (
                                                     switchTo ||
                                                     updateConnection
                                                 ) {
+                                                    let saved = false;
                                                     this.setState({
                                                         loading: true
                                                     });
@@ -262,20 +377,30 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                                 address_type:
                                                                     'nwc'
                                                             });
-                                                        if (
-                                                            response.success &&
-                                                            this.onSaved()
-                                                        ) {
-                                                            return;
+                                                        if (response.success) {
+                                                            saved = true;
+                                                            if (
+                                                                this.onSaved()
+                                                            ) {
+                                                                return;
+                                                            }
                                                         }
                                                         // covered: turn the spinner off below
                                                     } catch (e) {
                                                         console.error(e);
+                                                    } finally {
+                                                        if (!saved) {
+                                                            this.submitting =
+                                                                false;
+                                                        }
                                                     }
-                                                    this.setState({
-                                                        loading: false
-                                                    });
+                                                    if (!this.unmounted) {
+                                                        this.setState({
+                                                            loading: false
+                                                        });
+                                                    }
                                                 } else {
+                                                    let saved = false;
                                                     createNWC(
                                                         nwcConnectionString
                                                     )
@@ -283,6 +408,7 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                             if (
                                                                 response.success
                                                             ) {
+                                                                saved = true;
                                                                 this.onSaved();
                                                             }
                                                         })
@@ -291,7 +417,13 @@ export default class CreateNWCLightningAddress extends React.Component<
                                                                 'Error creating NWC Lightning address',
                                                                 e
                                                             )
-                                                        );
+                                                        )
+                                                        .finally(() => {
+                                                            if (!saved) {
+                                                                this.submitting =
+                                                                    false;
+                                                            }
+                                                        });
                                                 }
                                             }
                                         }}
