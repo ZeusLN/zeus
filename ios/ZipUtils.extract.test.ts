@@ -237,6 +237,148 @@ const buildZip = (entries: Entry[]) => {
             expect(result.output.length).toBe(0);
         });
 
+        it('extracts multiple disjoint entries', () => {
+            const second = Buffer.from('second backup file contents');
+            const zipPath = path.join(dir, `multi-${runs}.zip`);
+            const destDir = path.join(dir, `multi-${runs++}`);
+            fs.writeFileSync(
+                zipPath,
+                buildZip([
+                    sampleEntry({ name: 'channel.db' }),
+                    {
+                        name: 'sphinxreplay.db',
+                        data: zlib.deflateRawSync(second),
+                        crc: crc32(second),
+                        uncompressedSize: second.length
+                    }
+                ])
+            );
+            const report = JSON.parse(
+                execFileSync(binary, [zipPath, destDir], { encoding: 'utf8' })
+            );
+            expect(report.error).toBeNull();
+            expect(
+                fs.readFileSync(path.join(destDir, 'channel.db')).equals(sample)
+            ).toBe(true);
+            expect(
+                fs
+                    .readFileSync(path.join(destDir, 'sphinxreplay.db'))
+                    .equals(second)
+            ).toBe(true);
+        });
+
+        it('rejects overlapping entries below the entry-count cap', () => {
+            // Empty DEFLATE stored blocks: about 1 MB of input, zero output.
+            const data = Buffer.alloc(1000005);
+            const block = Buffer.from([0, 0, 0, 0xff, 0xff]);
+            for (let offset = 0; offset < data.length; offset += block.length) {
+                block.copy(data, offset);
+            }
+            data[data.length - block.length] = 1;
+            expect(zlib.inflateRawSync(data).length).toBe(0);
+
+            const original = buildZip([
+                sampleEntry({ data, crc: 0, uncompressedSize: 0 })
+            ]);
+            const end = Buffer.from(original.subarray(-22));
+            const cdOffset = end.readUInt32LE(16);
+            const central = original.subarray(cdOffset, original.length - 22);
+            // Two central entries pointing to the same local header at 0:
+            // stays well under the 64-entry cap, so compressedTotal must catch it.
+            const count = 2;
+            end.writeUInt16LE(count, 8);
+            end.writeUInt16LE(count, 10);
+            end.writeUInt32LE(count * central.length, 12);
+            const archive = Buffer.concat([
+                original.subarray(0, cdOffset),
+                ...Array.from({ length: count }, () => central),
+                end
+            ]);
+            const zipPath = path.join(dir, `overlap-two-${runs}.zip`);
+            const destDir = path.join(dir, `overlap-two-${runs++}`);
+            fs.writeFileSync(zipPath, archive);
+            const report = JSON.parse(
+                execFileSync(binary, [zipPath, destDir], {
+                    encoding: 'utf8',
+                    timeout: 10000
+                })
+            );
+
+            expect(report.error).toMatch(
+                /compressed data exceeds archive size/
+            );
+            expect(
+                fs.existsSync(destDir) ? fs.readdirSync(destDir) : []
+            ).toEqual([]);
+        });
+
+        it('rejects entries that repeatedly inflate the same compressed range', () => {
+            // 200,001 empty DEFLATE stored blocks: about 1 MB of input,
+            // zero output. Only the last block has BFINAL set.
+            const data = Buffer.alloc(1000005);
+            const block = Buffer.from([0, 0, 0, 0xff, 0xff]);
+            for (let offset = 0; offset < data.length; offset += block.length) {
+                block.copy(data, offset);
+            }
+            data[data.length - block.length] = 1;
+            expect(zlib.inflateRawSync(data).length).toBe(0);
+
+            const original = buildZip([
+                sampleEntry({ data, crc: 0, uncompressedSize: 0 })
+            ]);
+            const end = Buffer.from(original.subarray(-22));
+            const cdOffset = end.readUInt32LE(16);
+            const central = original.subarray(cdOffset, original.length - 22);
+            const count = 65;
+            end.writeUInt16LE(count, 8);
+            end.writeUInt16LE(count, 10);
+            end.writeUInt32LE(count * central.length, 12);
+            const archive = Buffer.concat([
+                original.subarray(0, cdOffset),
+                ...Array.from({ length: count }, () => central),
+                end
+            ]);
+            const zipPath = path.join(dir, `overlap-${runs}.zip`);
+            const destDir = path.join(dir, `overlap-${runs++}`);
+            fs.writeFileSync(zipPath, archive);
+            const report = JSON.parse(
+                execFileSync(binary, [zipPath, destDir], {
+                    encoding: 'utf8',
+                    timeout: 10000
+                })
+            );
+
+            expect(report.error).toEqual(expect.any(String));
+            expect(
+                fs.existsSync(destDir) ? fs.readdirSync(destDir) : []
+            ).toEqual([]);
+        });
+
+        it('rejects archives with more than 64 zero-byte entries', () => {
+            const entries = Array.from({ length: 65 }, (_, i) =>
+                sampleEntry({
+                    name: `empty-${i}.db`,
+                    data: empty,
+                    crc: 0,
+                    uncompressedSize: 0
+                })
+            );
+            const zipPath = path.join(dir, `many-${runs}.zip`);
+            const destDir = path.join(dir, `many-${runs++}`);
+            fs.writeFileSync(zipPath, buildZip(entries));
+            const report = JSON.parse(
+                execFileSync(binary, [zipPath, destDir], {
+                    encoding: 'utf8',
+                    timeout: 10000
+                })
+            );
+
+            expect(report.error).toMatch(/more than 64 entries/);
+            expect(
+                fs.existsSync(destDir) ? fs.readdirSync(destDir) : []
+            ).toEqual([]);
+        });
+
         // The Loupe LUP-31171 fixture's entry: a two-byte empty stream
         // declaring 0xfffffffe bytes
         it('rejects a forged size without allocating it', () => {
@@ -293,3 +435,25 @@ const buildZip = (entries: Entry[]) => {
         });
     }
 );
+
+describe('ZipUtils extractZipAtPath bounds (source scan)', () => {
+    const source = fs.readFileSync(ZIP_UTILS, 'utf8');
+
+    it('caps the entry count at 64 before looping', () => {
+        expect(source).toContain('#define ZIP_MAX_UNZIP_ENTRIES 64');
+        const check = source.indexOf('if (entryCount > ZIP_MAX_UNZIP_ENTRIES)');
+        const loop = source.indexOf('for (uint16_t index = 0;');
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(loop);
+    });
+
+    it('bounds aggregate compressed input to cdOffset before inflating', () => {
+        const check = source.indexOf(
+            'if (compSize > cdOffset - compressedTotal)'
+        );
+        const inflate = source.indexOf('inflateInit2(&stream, -MAX_WBITS)');
+        expect(check).toBeGreaterThan(-1);
+        expect(check).toBeLessThan(inflate);
+        expect(source).toContain('compressedTotal += compSize;');
+    });
+});
