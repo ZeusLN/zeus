@@ -663,7 +663,8 @@ describe('payViaNfcTap', () => {
             expect(cashuStore.sendTokenForRequest).toHaveBeenCalledWith(
                 'https://mint.example.com',
                 21,
-                undefined
+                undefined,
+                21
             );
             expect(tag.writtenText()).toBe(TOKEN);
         });
@@ -924,6 +925,53 @@ describe('payViaNfcTap', () => {
                     })
                 ).resolves.toEqual({ status: 'read', text: NUMO_TAG });
             });
+
+            it('asks for confirmation when offline coin selection overpays, even below the limit', async () => {
+                const tag = fakeType4Tag(NUMO_TAG);
+                cacheNdef(NUMO_TAG);
+                const cashuStore = makeCashuStore({
+                    isOffline: true,
+                    previewSendForRequest: jest.fn(async () => ({
+                        total: 32,
+                        overpay: 11
+                    }))
+                });
+
+                await expect(
+                    pay(cashuStore, undefined, { limit: 10000 })
+                ).resolves.toEqual({
+                    status: 'confirm',
+                    creqParams: expect.objectContaining({
+                        amount: 21,
+                        unit: 'sat'
+                    }),
+                    creqString: 'CREQB1QYQQSE',
+                    invoice: 'LNBC210N1XYZ'
+                });
+                expect(cashuStore.sendTokenForRequest).not.toHaveBeenCalled();
+                expect(tag.nlenAfterWrites).toEqual([]);
+            });
+
+            it('pays an offline tap without confirmation when an exact match exists within the limit', async () => {
+                const tag = fakeType4Tag(NUMO_TAG);
+                cacheNdef(NUMO_TAG);
+                const cashuStore = makeCashuStore({
+                    isOffline: true,
+                    previewSendForRequest: jest.fn(async () => ({
+                        total: 21,
+                        overpay: 0
+                    })),
+                    sendTokenForRequest: jest.fn(async () => ({
+                        token: TOKEN,
+                        decoded: { value: 21 }
+                    }))
+                });
+
+                await expect(
+                    pay(cashuStore, undefined, { limit: 10000 })
+                ).resolves.toEqual({ status: 'paid', amount: 21 });
+                expect(tag.writtenText()).toBe(TOKEN);
+            });
         });
 
         describe('with a confirmed request', () => {
@@ -1056,6 +1104,60 @@ describe('payViaNfcTap', () => {
                     status: 'failed',
                     error: 'utils.NFCUtils.tagNotWritable'
                 });
+            });
+
+            it('refuses a confirmed request when offline overpay exceeds maxAmount', async () => {
+                const tag = fakeType4Tag(NUMO_TAG);
+                cacheNdef(NUMO_TAG);
+                const cashuStore = makeCashuStore({
+                    isOffline: true,
+                    previewSendForRequest: jest.fn(async () => ({
+                        total: 32,
+                        overpay: 11
+                    }))
+                });
+
+                await expect(
+                    pay(cashuStore, undefined, {
+                        expected: confirmed,
+                        maxAmount: 21
+                    })
+                ).resolves.toEqual({
+                    status: 'failed',
+                    error: 'cashu.offlineSend.overpayLimitExceeded'
+                });
+                expect(cashuStore.sendTokenForRequest).not.toHaveBeenCalled();
+                expect(tag.nlenAfterWrites).toEqual([]);
+            });
+
+            it('reports the actual token value when a confirmed offline overpay succeeds', async () => {
+                const tag = fakeType4Tag(NUMO_TAG);
+                cacheNdef(NUMO_TAG);
+                const cashuStore = makeCashuStore({
+                    isOffline: true,
+                    previewSendForRequest: jest.fn(async () => ({
+                        total: 32,
+                        overpay: 11
+                    })),
+                    sendTokenForRequest: jest.fn(async () => ({
+                        token: TOKEN,
+                        decoded: { value: 32 }
+                    }))
+                });
+
+                await expect(
+                    pay(cashuStore, undefined, {
+                        expected: confirmed,
+                        maxAmount: 32
+                    })
+                ).resolves.toEqual({ status: 'paid', amount: 32 });
+                expect(cashuStore.sendTokenForRequest).toHaveBeenCalledWith(
+                    'https://mint.example.com',
+                    21,
+                    undefined,
+                    32
+                );
+                expect(tag.writtenText()).toBe(TOKEN);
             });
         });
 

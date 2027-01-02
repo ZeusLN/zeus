@@ -2295,27 +2295,96 @@ export default class CashuStore {
     };
 
     /**
-     * Select proofs to cover a requested amount using a greedy algorithm.
-     * Sorts proofs by amount descending and accumulates until sum >= amount.
+     * Select proofs to cover a requested amount while minimizing overpay.
+     * Takes the largest proofs that fit within the remaining amount first
+     * (finding an exact match whenever one exists for power-of-2
+     * denominations), covers any non-zero remainder with the smallest unused
+     * proof that covers it, then prunes any proofs made redundant by that cover.
      */
-    private selectProofsForAmount = (
+    public selectProofsForAmount = (
         proofs: CDKProofWithY[],
         amount: number
     ): { selected: CDKProofWithY[]; total: number; overpay: number } => {
+        if (amount <= 0) {
+            return { selected: [], total: 0, overpay: 0 };
+        }
         const sorted = [...proofs].sort((a, b) => b.amount - a.amount);
         const selected: CDKProofWithY[] = [];
+        const unused: CDKProofWithY[] = [];
         let total = 0;
+
         for (const proof of sorted) {
-            if (total >= amount) break;
-            selected.push(proof);
-            total += proof.amount;
+            if (total + proof.amount <= amount) {
+                selected.push(proof);
+                total += proof.amount;
+            } else {
+                unused.push(proof);
+            }
         }
+
+        if (total < amount) {
+            const remaining = amount - total;
+            let smallestCoverIdx = -1;
+            for (let i = unused.length - 1; i >= 0; i--) {
+                if (unused[i].amount >= remaining) {
+                    smallestCoverIdx = i;
+                    break;
+                }
+            }
+            if (smallestCoverIdx !== -1) {
+                const [cover] = unused.splice(smallestCoverIdx, 1);
+                selected.push(cover);
+                total += cover.amount;
+            } else {
+                for (const proof of unused) {
+                    if (total >= amount) break;
+                    selected.push(proof);
+                    total += proof.amount;
+                }
+            }
+        }
+
         if (total < amount) {
             throw new Error(
                 `Insufficient proofs: need ${amount} but only have ${total}`
             );
         }
+
+        if (total > amount) {
+            selected.sort((a, b) => b.amount - a.amount);
+            const pruned: CDKProofWithY[] = [];
+            for (const proof of selected) {
+                if (total - proof.amount >= amount) {
+                    total -= proof.amount;
+                } else {
+                    pruned.push(proof);
+                }
+            }
+            selected.length = 0;
+            selected.push(...pruned);
+        }
+
         return { selected, total, overpay: total - amount };
+    };
+
+    /**
+     * Estimate the actual token value and overpay for a payment request.
+     * Online sends swap at the mint for the exact amount; offline sends must
+     * assemble whole local proofs and can overpay.
+     */
+    public previewSendForRequest = async (
+        mintUrl: string,
+        amount: number
+    ): Promise<{ total: number; overpay: number }> => {
+        if (!this.isOffline) {
+            return { total: amount, overpay: 0 };
+        }
+        const allProofs = await CashuDevKit.getUnspentProofs(mintUrl);
+        const { total, overpay } = this.selectProofsForAmount(
+            allProofs,
+            amount
+        );
+        return { total, overpay };
     };
 
     /**
@@ -2360,7 +2429,8 @@ export default class CashuStore {
         p2pkPubkey?: string,
         locktime?: number,
         sendKind?: CDKSendKind,
-        tolerance?: number
+        tolerance?: number,
+        maxTotal?: number
     ): Promise<CDKToken> => {
         if (!this.cdkInitialized) {
             throw new Error('CDK not initialized');
@@ -2406,6 +2476,11 @@ export default class CashuStore {
                 allProofs,
                 amount
             );
+            if (maxTotal !== undefined && total > maxTotal) {
+                throw new Error(
+                    localeString('cashu.offlineSend.overpayLimitExceeded')
+                );
+            }
             const encoded = this.buildCashuToken(mintUrl, selected, memo);
             await CashuDevKit.removeProofs(selected.map((p) => p.y));
             await this.syncCDKBalances();
@@ -8237,9 +8312,19 @@ export default class CashuStore {
     public sendTokenForRequest = async (
         mintUrl: string,
         amount: number,
-        memo?: string
+        memo?: string,
+        maxTotal?: number
     ): Promise<{ token: string; decoded: CashuToken }> => {
-        const cdkToken = await this.sendTokenCDK(mintUrl, amount, memo);
+        const cdkToken = await this.sendTokenCDK(
+            mintUrl,
+            amount,
+            memo,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            maxTotal
+        );
         const decoded = await this.recordSentToken(mintUrl, cdkToken, memo);
         return { token: cdkToken.encoded, decoded };
     };
@@ -8277,13 +8362,16 @@ export default class CashuStore {
                 return;
             }
 
+            let maxTotal = Number(value);
+
             // When offline, estimate overpay via direct proof selection
             if (this.isOffline) {
                 const allProofs = await CashuDevKit.getUnspentProofs(mintUrl);
-                const { overpay } = this.selectProofsForAmount(
+                const { total, overpay } = this.selectProofsForAmount(
                     allProofs,
                     Number(value)
                 );
+                maxTotal = total;
 
                 if (overpay > 0) {
                     const overpayInfo = `\n\n${localeString(
@@ -8330,7 +8418,10 @@ export default class CashuStore {
                 Number(value),
                 memo,
                 pubkey,
-                lockTime
+                lockTime,
+                undefined,
+                undefined,
+                maxTotal
             );
 
             const token = cdkToken.encoded;

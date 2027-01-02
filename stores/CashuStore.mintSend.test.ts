@@ -45,7 +45,9 @@ jest.mock('../cashu-cdk', () => ({
         addExternalMintQuote: jest.fn(),
         mintExternal: jest.fn(),
         restore: jest.fn(),
-        send: jest.fn()
+        send: jest.fn(),
+        getUnspentProofs: jest.fn(),
+        removeProofs: jest.fn()
     }
 }));
 jest.mock('../storage', () => ({
@@ -1144,5 +1146,118 @@ describe('CashuStore.sendTokenForRequest', () => {
         );
         expect(store.sentTokens).toEqual([]);
         expect(storage.setItem).not.toHaveBeenCalled();
+    });
+});
+
+describe('CashuStore offline proof selection and send bounds', () => {
+    const makeProof = (amount: number, index: number) => ({
+        amount,
+        secret: `secret-${index}`,
+        c: `02${String(index).padStart(64, '0')}`,
+        keyset_id: '00ad268c4d1f5826',
+        y: `03${String(index).padStart(64, '0')}`
+    });
+    const proofsFor = (amounts: number[]) =>
+        amounts.map((amount, index) => makeProof(amount, index + 1));
+
+    afterEach(() => {
+        mockConnectivity.isOffline = false;
+    });
+
+    it('selects an exact coin even when larger coins exist', () => {
+        const store = newStore();
+        const wallet = proofsFor([65536, 32768, 1024, 512, 128, 32]);
+
+        const res = store.selectProofsForAmount(wallet, 32);
+
+        expect(res.selected.map((p) => p.amount)).toEqual([32]);
+        expect(res.total).toBe(32);
+        expect(res.overpay).toBe(0);
+    });
+
+    it('selects the smallest covering coin instead of the largest coin', () => {
+        const store = newStore();
+        const wallet = proofsFor([65536, 32768, 1024, 512, 128, 32]);
+
+        const res = store.selectProofsForAmount(wallet, 21);
+
+        expect(res.selected.map((p) => p.amount)).toEqual([32]);
+        expect(res.total).toBe(32);
+        expect(res.overpay).toBe(11);
+    });
+
+    it('prunes smaller coins made redundant by a covering proof', () => {
+        const store = newStore();
+
+        const res1 = store.selectProofsForAmount(
+            proofsFor([64, 16, 8, 8, 4]),
+            21
+        );
+        expect(res1.selected.map((p) => p.amount)).toEqual([16, 8]);
+        expect(res1.total).toBe(24);
+        expect(res1.overpay).toBe(3);
+
+        const res2 = store.selectProofsForAmount(
+            proofsFor([65536, 32768, 1024, 512, 128, 32]),
+            20000
+        );
+        expect(res2.selected.map((p) => p.amount)).toEqual([32768]);
+        expect(res2.total).toBe(32768);
+        expect(res2.overpay).toBe(12768);
+    });
+
+    it('throws when total proofs cannot cover the requested amount', () => {
+        const store = newStore();
+
+        expect(() =>
+            store.selectProofsForAmount(proofsFor([16, 4]), 21)
+        ).toThrow('Insufficient proofs: need 21 but only have 20');
+    });
+
+    it('previewSendForRequest returns exact total online and real total offline', async () => {
+        const store = newStore();
+        const wallet = proofsFor([65536, 32768, 1024, 512, 128, 32]);
+        cdk.getUnspentProofs.mockResolvedValue(wallet);
+
+        await expect(store.previewSendForRequest(A, 21)).resolves.toEqual({
+            total: 21,
+            overpay: 0
+        });
+        expect(cdk.getUnspentProofs).not.toHaveBeenCalled();
+
+        mockConnectivity.isOffline = true;
+        await expect(store.previewSendForRequest(A, 21)).resolves.toEqual({
+            total: 32,
+            overpay: 11
+        });
+    });
+
+    it('refuses an offline send when selected proofs exceed maxTotal', async () => {
+        const store = newStore();
+        mockConnectivity.isOffline = true;
+        cdk.getUnspentProofs.mockResolvedValue(
+            proofsFor([65536, 32768, 1024, 512, 128, 32])
+        );
+
+        await expect(
+            store.sendTokenForRequest(A, 21, 'coffee', 21)
+        ).rejects.toThrow('cashu.offlineSend.overpayLimitExceeded');
+        expect(cdk.removeProofs).not.toHaveBeenCalled();
+        expect(store.sentTokens).toEqual([]);
+    });
+
+    it('allows an offline send up to maxTotal and records the real value', async () => {
+        const store = newStore();
+        mockConnectivity.isOffline = true;
+        const wallet = proofsFor([65536, 32768, 1024, 512, 128, 32]);
+        cdk.getUnspentProofs.mockResolvedValue(wallet);
+        cdk.removeProofs.mockResolvedValue(undefined);
+        cdk.getBalances.mockResolvedValue({ [A]: 100000 - 32 });
+        cdk.getTotalBalance.mockResolvedValue(100000 - 32);
+
+        const result = await store.sendTokenForRequest(A, 21, 'coffee', 32);
+
+        expect(cdk.removeProofs).toHaveBeenCalledWith([wallet[5].y]);
+        expect(result.decoded.value).toBe(32);
     });
 });
