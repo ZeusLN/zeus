@@ -289,6 +289,7 @@ export default class ChannelsStore {
     // dropped
     private openChannelSeq = 0;
     private channelsFetchSeq = 0;
+    private channelsResetEpoch = 0;
     // opens that have not settled yet: openChannelSync requests, including
     // the lookup after a timeout, and streamed opens until their funding
     // flow ends (opened, failed, or the PSBT handed to the user to sign).
@@ -372,37 +373,66 @@ export default class ChannelsStore {
 
         reaction(
             () => this.channels,
-            async () => {
-                if (this.channels) {
-                    this.enrichedChannels = await this.enrichChannels(
-                        this.channels,
-                        true
+            async (channels) => {
+                if (channels) {
+                    const resetEpoch = this.channelsResetEpoch;
+                    const isCurrent = () =>
+                        resetEpoch === this.channelsResetEpoch &&
+                        this.channels === channels;
+                    const enriched = await this.enrichChannels(
+                        channels,
+                        true,
+                        isCurrent
                     );
-                    this.filterChannels();
+                    if (!isCurrent()) return;
+                    runInAction(() => {
+                        this.enrichedChannels = enriched;
+                        this.filterChannels();
+                    });
                 }
             }
         );
 
         reaction(
             () => this.pendingChannels,
-            async () => {
-                if (this.pendingChannels) {
-                    this.enrichedPendingChannels = await this.enrichChannels(
-                        this.pendingChannels
+            async (pendingChannels) => {
+                if (pendingChannels) {
+                    const resetEpoch = this.channelsResetEpoch;
+                    const isCurrent = () =>
+                        resetEpoch === this.channelsResetEpoch &&
+                        this.pendingChannels === pendingChannels;
+                    const enriched = await this.enrichChannels(
+                        pendingChannels,
+                        false,
+                        isCurrent
                     );
-                    this.filterPendingChannels();
+                    if (!isCurrent()) return;
+                    runInAction(() => {
+                        this.enrichedPendingChannels = enriched;
+                        this.filterPendingChannels();
+                    });
                 }
             }
         );
 
         reaction(
             () => this.closedChannels,
-            async () => {
-                if (this.closedChannels) {
-                    this.enrichedClosedChannels = await this.enrichChannels(
-                        this.closedChannels
+            async (closedChannels) => {
+                if (closedChannels) {
+                    const resetEpoch = this.channelsResetEpoch;
+                    const isCurrent = () =>
+                        resetEpoch === this.channelsResetEpoch &&
+                        this.closedChannels === closedChannels;
+                    const enriched = await this.enrichChannels(
+                        closedChannels,
+                        false,
+                        isCurrent
                     );
-                    this.filterClosedChannels();
+                    if (!isCurrent()) return;
+                    runInAction(() => {
+                        this.enrichedClosedChannels = enriched;
+                        this.filterClosedChannels();
+                    });
                 }
             }
         );
@@ -475,6 +505,7 @@ export default class ChannelsStore {
     @action
     public reset = () => {
         this.channelsFetchSeq++;
+        this.channelsResetEpoch++;
         this.resetOpenChannel();
         this.resetPendingChannels();
         this.hasChannelData = false;
@@ -646,11 +677,19 @@ export default class ChannelsStore {
         this.filteredPeers = this.filter(this.peers, 'peer') as Peer[];
     };
 
-    public getNodeInfo = (pubkey: string) => {
+    public getNodeInfo = (
+        pubkey: string,
+        isCurrent: () => boolean = () => true
+    ) => {
+        const resetEpoch = this.channelsResetEpoch;
+        const active = () =>
+            resetEpoch === this.channelsResetEpoch && isCurrent();
+        if (!active()) return Promise.resolve(undefined);
         this.loading = true;
 
+        let timeoutId: ReturnType<typeof setTimeout> | undefined;
         const timeoutPromise = new Promise((_, reject) => {
-            setTimeout(() => reject(new Error('Timeout')), 10000);
+            timeoutId = setTimeout(() => reject(new Error('Timeout')), 10000);
         });
 
         return Promise.race([
@@ -658,6 +697,8 @@ export default class ChannelsStore {
             BackendUtils.getNodeInfo([pubkey])
         ])
             .then((data: any) => {
+                if (timeoutId) clearTimeout(timeoutId);
+                if (!active()) return undefined;
                 runInAction(() => {
                     this.loading = false;
                     if (data?.node?.alias)
@@ -666,16 +707,21 @@ export default class ChannelsStore {
                 return data.node;
             })
             .catch(() => {
-                this.loading = false;
-                this.aliasMap.set(pubkey, localeString('general.unknown'));
+                if (timeoutId) clearTimeout(timeoutId);
+                if (!active()) return undefined;
+                runInAction(() => {
+                    this.loading = false;
+                    this.aliasMap.set(pubkey, localeString('general.unknown'));
+                });
             });
     };
 
     private enrichChannels = async (
         channels: Array<Channel>,
-        setPendingHtlcs?: boolean
+        setPendingHtlcs?: boolean,
+        isCurrent: () => boolean = () => true
     ): Promise<Channel[]> => {
-        if (channels.length === 0) return [];
+        if (channels.length === 0 || !isCurrent()) return [];
 
         const channelsWithMissingAliases = channels?.filter(
             (c) =>
@@ -697,13 +743,20 @@ export default class ChannelsStore {
             publicKeysOfToBeLoadedNodeInfos.map(
                 async (remotePubKey: string) => {
                     if (this.settingsStore.implementation !== 'cln-rest') {
-                        const nodeInfo = await this.getNodeInfo(remotePubKey);
-                        if (!nodeInfo) return;
-                        this.nodes[remotePubKey] = nodeInfo;
+                        const nodeInfo = await this.getNodeInfo(
+                            remotePubKey,
+                            isCurrent
+                        );
+                        if (!nodeInfo || !isCurrent()) return;
+                        runInAction(() => {
+                            this.nodes[remotePubKey] = nodeInfo;
+                        });
                     }
                 }
             )
         );
+
+        if (!isCurrent()) return [];
 
         runInAction(() => {
             for (const channel of channelsWithMissingAliases) {
@@ -751,6 +804,7 @@ export default class ChannelsStore {
         ) {
             try {
                 const data = await BackendUtils.getPayments();
+                if (!isCurrent()) return [];
                 const pendingPayments = (data?.payments || []).filter(
                     (p: any) => p.status === 'IN_FLIGHT'
                 );
