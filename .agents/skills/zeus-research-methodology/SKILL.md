@@ -94,10 +94,10 @@ discussion → experiment behind a setting (default OFF) → default ON (fresh i
 |---|---|---|
 | 2023-08-07 | `cc735f923` | Introduced as opt-in, default `false` (experiment) |
 | 2023-10-03 | `519dea9ad` | Promoted: default `true` |
-| 2024-09-16 | `88dd94abe` | Demoted for existing users: "switch to apriori pathfinding for now" — MOD_KEY migration `bimodal-bug-9085` flips migrated users to `false` because of upstream bug lnd#9085 (URL in the code comment, `utils/MigrationUtils.ts`) |
-| today | — | Fresh-install default remains `true` (`grep bimodalPathfinding stores/SettingsStore.ts`) while users who ran the migration stay `false` — a **deliberate fresh-vs-migrated divergence**, not a bug |
+| 2024-09-16 | `88dd94abe` | Demoted for existing users: "switch to apriori pathfinding for now" - MOD_KEY migration `bimodal-bug-9085` flips migrated users to `false` because of upstream bug lnd#9085 (URL in the code comment, `utils/MigrationUtils.ts`) |
+| 2026-12-30 | PR #6246 | Fresh-install default flipped back to `false` (`apriori`, `grep bimodalPathfinding stores/SettingsStore.ts`) after repeated payment timeout reports under bimodal's 7-day penalty decay; existing installs are untouched and `Bimodal Pathfinding` remains opt-in under `Advanced > Pathfinding` |
 
-Lessons: upstream bugs demote experiments without deleting them; migrations are the tool for touching existing users (MOD_KEY flags then; since #4477 the `bimodal-bug-9085` flag is only read, as `mod7` in `legacySettingsMigrations`, and new changes use versioned blocks); fresh/migrated divergence is an accepted end state (second known case: `showMillisatoshiAmounts`).
+Lessons: upstream bugs demote experiments without deleting them; migrations are the tool for touching existing users (MOD_KEY flags then; since #4477 the `bimodal-bug-9085` flag is only read, as `mod7` in `legacySettingsMigrations`, and new changes use versioned blocks); fresh/migrated divergence can be an accepted interim or standing state (remaining live case: `showMillisatoshiAmounts`), and defaults can later be re-aligned without forcibly migrating existing users.
 
 ### Worked example B: `lsps1ShowPurchaseButton` (introduce → retire)
 

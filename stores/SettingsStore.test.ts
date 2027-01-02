@@ -223,6 +223,10 @@ describe('SettingsStore DEFAULT_SETTINGS', () => {
         // its key on chain while the channel is open
         expect(DEFAULT_SETTINGS.requestSimpleTaproot).toBe(false);
     });
+
+    it('defaults embedded LND pathfinding to apriori (bimodalPathfinding false)', () => {
+        expect(DEFAULT_SETTINGS.bimodalPathfinding).toBe(false);
+    });
 });
 
 // The native LNC dial retries on its own until it connects and cannot be

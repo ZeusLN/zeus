@@ -42,6 +42,8 @@ import {
     matchesLndErrorCode
 } from './LndMobileErrors';
 
+export { resetMissionControl } from '../lndmobile/index';
+
 export {
     LndErrorCode,
     LND_ERROR_MESSAGES,
@@ -291,30 +293,82 @@ export async function deleteNeutrinoFiles(
     );
 }
 
-export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
+function isMissingFileError(error: unknown): boolean {
+    if (!error || typeof error !== 'object') {
+        return false;
+    }
+    const err = error as {
+        code?: unknown;
+        domain?: unknown;
+        nativeErrorCode?: unknown;
+        message?: unknown;
+    };
+    if (err.code === 'ENOENT' || err.code === 'NSFileNoSuchFileError') {
+        return true;
+    }
+    if (
+        err.domain === 'NSCocoaErrorDomain' &&
+        (err.nativeErrorCode === 4 || err.code === 4 || err.code === '4')
+    ) {
+        return true;
+    }
+    if (typeof err.message === 'string') {
+        return /\b(ENOENT|NSFileNoSuchFileError)\b|no such file|does not exist|doesn['’]t exist/i.test(
+            err.message
+        );
+    }
+    return false;
+}
+
+export async function expressGraphSync(): Promise<{
+    resetFailed: boolean;
+    resetCompleted: boolean;
+}> {
     const lndDir = settingsStore?.lndDir || 'lnd';
     assertValidNodeDir(lndDir);
 
     return await new Promise(async (resolve) => {
         let resetFailed = false;
+        let resetCompleted = false;
+        let cancelled = false;
         syncStore.setExpressGraphSyncStatus(true);
         const start = new Date();
 
         syncStore.waitForExpressGraphSyncEnd().then(() => {
+            cancelled = true;
             // call cancellation to LND here
             console.log('Express graph sync cancelling...');
             cancelGossipSync();
             console.log('Express graph sync cancelled...');
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         });
 
         if (settingsStore?.settings?.resetExpressGraphSyncOnStartup) {
             log.d('Clearing speedloader files');
             try {
                 await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderLastrunFile();
+            } catch (error) {
+                if (!isMissingFileError(error)) {
+                    resetFailed = true;
+                    log.e('Speedloader lastrun deletion failed', [error]);
+                }
+            }
+
+            if (cancelled) {
+                return;
+            }
+
+            try {
                 await NativeModules.LndMobileTools.DEBUG_deleteSpeedloaderDgraphDirectory();
             } catch (error) {
-                log.e('Gossip files deletion failed', [error]);
+                if (!isMissingFileError(error)) {
+                    resetFailed = true;
+                    log.e('Speedloader dgraph deletion failed', [error]);
+                }
+            }
+
+            if (cancelled) {
+                return;
             }
 
             if (settingsStore?.isSqlite) {
@@ -337,7 +391,19 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
                     resetFailed = true;
                     log.e('Graph database reset failed', [error]);
                 }
+
+                if (cancelled) {
+                    return;
+                }
             }
+
+            if (!resetFailed) {
+                resetCompleted = true;
+            }
+        }
+
+        if (cancelled) {
+            return;
         }
 
         try {
@@ -354,11 +420,11 @@ export async function expressGraphSync(): Promise<{ resetFailed: boolean }> {
                 (new Date().getTime() - start.getTime()) / 1000 + 's';
             console.log('gossipStatus', `${gossipStatus} - ${completionTime}`);
             syncStore.setExpressGraphSyncStatus(false);
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         } catch (e) {
             log.e('GossipSync exception!', [e]);
             syncStore.setExpressGraphSyncStatus(false);
-            resolve({ resetFailed });
+            resolve({ resetFailed, resetCompleted });
         }
     });
 }

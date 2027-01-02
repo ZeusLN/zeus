@@ -380,6 +380,7 @@ export default class SendingLightning extends React.Component<
 
     private handleBackPress(): boolean {
         const { TransactionsStore, navigation } = this.props;
+        if (!navigation.isFocused()) return false;
         if (this.offersPendingExit(TransactionsStore)) {
             navigation.popTo('Wallet');
             return true;
@@ -482,6 +483,14 @@ export default class SendingLightning extends React.Component<
 
         const success = this.successfullySent(TransactionsStore);
         const inTransit = this.inTransit(TransactionsStore);
+        const isNoRouteError =
+            payment_error === 'FAILURE_REASON_NO_ROUTE' ||
+            payment_error === localeString('error.failureReasonNoRoute');
+        const isTimeoutError =
+            payment_error === 'FAILURE_REASON_TIMEOUT' ||
+            payment_error === localeString('error.failureReasonTimeout');
+        const isEmbeddedLnd =
+            BackendUtils.isLocalWallet() && BackendUtils.isLNDBased();
         const windowSize = Dimensions.get('window');
 
         const stack = getRouteStack();
@@ -713,11 +722,7 @@ export default class SendingLightning extends React.Component<
                                     !noteKey && { marginTop: 14 }
                                 ]}
                             >
-                                {(payment_error == 'FAILURE_REASON_NO_ROUTE' ||
-                                    payment_error ==
-                                        localeString(
-                                            'error.failureReasonNoRoute'
-                                        )) && (
+                                {isNoRouteError && (
                                     <Text
                                         style={{
                                             textAlign: 'center',
@@ -732,6 +737,26 @@ export default class SendingLightning extends React.Component<
                                         )}
                                     </Text>
                                 )}
+                                {isEmbeddedLnd &&
+                                    (isNoRouteError || isTimeoutError) && (
+                                        <Text
+                                            style={{
+                                                textAlign: 'center',
+                                                color: themeColor('text'),
+                                                fontFamily: 'Roboto-Regular',
+                                                paddingHorizontal: 20,
+                                                paddingTop: isNoRouteError
+                                                    ? 0
+                                                    : 20,
+                                                paddingBottom: 15,
+                                                fontSize: 14
+                                            }}
+                                        >
+                                            {localeString(
+                                                'views.SendingLightning.resetRoutingProfileHint'
+                                            )}
+                                        </Text>
+                                    )}
                                 {paymentOutcomeUnverified && (
                                     <Text
                                         style={{
@@ -747,64 +772,63 @@ export default class SendingLightning extends React.Component<
                                         )}
                                     </Text>
                                 )}
-                                {(!!payment_error || !!error) && (
-                                    <>
-                                        {/* retrying an invoice the recipient
+                                {(!!payment_error || !!error) &&
+                                    !paymentRejectedByRecipient && (
+                                        /* retrying an invoice the recipient
                                             rejected or canceled fails the
                                             same way. The send guard is still
                                             held while the node is checked for
                                             this payment, so a retry would be
-                                            silently ignored */}
-                                        {!paymentRejectedByRecipient && (
-                                            <Button
-                                                title={localeString(
-                                                    paymentInFlight
-                                                        ? 'views.SendingLightning.checkingPayment'
-                                                        : 'views.SendingLightning.tryAgain'
-                                                )}
-                                                icon={{
-                                                    name: 'rotate-ccw',
-                                                    type: 'feather',
-                                                    size: 25
-                                                }}
-                                                disabled={paymentInFlight}
-                                                onPress={() =>
-                                                    navigation.goBack()
-                                                }
-                                                buttonStyle={{
-                                                    backgroundColor: 'white',
-                                                    height: 40
-                                                }}
-                                                containerStyle={{
-                                                    width: '100%',
-                                                    margin: 3
-                                                }}
-                                            />
-                                        )}
-                                        {BackendUtils.isLocalWallet() && (
-                                            <Button
-                                                title={localeString(
-                                                    'views.Settings.EmbeddedNode.Troubleshooting.title'
-                                                )}
-                                                icon={{
-                                                    name: 'life-buoy',
-                                                    type: 'feather',
-                                                    size: 25
-                                                }}
-                                                onPress={() => {
-                                                    navigation.navigate(
-                                                        'EmbeddedNodeTroubleshooting'
-                                                    );
-                                                }}
-                                                containerStyle={{
-                                                    width: '100%',
-                                                    margin: 3
-                                                }}
-                                                secondary
-                                            />
-                                        )}
-                                    </>
-                                )}
+                                            silently ignored */
+                                        <Button
+                                            title={localeString(
+                                                paymentInFlight
+                                                    ? 'views.SendingLightning.checkingPayment'
+                                                    : 'views.SendingLightning.tryAgain'
+                                            )}
+                                            icon={{
+                                                name: 'rotate-ccw',
+                                                type: 'feather',
+                                                size: 25
+                                            }}
+                                            disabled={paymentInFlight}
+                                            onPress={() => navigation.goBack()}
+                                            buttonStyle={{
+                                                backgroundColor: 'white',
+                                                height: 40
+                                            }}
+                                            containerStyle={{
+                                                width: '100%',
+                                                margin: 3
+                                            }}
+                                        />
+                                    )}
+                                {BackendUtils.isLocalWallet() &&
+                                    (!!payment_error ||
+                                        !!error ||
+                                        !!inTransit ||
+                                        paymentOutcomeUnverified) && (
+                                        <Button
+                                            title={localeString(
+                                                'views.Settings.EmbeddedNode.Troubleshooting.title'
+                                            )}
+                                            icon={{
+                                                name: 'life-buoy',
+                                                type: 'feather',
+                                                size: 25
+                                            }}
+                                            onPress={() => {
+                                                navigation.navigate(
+                                                    'EmbeddedNodeTroubleshooting'
+                                                );
+                                            }}
+                                            containerStyle={{
+                                                width: '100%',
+                                                margin: 3
+                                            }}
+                                            secondary
+                                        />
+                                    )}
 
                                 {(!!error ||
                                     !!payment_error ||

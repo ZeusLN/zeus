@@ -4,7 +4,6 @@ import { ListItem } from '@rneui/themed';
 import { inject, observer } from 'mobx-react';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
-import Button from '../../../components/Button';
 import Header from '../../../components/Header';
 import Screen from '../../../components/Screen';
 import Switch from '../../../components/Switch';
@@ -15,7 +14,7 @@ import { localeString } from '../../../utils/LocaleUtils';
 import { restartNeeded } from '../../../utils/RestartUtils';
 import { themeColor } from '../../../utils/ThemeUtils';
 
-import { resetMissionControl } from '../../../lndmobile';
+import ResetMissionControlButton from './ResetMissionControlButton';
 
 interface PathfindingProps {
     navigation: NativeStackNavigationProp<any, any>;
@@ -24,7 +23,6 @@ interface PathfindingProps {
 
 interface PathfindingState {
     bimodalPathfinding: boolean | undefined;
-    resetMissionControlSuccess: boolean | undefined;
 }
 
 @inject('SettingsStore')
@@ -35,13 +33,12 @@ export default class Pathfinding extends React.Component<
 > {
     state = {
         bimodalPathfinding:
-            this.props.SettingsStore.settings.bimodalPathfinding ?? false,
-        resetMissionControlSuccess: false
+            this.props.SettingsStore.settings.bimodalPathfinding ?? false
     };
 
     render() {
         const { navigation, SettingsStore } = this.props;
-        const { bimodalPathfinding, resetMissionControlSuccess } = this.state;
+        const { bimodalPathfinding } = this.state;
         const { updateSettings }: any = SettingsStore;
 
         return (
@@ -117,54 +114,9 @@ export default class Pathfinding extends React.Component<
                                 </Text>
                             </View>
                         </>
-                        <>
-                            <View style={{ margin: 10 }}>
-                                <Button
-                                    title={
-                                        resetMissionControlSuccess
-                                            ? localeString('general.success')
-                                            : localeString(
-                                                  'views.Settings.EmbeddedNode.resetMissionControl'
-                                              )
-                                    }
-                                    onPress={async () => {
-                                        try {
-                                            await resetMissionControl();
-                                            this.setState({
-                                                resetMissionControlSuccess: true
-                                            });
-
-                                            setTimeout(() => {
-                                                this.setState({
-                                                    resetMissionControlSuccess:
-                                                        false
-                                                });
-                                            }, 5000);
-                                        } catch (e) {
-                                            console.log(
-                                                'Error on resetMissionControl:',
-                                                e
-                                            );
-                                        }
-                                    }}
-                                />
-                            </View>
-                            <View
-                                style={{
-                                    margin: 10
-                                }}
-                            >
-                                <Text
-                                    style={{
-                                        color: themeColor('secondaryText')
-                                    }}
-                                >
-                                    {localeString(
-                                        'views.Settings.EmbeddedNode.resetMissionControl.subtitle'
-                                    )}
-                                </Text>
-                            </View>
-                        </>
+                        <ResetMissionControlButton
+                            subtitleContainerStyle={{ margin: 10 }}
+                        />
                     </ScrollView>
                 </View>
             </Screen>

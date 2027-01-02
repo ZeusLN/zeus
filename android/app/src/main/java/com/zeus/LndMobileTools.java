@@ -700,17 +700,39 @@ class LndMobileTools extends ReactContextBaseJavaModule {
 
   @ReactMethod
   public void DEBUG_deleteSpeedloaderLastrunFile(Promise promise) {
-    String filename = getReactApplicationContext().getCacheDir().toString() + "/lastrun";
-    File file = new File(filename);
-    promise.resolve(file.delete());
+    try {
+      File file = new File(getReactApplicationContext().getCacheDir(), "lastrun");
+      if (!file.exists()) {
+        promise.resolve(false);
+        return;
+      }
+      boolean deleted = file.delete();
+      if (!deleted && file.exists()) {
+        promise.reject("error", "Failed to delete speedloader lastrun file");
+        return;
+      }
+      promise.resolve(deleted);
+    } catch (Exception e) {
+      promise.reject("error", e.getMessage());
+    }
   }
 
   @ReactMethod
   public void DEBUG_deleteSpeedloaderDgraphDirectory(Promise promise) {
-    String filename = getReactApplicationContext().getCacheDir().toString() + "/dgraph";
-    File file = new File(filename);
-    deleteRecursive(file);
-    promise.resolve(null);
+    try {
+      File file = new File(getReactApplicationContext().getCacheDir(), "dgraph");
+      if (!file.exists()) {
+        promise.resolve(null);
+        return;
+      }
+      if (!deleteRecursive(file) && file.exists()) {
+        promise.reject("error", "Failed to delete speedloader dgraph directory");
+        return;
+      }
+      promise.resolve(null);
+    } catch (Exception e) {
+      promise.reject("error", e.getMessage());
+    }
   }
 
   @ReactMethod

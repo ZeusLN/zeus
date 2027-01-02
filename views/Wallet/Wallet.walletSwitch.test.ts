@@ -72,7 +72,8 @@ function setup(
         stopLnd: jest.fn(async () => {}),
         initializeLnd: jest.fn(async () => {}),
         startLnd: jest.fn(),
-        waitForRpcReady: jest.fn(async () => {})
+        waitForRpcReady: jest.fn(async () => {}),
+        resetMissionControl: jest.fn(async () => {})
     };
     const Settings = sourceMethods(
         'stores/SettingsStore.ts',
@@ -140,6 +141,10 @@ function setup(
     };
     const isWipePending = jest.fn(async () => false);
     const restartNeeded = jest.fn();
+    const expressGraphSync = jest.fn(async () => ({
+        resetFailed: false,
+        resetCompleted: false
+    }));
     const Wallet = sourceMethods(
         'views/Wallet/Wallet.tsx',
         'Wallet',
@@ -161,7 +166,7 @@ function setup(
             DEFAULT_VSS_SERVER: 'vss',
             localeString: (s: string) => s,
             isBatterySaverEnabled: async () => false,
-            expressGraphSync: async () => ({ resetFailed: false }),
+            expressGraphSync,
             LndErrorCode,
             getErrorMessage,
             isLndError,
@@ -257,7 +262,8 @@ function setup(
         LinkingUtils,
         isWipePending,
         Storage,
-        restartNeeded
+        restartNeeded,
+        expressGraphSync
     };
 }
 
@@ -1895,5 +1901,227 @@ describe('embedded LND connect phase', () => {
 
         expect(phases).toContain('unlocking');
         expect(view.state.embeddedLndPhase).toBeUndefined();
+    });
+});
+
+describe('embedded LND mission control reset after graph reset', () => {
+    const setupEmbedded = ({
+        expressGraphSyncEnabled = true,
+        resetExpressGraphSyncOnStartup = true,
+        resetFailed = false,
+        resetCompleted = resetExpressGraphSyncOnStartup && !resetFailed
+    }: {
+        expressGraphSyncEnabled?: boolean;
+        resetExpressGraphSyncOnStartup?: boolean;
+        resetFailed?: boolean;
+        resetCompleted?: boolean;
+    } = {}) => {
+        const ctx = setup(2);
+        ctx.settings.lndDir = 'c';
+        ctx.settings.embeddedLndNetwork = 'Mainnet';
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            initialLoad: false,
+            expressGraphSync: expressGraphSyncEnabled,
+            resetExpressGraphSyncOnStartup
+        };
+        ctx.settings.updateSettings.mockImplementation(async (patch: any) => {
+            Object.assign(ctx.settings.settings, patch);
+        });
+        ctx.expressGraphSync.mockResolvedValue({
+            resetFailed,
+            resetCompleted
+        });
+        ctx.lnd.startLnd.mockResolvedValue(undefined);
+        ctx.view.props.SyncStore.startSyncing = jest.fn();
+        const { ChannelBackupStore } = ctx.view.props;
+        ChannelBackupStore.recoverStaticChannelBackup = jest.fn(async () => {});
+        ChannelBackupStore.initSubscribeChannelEvents = jest.fn();
+        return ctx;
+    };
+
+    it('resets mission control after startLnd when EGS graph reset succeeds', async () => {
+        const ctx = setupEmbedded();
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.settings.updateSettings).toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.lnd.resetMissionControl).toHaveBeenCalledTimes(1);
+        expect(ctx.lnd.startLnd.mock.invocationCallOrder[0]).toBeLessThan(
+            ctx.lnd.resetMissionControl.mock.invocationCallOrder[0]
+        );
+    });
+
+    it('does not reset mission control on a normal startup without graph reset', async () => {
+        const ctx = setupEmbedded({ resetExpressGraphSyncOnStartup: false });
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('does not reset mission control when the graph reset failed', async () => {
+        const ctx = setupEmbedded({ resetFailed: true });
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.settings.updateSettings).not.toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('does not clear the startup flag or reset mission control when skipped before reset completes', async () => {
+        const ctx = setupEmbedded({
+            resetFailed: false,
+            resetCompleted: false
+        });
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.settings.updateSettings).not.toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('still resets mission control after a transient startLnd retry', async () => {
+        jest.useFakeTimers();
+        try {
+            const ctx = setupEmbedded();
+            ctx.expressGraphSync
+                .mockResolvedValueOnce({
+                    resetFailed: false,
+                    resetCompleted: true
+                })
+                .mockResolvedValue({
+                    resetFailed: false,
+                    resetCompleted: false
+                });
+            ctx.lnd.startLnd
+                .mockRejectedValueOnce(
+                    new Error('RPC server is in the process of starting up')
+                )
+                .mockResolvedValueOnce(undefined);
+
+            const run = ctx.runner.run(ctx.refresh);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(ctx.settings.settings.resetExpressGraphSyncOnStartup).toBe(
+                false
+            );
+            expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+
+            await jest.advanceTimersByTimeAsync(2000);
+            await run;
+
+            expect(ctx.lnd.startLnd).toHaveBeenCalledTimes(2);
+            expect(ctx.lnd.resetMissionControl).toHaveBeenCalledTimes(1);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not leak a pending mission control reset to a different lndDir', async () => {
+        jest.useFakeTimers();
+        try {
+            const ctx = setupEmbedded();
+            ctx.expressGraphSync
+                .mockResolvedValueOnce({
+                    resetFailed: false,
+                    resetCompleted: true
+                })
+                .mockResolvedValue({
+                    resetFailed: false,
+                    resetCompleted: false
+                });
+            ctx.lnd.startLnd
+                .mockRejectedValueOnce(
+                    new Error('RPC server is in the process of starting up')
+                )
+                .mockResolvedValueOnce(undefined);
+
+            const first = ctx.runner.run(ctx.refresh);
+            await jest.advanceTimersByTimeAsync(0);
+            expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+
+            // Switch to a different embedded LND wallet while retry is sleeping
+            ctx.settings.lndDir = 'other-wallet';
+            ctx.settings.connectionSeq++;
+            ctx.settings.setConnectingStatus(true);
+            await ctx.runner.run(ctx.refresh);
+            await jest.advanceTimersByTimeAsync(2000);
+            await first;
+
+            expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    it('does not clear a newer reset flag or schedule mission control reset if superseded during expressGraphSync', async () => {
+        const ctx = setupEmbedded();
+        const egs = deferred<{
+            resetFailed: boolean;
+            resetCompleted: boolean;
+        }>();
+        ctx.expressGraphSync.mockReturnValueOnce(egs.promise);
+
+        const initial = ctx.runner.run(ctx.refresh);
+        await flush();
+        expect(ctx.expressGraphSync).toHaveBeenCalledTimes(1);
+
+        // Switch away while expressGraphSync() is pending and arm a new reset request
+        select(ctx.settings, 1);
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            resetExpressGraphSyncOnStartup: true
+        };
+
+        egs.resolve({ resetFailed: false, resetCompleted: true });
+        await initial;
+        await flush();
+
+        expect(ctx.settings.updateSettings).not.toHaveBeenCalledWith({
+            resetExpressGraphSyncOnStartup: false
+        });
+        expect(ctx.settings.settings.resetExpressGraphSyncOnStartup).toBe(true);
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+
+        // Switching back to the original embedded LND wallet without a startup reset
+        // must not inherit a stale pending mission control reset
+        select(ctx.settings, 2);
+        ctx.settings.settings = {
+            ...ctx.settings.settings,
+            resetExpressGraphSyncOnStartup: false
+        };
+        ctx.expressGraphSync.mockResolvedValueOnce({
+            resetFailed: false,
+            resetCompleted: false
+        });
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).not.toHaveBeenCalled();
+    });
+
+    it('still finishes connecting if resetMissionControl rejects', async () => {
+        const ctx = setupEmbedded();
+        ctx.lnd.resetMissionControl.mockRejectedValueOnce(
+            new Error('router not ready')
+        );
+
+        await ctx.runner.run(ctx.refresh);
+        await flush();
+
+        expect(ctx.lnd.resetMissionControl).toHaveBeenCalledTimes(1);
+        expect(ctx.view.props.NodeInfoStore.getNodeInfo).toHaveBeenCalledTimes(
+            1
+        );
     });
 });

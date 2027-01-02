@@ -1753,7 +1753,7 @@ export const DEFAULT_SETTINGS: Settings = {
     automaticDisasterRecoveryBackup: true,
     expressGraphSync: false,
     resetExpressGraphSyncOnStartup: false,
-    bimodalPathfinding: true,
+    bimodalPathfinding: false,
     graphSyncPromptNeverAsk: false,
     graphSyncPromptIgnoreOnce: false,
     dontAllowOtherPeers: false,
