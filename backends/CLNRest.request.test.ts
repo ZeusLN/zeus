@@ -1342,6 +1342,7 @@ describe('CLNRest capability flags', () => {
         supportsSpliceFeeRate: false,
         supportsOnchainSendMax: true,
         supportsOnchainBatching: false,
+        supportsOnchainFeeEstimation: false,
         supportsChannelBatching: false,
         supportsChannelFundMax: true,
         supportsLSPScustomMessage: false,

@@ -33,6 +33,7 @@ jest.mock('../utils/handleAnything', () => ({
     isClipboardValue: jest.fn()
 }));
 jest.mock('../utils/BackendUtils', () => ({
+    isLNDBased: jest.fn(() => false),
     supportsOnchainSends: jest.fn(() => true),
     supportsOnchainSendMax: () => true,
     supportsOnchainSendFeeRate: jest.fn(() => false),
@@ -292,6 +293,48 @@ describe('Send on-chain fractional sats', () => {
         expect(isProceedDisabled()).toBe(true);
 
         await fireEvent(hosts('AmountInput')[1], 'amountChange', '1000', 1000);
+        expect(isProceedDisabled()).toBe(false);
+    });
+});
+
+describe('Send on-chain fee rate validation', () => {
+    const supportsOnchainSendFeeRate =
+        BackendUtils.supportsOnchainSendFeeRate as jest.Mock;
+    const isLNDBased = BackendUtils.isLNDBased as jest.Mock;
+
+    beforeEach(() => {
+        supportsOnchainSendFeeRate.mockReturnValue(true);
+    });
+
+    afterEach(() => {
+        supportsOnchainSendFeeRate.mockReturnValue(false);
+        isLNDBased.mockReturnValue(false);
+    });
+
+    it('disables Proceed for fractional and sub-1 rates on LND-based backends', async () => {
+        isLNDBased.mockReturnValue(true);
+        await renderView();
+        await enterAmount('50000', 50000);
+
+        const feeInput = hosts('OnchainFeePicker')[0];
+        expect(feeInput.props.requireWholeRate).toBe(true);
+        for (const invalidRate of ['1.5', '2.0', '0.5', '1,5', '0', '']) {
+            await fireEvent(feeInput, 'changeFee', invalidRate);
+            expect(isProceedDisabled()).toBe(true);
+        }
+
+        await fireEvent(feeInput, 'changeFee', '2');
+        expect(isProceedDisabled()).toBe(false);
+    });
+
+    it('still allows fractional fee rates on non-LND backends', async () => {
+        isLNDBased.mockReturnValue(false);
+        await renderView();
+        await enterAmount('50000', 50000);
+
+        const feeInput = hosts('OnchainFeePicker')[0];
+        expect(feeInput.props.requireWholeRate).toBe(false);
+        await fireEvent(feeInput, 'changeFee', '1.5');
         expect(isProceedDisabled()).toBe(false);
     });
 });

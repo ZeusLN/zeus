@@ -13,6 +13,8 @@ import {
     FEE_PRESET_KEYS,
     FeePreset,
     isPlausibleSatPerVbyte,
+    isValidOnchainFeeRate,
+    isWholeSatPerVbyte,
     MAX_SAT_PER_VBYTE,
     MIN_SAT_PER_VBYTE,
     presetForFee
@@ -24,13 +26,19 @@ interface OnchainFeePickerProps {
     fee?: string;
     onChangeFee: (fee: string) => void;
     title?: string;
+    requireWholeRate?: boolean;
 }
 
 // The same labels EditFee and the preferred rate setting use
 const presetLabel = (preset: FeePreset) =>
     localeString(`views.EditFee.${preset}`);
 
-function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
+function OnchainFeePicker({
+    fee,
+    onChangeFee,
+    title,
+    requireWholeRate = false
+}: OnchainFeePickerProps) {
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferred = settings?.payments?.preferredMempoolRate || 'fastestFee';
@@ -152,33 +160,50 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             ]
         });
 
-    const rateInput = (value: string, onChange: (text: string) => void) => (
-        <>
-            <TextInput
-                ref={rateInputRef}
-                keyboardType="numeric"
-                placeholder={localeString(
-                    'components.OnchainFeeInput.placeholder'
+    const feeValidationMessage = (value: string) => {
+        if (
+            requireWholeRate &&
+            isPlausibleSatPerVbyte(value) &&
+            !isWholeSatPerVbyte(value)
+        ) {
+            return localeString(
+                'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+            );
+        }
+        return localeString('views.EditFee.customFeeOutOfRange')
+            .replace('{min}', String(MIN_SAT_PER_VBYTE))
+            .replace('{max}', String(MAX_SAT_PER_VBYTE));
+    };
+
+    const rateInput = (value: string, onChange: (text: string) => void) => {
+        const isInvalid =
+            !value || !isValidOnchainFeeRate(value, requireWholeRate);
+        return (
+            <>
+                <TextInput
+                    ref={rateInputRef}
+                    keyboardType="numeric"
+                    placeholder={localeString(
+                        'components.OnchainFeeInput.placeholder'
+                    )}
+                    value={value}
+                    onChangeText={onChange}
+                    error={isInvalid}
+                    style={{ backgroundColor: themeColor('background') }}
+                />
+                {!!value && !isValidOnchainFeeRate(value, requireWholeRate) && (
+                    <Text
+                        style={{
+                            ...styles.text,
+                            color: themeColor('warning')
+                        }}
+                    >
+                        {feeValidationMessage(value)}
+                    </Text>
                 )}
-                value={value}
-                onChangeText={onChange}
-                error={!value || !isPlausibleSatPerVbyte(value)}
-                style={{ backgroundColor: themeColor('background') }}
-            />
-            {!!value && !isPlausibleSatPerVbyte(value) && (
-                <Text
-                    style={{
-                        ...styles.text,
-                        color: themeColor('warning')
-                    }}
-                >
-                    {localeString('views.EditFee.customFeeOutOfRange')
-                        .replace('{min}', String(MIN_SAT_PER_VBYTE))
-                        .replace('{max}', String(MAX_SAT_PER_VBYTE))}
-                </Text>
-            )}
-        </>
-    );
+            </>
+        );
+    };
 
     const summary = () => {
         if (loading) {
@@ -188,14 +213,20 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 <LoadingIndicator size={30} />
             );
         }
-        if (!fee || !isPlausibleSatPerVbyte(fee)) {
+        if (!fee || !isValidOnchainFeeRate(fee, requireWholeRate)) {
+            const summaryMessage = error
+                ? localeString('views.EditFee.error')
+                : !!fee &&
+                  requireWholeRate &&
+                  isPlausibleSatPerVbyte(fee) &&
+                  !isWholeSatPerVbyte(fee)
+                ? localeString(
+                      'components.OnchainFeePicker.wholeSatPerVbyteRequired'
+                  )
+                : localeString('components.OnchainFeeInput.placeholder');
             return (
                 <Text style={{ ...styles.text, color: themeColor('warning') }}>
-                    {localeString(
-                        error
-                            ? 'views.EditFee.error'
-                            : 'components.OnchainFeeInput.placeholder'
-                    )}
+                    {summaryMessage}
                 </Text>
             );
         }

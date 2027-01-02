@@ -97,6 +97,27 @@ export const bumpForceCloseFee = async ({
 /**
  * @throws
  */
+export const estimateFeeRate = async (
+    conf_target: number
+): Promise<walletrpc.EstimateFeeResponse> => {
+    const response = await sendCommand<
+        walletrpc.IEstimateFeeRequest,
+        walletrpc.EstimateFeeRequest,
+        walletrpc.EstimateFeeResponse
+    >({
+        request: walletrpc.EstimateFeeRequest,
+        response: walletrpc.EstimateFeeResponse,
+        method: 'WalletKitEstimateFee',
+        options: {
+            conf_target
+        }
+    });
+    return response;
+};
+
+/**
+ * @throws
+ */
 export const fundPsbt = async ({
     account,
     psbt,

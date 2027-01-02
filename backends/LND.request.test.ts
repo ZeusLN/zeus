@@ -805,6 +805,7 @@ describe('LND capability flags', () => {
         ['supportsDescriptionHashOnlyInvoices', true],
         ['supportsSweep', true],
         ['supportsOnchainBatching', true],
+        ['supportsOnchainFeeEstimation', true],
         ['supportsChannelBatching', true],
         ['supportsChannelFundMax', true],
         ['supportsLSPScustomMessage', true],
@@ -869,5 +870,64 @@ describe('LND capability flags', () => {
         for (const [flag] of gatedFlags) {
             expect((lnd[flag] as () => boolean)()).toBe(true);
         }
+    });
+});
+
+describe('LND.estimateOnchainFee', () => {
+    it('attaches sat_per_kw from /v2/wallet/estimatefee/{conf_target}', async () => {
+        const lnd = new LND();
+        const getRequest = jest
+            .spyOn(lnd, 'getRequest')
+            .mockImplementation((route: string) => {
+                if (route === '/v1/transactions/fee') {
+                    return Promise.resolve({
+                        fee_sat: '267',
+                        sat_per_vbyte: '1'
+                    });
+                }
+                if (route === '/v2/wallet/estimatefee/6') {
+                    return Promise.resolve({
+                        sat_per_kw: '475',
+                        min_relay_fee_sat_per_kw: '253'
+                    });
+                }
+                return Promise.reject(new Error(`unexpected route: ${route}`));
+            });
+
+        const result = await lnd.estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(getRequest).toHaveBeenCalledWith('/v1/transactions/fee', {
+            'AddrToAmount[bc1qtest]': '5000',
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+        expect(getRequest).toHaveBeenCalledWith('/v2/wallet/estimatefee/6');
+        expect(result).toEqual({
+            fee_sat: '267',
+            sat_per_vbyte: '1',
+            sat_per_kw: '475'
+        });
+    });
+
+    it('falls back to /v1/transactions/fee when /v2/wallet/estimatefee fails', async () => {
+        const lnd = new LND();
+        jest.spyOn(lnd, 'getRequest').mockImplementation((route: string) => {
+            if (route === '/v1/transactions/fee') {
+                return Promise.resolve({ fee_sat: '280', sat_per_vbyte: '2' });
+            }
+            return Promise.reject(new Error('permission denied'));
+        });
+
+        const result = await lnd.estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(result).toEqual({ fee_sat: '280', sat_per_vbyte: '2' });
     });
 });

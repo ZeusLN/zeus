@@ -56,7 +56,7 @@ import UTXOPicker from '../components/UTXOPicker';
 import AddressUtils from '../utils/AddressUtils';
 import BackendUtils from '../utils/BackendUtils';
 import { errorToUserFriendly } from '../utils/ErrorUtils';
-import FeeUtils, { isPlausibleSatPerVbyte } from '../utils/FeeUtils';
+import FeeUtils, { isValidOnchainFeeRate } from '../utils/FeeUtils';
 import { scanNfcTag, payViaNfcTap } from '../utils/NFCUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -899,8 +899,13 @@ export default class Send extends React.Component<SendProps, SendState> {
 
         const supportsOnchainSendFeeRate =
             BackendUtils.supportsOnchainSendFeeRate();
+        const requireWholeFeeRate = BackendUtils.isLNDBased();
+        // LND's uint64 sat_per_vbyte only accepts whole sat/vB >= 1 (REST/LNC
+        // reject decimals and Embedded LND truncates them), so stop here
+        // before confirmation rather than showing a mismatched rate/estimate
         const isInvalidFee =
-            supportsOnchainSendFeeRate && !isPlausibleSatPerVbyte(fee);
+            supportsOnchainSendFeeRate &&
+            !isValidOnchainFeeRate(fee, requireWholeFeeRate);
         // on-chain outputs cannot carry millisats, and VerifyOnChain shows the
         // amount rounded, so stop here rather than fail after the slide
         const isFractionalOnchainAmount =
@@ -1423,6 +1428,7 @@ export default class Send extends React.Component<SendProps, SendState> {
                                         onChangeFee={(text: string) =>
                                             this.setState({ fee: text })
                                         }
+                                        requireWholeRate={requireWholeFeeRate}
                                     />
                                 ) : (
                                     <SectionCard

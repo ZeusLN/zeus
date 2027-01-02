@@ -11,6 +11,7 @@ import { walletrpc } from '../proto/lightning';
 import {
     bumpFee,
     bumpForceCloseFee,
+    estimateFeeRate,
     fundPsbt,
     publishTransaction,
     releaseOutput
@@ -100,6 +101,18 @@ describe('wallet', () => {
         await bumpForceCloseFee({ chan_point: {} as any, immediate: true });
         expect(sentOptions().starting_feerate).toBeUndefined();
         expect(sentOptions().budget).toBeUndefined();
+    });
+
+    it('queries WalletKitEstimateFee with the confirmation target', async () => {
+        await estimateFeeRate(6);
+
+        const { method, request, response, options } = (
+            sendCommand as jest.Mock
+        ).mock.lastCall[0];
+        expect(method).toBe('WalletKitEstimateFee');
+        expect(request).toBe(walletrpc.EstimateFeeRequest);
+        expect(response).toBe(walletrpc.EstimateFeeResponse);
+        expect(options).toEqual({ conf_target: 6 });
     });
 
     it('releases a leased output with WalletKitReleaseOutput', async () => {

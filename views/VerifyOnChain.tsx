@@ -10,17 +10,19 @@ import Screen from '../components/Screen';
 import Header from '../components/Header';
 import KeyValue from '../components/KeyValue';
 import Amount from '../components/Amount';
+import LoadingIndicator from '../components/LoadingIndicator';
 import SwipeButton from '../components/SwipeButton';
 import Button from '../components/Button';
 import OnchainSendInFlightNotice from '../components/OnchainSendInFlightNotice';
 import Text from '../components/Text';
 
+import BackendUtils from '../utils/BackendUtils';
+import { isWholeSatPerVbyte } from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
 
 import TransactionsStore from '../stores/TransactionsStore';
 import SettingsStore from '../stores/SettingsStore';
-import UnitsStore from '../stores/UnitsStore';
 
 import QR from '../assets/images/SVG/QR.svg';
 
@@ -40,20 +42,23 @@ interface VerifyOnChainProps {
     route: Route<'VerifyOnChain', VerifyOnChainParams>;
     TransactionsStore: TransactionsStore;
     SettingsStore: SettingsStore;
-    UnitsStore: UnitsStore;
 }
 
 interface VerifyOnChainState {
     bitcoinUnits: 'sats' | 'BTC';
     slideToPayThreshold: number;
+    estimatedFee: number | null;
+    loadingFeeEstimate: boolean;
 }
 
-@inject('TransactionsStore', 'SettingsStore', 'UnitsStore')
+@inject('TransactionsStore', 'SettingsStore')
 @observer
 export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
     state: VerifyOnChainState = {
         bitcoinUnits: 'sats',
-        slideToPayThreshold: 10000
+        slideToPayThreshold: 10000,
+        estimatedFee: null,
+        loadingFeeEstimate: false
     };
 
     // set by the first confirmation on each visit to this screen. The
@@ -73,6 +78,7 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         this.setState({
             slideToPayThreshold: settings?.payments?.slideToPayThreshold
         });
+        this.fetchFeeEstimate();
     }
 
     componentWillUnmount() {
@@ -81,12 +87,102 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         }
     }
 
-    toggleBitcoinUnits = () => {
-        const { UnitsStore } = this.props;
-        if (UnitsStore.units === 'fiat') {
-            UnitsStore.changeUnits();
-            return;
+    fetchFeeEstimate = async () => {
+        const { route } = this.props;
+        const {
+            destination,
+            fee,
+            satAmount,
+            amount,
+            utxos,
+            account,
+            additionalOutputs,
+            fundMax
+        } = route?.params || {};
+
+        if (!BackendUtils.supportsOnchainFeeEstimation()) return;
+        // the dry-run coin selection behind the estimate can't be
+        // constrained to manually selected UTXOs, a non-default account,
+        // or a send-max spend, so an estimate would mislead there
+        if (fundMax) return;
+        if (Array.isArray(utxos) && utxos.length > 0) return;
+        if (account && account !== 'default') return;
+
+        // LND backends only accept whole sat/vB >= 1; skip estimation if a
+        // fractional or sub-1 rate reaches this screen so it never diverges
+        // from what the wallet would submit
+        if (!isWholeSatPerVbyte(fee)) return;
+        const userRate = Number(fee);
+        const primaryAmount = Number(satAmount || amount || 0);
+        if (!destination || !(primaryAmount > 0)) return;
+
+        const addr_to_amount: { [address: string]: string } = {
+            [destination]: primaryAmount.toString()
+        };
+        if (Array.isArray(additionalOutputs)) {
+            for (const output of additionalOutputs) {
+                const outputAmount = Number(
+                    output?.satAmount || output?.amount || 0
+                );
+                if (!output?.address || !(outputAmount > 0)) return;
+                addr_to_amount[output.address] = (
+                    Number(addr_to_amount[output.address] || 0) + outputAmount
+                ).toString();
+            }
         }
+
+        this.setState({ loadingFeeEstimate: true });
+        try {
+            const result = await BackendUtils.estimateOnchainFee({
+                addr_to_amount,
+                target_conf: 6,
+                spend_unconfirmed: true
+            });
+            const feeSat = Number(String(result?.fee_sat ?? ''));
+            const hasNodeRate =
+                result?.sat_per_vbyte != null &&
+                String(result.sat_per_vbyte) !== '';
+            const nodeRate = Number(String(result?.sat_per_vbyte ?? ''));
+            const satPerKw = Number(String(result?.sat_per_kw ?? ''));
+            const useSatPerKw =
+                Number.isFinite(satPerKw) &&
+                satPerKw > 0 &&
+                (!hasNodeRate ||
+                    (Number.isFinite(nodeRate) &&
+                        Math.floor((satPerKw * 4) / 1000) === nodeRate));
+
+            if (Number.isFinite(feeSat) && feeSat > 0 && useSatPerKw) {
+                // WalletKit.EstimateFee provides the exact sat/kw rate LND
+                // used for fee_sat (Lightning.EstimateFee truncates
+                // sat_per_vbyte to a whole number); multiply before dividing
+                // to avoid floating-point overshoot on exact multiples
+                this.setState({
+                    estimatedFee: Math.ceil(
+                        (feeSat * userRate * 1000) / (satPerKw * 4)
+                    ),
+                    loadingFeeEstimate: false
+                });
+            } else if (
+                Number.isFinite(feeSat) &&
+                feeSat > 0 &&
+                Number.isFinite(nodeRate) &&
+                nodeRate > 0
+            ) {
+                // Fallback when sat_per_kw is unavailable or changed between
+                // calls; multiply before dividing to avoid floating-point drift
+                this.setState({
+                    estimatedFee: Math.ceil((feeSat * userRate) / nodeRate),
+                    loadingFeeEstimate: false
+                });
+            } else {
+                this.setState({ loadingFeeEstimate: false });
+            }
+        } catch (e) {
+            this.setState({ loadingFeeEstimate: false });
+        }
+    };
+
+    toggleBitcoinUnits = () => {
         this.setState((prevState: VerifyOnChainState) => ({
             bitcoinUnits: prevState.bitcoinUnits === 'sats' ? 'BTC' : 'sats'
         }));
@@ -362,7 +458,12 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
         const { navigation, route, TransactionsStore } = this.props;
         const { destination, fee, satAmount, amount, account, fundMax } =
             route?.params;
-        const { slideToPayThreshold } = this.state;
+        const {
+            bitcoinUnits,
+            slideToPayThreshold,
+            estimatedFee,
+            loadingFeeEstimate
+        } = this.state;
 
         const totalAmount = this.getTotalAmount();
         const shouldUseSwipeButton = totalAmount >= slideToPayThreshold;
@@ -396,6 +497,50 @@ export default class VerifyOnChain extends React.Component<VerifyOnChainProps> {
                             keyValue={localeString('views.Send.feeSatsVbyte')}
                             value={fee}
                         />
+                    )}
+
+                    {loadingFeeEstimate && (
+                        <View style={{ marginTop: 10 }}>
+                            <LoadingIndicator size={30} />
+                        </View>
+                    )}
+
+                    {estimatedFee !== null && (
+                        <>
+                            <TouchableOpacity onPress={this.toggleBitcoinUnits}>
+                                <KeyValue
+                                    keyValue={localeString(
+                                        'views.PaymentRequest.feeEstimate'
+                                    )}
+                                    value={
+                                        <Amount
+                                            fixedUnits={bitcoinUnits}
+                                            sats={estimatedFee}
+                                            sensitive
+                                        />
+                                    }
+                                    infoModalText={localeString(
+                                        'views.VerifyOnChain.feeEstimateInfo'
+                                    )}
+                                    disableCopy
+                                />
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={this.toggleBitcoinUnits}>
+                                <KeyValue
+                                    keyValue={localeString(
+                                        'general.totalAmount'
+                                    )}
+                                    value={
+                                        <Amount
+                                            fixedUnits={bitcoinUnits}
+                                            sats={totalAmount + estimatedFee}
+                                            sensitive
+                                        />
+                                    }
+                                    disableCopy
+                                />
+                            </TouchableOpacity>
+                        </>
                     )}
 
                     {this.renderInputs()}

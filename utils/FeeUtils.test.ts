@@ -1,5 +1,7 @@
 import FeeUtils, {
     isPlausibleSatPerVbyte,
+    isValidOnchainFeeRate,
+    isWholeSatPerVbyte,
     presetForFee,
     reverseClaimMinerFee,
     sanitizeRecommendedFees,
@@ -124,6 +126,55 @@ describe('FeeUtils', () => {
             expect(isPlausibleSatPerVbyte(null)).toBe(false);
             expect(isPlausibleSatPerVbyte(undefined)).toBe(false);
             expect(isPlausibleSatPerVbyte({})).toBe(false);
+        });
+    });
+
+    describe('isWholeSatPerVbyte', () => {
+        it('accepts whole sat/vB rates of at least 1', () => {
+            expect(isWholeSatPerVbyte(1)).toBe(true);
+            expect(isWholeSatPerVbyte('1')).toBe(true);
+            expect(isWholeSatPerVbyte('25')).toBe(true);
+            // high manual rates above the mempool sanity ceiling stay allowed
+            expect(isWholeSatPerVbyte('2500')).toBe(true);
+        });
+
+        it('rejects fractional, sub-1, padded, and non-numeric rates', () => {
+            expect(isWholeSatPerVbyte('1.5')).toBe(false);
+            expect(isWholeSatPerVbyte(1.5)).toBe(false);
+            expect(isWholeSatPerVbyte('2.0')).toBe(false);
+            expect(isWholeSatPerVbyte('0.5')).toBe(false);
+            expect(isWholeSatPerVbyte('1,5')).toBe(false);
+            expect(isWholeSatPerVbyte('0')).toBe(false);
+            expect(isWholeSatPerVbyte(0)).toBe(false);
+            expect(isWholeSatPerVbyte('-2')).toBe(false);
+            expect(isWholeSatPerVbyte('')).toBe(false);
+            expect(isWholeSatPerVbyte(' 2 ')).toBe(false);
+            expect(isWholeSatPerVbyte('1e2')).toBe(false);
+            expect(isWholeSatPerVbyte('abc')).toBe(false);
+            expect(isWholeSatPerVbyte('99999999999999999999')).toBe(false);
+            expect(isWholeSatPerVbyte(Infinity)).toBe(false);
+            expect(isWholeSatPerVbyte(NaN)).toBe(false);
+            expect(isWholeSatPerVbyte(null)).toBe(false);
+            expect(isWholeSatPerVbyte(undefined)).toBe(false);
+            expect(isWholeSatPerVbyte(true)).toBe(false);
+        });
+    });
+
+    describe('isValidOnchainFeeRate', () => {
+        it('allows plausible fractional rates when whole rates are not required', () => {
+            expect(isValidOnchainFeeRate('1.5', false)).toBe(true);
+            expect(isValidOnchainFeeRate('2.0', false)).toBe(true);
+            expect(isValidOnchainFeeRate('0.5', false)).toBe(false);
+            expect(isValidOnchainFeeRate('2500', false)).toBe(false);
+        });
+
+        it('requires plausible whole rates when requireWholeRate is true', () => {
+            expect(isValidOnchainFeeRate('1', true)).toBe(true);
+            expect(isValidOnchainFeeRate('25', true)).toBe(true);
+            expect(isValidOnchainFeeRate('1.5', true)).toBe(false);
+            expect(isValidOnchainFeeRate('2.0', true)).toBe(false);
+            expect(isValidOnchainFeeRate('0.5', true)).toBe(false);
+            expect(isValidOnchainFeeRate('2500', true)).toBe(false);
         });
     });
 

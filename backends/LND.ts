@@ -246,6 +246,31 @@ export default class LND {
             outpoints: data.outpoints,
             label: data.label
         });
+    estimateOnchainFee = async (data: any) => {
+        const params: any = {
+            target_conf: data.target_conf,
+            spend_unconfirmed: data.spend_unconfirmed
+        };
+        Object.keys(data.addr_to_amount).forEach((addr: string) => {
+            params[`AddrToAmount[${addr}]`] = data.addr_to_amount[addr];
+        });
+        const [estimate, rate] = await Promise.all([
+            this.getRequest('/v1/transactions/fee', params),
+            data.target_conf > 0
+                ? this.getRequest(
+                      `/v2/wallet/estimatefee/${data.target_conf}`
+                  ).catch(() => null)
+                : Promise.resolve(null)
+        ]);
+        if (
+            estimate &&
+            typeof estimate === 'object' &&
+            rate?.sat_per_kw != null
+        ) {
+            return { ...estimate, sat_per_kw: rate.sat_per_kw };
+        }
+        return estimate;
+    };
     sendCustomMessage = (data: any) =>
         this.postRequest('/v1/custommessage', {
             peer: Base64Utils.hexToBase64(data.peer),
@@ -1093,6 +1118,7 @@ export default class LND {
     supportsLnurlAuth = () => true;
     supportsOnchainBalance = () => true;
     supportsOnchainSends = () => true;
+    supportsOnchainFeeEstimation = () => true;
     supportsOnchainReceiving = () => true;
     supportsUnconfirmedTransactionOrigin = () => true;
     supportsLightningSends = () => true;

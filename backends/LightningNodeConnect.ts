@@ -407,6 +407,33 @@ export default class LightningNodeConnect {
                 label: data.label
             })
             .then((data: lnrpc.SendCoinsResponse) => snakeize(data));
+    estimateOnchainFee = async (data: any) => {
+        const [estimate, rate] = await Promise.all([
+            this.lnc.lnd.lightning
+                .estimateFee({
+                    AddrToAmount: data.addr_to_amount,
+                    target_conf: data.target_conf,
+                    spend_unconfirmed: data.spend_unconfirmed
+                })
+                .then((res: lnrpc.EstimateFeeResponse) => snakeize(res)),
+            data.target_conf > 0
+                ? this.lnc.lnd.walletKit
+                      .estimateFee({ conf_target: data.target_conf })
+                      .then((res: walletrpc.EstimateFeeResponse) =>
+                          snakeize(res)
+                      )
+                      .catch(() => null)
+                : Promise.resolve(null)
+        ]);
+        if (
+            estimate &&
+            typeof estimate === 'object' &&
+            rate?.sat_per_kw != null
+        ) {
+            return { ...estimate, sat_per_kw: rate.sat_per_kw };
+        }
+        return estimate;
+    };
     sendCustomMessage = async (data: any) =>
         await this.lnc.lnd.lightning
             .sendCustomMessage({
@@ -1451,6 +1478,7 @@ export default class LightningNodeConnect {
     supportsLnurlAuth = () => true;
     supportsOnchainBalance = () => true;
     supportsOnchainSends = () => this.permSendCoins;
+    supportsOnchainFeeEstimation = () => this.permSendCoins;
     supportsOnchainReceiving = () => this.permNewAddress;
     supportsUnconfirmedTransactionOrigin = () => true;
     supportsLightningSends = () => this.permSendLN;

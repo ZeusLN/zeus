@@ -24,6 +24,8 @@ const mockGetTransactions = jest.fn();
 const mockGetInfo = jest.fn();
 const mockAddInvoice = jest.fn();
 const mockSendCoins = jest.fn();
+const mockEstimateFee = jest.fn();
+const mockEstimateFeeRate = jest.fn();
 const mockOpenChannel = jest.fn();
 const mockAbandonChannel = jest.fn();
 const mockFundingStateStep = jest.fn();
@@ -61,11 +63,13 @@ jest.mock('../lndmobile/LndMobileInjection', () => ({
             verifyMessageNodePubkey: (...args: any[]) =>
                 mockVerifyMessageNodePubkey(...args),
             publishTransaction: (...args: any[]) =>
-                mockPublishTransaction(...args)
+                mockPublishTransaction(...args),
+            estimateFeeRate: (...args: any[]) => mockEstimateFeeRate(...args)
         },
         onchain: {
             getTransactions: (...args: any[]) => mockGetTransactions(...args),
-            sendCoins: (...args: any[]) => mockSendCoins(...args)
+            sendCoins: (...args: any[]) => mockSendCoins(...args),
+            estimateFee: (...args: any[]) => mockEstimateFee(...args)
         },
         wtclient: {}
     }
@@ -1043,5 +1047,53 @@ describe('EmbeddedLND.getRoutes', () => {
             undefined,
             undefined
         );
+    });
+});
+
+describe('EmbeddedLND.estimateOnchainFee', () => {
+    beforeEach(() => {
+        mockEstimateFee.mockReset();
+        mockEstimateFeeRate.mockReset();
+    });
+
+    it('attaches sat_per_kw from WalletKitEstimateFee while keeping prototype fields', async () => {
+        const protoLike = Object.create({ sat_per_vbyte: 0 });
+        protoLike.fee_sat = 71;
+        mockEstimateFee.mockResolvedValueOnce(protoLike);
+        mockEstimateFeeRate.mockResolvedValueOnce({ sat_per_kw: 125 });
+
+        const result = await new EmbeddedLND().estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(mockEstimateFee).toHaveBeenCalledWith(
+            { bc1qtest: '5000' },
+            6,
+            true
+        );
+        expect(mockEstimateFeeRate).toHaveBeenCalledWith(6);
+        expect(result).toEqual({
+            fee_sat: 71,
+            sat_per_vbyte: 0,
+            sat_per_kw: 125
+        });
+    });
+
+    it('falls back to Lightning.EstimateFee when WalletKitEstimateFee fails', async () => {
+        mockEstimateFee.mockResolvedValueOnce({
+            fee_sat: 280,
+            sat_per_vbyte: 2
+        });
+        mockEstimateFeeRate.mockRejectedValueOnce(new Error('not supported'));
+
+        const result = await new EmbeddedLND().estimateOnchainFee({
+            addr_to_amount: { bc1qtest: '5000' },
+            target_conf: 6,
+            spend_unconfirmed: true
+        });
+
+        expect(result).toEqual({ fee_sat: 280, sat_per_vbyte: 2 });
     });
 });
