@@ -72,6 +72,7 @@ import CashuUtils, {
     selectUntrackedCdkMelts
 } from '../utils/CashuUtils';
 import { cashuErrorForDisplay, errorToUserFriendly } from '../utils/ErrorUtils';
+import { keychainSurvivedReinstall } from '../utils/KeychainReinstallUtils';
 import { isLnurlCallbackAllowed } from '../utils/LnurlPayUtils';
 import { fetchLnurlUrl } from '../utils/LnurlFetchUtils';
 import { localeString } from '../utils/LocaleUtils';
@@ -999,6 +1000,8 @@ export default class CashuStore {
         nodeDir: string
     ): Promise<string | null> => {
         if (Platform.OS !== 'ios') return null;
+        // a reinstall starts empty; see keychainDesyncMigration
+        if (await keychainSurvivedReinstall()) return null;
         try {
             const syncJson = await getRawItem(
                 `${KEY_PREFIX}${nodeDir}-cashu-seed-phrase`,

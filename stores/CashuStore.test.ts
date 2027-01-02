@@ -49,6 +49,10 @@ jest.mock('../utils/NostrMintBackup', () => ({}));
 jest.mock('../utils/MigrationUtils', () => ({
     migrateCashuSeedVersion: jest.fn().mockResolvedValue(undefined)
 }));
+const mockKeychainSurvivedReinstall = jest.fn();
+jest.mock('../utils/KeychainReinstallUtils', () => ({
+    keychainSurvivedReinstall: () => mockKeychainSurvivedReinstall()
+}));
 jest.mock('../utils/ThemeUtils', () => ({}));
 jest.mock('../utils/LocaleUtils');
 jest.mock('../NavigationService', () => ({}));
@@ -111,6 +115,7 @@ describe('CashuStore synchronizable seed recovery', () => {
         jest.clearAllMocks();
         Platform.OS = 'ios';
         (getRawItem as jest.Mock).mockReset();
+        mockKeychainSurvivedReinstall.mockReset().mockResolvedValue(false);
         (Storage.getItem as jest.Mock).mockReset().mockResolvedValue(false);
         (Storage.setItem as jest.Mock).mockReset().mockResolvedValue(true);
         jest.spyOn(console, 'log').mockImplementation(() => {});
@@ -186,6 +191,26 @@ describe('CashuStore synchronizable seed recovery', () => {
         expect(Storage.setItem).toHaveBeenCalledWith(
             'lnd-cashu-seed-version',
             'v2-bip39'
+        );
+        expect(CashuDevKit.initializeWallet).toHaveBeenCalledWith(
+            generated,
+            'sat'
+        );
+    });
+
+    it('generates a new seed instead of adopting the synchronizable one after a reinstall', async () => {
+        mockKeychainSurvivedReinstall.mockResolvedValue(true);
+        (getRawItem as jest.Mock).mockResolvedValue(JSON.stringify(words));
+        const store = newStore();
+
+        expect(await store.initializeCDK()).toBe(true);
+        expect(getRawItem).not.toHaveBeenCalled();
+        const generated = store.seedPhrase!.join(' ');
+        expect(generated).not.toBe(mnemonic);
+        expect(validateMnemonic(generated, BIP39_WORD_LIST)).toBe(true);
+        expect(Storage.setItem).toHaveBeenCalledWith(
+            'lnd-cashu-seed-phrase',
+            store.seedPhrase
         );
         expect(CashuDevKit.initializeWallet).toHaveBeenCalledWith(
             generated,
