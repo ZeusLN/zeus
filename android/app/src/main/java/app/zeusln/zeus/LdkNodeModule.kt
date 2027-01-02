@@ -366,6 +366,38 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     private fun isCurrentBuild(generation: Long): Boolean =
         synchronized(nodeLock) { generation == buildGeneration }
 
+    // Captures the active node and build generation synchronously on the
+    // bridge thread before launching an async coroutine, and checks the
+    // generation again once the coroutine starts. Keeps queued sends,
+    // channel ops, and other async calls bound to the wallet that dispatched
+    // them so a delayed coroutine cannot execute against a replacement wallet
+    // published after stop() and buildNode() (project-loupe/audit-zeus#32).
+    private fun launchWithNode(
+        promise: Promise,
+        block: suspend (Node) -> Unit
+    ) {
+        val captured = synchronized(nodeLock) {
+            this.node?.let { Pair(it, this.buildGeneration) }
+        }
+        if (captured == null) {
+            promise.reject("error", "Node not initialized")
+            return
+        }
+        val (node, generation) = captured
+        moduleScope.launch {
+            try {
+                if (!isCurrentBuild(generation)) {
+                    throw Exception("Node stopped before operation started")
+                }
+                block(node)
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) {
+                    promise.reject("error", errorMessage(e))
+                }
+            }
+        }
+    }
+
     // Drops a node built by a build that stop() or a newer buildNode()
     // superseded. The builder and stored config may already belong to the
     // next wallet, so this leaves them alone.
@@ -677,21 +709,14 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun start(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.start()
-                // Start foreground service if persistent mode is enabled
-                if (getPersistentServicesEnabled()) {
-                    LdkNodeService.startService(reactApplicationContext)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.start()
+            // Start foreground service if persistent mode is enabled
+            if (getPersistentServicesEnabled()) {
+                LdkNodeService.startService(reactApplicationContext)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -739,17 +764,10 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun syncWallets(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.syncWallets()
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.syncWallets()
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -931,37 +949,23 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun resetNetworkGraph(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.resetNetworkGraph()
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.resetNetworkGraph()
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
 
     @ReactMethod
     fun updateRgsSnapshot(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val timestamp = node.updateRgsSnapshot()
-                val result = Arguments.createMap().apply {
-                    putDouble("timestamp", timestamp.toLong().toDouble())
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val timestamp = node.updateRgsSnapshot()
+            val result = Arguments.createMap().apply {
+                putDouble("timestamp", timestamp.toLong().toDouble())
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -970,20 +974,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun sweepRemoteClosedOutputs(sweepAddress: String, feeRateSatsPerVbyte: Double, sleepSeconds: Double, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val txHex = node.sweepRemoteClosedOutputs(sweepAddress, toULongExact(feeRateSatsPerVbyte, "fee rate"), toULongExact(sleepSeconds, "sleep seconds"))
-                val result = Arguments.createMap().apply {
-                    putString("txHex", txHex)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val txHex = node.sweepRemoteClosedOutputs(sweepAddress, toULongExact(feeRateSatsPerVbyte, "fee rate"), toULongExact(sleepSeconds, "sleep seconds"))
+            val result = Arguments.createMap().apply {
+                putString("txHex", txHex)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1108,95 +1105,60 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun openChannel(nodeId: String, address: String, channelAmountSats: Double, pushToCounterpartyMsat: Double?, announceChannel: Boolean, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
-                val userChannelId = if (announceChannel) {
-                    node.openAnnouncedChannel(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null)
-                } else {
-                    node.openChannel(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null)
-                }
-                val result = Arguments.createMap().apply {
-                    putString("userChannelId", userChannelId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
+            val userChannelId = if (announceChannel) {
+                node.openAnnouncedChannel(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null)
+            } else {
+                node.openChannel(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null)
+            }
+            val result = Arguments.createMap().apply {
+                putString("userChannelId", userChannelId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun closeChannel(userChannelId: String, counterpartyNodeId: String, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.closeChannel(userChannelId, counterpartyNodeId)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.closeChannel(userChannelId, counterpartyNodeId)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
 
     @ReactMethod
     fun forceCloseChannel(userChannelId: String, counterpartyNodeId: String, reason: String, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.forceCloseChannel(userChannelId, counterpartyNodeId, reason.ifEmpty { null })
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.forceCloseChannel(userChannelId, counterpartyNodeId, reason.ifEmpty { null })
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
 
     @ReactMethod
     fun spliceIn(userChannelId: String, counterpartyNodeId: String, spliceAmountSats: Double, feeRatePerKw: Double, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
-                node.spliceIn(userChannelId, counterpartyNodeId, toULongExact(spliceAmountSats, "splice amount"), feeRate)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
+            node.spliceIn(userChannelId, counterpartyNodeId, toULongExact(spliceAmountSats, "splice amount"), feeRate)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
 
     @ReactMethod
     fun spliceOut(userChannelId: String, counterpartyNodeId: String, address: String, spliceAmountSats: Double, feeRatePerKw: Double, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
-                node.spliceOut(userChannelId, counterpartyNodeId, address, toULongExact(spliceAmountSats, "splice amount"), feeRate)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val feeRate = optionalPositiveULong(feeRatePerKw, "fee rate")?.let { FeeRate.fromSatPerKwu(it) }
+            node.spliceOut(userChannelId, counterpartyNodeId, address, toULongExact(spliceAmountSats, "splice amount"), feeRate)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -1220,74 +1182,53 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun sendToOnchainAddress(address: String, amountSats: Double, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val onchain = node.onchainPayment()
-                val txid = onchain.sendToAddress(address, toULongExact(amountSats, "amount"), null)
-                val result = Arguments.createMap().apply {
-                    putString("txid", txid)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val onchain = node.onchainPayment()
+            val txid = onchain.sendToAddress(address, toULongExact(amountSats, "amount"), null)
+            val result = Arguments.createMap().apply {
+                putString("txid", txid)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun sendAllToOnchainAddress(address: String, retainReserve: Boolean, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val onchain = node.onchainPayment()
-                val txid = onchain.sendAllToAddress(address, retainReserve, null)
-                val result = Arguments.createMap().apply {
-                    putString("txid", txid)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val onchain = node.onchainPayment()
+            val txid = onchain.sendAllToAddress(address, retainReserve, null)
+            val result = Arguments.createMap().apply {
+                putString("txid", txid)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun listUtxos(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val onchain = node.onchainPayment()
-                val utxos = onchain.listUtxos()
-                val utxoArray = Arguments.createArray()
-                for (utxo in utxos) {
-                    val utxoMap = Arguments.createMap().apply {
-                        putString("txid", utxo.txid)
-                        putInt("vout", utxo.vout.toInt())
-                        putDouble("value_sats", utxo.valueSats.toLong().toDouble())
-                        putString("address", utxo.address)
-                        putBoolean("is_spent", utxo.isSpent)
-                    }
-                    utxoArray.pushMap(utxoMap)
+        launchWithNode(promise) { node ->
+            val onchain = node.onchainPayment()
+            val utxos = onchain.listUtxos()
+            val utxoArray = Arguments.createArray()
+            for (utxo in utxos) {
+                val utxoMap = Arguments.createMap().apply {
+                    putString("txid", utxo.txid)
+                    putInt("vout", utxo.vout.toInt())
+                    putDouble("value_sats", utxo.valueSats.toLong().toDouble())
+                    putString("address", utxo.address)
+                    putBoolean("is_spent", utxo.isSpent)
                 }
-                val result = Arguments.createMap().apply {
-                    putArray("utxos", utxoArray)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+                utxoArray.pushMap(utxoMap)
+            }
+            val result = Arguments.createMap().apply {
+                putArray("utxos", utxoArray)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1307,96 +1248,68 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun sendToOnchainAddressWithUtxos(address: String, amountSats: Double, utxos: ReadableArray, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val onchain = node.onchainPayment()
-                val outpoints = parseOutPoints(utxos)
-                val txid = onchain.sendToAddressWithUtxos(address, toULongExact(amountSats, "amount"), outpoints, null)
-                val result = Arguments.createMap().apply {
-                    putString("txid", txid)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val onchain = node.onchainPayment()
+            val outpoints = parseOutPoints(utxos)
+            val txid = onchain.sendToAddressWithUtxos(address, toULongExact(amountSats, "amount"), outpoints, null)
+            val result = Arguments.createMap().apply {
+                putString("txid", txid)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun sendAllToOnchainAddressWithUtxos(address: String, retainReserve: Boolean, utxos: ReadableArray, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val onchain = node.onchainPayment()
-                val outpoints = parseOutPoints(utxos)
-                val txid = onchain.sendAllToAddressWithUtxos(address, retainReserve, outpoints, null)
-                val result = Arguments.createMap().apply {
-                    putString("txid", txid)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val onchain = node.onchainPayment()
+            val outpoints = parseOutPoints(utxos)
+            val txid = onchain.sendAllToAddressWithUtxos(address, retainReserve, outpoints, null)
+            val result = Arguments.createMap().apply {
+                putString("txid", txid)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun openChannelFundMax(nodeId: String, address: String, pushToCounterpartyMsat: Double?, announceChannel: Boolean, utxos: ReadableArray?, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
-                val outpoints = utxos?.let { parseOutPoints(it) }
-                val userChannelId = if (announceChannel) {
-                    node.openAnnouncedChannelFundMax(nodeId, address, pushMsat, null, outpoints)
-                } else {
-                    node.openChannelFundMax(nodeId, address, pushMsat, null, outpoints)
-                }
-                val result = Arguments.createMap().apply {
-                    putString("userChannelId", userChannelId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
+            val outpoints = utxos?.let { parseOutPoints(it) }
+            val userChannelId = if (announceChannel) {
+                node.openAnnouncedChannelFundMax(nodeId, address, pushMsat, null, outpoints)
+            } else {
+                node.openChannelFundMax(nodeId, address, pushMsat, null, outpoints)
+            }
+            val result = Arguments.createMap().apply {
+                putString("userChannelId", userChannelId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun openChannelWithUtxos(nodeId: String, address: String, channelAmountSats: Double, pushToCounterpartyMsat: Double?, announceChannel: Boolean, utxos: ReadableArray, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
-                val outpoints = parseOutPoints(utxos)
-                val userChannelId = if (announceChannel) {
-                    node.openAnnouncedChannelWithUtxos(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null, outpoints)
-                } else {
-                    node.openChannelWithUtxos(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null, outpoints)
-                }
-                val result = Arguments.createMap().apply {
-                    putString("userChannelId", userChannelId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val pushMsat = optionalPositiveULong(pushToCounterpartyMsat, "push amount")
+            val outpoints = parseOutPoints(utxos)
+            val userChannelId = if (announceChannel) {
+                node.openAnnouncedChannelWithUtxos(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null, outpoints)
+            } else {
+                node.openChannelWithUtxos(nodeId, address, toULongExact(channelAmountSats, "channel amount"), pushMsat, null, outpoints)
+            }
+            val result = Arguments.createMap().apply {
+                putString("userChannelId", userChannelId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1522,22 +1435,15 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun sendBolt11(invoice: String, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, paymentTimeoutSecs: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
         val timeoutSecs = optionalTimeoutSecs(paymentTimeoutSecs)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt11 = node.bolt11Payment()
-                val invoiceObj = Bolt11Invoice.fromStr(invoice)
-                val paymentId = bolt11.send(invoiceObj, routeParams, timeoutSecs)
-                val result = Arguments.createMap().apply {
-                    putString("paymentId", paymentId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt11 = node.bolt11Payment()
+            val invoiceObj = Bolt11Invoice.fromStr(invoice)
+            val paymentId = bolt11.send(invoiceObj, routeParams, timeoutSecs)
+            val result = Arguments.createMap().apply {
+                putString("paymentId", paymentId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1546,22 +1452,15 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun sendBolt11UsingAmount(invoice: String, amountMsat: Double, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, paymentTimeoutSecs: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
         val timeoutSecs = optionalTimeoutSecs(paymentTimeoutSecs)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt11 = node.bolt11Payment()
-                val invoiceObj = Bolt11Invoice.fromStr(invoice)
-                val paymentId = bolt11.sendUsingAmount(invoiceObj, toULongExact(amountMsat, "amount"), routeParams, timeoutSecs)
-                val result = Arguments.createMap().apply {
-                    putString("paymentId", paymentId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt11 = node.bolt11Payment()
+            val invoiceObj = Bolt11Invoice.fromStr(invoice)
+            val paymentId = bolt11.sendUsingAmount(invoiceObj, toULongExact(amountMsat, "amount"), routeParams, timeoutSecs)
+            val result = Arguments.createMap().apply {
+                putString("paymentId", paymentId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1571,19 +1470,12 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun sendBolt11Probes(invoice: String, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt11 = node.bolt11Payment()
-                val invoiceObj = Bolt11Invoice.fromStr(invoice)
-                bolt11.sendProbes(invoiceObj, routeParams)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt11 = node.bolt11Payment()
+            val invoiceObj = Bolt11Invoice.fromStr(invoice)
+            bolt11.sendProbes(invoiceObj, routeParams)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -1591,19 +1483,12 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     @ReactMethod
     fun sendBolt11ProbesUsingAmount(invoice: String, amountMsat: Double, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt11 = node.bolt11Payment()
-                val invoiceObj = Bolt11Invoice.fromStr(invoice)
-                bolt11.sendProbesUsingAmount(invoiceObj, toULongExact(amountMsat, "amount"), routeParams)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt11 = node.bolt11Payment()
+            val invoiceObj = Bolt11Invoice.fromStr(invoice)
+            bolt11.sendProbesUsingAmount(invoiceObj, toULongExact(amountMsat, "amount"), routeParams)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -1614,20 +1499,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun sendSpontaneousPayment(nodeId: String, amountMsat: Double, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, paymentTimeoutSecs: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
         val timeoutSecs = optionalTimeoutSecs(paymentTimeoutSecs)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val paymentId = node.spontaneousPayment().send(toULongExact(amountMsat, "amount"), nodeId, routeParams, timeoutSecs)
-                val result = Arguments.createMap().apply {
-                    putString("paymentId", paymentId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val paymentId = node.spontaneousPayment().send(toULongExact(amountMsat, "amount"), nodeId, routeParams, timeoutSecs)
+            val result = Arguments.createMap().apply {
+                putString("paymentId", paymentId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1672,22 +1550,15 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun bolt12Send(offerStr: String, payerNote: String?, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, paymentTimeoutSecs: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
         val timeoutSecs = optionalTimeoutSecs(paymentTimeoutSecs)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt12 = node.bolt12Payment()
-                val offer = Offer.fromStr(offerStr)
-                val paymentId = bolt12.send(offer, null, payerNote, routeParams, timeoutSecs)
-                val result = Arguments.createMap().apply {
-                    putString("paymentId", paymentId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt12 = node.bolt12Payment()
+            val offer = Offer.fromStr(offerStr)
+            val paymentId = bolt12.send(offer, null, payerNote, routeParams, timeoutSecs)
+            val result = Arguments.createMap().apply {
+                putString("paymentId", paymentId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1696,22 +1567,15 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     fun bolt12SendUsingAmount(offerStr: String, amountMsat: Double, payerNote: String?, maxTotalRoutingFeeMsat: Double, maxPathCount: Double, paymentTimeoutSecs: Double, promise: Promise) {
         val routeParams = buildRouteParameters(maxTotalRoutingFeeMsat, maxPathCount)
         val timeoutSecs = optionalTimeoutSecs(paymentTimeoutSecs)
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val bolt12 = node.bolt12Payment()
-                val offer = Offer.fromStr(offerStr)
-                val paymentId = bolt12.sendUsingAmount(offer, toULongExact(amountMsat, "amount"), null, payerNote, routeParams, timeoutSecs)
-                val result = Arguments.createMap().apply {
-                    putString("paymentId", paymentId)
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val bolt12 = node.bolt12Payment()
+            val offer = Offer.fromStr(offerStr)
+            val paymentId = bolt12.sendUsingAmount(offer, toULongExact(amountMsat, "amount"), null, payerNote, routeParams, timeoutSecs)
+            val result = Arguments.createMap().apply {
+                putString("paymentId", paymentId)
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
@@ -1828,34 +1692,20 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun connect(nodeId: String, address: String, persist: Boolean, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.connect(nodeId, address, persist)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.connect(nodeId, address, persist)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
 
     @ReactMethod
     fun disconnect(nodeId: String, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                node.disconnect(nodeId)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(null)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            node.disconnect(nodeId)
+            withContext(Dispatchers.Main) {
+                promise.resolve(null)
             }
         }
     }
@@ -2122,41 +1972,27 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun lsps1RequestChannel(lspBalanceSat: Double, clientBalanceSat: Double, channelExpiryBlocks: Double, announceChannel: Boolean, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val lsps1 = node.lsps1Liquidity()
-                val response = lsps1.requestChannel(
-                    toULongExact(lspBalanceSat, "balance"),
-                    toULongExact(clientBalanceSat, "balance"),
-                    toUIntExact(channelExpiryBlocks, "expiry"),
-                    announceChannel
-                )
-                withContext(Dispatchers.Main) {
-                    promise.resolve(lsps1OrderStatusToMap(response))
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val lsps1 = node.lsps1Liquidity()
+            val response = lsps1.requestChannel(
+                toULongExact(lspBalanceSat, "balance"),
+                toULongExact(clientBalanceSat, "balance"),
+                toUIntExact(channelExpiryBlocks, "expiry"),
+                announceChannel
+            )
+            withContext(Dispatchers.Main) {
+                promise.resolve(lsps1OrderStatusToMap(response))
             }
         }
     }
 
     @ReactMethod
     fun lsps1CheckOrderStatus(orderId: String, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val lsps1 = node.lsps1Liquidity()
-                val response = lsps1.checkOrderStatus(orderId)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(lsps1OrderStatusToMap(response))
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val lsps1 = node.lsps1Liquidity()
+            val response = lsps1.checkOrderStatus(orderId)
+            withContext(Dispatchers.Main) {
+                promise.resolve(lsps1OrderStatusToMap(response))
             }
         }
     }
@@ -2243,63 +2079,42 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun lsps7GetExtendableChannels(promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val lsps7 = node.lsps7Liquidity()
-                val channels = lsps7.getExtendableChannels()
-                val result = Arguments.createArray()
-                for (channel in channels) {
-                    result.pushMap(lsps7ExtendableChannelToMap(channel))
-                }
-                withContext(Dispatchers.Main) {
-                    promise.resolve(result)
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val lsps7 = node.lsps7Liquidity()
+            val channels = lsps7.getExtendableChannels()
+            val result = Arguments.createArray()
+            for (channel in channels) {
+                result.pushMap(lsps7ExtendableChannelToMap(channel))
+            }
+            withContext(Dispatchers.Main) {
+                promise.resolve(result)
             }
         }
     }
 
     @ReactMethod
     fun lsps7CreateOrder(shortChannelId: String, channelExtensionExpiryBlocks: Double, token: String?, refundOnchainAddress: String?, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val lsps7 = node.lsps7Liquidity()
-                val response = lsps7.createOrder(
-                    shortChannelId,
-                    toUIntExact(channelExtensionExpiryBlocks, "expiry"),
-                    token,
-                    refundOnchainAddress
-                )
-                withContext(Dispatchers.Main) {
-                    promise.resolve(lsps7OrderResponseToMap(response))
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val lsps7 = node.lsps7Liquidity()
+            val response = lsps7.createOrder(
+                shortChannelId,
+                toUIntExact(channelExtensionExpiryBlocks, "expiry"),
+                token,
+                refundOnchainAddress
+            )
+            withContext(Dispatchers.Main) {
+                promise.resolve(lsps7OrderResponseToMap(response))
             }
         }
     }
 
     @ReactMethod
     fun lsps7CheckOrderStatus(orderId: String, promise: Promise) {
-        moduleScope.launch {
-            try {
-                val node = this@LdkNodeModule.node ?: throw Exception("Node not initialized")
-                val lsps7 = node.lsps7Liquidity()
-                val response = lsps7.checkOrderStatus(orderId)
-                withContext(Dispatchers.Main) {
-                    promise.resolve(lsps7OrderResponseToMap(response))
-                }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) {
-                    promise.reject("error", errorMessage(e))
-                }
+        launchWithNode(promise) { node ->
+            val lsps7 = node.lsps7Liquidity()
+            val response = lsps7.checkOrderStatus(orderId)
+            withContext(Dispatchers.Main) {
+                promise.resolve(lsps7OrderResponseToMap(response))
             }
         }
     }
