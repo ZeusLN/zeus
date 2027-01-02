@@ -71,6 +71,8 @@ const GEN_SEED_MAX_RETRIES = 10; // Max retries when LND unlocks too quickly dur
 const GEN_SEED_RETRY_DELAY_MS = 500; // Delay between genSeed retry attempts (ms)
 export const STOP_LND_MAX_RETRIES = 10; // Stop LND: max polling attempts to verify shutdown
 export const STOP_LND_POLL_DELAY_MS = 500; // Stop LND: delay between polling attempts (ms)
+const STOP_LND_RPC_READY_MAX_RETRIES = 60; // Stop LND: max StopDaemon attempts while the RPC server is starting up (~30s)
+const STOP_LND_RPC_READY_DELAY_MS = 500; // Stop LND: delay between those attempts (ms)
 const MAX_START_LND_RETRIES = 10; // Maximum start attempts for LND
 const LND_READY_TIMEOUT_MS = 60000; // Max wait for LND to reach ready state (wallet/RPC)
 
@@ -465,9 +467,39 @@ export async function stopLnd(
         // Initiate graceful shutdown - proceed to killLnd even if stopLnd fails
         log.d('Stopping LND...');
         try {
-            await runWithExpectedErrorHandling(() => stopLnd(), 'stopLnd');
+            // LND refuses StopDaemon while its RPC server is starting up and
+            // keeps running, so ask again until it accepts the call
+            await runWithExpectedErrorHandling(
+                () =>
+                    retry({
+                        fn: () => stopLnd(),
+                        maxRetries: STOP_LND_RPC_READY_MAX_RETRIES,
+                        delayMs: STOP_LND_RPC_READY_DELAY_MS,
+                        shouldRetry: (e) => {
+                            const msg = getErrorMessage(e);
+                            // 'lndMobileServiceMessenger uninitialized'
+                            // matches both, and means LND is not running
+                            return (
+                                !isStopLndExpectedError(msg) &&
+                                matchesLndErrorCode(
+                                    msg,
+                                    LndErrorCode.RPC_NOT_READY
+                                )
+                            );
+                        },
+                        onRetry: (attempt) => {
+                            log.d(
+                                `RPC not ready, stop attempt ${attempt}/${STOP_LND_RPC_READY_MAX_RETRIES} refused`
+                            );
+                        }
+                    }),
+                'stopLnd'
+            );
         } catch (stopError) {
             const stopMsg = getErrorMessage(stopError);
+            if (matchesLndErrorCode(stopMsg, LndErrorCode.RPC_NOT_READY)) {
+                throw createLndError(LndErrorCode.LND_FAILED_TO_STOP);
+            }
             if (
                 matchesLndErrorCode(
                     stopMsg,

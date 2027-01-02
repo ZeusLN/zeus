@@ -107,7 +107,10 @@ export const LND_ERROR_PATTERNS: Record<LndErrorCode, readonly string[]> = {
     [LndErrorCode.STOP_LND_EXPECTED]: [
         'unable to read TLS cert',
         'connection refused',
-        'connection reset'
+        'connection reset',
+        // Android: checkStatus before LndMobile.initialize() has run in this
+        // session, so LND is not running
+        'lndMobileServiceMessenger uninitialized'
     ],
     [LndErrorCode.STREAM_INVALID_RESPONSE]: [],
     [LndErrorCode.STREAM_EOF]: [
@@ -157,8 +160,7 @@ const STOP_LND_EXPECTED_CODES: LndErrorCode[] = [
     LndErrorCode.STOP_LND_EXPECTED,
     LndErrorCode.WALLET_LOCKED,
     LndErrorCode.RPC_CONNECTION_CLOSED,
-    LndErrorCode.LND_FOLDER_MISSING,
-    LndErrorCode.RPC_NOT_READY
+    LndErrorCode.LND_FOLDER_MISSING
 ];
 
 /** Check if error is expected when stopping LND  */

@@ -123,7 +123,18 @@ describe('LndMobileErrors classification', () => {
         expect(isStopLndExpectedError('connection refused')).toBe(true);
         expect(isStopLndExpectedError('connection reset by peer')).toBe(true);
         expect(isStopLndExpectedError('wallet locked')).toBe(true);
+        expect(
+            isStopLndExpectedError('lndMobileServiceMessenger uninitialized')
+        ).toBe(true);
         expect(isStopLndExpectedError('random fatal error')).toBe(false);
+    });
+
+    it('does not treat RPC not-ready as an expected stop-LND error', () => {
+        expect(
+            isStopLndExpectedError(
+                'the RPC server is in the process of starting up, but not yet ready to accept calls'
+            )
+        ).toBe(false);
     });
 
     it('returns false when matching with wrong code', () => {

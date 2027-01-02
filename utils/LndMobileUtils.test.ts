@@ -83,7 +83,8 @@ import {
     expressGraphSync,
     initializeLnd,
     LndMobileEventEmitter,
-    startLnd
+    startLnd,
+    stopLnd
 } from './LndMobileUtils';
 
 const mockRandomBytes = jest.fn<Uint8Array, [number]>();
@@ -584,5 +585,98 @@ describe('startLnd progress', () => {
             startLnd({ ...startArgs, onProgress })
         ).resolves.toBeUndefined();
         expect(lndMobile.index.getInfo).toHaveBeenCalled();
+    });
+});
+
+describe('stopLnd while the RPC server is starting up', () => {
+    const rpcNotReady = new Error(
+        'the RPC server is in the process of starting up, but not yet ready to accept calls'
+    );
+    const originalLndMobileTools = NativeModules.LndMobileTools;
+    const killLnd = jest.fn();
+    let running: boolean;
+
+    beforeEach(() => {
+        jest.clearAllMocks();
+        jest.useFakeTimers();
+        running = true;
+        // Like native: killLnd clears the "started" flag that checkStatus
+        // reports, whether or not the daemon stopped
+        killLnd.mockImplementation(async () => {
+            running = false;
+            return true;
+        });
+        NativeModules.LndMobileTools = { killLnd } as any;
+        jest.mocked(lndMobile.index.checkStatus).mockImplementation(async () =>
+            running ? 3 : 1
+        );
+        settingsStore.embeddedLndStarted = true;
+    });
+
+    afterEach(() => {
+        jest.useRealTimers();
+        jest.mocked(lndMobile.index.stopLnd).mockReset();
+        jest.mocked(lndMobile.index.checkStatus)
+            .mockReset()
+            .mockResolvedValue(0);
+        NativeModules.LndMobileTools = originalLndMobileTools;
+        settingsStore.embeddedLndStarted = false;
+    });
+
+    it.each([false, true])(
+        'asks LND to stop again until it accepts (forceStop=%s)',
+        async (forceStop) => {
+            jest.mocked(lndMobile.index.stopLnd)
+                .mockRejectedValueOnce(rpcNotReady)
+                .mockRejectedValueOnce(rpcNotReady)
+                .mockResolvedValue('');
+
+            const done = stopLnd(undefined, undefined, forceStop);
+            await jest.advanceTimersByTimeAsync(1000);
+            await done;
+
+            expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(3);
+            expect(killLnd).toHaveBeenCalledTimes(1);
+            expect(settingsStore.embeddedLndStarted).toBe(false);
+        }
+    );
+
+    it('throws and keeps LND marked as started when it never accepts', async () => {
+        jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(rpcNotReady);
+
+        const done = stopLnd().catch((e) => e);
+        await jest.advanceTimersByTimeAsync(30000);
+        const error: any = await done;
+
+        expect(error?.code).toBe(LndErrorCode.LND_FAILED_TO_STOP);
+        expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(60);
+        expect(killLnd).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(true);
+    });
+
+    it.each(['connection closed', 'lndMobileServiceMessenger uninitialized'])(
+        'does not retry when StopDaemon fails with "%s"',
+        async (message) => {
+            jest.mocked(lndMobile.index.stopLnd).mockRejectedValue(
+                new Error(message)
+            );
+
+            await stopLnd();
+
+            expect(lndMobile.index.stopLnd).toHaveBeenCalledTimes(1);
+            expect(settingsStore.embeddedLndStarted).toBe(false);
+        }
+    );
+
+    it('treats an uninitialized Android service as already stopped', async () => {
+        jest.mocked(lndMobile.index.checkStatus).mockRejectedValue(
+            new Error('lndMobileServiceMessenger uninitialized')
+        );
+
+        await stopLnd();
+
+        expect(lndMobile.index.stopLnd).not.toHaveBeenCalled();
+        expect(killLnd).not.toHaveBeenCalled();
+        expect(settingsStore.embeddedLndStarted).toBe(false);
     });
 });
