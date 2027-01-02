@@ -10,14 +10,12 @@ import Invoice from './Invoice';
 import CashuInvoice from './CashuInvoice';
 import Payment from './Payment';
 import CashuPayment from './CashuPayment';
+import { ConnectionActivityStatus } from './ConnectionActivityStatus';
 import NostrConnectUtils from '../utils/NostrConnectUtils';
 
+export { ConnectionActivityStatus };
+
 export type ConnectionActivityType = 'pay_invoice' | 'make_invoice';
-export type ConnectionActivityStatus =
-    | 'success'
-    | 'pending'
-    | 'failed'
-    | 'expired';
 export type ConnectionPaymentSourceType = 'lightning' | 'cashu';
 
 export enum PermissionType {
@@ -255,7 +253,7 @@ export default class NWCConnection extends BaseModel {
         return this.activity.reduce((sum, a) => {
             if (
                 a.type !== 'pay_invoice' ||
-                a.status !== 'pending' ||
+                a.status !== ConnectionActivityStatus.Pending ||
                 a.isHoldReleased
             ) {
                 return sum;
@@ -310,11 +308,11 @@ export default class NWCConnection extends BaseModel {
         // Cashu holds are only recorded pending, for a melt CashuStore
         // reports in flight. Its failures do not wait on a node timeout.
         if (activity.payment_source === 'cashu') {
-            return activity.status === 'pending';
+            return activity.status === ConnectionActivityStatus.Pending;
         }
         return (
-            activity.status === 'pending' ||
-            (activity.status === 'failed' &&
+            activity.status === ConnectionActivityStatus.Pending ||
+            (activity.status === ConnectionActivityStatus.Failed &&
                 NostrConnectUtils.isPaymentTimedOutMessage(activity.error))
         );
     }
@@ -373,7 +371,10 @@ export default class NWCConnection extends BaseModel {
     public get totalReceivedActivitySats(): number {
         if (!this.activity?.length) return 0;
         return this.activity.reduce((sum, a) => {
-            if (a.type !== 'make_invoice' || a.status !== 'success') {
+            if (
+                a.type !== 'make_invoice' ||
+                a.status !== ConnectionActivityStatus.Success
+            ) {
                 return sum;
             }
             return sum + Math.max(0, this.resolveMakeInvoiceActivitySats(a));
@@ -387,7 +388,12 @@ export default class NWCConnection extends BaseModel {
         let latestTime = -Infinity;
         let latestSats = 0;
         for (const a of this.activity) {
-            if (a.type !== 'make_invoice' || a.status !== 'success') continue;
+            if (
+                a.type !== 'make_invoice' ||
+                a.status !== ConnectionActivityStatus.Success
+            ) {
+                continue;
+            }
             const sats = Math.max(0, this.resolveMakeInvoiceActivitySats(a));
             if (sats <= 0) continue;
             const time = a.createdAt ? new Date(a.createdAt).getTime() : 0;

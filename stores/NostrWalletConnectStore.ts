@@ -1727,7 +1727,7 @@ export default class NostrWalletConnectStore {
                 );
                 if (
                     activity.type === 'make_invoice' &&
-                    activity.status === 'pending'
+                    activity.status === ConnectionActivityStatus.Pending
                 ) {
                     const pr = activity.invoice.getPaymentRequest;
                     if (activity.payment_source === 'cashu') {
@@ -1740,14 +1740,16 @@ export default class NostrWalletConnectStore {
                                     inv.getPaymentRequest === pr && inv.isPaid
                             );
                             this.settleMakeInvoice(connection, activity, () => {
-                                activity.status = 'success';
+                                activity.status =
+                                    ConnectionActivityStatus.Success;
                                 if (paidInvoice) {
                                     activity.invoice = paidInvoice;
                                 }
                             });
                         } else if (activity.invoice.isExpired) {
                             runInAction(() => {
-                                activity.status = 'expired';
+                                activity.status =
+                                    ConnectionActivityStatus.Expired;
                             });
                         } else {
                             pendingCashuInvoiceActivities.push(activity);
@@ -1782,7 +1784,7 @@ export default class NostrWalletConnectStore {
             (activity) => {
                 if (
                     activity.type !== 'make_invoice' ||
-                    activity.status !== 'success' ||
+                    activity.status !== ConnectionActivityStatus.Success ||
                     activity.payment_source === 'cashu'
                 ) {
                     return false;
@@ -1825,7 +1827,7 @@ export default class NostrWalletConnectStore {
         runInAction(() => {
             connection.activity = connection.activity.filter((activity) => {
                 const isInvalidFailure =
-                    activity.status === 'failed' &&
+                    activity.status === ConnectionActivityStatus.Failed &&
                     NostrConnectUtils.isIgnorableError(activity.error || '');
                 return !isInvalidFailure;
             });
@@ -1905,7 +1907,7 @@ export default class NostrWalletConnectStore {
             const pendingCashu = connection.activity.filter(
                 (activity) =>
                     activity.type === 'make_invoice' &&
-                    activity.status === 'pending' &&
+                    activity.status === ConnectionActivityStatus.Pending &&
                     !!activity.invoice &&
                     activity.payment_source === 'cashu'
             );
@@ -1920,7 +1922,7 @@ export default class NostrWalletConnectStore {
             for (const activity of connection.activity) {
                 if (
                     activity.type !== 'make_invoice' ||
-                    activity.status !== 'pending' ||
+                    activity.status !== ConnectionActivityStatus.Pending ||
                     !activity.invoice
                 ) {
                     continue;
@@ -2060,7 +2062,7 @@ export default class NostrWalletConnectStore {
                 activity,
                 () => {
                     activity.invoice = paid;
-                    activity.status = 'success';
+                    activity.status = ConnectionActivityStatus.Success;
                 }
             );
             this.scheduleSave();
@@ -2082,7 +2084,7 @@ export default class NostrWalletConnectStore {
                     activity,
                     () => {
                         activity.invoice = refreshed;
-                        activity.status = 'success';
+                        activity.status = ConnectionActivityStatus.Success;
                     }
                 );
             } else {
@@ -3040,7 +3042,7 @@ export default class NostrWalletConnectStore {
         activity: ConnectionActivity,
         apply: () => void
     ): void {
-        const wasSettled = activity.status === 'success';
+        const wasSettled = activity.status === ConnectionActivityStatus.Success;
         runInAction(apply);
         if (wasSettled) return;
         if (connection) {
@@ -3484,7 +3486,7 @@ export default class NostrWalletConnectStore {
                     continue;
                 }
                 if (
-                    activity.status === 'pending' &&
+                    activity.status === ConnectionActivityStatus.Pending &&
                     activity.type === 'make_invoice' &&
                     this.isActivePendingMakeInvoice(activity)
                 ) {
@@ -3509,7 +3511,10 @@ export default class NostrWalletConnectStore {
      * so the outstanding cap does not brick long-running connections.
      */
     private isActivePendingMakeInvoice(activity: ConnectionActivity): boolean {
-        if (activity.type !== 'make_invoice' || activity.status !== 'pending') {
+        if (
+            activity.type !== 'make_invoice' ||
+            activity.status !== ConnectionActivityStatus.Pending
+        ) {
             return false;
         }
 
@@ -3679,7 +3684,7 @@ export default class NostrWalletConnectStore {
                     const result = await this.recordMakeInvoiceActivity({
                         connection,
                         request,
-                        status: 'pending',
+                        status: ConnectionActivityStatus.Pending,
                         type: 'make_invoice',
                         paymentRequest: cashuInvoice.paymentRequest,
                         payment_source: 'cashu'
@@ -3732,7 +3737,7 @@ export default class NostrWalletConnectStore {
             const result = await this.recordMakeInvoiceActivity({
                 connection,
                 request,
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 type: 'make_invoice',
                 rHash,
                 paymentRequest,
@@ -3834,12 +3839,18 @@ export default class NostrWalletConnectStore {
             return { changed, current };
         }
 
-        if (activity.type === 'make_invoice' && activity.status === 'pending') {
+        if (
+            activity.type === 'make_invoice' &&
+            activity.status === ConnectionActivityStatus.Pending
+        ) {
             const current = await this.reconcilePendingMakeInvoiceActivity(
                 activity,
                 connection
             );
-            return { changed: current.status !== 'pending', current };
+            return {
+                changed: current.status !== ConnectionActivityStatus.Pending,
+                current
+            };
         }
 
         return { changed: false, current: activity };
@@ -3857,7 +3868,7 @@ export default class NostrWalletConnectStore {
         const pending = connection.activity.filter(
             (activity) =>
                 activity.type === 'make_invoice' &&
-                activity.status === 'pending' &&
+                activity.status === ConnectionActivityStatus.Pending &&
                 !!activity.invoice
         );
         if (pending.length === 0) return false;
@@ -3899,7 +3910,9 @@ export default class NostrWalletConnectStore {
                     'NWC: failed to refresh make_invoice status:',
                     result.reason
                 );
-            } else if (result.value.status !== 'pending') {
+            } else if (
+                result.value.status !== ConnectionActivityStatus.Pending
+            ) {
                 changed = true;
             }
         });
@@ -3966,7 +3979,7 @@ export default class NostrWalletConnectStore {
             );
             if (result.isPaid) {
                 this.settleMakeInvoice(connection, activity, () => {
-                    activity.status = 'success';
+                    activity.status = ConnectionActivityStatus.Success;
                     const updated =
                         result.updatedInvoice ||
                         this.cashuStore.invoices?.find(
@@ -3985,8 +3998,8 @@ export default class NostrWalletConnectStore {
                 });
             } else if (cashuInv.isExpired) {
                 runInAction(() => {
-                    if (activity.status === 'pending') {
-                        activity.status = 'expired';
+                    if (activity.status === ConnectionActivityStatus.Pending) {
+                        activity.status = ConnectionActivityStatus.Expired;
                     }
                 });
             }
@@ -4161,7 +4174,7 @@ export default class NostrWalletConnectStore {
             paymentRequest || rawInvoice,
             paymentHash
         );
-        if (existing?.status !== 'success') {
+        if (existing?.status !== ConnectionActivityStatus.Success) {
             return undefined;
         }
 
@@ -5060,7 +5073,8 @@ export default class NostrWalletConnectStore {
                     changed = true;
                 }
                 transitionedToSuccess =
-                    statusBefore !== 'success' && current.status === 'success';
+                    statusBefore !== ConnectionActivityStatus.Success &&
+                    current.status === ConnectionActivityStatus.Success;
             });
 
             if (transitionedToSuccess) {
@@ -5092,7 +5106,7 @@ export default class NostrWalletConnectStore {
         }
 
         runInAction(() => {
-            activity.status = 'failed';
+            activity.status = ConnectionActivityStatus.Failed;
             activity.error = 'error.paymentFailed';
         });
         return true;
@@ -5106,7 +5120,10 @@ export default class NostrWalletConnectStore {
         activity: ConnectionActivity,
         connection: NWCConnection
     ): boolean {
-        if (activity.isBudgetDebited || activity.status !== 'pending') {
+        if (
+            activity.isBudgetDebited ||
+            activity.status !== ConnectionActivityStatus.Pending
+        ) {
             return false;
         }
 
@@ -5146,7 +5163,7 @@ export default class NostrWalletConnectStore {
                 );
             if (dropped) {
                 runInAction(() => {
-                    activity.status = 'failed';
+                    activity.status = ConnectionActivityStatus.Failed;
                     activity.error = 'error.paymentFailed';
                 });
                 return true;
@@ -5160,7 +5177,7 @@ export default class NostrWalletConnectStore {
 
         runInAction(() => {
             if (payment.isFailed) {
-                activity.status = 'failed';
+                activity.status = ConnectionActivityStatus.Failed;
                 activity.error = 'error.paymentFailed';
             } else {
                 // A melt settled from its quote has no known fee, and the
@@ -5173,7 +5190,7 @@ export default class NostrWalletConnectStore {
                 const amountSats =
                     Math.ceil(Number(activity.satAmount)) ||
                     Math.ceil(Number(payment.getAmount) || 0);
-                activity.status = 'success';
+                activity.status = ConnectionActivityStatus.Success;
                 activity.error = undefined;
                 activity.fees_paid = feeSats;
                 const spendSats =
@@ -5194,7 +5211,10 @@ export default class NostrWalletConnectStore {
         raw: Payment
     ): boolean {
         if (activity.isBudgetDebited) return false;
-        if (activity.status !== 'pending' && activity.status !== 'failed') {
+        if (
+            activity.status !== ConnectionActivityStatus.Pending &&
+            activity.status !== ConnectionActivityStatus.Failed
+        ) {
             return false;
         }
 
@@ -5214,15 +5234,15 @@ export default class NostrWalletConnectStore {
         // In-transit first: a payment the node still lists as in flight
         // keeps its budget hold
         if (NostrConnectUtils.isListedPaymentInTransit(raw)) {
-            activity.status = 'pending';
+            activity.status = ConnectionActivityStatus.Pending;
             activity.error = undefined;
         } else if (NostrConnectUtils.isListedPaymentFailed(raw)) {
-            activity.status = 'failed';
+            activity.status = ConnectionActivityStatus.Failed;
             activity.error = NostrConnectUtils.paymentFailureReasonLocaleKey(
                 listed.failure_reason
             );
         } else if (!raw.isIncomplete) {
-            activity.status = 'success';
+            activity.status = ConnectionActivityStatus.Success;
             activity.error = undefined;
             const amountSats =
                 Math.ceil(Number(activity.satAmount)) ||
@@ -5432,7 +5452,7 @@ export default class NostrWalletConnectStore {
                 requestActivity
             );
             this.settleMakeInvoice(connection, activity, () => {
-                activity.status = 'success';
+                activity.status = ConnectionActivityStatus.Success;
                 const paidInvoice = refreshed || invoice;
                 if (refreshed) {
                     activity.invoice = refreshed;
@@ -5453,8 +5473,8 @@ export default class NostrWalletConnectStore {
         // lookup (Tor drop, node still starting) leaves it pending to retry
         if (invoice.isExpired && lookedUp === false) {
             runInAction(() => {
-                if (activity.status === 'pending') {
-                    activity.status = 'expired';
+                if (activity.status === ConnectionActivityStatus.Pending) {
+                    activity.status = ConnectionActivityStatus.Expired;
                 }
             });
         }
@@ -5466,7 +5486,7 @@ export default class NostrWalletConnectStore {
     ): Promise<void> {
         if (
             activity.type !== 'make_invoice' ||
-            activity.status !== 'success' ||
+            activity.status !== ConnectionActivityStatus.Success ||
             activity.payment_source === 'cashu'
         ) {
             return;
@@ -5658,7 +5678,8 @@ export default class NostrWalletConnectStore {
         runInAction(() => {
             const existing = connection.findPayInvoiceActivity(id, paymentHash);
             const alreadyDebited =
-                !!existing?.isBudgetDebited || existing?.status === 'success';
+                !!existing?.isBudgetDebited ||
+                existing?.status === ConnectionActivityStatus.Success;
 
             if (!alreadyDebited) {
                 connection.trackSpending(
@@ -5674,7 +5695,7 @@ export default class NostrWalletConnectStore {
                     payment_source,
                     decoded
                 ),
-                status: 'success',
+                status: ConnectionActivityStatus.Success,
                 payment_source,
                 satAmount: amountSats,
                 // Stored internally in sats (may be fractional). NIP-47 `fees_paid` is
@@ -5739,7 +5760,7 @@ export default class NostrWalletConnectStore {
                 type: 'pay_invoice',
                 satAmount: amountSats,
                 ...(feeLimitSats !== undefined ? { feeLimitSats } : {}),
-                status: 'pending',
+                status: ConnectionActivityStatus.Pending,
                 payment_source,
                 createdAt: new Date(),
                 ...(paymentHash ? { paymentHash } : {}),
@@ -5788,7 +5809,7 @@ export default class NostrWalletConnectStore {
                 id,
                 type: 'pay_invoice',
                 satAmount: amountSats,
-                status: 'failed',
+                status: ConnectionActivityStatus.Failed,
                 payment_source,
                 error: NostrConnectUtils.isPaymentTimedOutMessage(errorMessage)
                     ? 'views.SendingLightning.paymentTimedOut'
@@ -5824,8 +5845,10 @@ export default class NostrWalletConnectStore {
 
         if (
             existing &&
-            ((existing.status === 'success' && record.status !== 'success') ||
-                (existing.status === 'pending' && record.status === 'failed'))
+            ((existing.status === ConnectionActivityStatus.Success &&
+                record.status !== ConnectionActivityStatus.Success) ||
+                (existing.status === ConnectionActivityStatus.Pending &&
+                    record.status === ConnectionActivityStatus.Failed))
         ) {
             return false;
         }
@@ -5834,7 +5857,7 @@ export default class NostrWalletConnectStore {
         // attempt. isPayInvoiceHoldAbandoned ages a hold from createdAt, so
         // the new hold must not keep the date of the first attempt.
         const isRetry =
-            existing?.status === 'failed' &&
+            existing?.status === ConnectionActivityStatus.Failed &&
             !connection.isUnresolvedPayInvoiceActivity(existing);
         const keptCreatedAt = isRetry ? undefined : existing?.createdAt;
 
@@ -5850,7 +5873,10 @@ export default class NostrWalletConnectStore {
                 // A new attempt is held again, even if the user released the
                 // hold of the attempt before it
                 isHoldReleased: isRetry ? undefined : existing?.isHoldReleased,
-                error: record.status === 'failed' ? record.error : undefined
+                error:
+                    record.status === ConnectionActivityStatus.Failed
+                        ? record.error
+                        : undefined
             };
         } else {
             connection.activity.push({
