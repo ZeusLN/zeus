@@ -794,6 +794,145 @@ describe('ActivityStore pagination', () => {
         expect(store.hasMore).toBe(false);
     });
 
+    describe('CLN on-chain transactions', () => {
+        // one transaction a block, as the node pages them: the cursor is the
+        // lowest block of the page
+        const makeTx = (block: number) => ({
+            txid: `tx-${block}`,
+            isConfirmed: true,
+            getTimestamp: block * 600,
+            getDate: new Date(block * 600 * 1000)
+        });
+        const blocks = (newest: number, count: number) =>
+            Array.from({ length: count }, (_, i) => newest - i);
+        let chain: number[];
+        let fetchTransactionsPage: jest.Mock;
+        let store: ActivityStore;
+        const listed = () => store.activity.map((tx: any) => tx.txid);
+        const txids = (heights: number[]) => heights.map((n) => `tx-${n}`);
+
+        beforeEach(() => {
+            (BackendUtils.isLNDBased as jest.Mock).mockReturnValue(false);
+            chain = blocks(120, 120);
+            fetchTransactionsPage = jest.fn(async ({ limit, cursor }: any) => {
+                const page = chain
+                    .filter((n) => cursor === undefined || n < cursor)
+                    .slice(0, limit);
+                return {
+                    transactions: page.map(makeTx),
+                    nextCursor:
+                        page.length === limit
+                            ? page[page.length - 1]
+                            : undefined
+                };
+            });
+            store = new ActivityStore(
+                { implementation: 'cln-rest', settings: {} } as any,
+                {
+                    payments: [],
+                    fetchPaymentsPage: jest
+                        .fn()
+                        .mockResolvedValue({ payments: [], rawCount: 0 })
+                } as any,
+                {
+                    invoices: [],
+                    fetchInvoices: jest
+                        .fn()
+                        .mockResolvedValue({ invoices: [], rawCount: 0 })
+                } as any,
+                { transactions: [], fetchTransactionsPage } as any,
+                { checkPendingItems: jest.fn() } as any,
+                { swaps: [], fetchAndUpdateSwaps: jest.fn() } as any,
+                { splices: [] } as any,
+                { nodeInfo: {} } as any
+            );
+        });
+
+        it('pages by the cursor of the page before', async () => {
+            await store.getActivityAndFilter('en', DEFAULT_FILTERS);
+            expect(listed()).toEqual(txids(blocks(120, 50)));
+            expect(store.hasMore).toBe(true);
+
+            await store.loadMoreActivity('en');
+            await store.loadMoreActivity('en');
+
+            expect(listed()).toEqual(txids(chain));
+            expect(store.hasMore).toBe(false);
+            expect(fetchTransactionsPage.mock.calls).toEqual([
+                [{ limit: 50 }],
+                [{ limit: 50, cursor: 71 }],
+                [{ limit: 50, cursor: 21 }]
+            ]);
+        });
+
+        it('asks for the dates of the filter', async () => {
+            await store.getActivityAndFilter('en', {
+                ...DEFAULT_FILTERS,
+                startDate: new Date(2024, 4, 10),
+                endDate: new Date(2024, 4, 12)
+            });
+
+            expect(fetchTransactionsPage).toHaveBeenCalledWith({
+                creationDateStart: new Date(2024, 4, 10).getTime() / 1000,
+                creationDateEnd: new Date(2024, 4, 13).getTime() / 1000 - 1,
+                limit: 50
+            });
+        });
+
+        it('exports every page', async () => {
+            await store.getActivityAndFilter('en', DEFAULT_FILTERS);
+
+            const { items } = await store.fetchAllFilteredActivityForExport();
+
+            expect(items.map((tx: any) => tx.txid)).toEqual(txids(chain));
+        });
+
+        it('tries a failed page again', async () => {
+            await store.getActivityAndFilter('en', DEFAULT_FILTERS);
+            fetchTransactionsPage.mockRejectedValueOnce(new Error('timed out'));
+
+            await store.loadMoreActivity('en');
+            expect(store.loadMoreError).toBe(true);
+            expect(store.hasMore).toBe(true);
+
+            await store.loadMoreActivity('en');
+            expect(store.loadMoreError).toBe(false);
+            expect(listed()).toEqual(txids(blocks(120, 100)));
+        });
+
+        it.each([
+            ['refreshActivityHead', () => store.refreshActivityHead('en')],
+            ['updateTransactions', () => store.updateTransactions('en')]
+        ])('%s keeps the loaded pages', async (_name, refresh) => {
+            await store.getActivityAndFilter('en', DEFAULT_FILTERS);
+            await store.loadMoreActivity('en');
+            chain = blocks(122, 122);
+
+            await refresh();
+
+            expect(listed()).toEqual(txids(blocks(122, 102)));
+            await store.loadMoreActivity('en');
+            expect(listed()).toEqual(txids(chain));
+        });
+
+        it.each([
+            ['refreshActivityHead', () => store.refreshActivityHead('en')],
+            ['updateTransactions', () => store.updateTransactions('en')]
+        ])(
+            '%s leaves no gap after more than a page of new ones',
+            async (_name, refresh) => {
+                await store.getActivityAndFilter('en', DEFAULT_FILTERS);
+                chain = blocks(180, 180);
+
+                await refresh();
+
+                expect(listed()).toEqual(txids(blocks(180, 50)));
+                await store.loadMoreActivity('en');
+                expect(listed()).toEqual(txids(blocks(180, 100)));
+            }
+        );
+    });
+
     it('merges live invoice updates into paged activity without dropping older pages', async () => {
         (BackendUtils.supportsOnchainSends as jest.Mock).mockReturnValue(false);
         const initialInvoices = makeItems('inv-', 50, 500, 1);

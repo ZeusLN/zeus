@@ -650,12 +650,10 @@ export default class ActivityStore {
                         };
                     }
 
-                    const page =
-                        await this.transactionsStore.fetchTransactionsPage();
-                    return {
-                        items: page.transactions,
-                        hasMore: false
-                    };
+                    return await this.fetchTransactionsByBlock(
+                        effectiveFilters,
+                        cursor
+                    );
                 }
             });
         }
@@ -681,6 +679,26 @@ export default class ActivityStore {
             localItems,
             pageSize: ACTIVITY_PAGE_SIZE
         });
+    };
+
+    // CLN pages on-chain transactions by block, and its cursor is a blockheight
+    private fetchTransactionsByBlock = async (
+        filters: Filter,
+        cursor?: number | string
+    ) => {
+        const dateRange = BackendUtils.supportsActivityDateFilter?.()
+            ? getLndCreationDateRange(filters.startDate, filters.endDate)
+            : undefined;
+        const page = await this.transactionsStore.fetchTransactionsPage({
+            ...dateRange,
+            limit: ACTIVITY_PAGE_SIZE,
+            ...(cursor !== undefined && { cursor })
+        });
+        return {
+            items: page.transactions || [],
+            nextCursor: page.nextCursor,
+            hasMore: page.nextCursor !== undefined
+        };
     };
 
     private bumpAllSourceRefreshSeqs = () => {
@@ -1113,15 +1131,16 @@ export default class ActivityStore {
                                   hasMore: conf.hasMore
                               })
                           )
-                        : this.transactionsStore
-                              .fetchTransactionsPage()
+                        : this.fetchTransactionsByBlock(effectiveFilters)
                               .then(
                                   (page): RemoteHeadPage => ({
                                       source: 'transactions',
                                       seq: txSeq,
-                                      items: page.transactions || [],
-                                      pagedItems: [],
-                                      hasMore: false
+                                      items: page.items,
+                                      pagedItems: page.items.filter(
+                                          (tx: Transaction) => tx.isConfirmed
+                                      ),
+                                      hasMore: page.hasMore
                                   })
                               )
                               .catch(() =>
@@ -1472,9 +1491,12 @@ export default class ActivityStore {
                     ).hasMore;
                     fresh = (unconf.transactions || []).concat(pagedConfirmed);
                 } else {
-                    fresh =
-                        (await this.transactionsStore.fetchTransactionsPage())
-                            .transactions || [];
+                    const page = await this.fetchTransactionsByBlock(
+                        effectiveFilters
+                    );
+                    fresh = page.items;
+                    pagedConfirmed = fresh.filter((tx) => tx.isConfirmed);
+                    hasMoreConfirmed = page.hasMore;
                 }
                 if (
                     sessionId !== this.activeSessionId ||

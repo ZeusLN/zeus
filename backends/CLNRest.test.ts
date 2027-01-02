@@ -26,6 +26,7 @@ jest.mock('./CoreLightningRequestHandler', () => ({
 import { createHash } from 'crypto';
 
 import CLNRest from './CLNRest';
+import { getChainTransactions } from './CoreLightningRequestHandler';
 import { LNURLAUTH_CANONICAL_PHRASE } from '../utils/LnurlAuthUtils';
 import Invoice from '../models/Invoice';
 import Payment from '../models/Payment';
@@ -780,5 +781,15 @@ describe('CLNRest splicing', () => {
         nodeInfoStore.nodeInfo = { version };
 
         expect(cln.supportsSplicing()).toBe(supported);
+    });
+});
+
+describe('CLNRest.getTransactions', () => {
+    it('asks for the page it is given', async () => {
+        const page = { limit: 50, cursor: 120 };
+
+        await new CLNRest().getTransactions(page);
+
+        expect(getChainTransactions).toHaveBeenCalledWith(page);
     });
 });

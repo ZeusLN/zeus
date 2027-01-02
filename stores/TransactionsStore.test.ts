@@ -12,6 +12,7 @@ jest.mock('./ModalStore', () => ({}));
 jest.mock('../utils/BackendUtils', () => ({
     __esModule: true,
     default: {
+        getTransactions: jest.fn(),
         payOffer: jest.fn(),
         payLightningInvoice: jest.fn(),
         sendKeysend: jest.fn(),
@@ -487,6 +488,28 @@ describe('TransactionsStore.sendCoins with selected UTXOs on LND', () => {
 
 const flush = () => jest.advanceTimersByTimeAsync(0);
 const advancePoll = () => jest.advanceTimersByTimeAsync(PAYMENT_TRACK_POLL_MS);
+
+describe('TransactionsStore.fetchTransactionsPage', () => {
+    it('passes the page on to the backend and its next cursor back', async () => {
+        const getTransactions = BackendUtils.getTransactions as jest.Mock;
+        getTransactions.mockResolvedValue({
+            transactions: [{ txid: 'aa' }],
+            nextCursor: 101
+        });
+
+        const page = await newStore().fetchTransactionsPage({
+            limit: 50,
+            cursor: 120
+        });
+
+        expect(getTransactions).toHaveBeenCalledWith({
+            limit: 50,
+            cursor: 120
+        });
+        expect(page.nextCursor).toBe(101);
+        expect(page.transactions.map((tx: any) => tx.tx)).toEqual(['aa']);
+    });
+});
 
 describe('TransactionsStore payment tracking (issue #4317)', () => {
     beforeEach(() => {
