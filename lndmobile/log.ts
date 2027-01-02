@@ -3,28 +3,23 @@ const log = (tag?: string) => {
 
     return {
         v: (message: string, data: any[] = []) => {
-            const msg = fixMessage(message, data);
-            console.debug(`${tag}: ${msg}`);
+            console.debug(`${tag}: ${fixMessage(message, data)}`);
         },
 
         d: (message: string, data: any[] = []) => {
-            const msg = fixMessage(message, data);
-            console.debug(`${tag}: ${msg}`);
+            console.debug(`${tag}: ${fixMessage(message, data)}`);
         },
 
         i: (message: string, data: any[] = []) => {
-            const msg = fixMessage(message, data);
-            console.log(`${tag}: ${msg}`);
+            console.log(`${tag}: ${fixMessage(message, data)}`);
         },
 
         w: (message: string, data: any[] = []) => {
-            const msg = fixMessage(message, data);
-            console.warn(`${tag}: ${msg}`);
+            console.warn(`${tag}: ${fixMessage(message, data)}`);
         },
 
         e: (message: string, data: any[] = []) => {
-            const msg = fixMessage(message, data);
-            console.error(`${tag}: ${msg}`);
+            console.error(`${tag}: ${fixMessage(message, data)}`);
         }
     };
 };
