@@ -120,6 +120,7 @@ import ThemeDetails from './views/Settings/ThemeDetails';
 import CertInstallInstructions from './views/Settings/CertInstallInstructions';
 import Support from './views/Settings/Support';
 import Help from './views/Settings/Help';
+import Diagnostics from './views/Settings/Diagnostics';
 import SocialMedia from './views/Settings/SocialMedia';
 import Sponsors from './views/Settings/Sponsors';
 import Olympians from './views/Settings/Olympians';
@@ -323,6 +324,10 @@ import {
     shouldSkipBackgroundLock,
     skippedBackgroundLockIsOverdue
 } from './utils/BackgroundLockUtils';
+import {
+    DIAGNOSTICS_LAUNCH_GRACE_MS,
+    purgeDiagnosticsReports
+} from './utils/DiagnosticsStagingUtils';
 import CreateWithdrawalRequest from './views/Tools/CreateWithdrawalRequest';
 import WithdrawalRequestInfo from './views/WithdrawalRequestInfo';
 import RedeemWithdrawalRequest from './views/RedeemWithdrawalRequest';
@@ -398,6 +403,9 @@ export default class App extends React.PureComponent {
 
         // Ensure stealth mode is in a valid state (safety check)
         StealthModeUtils.fixStealthModeIfNeeded();
+
+        // Sweep diagnostics reports left in cache from earlier sessions
+        purgeDiagnosticsReports(DIAGNOSTICS_LAUNCH_GRACE_MS);
     }
 
     componentWillUnmount() {
@@ -833,6 +841,12 @@ export default class App extends React.PureComponent {
                                                             <Stack.Screen
                                                                 name="Help" // @ts-ignore:next-line
                                                                 component={Help}
+                                                            />
+                                                            <Stack.Screen
+                                                                name="Diagnostics" // @ts-ignore:next-line
+                                                                component={
+                                                                    Diagnostics
+                                                                }
                                                             />
                                                             <Stack.Screen
                                                                 name="Sponsors" // @ts-ignore:next-line

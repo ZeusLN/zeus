@@ -3,7 +3,8 @@
 //
 // A mint quote without a NUT-20 pubkey lock can be minted by anyone who
 // knows its id, so quote ids, quote URLs (which embed the id) and raw mint
-// response bodies (which echo it) must not reach logcat or the device log.
+// response bodies (which echo it) must not reach logcat, the device log or
+// cashu.log, which the Diagnostics tool attaches to support emails.
 // Release builds keep these calls: ProGuard does not strip android.util.Log.
 
 import fs from 'fs';
@@ -15,8 +16,10 @@ const IOS_PATH = '../ios/CashuDevKit/CashuDevKitModule.swift';
 
 const read = (p: string) => fs.readFileSync(path.join(__dirname, p), 'utf8');
 
-const KOTLIN_LOG = /\b(?:Log\.(?:v|d|i|w|e|wtf)|println|print)\(/g;
-const SWIFT_LOG = /\b(?:print|debugPrint|NSLog|os_log)\(/g;
+// logToFile writes cashu.log in both modules
+const KOTLIN_LOG = /\b(?:Log\.(?:v|d|i|w|e|wtf)|println|print|logToFile)\(/g;
+const SWIFT_LOG = /\b(?:print|debugPrint|NSLog|os_log|logToFile)\(/g;
+const DIAGNOSTICS_LOG = /\blogToFile\(/g;
 
 interface LogCall {
     line: number;
@@ -90,6 +93,11 @@ function scanCall(source: string, open: number): { end: number; code: string } {
 function logCalls(source: string, pattern: RegExp): LogCall[] {
     const calls: LogCall[] = [];
     for (const match of source.matchAll(pattern)) {
+        const before = source.slice(
+            Math.max(0, match.index! - 10),
+            match.index!
+        );
+        if (/\bfunc?\s+$/.test(before)) continue;
         const open = match.index! + match[0].length - 1;
         const { end, code } = scanCall(source, open);
         calls.push({
@@ -112,6 +120,27 @@ const isSensitive = (identifier: string) =>
 const leaks = (calls: LogCall[]) =>
     calls
         .filter((call) => call.identifiers.some(isSensitive))
+        .map((call) => `line ${call.line}: ${call.text}`);
+
+// cashu.log is attached to Diagnostics support emails, so logToFile must not
+// write custom mint URLs or raw FFI error messages (which can echo quote IDs
+// or custom endpoints outside quote URLs).
+const isDiagnosticsDisallowed = (identifier: string) =>
+    isSensitive(identifier) ||
+    /url/i.test(identifier) ||
+    [
+        'errorMessage',
+        'message',
+        'second',
+        'result',
+        'mapped',
+        'e',
+        'error'
+    ].includes(identifier);
+
+const diagnosticsLeaks = (calls: LogCall[]) =>
+    calls
+        .filter((call) => call.identifiers.some(isDiagnosticsDisallowed))
         .map((call) => `line ${call.line}: ${call.text}`);
 
 describe('Cashu native module log scanner', () => {
@@ -157,10 +186,41 @@ describe('Android CashuDevKitModule logging', () => {
             expect(usesException ? call.text : null).toBeNull();
         }
     });
+    it('never logs mint URLs or raw FFI error messages to cashu.log', () => {
+        const fileCalls = logCalls(source, DIAGNOSTICS_LOG);
+        expect(fileCalls.length).toBeGreaterThanOrEqual(14);
+        expect(diagnosticsLeaks(fileCalls)).toEqual([]);
+    });
+
+    it('rejects clearCashuLog when File.delete fails', () => {
+        const start = source.indexOf('fun clearCashuLog');
+        const body = source.slice(start, source.indexOf('override fun', start));
+        expect(body).toContain('!file.delete()');
+        expect(body).toContain('CLEAR_LOG_ERROR');
+    });
 });
 
 describe('iOS CashuDevKitModule logging', () => {
+    const source = read(IOS_PATH);
+
     it('never logs a quote id, quote URL or mint response body', () => {
-        expect(leaks(logCalls(read(IOS_PATH), SWIFT_LOG))).toEqual([]);
+        expect(leaks(logCalls(source, SWIFT_LOG))).toEqual([]);
+    });
+
+    it('never logs mint URLs or raw FFI error messages to cashu.log', () => {
+        const fileCalls = logCalls(source, DIAGNOSTICS_LOG);
+        expect(fileCalls.length).toBeGreaterThanOrEqual(14);
+        expect(diagnosticsLeaks(fileCalls)).toEqual([]);
+    });
+
+    it('rejects clearCashuLog when FileManager.removeItem fails', () => {
+        const start = source.indexOf('func clearCashuLog');
+        const body = source.slice(
+            start,
+            source.indexOf('override func', start)
+        );
+        expect(body).not.toContain('try? fm.removeItem');
+        expect(body).toContain('try fm.removeItem');
+        expect(body).toContain('CLEAR_LOG_ERROR');
     });
 });
