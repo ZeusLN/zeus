@@ -683,3 +683,57 @@ describe('mapCDKError', () => {
         });
     });
 });
+
+describe('CashuDevKit.send wallet generation binding', () => {
+    const MINT = 'https://mint.example.com';
+    let cdk: CashuDevKit;
+
+    beforeEach(() => {
+        Object.values(mockNative).forEach((fn) => fn.mockReset());
+        mockNative.initializeWallet.mockResolvedValue(undefined);
+        cdk = new CashuDevKit();
+    });
+
+    it('rejects before confirmSend when the wallet switches while prepareSend is in flight', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const prepared = deferred<string>();
+        mockNative.prepareSend.mockReturnValueOnce(prepared.promise);
+
+        const sending = cdk.send(MINT, 100);
+        await flush();
+        expect(mockNative.prepareSend).toHaveBeenCalledTimes(1);
+
+        await cdk.initializeWallet('wallet two', 'sat');
+
+        prepared.resolve(JSON.stringify({ id: 'prep-1', amount: 100, fee: 0 }));
+        await expect(sending).rejects.toMatchObject({
+            type: CDKErrorType.Wallet
+        });
+        expect(mockNative.confirmSend).not.toHaveBeenCalled();
+    });
+
+    it('rejects before prepareSend when the wallet switches while waiting on the mint gate', async () => {
+        await cdk.initializeWallet('wallet one', 'sat');
+        const restore = deferred<number>();
+        mockNative.getBalances.mockResolvedValue(
+            JSON.stringify({ [MINT]: 100 })
+        );
+        mockNative.restore.mockReturnValueOnce(restore.promise);
+
+        const restoring = cdk.restoreLostProofs(MINT);
+        await flush();
+        const sending = cdk.send(MINT, 50);
+        await flush();
+        expect(mockNative.prepareSend).not.toHaveBeenCalled();
+
+        await cdk.initializeWallet('wallet two', 'sat');
+        restore.resolve(0);
+        await restoring;
+
+        await expect(sending).rejects.toMatchObject({
+            type: CDKErrorType.Wallet
+        });
+        expect(mockNative.prepareSend).not.toHaveBeenCalled();
+        expect(mockNative.confirmSend).not.toHaveBeenCalled();
+    });
+});

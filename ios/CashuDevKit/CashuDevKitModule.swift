@@ -241,6 +241,24 @@ class CashuDevKitModule: RCTEventEmitter {
         return repo
     }
 
+    /// Captures the initialized repository and its currency unit synchronously
+    /// at bridge entry so an async Task stays bound to the wallet that
+    /// dispatched it instead of resolving self.repo after a wallet switch
+    /// (project-loupe/audit-zeus#34).
+    private func captureInitializedWallet(
+        reject: @escaping RCTPromiseRejectBlock
+    ) -> (repo: WalletRepository, unit: CurrencyUnit)? {
+        let captured: (WalletRepository, CurrencyUnit)? = walletQueue.sync {
+            guard isInitialized, let repo = self.repo else { return nil }
+            return (repo, self.walletUnit)
+        }
+        guard let captured else {
+            reject("NO_WALLET", "Wallet not initialized", nil)
+            return nil
+        }
+        return captured
+    }
+
     private func normalizeMintUrl(_ mintUrl: String) -> String {
         var url = mintUrl
         while url.hasSuffix("/") {
@@ -255,18 +273,23 @@ class CashuDevKitModule: RCTEventEmitter {
     /// network request is made until the wallet is used. Creating on
     /// demand preserves the 0.14.x MultiMintWallet behavior where
     /// receive/restore operated with allowUntrusted: true.
-    private func getWallet(_ mintUrl: String) async throws -> Wallet {
+    private func getWallet(
+        _ mintUrl: String,
+        forRepo repo: WalletRepository,
+        unit: CurrencyUnit
+    ) async throws -> Wallet {
         let normalized = normalizeMintUrl(mintUrl)
-        if let cached = walletQueue.sync(execute: { wallets[normalized] }) {
+        let cached: Wallet? = try walletQueue.sync {
+            guard isInitialized, self.repo === repo else {
+                throw FfiError.Internal(errorMessage: "Wallet changed while operation was queued")
+            }
+            return wallets[normalized]
+        }
+        if let cached {
             return cached
         }
 
-        guard let repo = walletQueue.sync(execute: { isInitialized ? self.repo : nil }) else {
-            throw FfiError.Internal(errorMessage: "Wallet not initialized")
-        }
-
         let url = MintUrl(url: normalized)
-        let unit = walletQueue.sync { walletUnit }
         // Try the (URL, unit)-keyed lookup first and only create on a miss:
         // creating unconditionally would overwrite a wallet configured by
         // addMint (e.g. a custom targetProofCount) with a default-config
@@ -282,23 +305,22 @@ class CashuDevKitModule: RCTEventEmitter {
             wallet = try await repo.getWallet(mintUrl: url, unit: unit)
         }
         // Insert under the queue with a staleness check: this is the one map
-        // write that can land after a teardown drained the map (the repo was
-        // read before the create above, outside the queue), and an
-        // unconditional insert would park an orphaned Wallet - keeping the
-        // closed database alive via its own reference - in the map until the
-        // next initializeWallet drains it. The insert is also first-wins:
-        // two callers racing the first access to the same mint both reach
-        // here with a fresh handle, and an overwrite would drop the earlier
-        // one out of teardown's reach (the loser here is simply released by
-        // ARC)
+        // write that can land after a teardown or wallet switch drained the
+        // map, and an unconditional insert would park an orphaned Wallet -
+        // keeping the closed database alive via its own reference - in the
+        // map until the next initializeWallet drains it. The insert is also
+        // first-wins: two callers racing the first access to the same mint
+        // both reach here with a fresh handle, and an overwrite would drop
+        // the earlier one out of teardown's reach (the loser here is simply
+        // released by ARC)
         let winner = walletQueue.sync { () -> Wallet? in
-            guard self.repo === repo else { return nil }
+            guard isInitialized, self.repo === repo else { return nil }
             if let existing = wallets[normalized] { return existing }
             wallets[normalized] = wallet
             return wallet
         }
         guard let winner = winner else {
-            throw FfiError.Internal(errorMessage: "Wallet not initialized")
+            throw FfiError.Internal(errorMessage: "Wallet changed while operation was queued")
         }
         return winner
     }
@@ -894,12 +916,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMintQuote(_ mintUrl: String, amount: NSNumber, description: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 let amt = Amount(value: amount.uint64Value)
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.mintQuote(
                     paymentMethod: .bolt11,
                     amount: amt,
@@ -920,11 +942,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func checkMintQuote(_ mintUrl: String, quoteId: String,
                         resolve: @escaping RCTPromiseResolveBlock,
                         reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.checkMintQuote(quoteId: quoteId)
                 resolve(encodeToJson(encodeMintQuote(quote)))
             } catch let error as FfiError {
@@ -1131,12 +1153,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func mintExternal(_ mintUrl: String, quoteId: String, amount: NSNumber,
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 // Mint - quote should be in database now
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let proofs = try await wallet.mint(
                     quoteId: quoteId,
                     amountSplitTarget: .none,
@@ -1157,7 +1179,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func mint(_ mintUrl: String, quoteId: String, conditionsJson: String?,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
@@ -1172,7 +1194,7 @@ class CashuDevKitModule: RCTEventEmitter {
                     conditions = try parseP2PKConditions(from: parsed)
                 }
 
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let proofs = try await wallet.mint(
                     quoteId: quoteId,
                     amountSplitTarget: .none,
@@ -1195,12 +1217,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMeltQuote(_ mintUrl: String, request: String, optionsJson: String?,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 let options = parseMeltOptions(from: optionsJson)
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.meltQuote(
                     method: .bolt11,
                     request: request,
@@ -1221,11 +1243,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func checkMeltQuote(_ mintUrl: String, quoteId: String,
                         resolve: @escaping RCTPromiseResolveBlock,
                         reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.checkMeltQuoteStatus(quoteId: quoteId)
                 resolve(encodeToJson(encodeMeltQuote(quote)))
             } catch let error as FfiError {
@@ -1241,11 +1263,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func melt(_ mintUrl: String, quoteId: String,
               resolve: @escaping RCTPromiseResolveBlock,
               reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let prepared = try await wallet.prepareMelt(quoteId: quoteId)
                 let melted = try await prepared.confirm()
                 resolve(encodeToJson(encodeMelted(melted)))
@@ -1262,12 +1284,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func meltPartial(_ mintUrl: String, bolt11: String, mppAmountMsat: NSNumber,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 let mppAmount = Amount(value: mppAmountMsat.uint64Value)
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
 
                 // Step 1: Create melt quote via CDK with MPP options
                 let options = MeltOptions.mpp(amount: mppAmount)
@@ -1307,7 +1329,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func prepareSend(_ mintUrl: String, amount: NSNumber, optionsJson: String?,
                      resolve: @escaping RCTPromiseResolveBlock,
                      reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
@@ -1359,14 +1381,19 @@ class CashuDevKitModule: RCTEventEmitter {
                     p2pkLockedProofSendMode: .swap
                 )
 
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let prepared = try await wallet.prepareSend(amount: amt, options: sendOptions)
                 let preparedId = prepared.operationId()
                 let preparedAmount = prepared.amount().value
                 let preparedFee = prepared.fee().value
 
-                walletQueue.sync {
+                let stored = walletQueue.sync { () -> Bool in
+                    guard self.isInitialized, self.repo === capturedRepo else { return false }
                     self.preparedSends[preparedId] = prepared
+                    return true
+                }
+                guard stored else {
+                    throw FfiError.Internal(errorMessage: "Wallet changed while operation was queued")
                 }
 
                 let result: [String: Any] = [
@@ -1420,7 +1447,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func receive(_ encodedToken: String, optionsJson: String?,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
@@ -1453,7 +1480,7 @@ class CashuDevKitModule: RCTEventEmitter {
                 // The token's mint is added on demand, matching the 0.14.x
                 // MultiMintWallet behavior of allowUntrusted: true
                 let tokenMintUrl = try token.mintUrl()
-                let wallet = try await getWallet(tokenMintUrl.url)
+                let wallet = try await getWallet(tokenMintUrl.url, forRepo: capturedRepo, unit: capturedUnit)
                 let amount = try await wallet.receive(token: token, options: receiveOptions)
                 resolve(NSNumber(value: amount.value))
             } catch let error as FfiError {
@@ -1542,11 +1569,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func restore(_ mintUrl: String,
                  resolve: @escaping RCTPromiseResolveBlock,
                  reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 // Restored splits the result into spent/unspent/pending;
                 // the bridge contract is the recovered spendable amount
                 let restored = try await wallet.restore()
@@ -1564,7 +1591,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func restoreFromSeed(_ mintUrl: String, seedHex: String,
                          resolve: @escaping RCTPromiseResolveBlock,
                          reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
@@ -1587,7 +1614,7 @@ class CashuDevKitModule: RCTEventEmitter {
                     metadata: [:]
                 )
 
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let amount = try await wallet.receive(token: token, options: receiveOptions)
                 resolve(NSNumber(value: amount.value))
             } catch let error as ZeusCashuRestore.RestoreError {
@@ -1605,11 +1632,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func recoverIncompleteSagas(_ mintUrl: String,
                                 resolve: @escaping RCTPromiseResolveBlock,
                                 reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let report = try await wallet.recoverIncompleteSagas()
                 resolve(encodeToJson([
                     "recovered": NSNumber(value: report.recovered),
@@ -1632,7 +1659,7 @@ class CashuDevKitModule: RCTEventEmitter {
     func checkProofsState(_ mintUrl: String, proofsJson: String,
                           resolve: @escaping RCTPromiseResolveBlock,
                           reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
@@ -1664,7 +1691,7 @@ class CashuDevKitModule: RCTEventEmitter {
                     proofs.append(proof)
                 }
 
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let spentFlags = try await wallet.checkProofsSpent(proofs: proofs)
                 let encoded = spentFlags.map { spent -> [String: Any] in
                     return ["state": spent ? "Spent" : "Unspent"]
@@ -1685,12 +1712,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMintBolt12Quote(_ mintUrl: String, amount: NSNumber, description: String?,
                                resolve: @escaping RCTPromiseResolveBlock,
                                reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 let amt = Amount(value: amount.uint64Value)
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.mintQuote(
                     paymentMethod: .bolt12,
                     amount: amt,
@@ -1711,12 +1738,12 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMeltBolt12Quote(_ mintUrl: String, request: String, optionsJson: String?,
                                resolve: @escaping RCTPromiseResolveBlock,
                                reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
                 let options = parseMeltOptions(from: optionsJson)
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.meltQuote(
                     method: .bolt12,
                     request: request,
@@ -1737,11 +1764,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func createMeltHumanReadableQuote(_ mintUrl: String, address: String, amountMsat: NSNumber,
                                        resolve: @escaping RCTPromiseResolveBlock,
                                        reject: @escaping RCTPromiseRejectBlock) {
-        guard getInitializedRepo(reject: reject) != nil else { return }
+        guard let (capturedRepo, capturedUnit) = captureInitializedWallet(reject: reject) else { return }
 
         Task {
             do {
-                let wallet = try await getWallet(mintUrl)
+                let wallet = try await getWallet(mintUrl, forRepo: capturedRepo, unit: capturedUnit)
                 let quote = try await wallet.meltHumanReadableQuote(
                     address: address,
                     amountMsat: Amount(value: amountMsat.uint64Value),
@@ -1881,8 +1908,11 @@ class CashuDevKitModule: RCTEventEmitter {
     func removeProofs(_ proofsYJson: String,
                       resolve: @escaping RCTPromiseResolveBlock,
                       reject: @escaping RCTPromiseRejectBlock) {
-        let dbHandle: WalletDatabase? = walletQueue.sync { self.db }
-        guard let db = dbHandle else {
+        let captured: (WalletDatabase, WalletRepository)? = walletQueue.sync {
+            guard isInitialized, let db = self.db, let repo = self.repo else { return nil }
+            return (db, repo)
+        }
+        guard let (db, capturedRepo) = captured else {
             reject("NO_WALLET", "Wallet not initialized", nil)
             return
         }
@@ -1902,6 +1932,13 @@ class CashuDevKitModule: RCTEventEmitter {
 
                 let ys = yStrings.map { hex -> CashuDevKit.PublicKey in
                     CashuDevKit.PublicKey(hex: hex)
+                }
+
+                let stillCurrent = walletQueue.sync {
+                    self.isInitialized && self.repo === capturedRepo
+                }
+                guard stillCurrent else {
+                    throw FfiError.Internal(errorMessage: "Wallet changed while operation was queued")
                 }
 
                 try await db.updateProofs(added: [], removedYs: ys)
