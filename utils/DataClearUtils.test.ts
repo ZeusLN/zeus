@@ -97,7 +97,8 @@ jest.mock('../stores/SettingsStore', () => ({
 }));
 jest.mock('../stores/NotesStore', () => ({
     NOTES_KEY: 'notes-keys',
-    LEGACY_NOTES_KEY: 'noteKeys'
+    LEGACY_NOTES_KEY: 'noteKeys',
+    RESOLVED_LEGACY_NOTES_KEY: 'zeus-resolved-legacy-notes-v1'
 }));
 jest.mock('../stores/ContactStore', () => ({
     CONTACTS_KEY: 'zeus-contacts',

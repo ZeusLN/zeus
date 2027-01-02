@@ -42,7 +42,11 @@ import {
 
 import { SETTINGS_VERSION } from './SettingsVersion';
 
-import { LEGACY_NOTES_KEY, NOTES_KEY } from '../stores/NotesStore';
+import {
+    LEGACY_NOTES_KEY,
+    NOTES_KEY,
+    RESOLVED_LEGACY_NOTES_KEY
+} from '../stores/NotesStore';
 import { LEGACY_CONTACTS_KEY, CONTACTS_KEY } from '../stores/ContactStore';
 import {
     LEGACY_LAST_CHANNEL_BACKUP_STATUS,
@@ -133,6 +137,9 @@ const LOCK_CREDENTIAL_FIELDS: Array<{ plain: string; verifier: string }> = [
     { plain: 'passphrase', verifier: 'passphraseVerifier' },
     { plain: 'duressPassphrase', verifier: 'duressPassphraseVerifier' }
 ];
+// Before #4493 the Android Cashu bridge sent CDK transaction ids as
+// TransactionId(hex=<id>), and the note keys were built from them
+const LEGACY_CASHU_NOTE_KEY = /^note-TransactionId\(hex=([0-9a-fA-F]+)\)$/;
 
 class MigrationsUtils {
     // One-shot migration flags that have read 'true' in this process.
@@ -164,6 +171,7 @@ class MigrationsUtils {
     public clearConfirmedFlags(): void {
         this.confirmedFlags.clear();
         this.desyncSkippedForReinstall = false;
+        this.legacyCashuNotesRun = null;
     }
 
     /**
@@ -1228,6 +1236,118 @@ class MigrationsUtils {
         }
 
         await this.writeFlag(MOD_KEY_WALLET_SEED_RESCUE_KEY);
+    }
+
+    // One-shot, Android only: a note added there to an incoming ecash row
+    // from CDK history was stored under note-TransactionId(hex=<id>), but the
+    // row now reads note-<id> (#6084). Moves each such note to that key.
+    //
+    // The index lists note-<id> before the note is written and drops the
+    // legacy key only after its note is deleted, so Clear All Data still
+    // finds every note if a run is cut short.
+    //
+    // Before it deletes anything, a run records what it decided about each
+    // legacy note, and later runs do not read or copy that note again:
+    // - 'delete': note-<id> holds the same note, so only the delete is left.
+    //   A read that fails can be a passing error or an entry whose delete was
+    //   cut short (the keychain deletes its key first, so it no longer
+    //   decrypts), and only this record tells them apart.
+    // - 'keep': note-<id> holds a different note, added since the upgrade.
+    //   Both stay, and deleting the newer one later does not bring the
+    //   legacy one back.
+    // A step that fails, or a delete that does not return true, leaves the
+    // flag unset and the next start retries. The flag replaces the record.
+    //
+    // Runs once per process, shared by overlapping getSettings() calls.
+    // NotesStore loads the index after getSettings() and writes its copy back
+    // whole, so the stored index must not change later in the session.
+    private legacyCashuNotesRun: Promise<void> | null = null;
+
+    public async migrateLegacyCashuNotes() {
+        if (Platform.OS !== 'android') return;
+        if (!this.legacyCashuNotesRun) {
+            this.legacyCashuNotesRun = this.moveLegacyCashuNotes();
+        }
+        await this.legacyCashuNotesRun;
+    }
+
+    private async moveLegacyCashuNotes(): Promise<void> {
+        const MOD_KEY_CASHU_NOTES = 'android-cashu-note-keys-v1';
+        const mod = await this.readFlag(MOD_KEY_CASHU_NOTES);
+        if (mod) return;
+
+        const storedKeys = await Storage.getItem(NOTES_KEY);
+        let noteKeys: string[] = storedKeys ? JSON.parse(storedKeys) : [];
+        const legacy = [...new Set(noteKeys)].flatMap((oldKey) => {
+            const id = LEGACY_CASHU_NOTE_KEY.exec(oldKey)?.[1];
+            return id ? [{ oldKey, newKey: `note-${id}` }] : [];
+        });
+
+        const storedResolved = await Storage.getItem(RESOLVED_LEGACY_NOTES_KEY);
+        const resolved: { [legacyKey: string]: 'delete' | 'keep' } =
+            storedResolved ? JSON.parse(storedResolved) : {};
+        const unresolved = legacy.filter(({ oldKey }) => !resolved[oldKey]);
+
+        const newKeys = unresolved
+            .map(({ newKey }) => newKey)
+            .filter((key) => !noteKeys.includes(key));
+        if (newKeys.length > 0) {
+            noteKeys = [...noteKeys, ...newKeys];
+            await this.setVerified(NOTES_KEY, JSON.stringify(noteKeys));
+        }
+
+        let failed = false;
+        for (const { oldKey, newKey } of unresolved) {
+            try {
+                const note = await Storage.getItem(oldKey);
+                const current = await Storage.getItem(newKey);
+                if (note && !current) await this.setVerified(newKey, note);
+                // 'delete' also for a key the index lists without a note
+                resolved[oldKey] =
+                    note && current && current !== note ? 'keep' : 'delete';
+            } catch (error) {
+                console.error('Could not copy a legacy Cashu note', error);
+                failed = true;
+            }
+        }
+        if (unresolved.some(({ oldKey }) => resolved[oldKey])) {
+            await this.setVerified(
+                RESOLVED_LEGACY_NOTES_KEY,
+                JSON.stringify(resolved)
+            );
+        }
+
+        const deleted: string[] = [];
+        for (const { oldKey } of legacy) {
+            if (resolved[oldKey] !== 'delete') continue;
+            try {
+                if (!(await Storage.removeItem(oldKey))) {
+                    throw new Error('The legacy note was not deleted');
+                }
+                deleted.push(oldKey);
+            } catch (error) {
+                console.error('Could not delete a legacy Cashu note', error);
+                failed = true;
+            }
+        }
+        if (deleted.length > 0) {
+            noteKeys = noteKeys.filter((key) => !deleted.includes(key));
+            await this.setVerified(NOTES_KEY, JSON.stringify(noteKeys));
+        }
+
+        if (failed) return;
+        await this.writeFlag(MOD_KEY_CASHU_NOTES);
+        if (Object.keys(resolved).length > 0) {
+            await Storage.removeItem(RESOLVED_LEGACY_NOTES_KEY);
+        }
+    }
+
+    // Storage.setItem that throws unless the value reads back as written
+    private async setVerified(key: string, value: string): Promise<void> {
+        const written = await Storage.setItem(key, value);
+        if (!written || (await Storage.getItem(key)) !== value) {
+            throw new Error('A keychain write was refused or did not land');
+        }
     }
 
     public async storageMigrationV2(settings: any) {

@@ -6,6 +6,8 @@
 // test asserts what each store holds afterwards. retireWalletSeedRescueKey
 // is also run here together with the real keychain purge
 // (KeychainPurgeUtils), which reads both partitions of the same fake.
+// migrateLegacyCashuNotes, which renames note keys inside the keychain, is
+// covered here too.
 //
 // Kept separate from MigrationUtils.test.ts, which mocks ../storage
 // wholesale.
@@ -74,6 +76,7 @@ jest.mock('react-native-keychain', () => {
             const injected = applyFault('reset', opts.server, p);
             if (injected) return injected.value;
             mockKeychain[p].delete(opts.server);
+            return true;
         })
     };
 });
@@ -107,7 +110,9 @@ jest.mock('@react-native-async-storage/async-storage', () => ({
     clear: jest.fn()
 }));
 jest.mock('../stores/Stores', () => ({
-    settingsStore: { isMigrating: false }
+    settingsStore: { isMigrating: false },
+    // models/CashuInvoice reads a row's note from here
+    notesStore: undefined
 }));
 jest.mock('../utils/BackendUtils', () => ({}));
 jest.mock('../stores/ChannelBackupStore', () => ({
@@ -146,6 +151,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import MigrationUtils, { KEYCHAIN_DESYNC_KEY } from './MigrationUtils';
 import { autoPurgeLegacyKeychain } from './KeychainPurgeUtils';
 import { hash } from '../backends/LNC/credentialStore';
+import CashuInvoice from '../models/CashuInvoice';
+import NotesStore, {
+    NOTES_KEY,
+    RESOLVED_LEGACY_NOTES_KEY
+} from '../stores/NotesStore';
 // The mocked store; read through require because jest.mock factories run
 // before this file's own const declarations are initialised
 const mockSettingsStore: { isMigrating: boolean } =
@@ -757,5 +767,530 @@ describe('retireWalletSeedRescueKey with the keychain purge', () => {
         expect(mockKeychain.local.get(LAST_USED)).toBe('7');
         expect(mockKeychain.sync.has(RESCUE)).toBe(false);
         expect(asyncData.has(NOTICE)).toBe(false);
+    });
+});
+
+// Before #4493 the Android Cashu bridge sent CDK transaction ids as
+// TransactionId(hex=<id>), so a note on an incoming row from CDK history was
+// stored under a key the row no longer reads (#6084)
+describe('migrateLegacyCashuNotes', () => {
+    const FLAG = 'android-cashu-note-keys-v1';
+    const ID = 'ab'.repeat(32);
+    const LEGACY = `note-TransactionId(hex=${ID})`;
+    const NEW = `note-${ID}`;
+    const OTHER_ID = 'ef'.repeat(32);
+    const OTHER_LEGACY = `note-TransactionId(hex=${OTHER_ID})`;
+    const OTHER_NEW = `note-${OTHER_ID}`;
+    const PAYMENT = `note-${'cd'.repeat(32)}`;
+    const setItem = Keychain.setInternetCredentials as jest.Mock;
+    const removeItem = Keychain.resetInternetCredentials as jest.Mock;
+    let replacedOS: { restore: () => void };
+
+    const seed = (
+        notes: { [key: string]: string },
+        index = Object.keys(notes)
+    ) => {
+        mockKeychain.local.set(`zeus:${NOTES_KEY}`, JSON.stringify(index));
+        Object.entries(notes).forEach(([key, note]) =>
+            mockKeychain.local.set(`zeus:${key}`, note)
+        );
+    };
+    const index = () => JSON.parse(local(NOTES_KEY)!);
+    const notes = () =>
+        Object.fromEntries(
+            [...mockKeychain.local]
+                .map(([server, note]) => [server.slice('zeus:'.length), note])
+                .filter(
+                    ([key]) =>
+                        key !== NOTES_KEY && key !== RESOLVED_LEGACY_NOTES_KEY
+                )
+        );
+    // Clear All Data finds the notes through the index
+    const unlisted = () =>
+        Object.keys(notes()).filter((key) => !index().includes(key));
+
+    const appStart = () => {
+        MigrationUtils.clearConfirmedFlags();
+        return MigrationUtils.migrateLegacyCashuNotes();
+    };
+    // as AddNotes does for an emptied note
+    const userDeletes = async (key: string) => {
+        const notesStore = new NotesStore();
+        await notesStore.loadNoteKeys();
+        mockKeychain.local.delete(`zeus:${key}`);
+        await notesStore.removeNoteKeys(key);
+    };
+
+    beforeEach(() => {
+        replacedOS = jest.replaceProperty(Platform, 'OS', 'android');
+    });
+
+    afterEach(() => {
+        replacedOS.restore();
+    });
+
+    it('moves the note to the key the Cashu row reads', async () => {
+        seed({ [PAYMENT]: 'coffee', [LEGACY]: 'from alice' });
+
+        await appStart();
+
+        expect(notes()).toEqual({ [PAYMENT]: 'coffee', [NEW]: 'from alice' });
+        expect(index()).toEqual([PAYMENT, NEW]);
+        expect(enc(FLAG)).toBe('true');
+        expect(local(RESOLVED_LEGACY_NOTES_KEY)).toBeUndefined();
+
+        const notesStore = new NotesStore();
+        await notesStore.loadNoteKeys();
+        require('../stores/Stores').notesStore = notesStore;
+        const row = CashuInvoice.fromCDKTransaction({
+            id: ID,
+            direction: 'incoming',
+            amount: 21,
+            mint_url: 'https://mint.example.com',
+            timestamp: 1765400000
+        });
+        expect(row.getNote).toBe('from alice');
+    });
+
+    it('lists every stored note in the index at each step', async () => {
+        seed({ [LEGACY]: 'from alice', [OTHER_LEGACY]: 'from bob' });
+        const missed: string[] = [];
+        mockKeychain.fault = () => {
+            missed.push(...unlisted());
+        };
+
+        await appStart();
+
+        expect([...missed, ...unlisted()]).toEqual([]);
+        expect(notes()).toEqual({
+            [NEW]: 'from alice',
+            [OTHER_NEW]: 'from bob'
+        });
+        expect(index()).toEqual([NEW, OTHER_NEW]);
+    });
+
+    // The app can be killed, or a wipe can block writes, between any two
+    // keychain calls
+    it.each([
+        ['every call fails', () => true],
+        ['writes are refused', (op: KeychainOp) => op === 'set']
+    ])(
+        'loses no note when %s from any step on, and the next start finishes',
+        async (_, stops) => {
+            const start = {
+                [PAYMENT]: 'coffee',
+                [LEGACY]: 'from alice',
+                [OTHER_LEGACY]: 'from bob'
+            };
+            let step = 0;
+            const run = async (stopAt: number) => {
+                mockKeychain.reset();
+                mockEncrypted.data.clear();
+                seed(start);
+                step = 0;
+                mockKeychain.fault = (op) => {
+                    if (step++ < stopAt || !stops(op)) return;
+                    if (op === 'set') return { value: false };
+                    throw new Error('stopped');
+                };
+                await appStart().catch(() => {});
+            };
+            await run(Infinity);
+            const steps = step;
+            expect(enc(FLAG)).toBe('true');
+
+            for (let stopAt = 0; stopAt < steps; stopAt++) {
+                await run(stopAt);
+
+                mockKeychain.fault = null;
+                expect(unlisted()).toEqual([]);
+                expect(Object.values(notes())).toEqual(
+                    expect.arrayContaining(['from alice', 'from bob'])
+                );
+
+                await appStart();
+                expect(notes()).toEqual({
+                    [PAYMENT]: 'coffee',
+                    [NEW]: 'from alice',
+                    [OTHER_NEW]: 'from bob'
+                });
+                expect(index()).toEqual([PAYMENT, NEW, OTHER_NEW]);
+                expect(enc(FLAG)).toBe('true');
+            }
+        }
+    );
+
+    const on =
+        (op: KeychainOp, key: string, result: () => { value: any }): Fault =>
+        (faultOp, server) =>
+            faultOp === op && server === `zeus:${key}` ? result() : undefined;
+    const refused = () => ({ value: false });
+    const fails = () => {
+        throw new Error('keychain error');
+    };
+    // only once the copy is written
+    const readBack = (result: () => { value: any }): Fault =>
+        on('get', NEW, () =>
+            local(NEW) === undefined ? { value: false } : result()
+        );
+
+    it.each<[string, Fault]>([
+        ['the index is refused', on('set', NOTES_KEY, refused)],
+        ['writing the index fails', on('set', NOTES_KEY, fails)],
+        ['the copy is refused', on('set', NEW, refused)],
+        ['writing the copy fails', on('set', NEW, fails)],
+        ['the copy is not there on read back', readBack(refused)],
+        [
+            'the copy reads back as something else',
+            readBack(() => ({ value: { password: 'from al' } }))
+        ],
+        ['reading the copy back fails', readBack(fails)],
+        ['reading the legacy note fails', on('get', LEGACY, fails)],
+        [
+            'the record is refused',
+            on('set', RESOLVED_LEGACY_NOTES_KEY, refused)
+        ],
+        [
+            'writing the record fails',
+            on('set', RESOLVED_LEGACY_NOTES_KEY, fails)
+        ],
+        [
+            'the record cannot be read',
+            on('get', RESOLVED_LEGACY_NOTES_KEY, fails)
+        ],
+        ['the delete returns false', on('reset', LEGACY, refused)],
+        ['the delete fails', on('reset', LEGACY, fails)]
+    ])(
+        'keeps the legacy note and its key when %s, and retries on the next start',
+        async (_, fault) => {
+            seed({ [LEGACY]: 'from alice' });
+            mockKeychain.fault = fault;
+
+            await appStart().catch(() => {});
+
+            expect(local(LEGACY)).toBe('from alice');
+            expect(index()).toContain(LEGACY);
+            expect(unlisted()).toEqual([]);
+            expect(enc(FLAG)).toBeUndefined();
+
+            mockKeychain.fault = null;
+            await appStart();
+
+            expect(notes()).toEqual({ [NEW]: 'from alice' });
+            expect(index()).toEqual([NEW]);
+            expect(enc(FLAG)).toBe('true');
+            expect(local(RESOLVED_LEGACY_NOTES_KEY)).toBeUndefined();
+        }
+    );
+
+    it('drops the legacy key on the next start when the last index write is refused', async () => {
+        seed({ [LEGACY]: 'from alice' });
+        mockKeychain.fault = (op, server) =>
+            op === 'set' &&
+            server === `zeus:${NOTES_KEY}` &&
+            local(LEGACY) === undefined
+                ? { value: false }
+                : undefined;
+
+        await expect(appStart()).rejects.toThrow();
+
+        expect(notes()).toEqual({ [NEW]: 'from alice' });
+        expect(index()).toEqual([LEGACY, NEW]);
+        expect(enc(FLAG)).toBeUndefined();
+
+        mockKeychain.fault = null;
+        await appStart();
+
+        expect(notes()).toEqual({ [NEW]: 'from alice' });
+        expect(index()).toEqual([NEW]);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('moves the other notes when one fails', async () => {
+        seed({ [LEGACY]: 'from alice', [OTHER_LEGACY]: 'from bob' });
+        mockKeychain.fault = on('get', LEGACY, fails);
+
+        await appStart();
+
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [OTHER_NEW]: 'from bob'
+        });
+        expect(index()).toEqual([LEGACY, NEW, OTHER_NEW]);
+        expect(enc(FLAG)).toBeUndefined();
+    });
+
+    it('keeps a different note already under the new key, and does not bring the legacy one back once that is deleted', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'added later' });
+
+        await appStart();
+
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [NEW]: 'added later'
+        });
+        expect(index()).toEqual([LEGACY, NEW]);
+        expect(enc(FLAG)).toBe('true');
+
+        await userDeletes(NEW);
+        await appStart();
+
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+    });
+
+    it('does not bring a deleted note back while another one is still to be moved', async () => {
+        seed({
+            [LEGACY]: 'from alice',
+            [NEW]: 'added later',
+            [OTHER_LEGACY]: 'from bob'
+        });
+        mockKeychain.fault = on('get', OTHER_LEGACY, fails);
+        await appStart();
+        expect(enc(FLAG)).toBeUndefined();
+
+        mockKeychain.fault = null;
+        await userDeletes(NEW);
+        await appStart();
+
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [OTHER_NEW]: 'from bob'
+        });
+        expect(index()).toEqual([LEGACY, OTHER_NEW]);
+        expect(enc(FLAG)).toBe('true');
+        expect(local(RESOLVED_LEGACY_NOTES_KEY)).toBeUndefined();
+    });
+
+    it('does not bring a moved note back when its legacy copy could not be deleted', async () => {
+        seed({ [LEGACY]: 'from alice' });
+        mockKeychain.fault = on('reset', LEGACY, fails);
+        await appStart();
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [NEW]: 'from alice'
+        });
+
+        mockKeychain.fault = null;
+        await userDeletes(NEW);
+        await appStart();
+
+        expect(notes()).toEqual({});
+        expect(index()).toEqual([]);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('does not bring a deleted note back when the flag could not be written', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'added later' });
+        const {
+            setItem: writeFlag
+        } = require('react-native-encrypted-storage');
+        writeFlag.mockRejectedValueOnce(new Error('not saved'));
+        await expect(appStart()).rejects.toThrow('not saved');
+
+        await userDeletes(NEW);
+        await appStart();
+
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('indexes a different note under the new key that the index does not list', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'added later' }, [LEGACY]);
+
+        await appStart();
+
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [NEW]: 'added later'
+        });
+        expect(index()).toEqual([LEGACY, NEW]);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('drops the legacy note when the new key already holds the same note', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'from alice' });
+
+        await appStart();
+
+        expect(notes()).toEqual({ [NEW]: 'from alice' });
+        expect(index()).toEqual([NEW]);
+        expect(setItem.mock.calls.map(([server]) => server)).toEqual([
+            `zeus:${RESOLVED_LEGACY_NOTES_KEY}`,
+            `zeus:${NOTES_KEY}`
+        ]);
+    });
+
+    it('keeps a different legacy note that could not be read once', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'added later' });
+        mockKeychain.fault = on('get', LEGACY, fails);
+
+        await appStart();
+
+        expect(local(LEGACY)).toBe('from alice');
+        expect(enc(FLAG)).toBeUndefined();
+
+        mockKeychain.fault = null;
+        await appStart();
+
+        expect(notes()).toEqual({
+            [LEGACY]: 'from alice',
+            [NEW]: 'added later'
+        });
+        expect(index()).toEqual([LEGACY, NEW]);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    // react-native-keychain deletes an entry's Keystore key before the entry,
+    // so a kill in between leaves one that no longer decrypts. NotesStore
+    // loads no notes at all while the index lists an unreadable one.
+    it('finishes a delete that was cut short', async () => {
+        seed({ [LEGACY]: 'from alice' });
+        let killed = false;
+        mockKeychain.fault = (op, server) => {
+            if (op === 'reset' && server === `zeus:${LEGACY}`) killed = true;
+            if (killed) throw new Error('killed');
+        };
+        await expect(appStart()).resolves.toBeUndefined();
+        expect(local(LEGACY)).toBe('from alice');
+        expect(enc(FLAG)).toBeUndefined();
+
+        mockKeychain.fault = on('get', LEGACY, fails);
+        await appStart();
+
+        expect(notes()).toEqual({ [NEW]: 'from alice' });
+        expect(index()).toEqual([NEW]);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('drops a legacy key whose note is gone', async () => {
+        seed({ [PAYMENT]: 'coffee' }, [LEGACY, PAYMENT]);
+
+        await appStart();
+
+        expect(notes()).toEqual({ [PAYMENT]: 'coffee' });
+        expect(index()).not.toContain(LEGACY);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('adds the new key once when the index lists the legacy key twice', async () => {
+        seed({ [LEGACY]: 'from alice', [NEW]: 'added later' }, [
+            LEGACY,
+            LEGACY
+        ]);
+        await appStart();
+        expect(index()).toEqual([LEGACY, LEGACY, NEW]);
+
+        mockEncrypted.data.clear();
+        mockKeychain.reset();
+        seed({ [LEGACY]: 'from alice' }, [LEGACY, PAYMENT, LEGACY]);
+        await appStart();
+        expect(index()).toEqual([PAYMENT, NEW]);
+    });
+
+    it.each([
+        'note-TransactionId(hex=)',
+        'note-TransactionId(hex=xyz)',
+        `note-TransactionId(hex=${ID}`,
+        `note-TransactionId(hex=${ID}) `,
+        `TransactionId(hex=${ID})`,
+        `note-transactionid(hex=${ID})`
+    ])('leaves %s alone', async (key) => {
+        seed({ [key]: 'note' });
+
+        await appStart();
+
+        expect(notes()).toEqual({ [key]: 'note' });
+        expect(index()).toEqual([key]);
+        expect(setItem).not.toHaveBeenCalled();
+        expect(removeItem).not.toHaveBeenCalled();
+    });
+
+    it('is done when there are no notes', async () => {
+        await appStart();
+
+        expect(mockKeychain.local.size).toBe(0);
+        expect(enc(FLAG)).toBe('true');
+    });
+
+    it('does not touch the keychain once the flag is set', async () => {
+        seed({ [LEGACY]: 'from alice' });
+        mockEncrypted.data.set(FLAG, 'true');
+
+        await appStart();
+
+        expect(Keychain.getInternetCredentials).not.toHaveBeenCalled();
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+    });
+
+    it('does nothing on iOS, where the ids were always plain', async () => {
+        Platform.OS = 'ios';
+        seed({ [LEGACY]: 'from alice' });
+
+        await appStart();
+
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+        expect(enc(FLAG)).toBeUndefined();
+    });
+
+    // Launch runs two overlapping getSettings() calls, and the wallet loads
+    // NotesStore after whichever it awaited
+    it('shares one run between overlapping calls', async () => {
+        seed({ [LEGACY]: 'from alice' });
+
+        const first = appStart();
+        await MigrationUtils.migrateLegacyCashuNotes();
+
+        expect(notes()).toEqual({ [NEW]: 'from alice' });
+        expect(index()).toEqual([NEW]);
+        expect(enc(FLAG)).toBe('true');
+        await first;
+        // the index, the copy, the record and the index again
+        expect(setItem).toHaveBeenCalledTimes(4);
+        // the legacy note and the record
+        expect(removeItem).toHaveBeenCalledTimes(2);
+    });
+
+    // NotesStore has loaded the index by then and writes its copy back
+    // whole, which would drop a key moved after that
+    it('does not retry a failed run before the next start', async () => {
+        seed({ [LEGACY]: 'from alice' });
+        mockKeychain.fault = on('set', NEW, refused);
+        await appStart();
+
+        mockKeychain.fault = null;
+        await MigrationUtils.migrateLegacyCashuNotes();
+
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+        expect(enc(FLAG)).toBeUndefined();
+    });
+
+    it.each([
+        [
+            'the flag cannot be read',
+            () => {
+                mockEncrypted.failGet = (key) => key === FLAG;
+            }
+        ],
+        [
+            'the index cannot be read',
+            () => {
+                mockKeychain.fault = on('get', NOTES_KEY, fails);
+            }
+        ],
+        [
+            'the index is not valid JSON',
+            () => {
+                mockKeychain.local.set(`zeus:${NOTES_KEY}`, '["note-');
+            }
+        ]
+    ])('changes nothing when %s', async (_, breakStorage) => {
+        seed({ [LEGACY]: 'from alice' });
+        breakStorage();
+
+        await expect(appStart()).rejects.toThrow();
+
+        expect(notes()).toEqual({ [LEGACY]: 'from alice' });
+        expect(setItem).not.toHaveBeenCalled();
+        expect(enc(FLAG)).toBeUndefined();
     });
 });
