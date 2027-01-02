@@ -327,6 +327,9 @@ class BackendUtils {
     supportsNestedSegWit = () => this.call('supportsNestedSegWit');
     supportsSettingInvoiceExpiration = () =>
         this.call('supportsSettingInvoiceExpiration');
+    supportsAnnouncedChannels = () => this.call('supportsAnnouncedChannels');
+    supportsOfferLabels = () => this.call('supportsOfferLabels');
+    supportsPaymentTimeout = () => this.call('supportsPaymentTimeout');
     supportsForwardingHistoryChannelFilter = (nodeInfoVersion?: string) => {
         const VersionUtils = require('./VersionUtils').default;
         return (

@@ -1363,7 +1363,10 @@ describe('CLNRest capability flags', () => {
         supportsPaymentLookup: true,
         supportsChannelMemo: false,
         supportsActivityPaging: true,
-        supportsActivityDateFilter: true
+        supportsActivityDateFilter: true,
+        supportsAnnouncedChannels: true,
+        supportsOfferLabels: true,
+        supportsPaymentTimeout: true
     };
 
     it.each(Object.entries(expected))('%s() returns %s', (flag, value) => {

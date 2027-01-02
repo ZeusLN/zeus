@@ -16,6 +16,7 @@ jest.mock('../utils/BackendUtils', () => ({
     fundingStateStep: jest.fn(),
     publishTransaction: jest.fn(),
     getClass: () => ({ publishTransaction: true }),
+    supportsAnnouncedChannels: jest.fn(() => true),
     isLNDBased: () => true
 }));
 jest.mock('../utils/GraphSyncUtils', () => ({

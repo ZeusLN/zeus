@@ -302,4 +302,7 @@ export default class LndHub extends LND {
     supportsNostrWalletConnectService = () => true;
     supportsActivityPaging = () => false;
     supportsActivityDateFilter = () => false;
+    supportsAnnouncedChannels = () => false;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => false;
 }

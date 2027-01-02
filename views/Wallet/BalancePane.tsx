@@ -22,6 +22,7 @@ import SyncingStatus from '../../components/SyncingStatus';
 import RecoveryStatus from '../../components/RecoveryStatus';
 import RescanStatus from '../../components/RescanStatus';
 
+import BackendUtils from '../../utils/BackendUtils';
 import { IN_APP_RESTART } from '../../utils/InAppRestartUtils';
 import { localeString } from '../../utils/LocaleUtils';
 import { IS_BACKED_UP_KEY } from '../../utils/MigrationUtils';
@@ -1201,8 +1202,7 @@ export default class BalancePane extends React.PureComponent<
                                         )}
                                     </View>
                                 )}
-                                {implementation === 'lndhub' ||
-                                implementation === 'nostr-wallet-connect' ? (
+                                {!BackendUtils.supportsOnchainBalance() ? (
                                     <View style={styles.balanceContainer}>
                                         <LightningBalance />
                                     </View>

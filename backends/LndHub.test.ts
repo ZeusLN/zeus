@@ -252,7 +252,10 @@ const EXPECTED_FLAGS: { [flag: string]: boolean } = {
     supportsSettingInvoiceExpiration: false,
     supportsNostrWalletConnectService: true,
     supportsActivityPaging: false,
-    supportsActivityDateFilter: false
+    supportsActivityDateFilter: false,
+    supportsAnnouncedChannels: false,
+    supportsOfferLabels: false,
+    supportsPaymentTimeout: false
 };
 
 // `supports` itself is LND's version-gate helper, not a flag

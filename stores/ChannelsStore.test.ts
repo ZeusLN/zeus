@@ -15,6 +15,7 @@ jest.mock('../utils/BackendUtils', () => ({
     fundingStateStep: jest.fn(),
     supportsClosedChannels: jest.fn(() => false),
     supportsPendingChannels: jest.fn(() => false),
+    supportsAnnouncedChannels: jest.fn(() => true),
     isLNDBased: () => false
 }));
 jest.mock('../utils/LocaleUtils');

@@ -1508,4 +1508,7 @@ export default class LightningNodeConnect {
     supportsNostrWalletConnectService = () => true;
     supportsActivityPaging = () => true;
     supportsActivityDateFilter = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }

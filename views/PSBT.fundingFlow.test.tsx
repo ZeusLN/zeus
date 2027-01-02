@@ -37,6 +37,7 @@ jest.mock('../utils/BackendUtils', () => ({
     publishTransaction: jest.fn(),
     // so a stray broadcast reaches publishTransaction instead of throwing
     getClass: () => ({ publishTransaction: true }),
+    supportsAnnouncedChannels: jest.fn(() => true),
     isLNDBased: () => true
 }));
 jest.mock('../utils/GraphSyncUtils', () => ({

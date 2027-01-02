@@ -1152,4 +1152,7 @@ export default class LND {
     supportsNostrWalletConnectService = () => true;
     supportsActivityPaging = () => true;
     supportsActivityDateFilter = () => true;
+    supportsAnnouncedChannels = () => true;
+    supportsOfferLabels = () => false;
+    supportsPaymentTimeout = () => true;
 }
