@@ -35,6 +35,8 @@ const isOpenCashuPayment = (item: any) =>
     typeof item.quote_id === 'string' &&
     item.quote_id !== '';
 
+export const REDEEM_ALL_TOTAL_HOLD_MS = 2000;
+
 export const LEGACY_ADDRESS_ACTIVATED_STRING = 'olympus-lightning-address';
 export const LEGACY_HASHES_STORAGE_STRING = 'olympus-lightning-address-hashes';
 
@@ -72,6 +74,18 @@ interface PerkLink {
     url: string;
 }
 
+interface CashuRedeemResult {
+    rejected: boolean;
+    credited: boolean;
+    creditedSats: number;
+    errorMsg?: string;
+}
+
+const positiveIntegerSats = (amount: unknown): number =>
+    typeof amount === 'number' && Number.isInteger(amount) && amount > 0
+        ? amount
+        : 0;
+
 export default class LightningAddressStore {
     @observable public lightningAddress: string;
     @observable public lightningAddressHandle: string;
@@ -93,6 +107,13 @@ export default class LightningAddressStore {
     @observable public unsavedPreferences: { [key: string]: any } = {};
     @observable public redeeming: boolean = false;
     @observable public redeemingAll: boolean = false;
+    // Progress of the current (or last) Redeem All batch
+    @observable public redeemAllTotal: number = 0;
+    @observable public redeemAllRedeemed: number = 0;
+    @observable public redeemAllAmountMsat: number = 0;
+    // Keeps the batch total on screen briefly after the batch finishes
+    @observable public showRedeemAllTotal: boolean = false;
+    private redeemAllTotalTimer?: ReturnType<typeof setTimeout>;
     @observable public error: boolean = false;
     @observable public error_msg: string | undefined;
     @observable public paid: any = [];
@@ -101,13 +122,26 @@ export default class LightningAddressStore {
     // Set from prepareToAutomaticallyAcceptCashu until the socket is
     // assigned, so a second call during the auth request opens no other
     private socketPending: boolean = false;
-    // Bumped by reset(): an auth request, socket or Redeem All started
-    // before it belongs to the previous wallet. The auth request must not
-    // fill the cache, and the socket or Redeem All stops at its next step
+    // Bumped by reset(): an auth request, socket, quote redeem or Redeem All
+    // started before it belongs to the previous wallet. The auth request must
+    // not fill the cache, and the socket, quote redeem or Redeem All stops at
+    // its next step
     private generation: number = 0;
     // Redeems in flight by quote id (socket event, Redeem All, a tap on
     // a payment)
-    private redeemingQuotes = new Map<string, Promise<boolean>>();
+    private redeemingQuotes = new Map<string, Promise<CashuRedeemResult>>();
+    // Per-call outcomes keyed by the promise `redeemCashu` returns, so
+    // `redeemAllOpenPaymentsCashu` can keep calling `this.redeemCashu(...)`
+    // (preserving its Promise<boolean> contract and existing tests that spy
+    // on `redeemCashu`) and read each quote's own credited outcome without
+    // touching shared `this.error`.
+    private redeemCashuResults = new WeakMap<
+        Promise<boolean>,
+        CashuRedeemResult
+    >();
+    // Active Redeem All batch, if any. A second caller joins it instead of
+    // running a competing loop over the same open payments.
+    private redeemAllInFlight?: Promise<boolean>;
     // Push
     @observable public currentDeviceToken: string;
     @observable public serviceDeviceToken: string;
@@ -601,18 +635,39 @@ export default class LightningAddressStore {
         localNotification?: boolean,
         skipMintCheck?: boolean
     ): Promise<boolean> => {
+        const resultPromise = this.redeemCashuResult(
+            quote_id,
+            mint_url,
+            skipStatus,
+            localNotification,
+            skipMintCheck
+        );
+        const promise: Promise<boolean> = resultPromise.then((result) => {
+            this.redeemCashuResults.set(promise, result);
+            return !result.rejected;
+        });
+        return promise;
+    };
+
+    private redeemCashuResult = (
+        quote_id: string,
+        mint_url: string,
+        skipStatus?: boolean,
+        localNotification?: boolean,
+        skipMintCheck?: boolean
+    ): Promise<CashuRedeemResult> => {
         // The socket event and Redeem All can name the same quote; the
         // second caller waits for the redeem in flight and gets its result
         const inFlight = this.redeemingQuotes.get(quote_id);
         if (inFlight) {
             const generation = this.generation;
-            return inFlight.then((redeemed) => {
+            return inFlight.then((result) => {
                 // the redeem in flight may be a socket event's, which shows
                 // no alert, so show its mint rejection to this caller
-                if (redeemed === false && generation === this.generation) {
+                if (result.rejected && generation === this.generation) {
                     this.rejectUntrustedMint(localNotification);
                 }
-                return redeemed;
+                return result;
             });
         }
         const redeem = this.redeemQuote(
@@ -638,7 +693,8 @@ export default class LightningAddressStore {
         skipStatus?: boolean,
         localNotification?: boolean,
         skipMintCheck?: boolean
-    ) => {
+    ): Promise<CashuRedeemResult> => {
+        const generation = this.generation;
         this.error = false;
         this.error_msg = '';
 
@@ -677,7 +733,7 @@ export default class LightningAddressStore {
             // This call has not set `redeeming`, so leave it alone: a
             // forged event must not clear the flag of a redeem in progress.
             this.rejectUntrustedMint(localNotification);
-            return false;
+            return { rejected: true, credited: false, creditedSats: 0 };
         }
 
         this.redeeming = true;
@@ -720,6 +776,9 @@ export default class LightningAddressStore {
         // the amount the mint issued for this quote, set only when this
         // redeem minted it
         let notifyAmtSat: number | undefined;
+        // actual sats newly credited to the wallet by this redeem (minted
+        // proofs and/or a received server token)
+        let creditedSats = 0;
 
         try {
             const response = await this.cashuStore.checkInvoicePaid(
@@ -728,13 +787,33 @@ export default class LightningAddressStore {
                 true, // lockedQuote
                 skipMintCheck
             );
+            if (generation !== this.generation) {
+                return { rejected: false, credited: false, creditedSats: 0 };
+            }
 
             if (
                 response?.isPaid ||
                 response?.updatedInvoice?.state === 'ISSUED'
             ) {
+                // Record confirmed newly minted proofs immediately, before
+                // calling the server or receiving a token: checkInvoicePaid
+                // has already credited the wallet, so a later failure must
+                // not drop those sats from the batch total.
+                const mintedAmtSat =
+                    response.isPaid && response.minted
+                        ? positiveIntegerSats(response.amtSat)
+                        : 0;
+                creditedSats = mintedAmtSat;
+
                 step = 'redeem';
                 const redeemData = await this.callRedeemEndpoint(quote_id);
+                if (generation !== this.generation) {
+                    return {
+                        rejected: false,
+                        credited: creditedSats > 0,
+                        creditedSats
+                    };
+                }
 
                 // If server returns a token, receive it
                 if (redeemData.token) {
@@ -753,6 +832,13 @@ export default class LightningAddressStore {
                     const decoded = await this.cashuStore.decodeTokenCDK(
                         redeemData.token
                     );
+                    if (generation !== this.generation) {
+                        return {
+                            rejected: false,
+                            credited: creditedSats > 0,
+                            creditedSats
+                        };
+                    }
                     if (
                         this.normalizeMintUrl(decoded?.mint_url) !==
                         this.normalizeMintUrl(trustedMintUrl)
@@ -764,35 +850,39 @@ export default class LightningAddressStore {
                             this.redeeming = false;
                         });
                         this.rejectUntrustedMint(localNotification);
-                        return false;
+                        return {
+                            rejected: true,
+                            credited: creditedSats > 0,
+                            creditedSats
+                        };
                     }
-                    await this.cashuStore.receiveTokenCDK(redeemData.token);
+                    creditedSats += positiveIntegerSats(
+                        await this.cashuStore.receiveTokenCDK(redeemData.token)
+                    );
                 }
 
                 // Announce only what this redeem minted, in the amount the
                 // mint issued. The event's amount_msat comes from the
                 // server, and a replayed event for a quote that was issued
                 // earlier is paid but mints nothing.
-                const amtSat = response.amtSat;
-                if (
-                    localNotification &&
-                    response.isPaid &&
-                    response.minted &&
-                    typeof amtSat === 'number' &&
-                    Number.isInteger(amtSat) &&
-                    amtSat > 0
-                ) {
-                    notifyAmtSat = amtSat;
+                if (localNotification && mintedAmtSat > 0) {
+                    notifyAmtSat = mintedAmtSat;
                 }
             } else {
+                const errorMsg = localeString(
+                    'stores.LightningAddressStore.Cashu.quoteNotPaid'
+                );
                 runInAction(() => {
                     this.redeeming = false;
                     this.error = true;
-                    this.error_msg = localeString(
-                        'stores.LightningAddressStore.Cashu.quoteNotPaid'
-                    );
+                    this.error_msg = errorMsg;
                 });
-                return true;
+                return {
+                    rejected: false,
+                    credited: false,
+                    creditedSats: 0,
+                    errorMsg
+                };
             }
         } catch (e: any) {
             let prefix: string;
@@ -810,12 +900,28 @@ export default class LightningAddressStore {
                 );
             }
             const reason = cashuErrorForDisplay(e);
-            runInAction(() => {
-                this.redeeming = false;
-                this.error = true;
-                this.error_msg = reason ? `${prefix}: ${reason}` : prefix;
-            });
-            return true;
+            const errorMsg = reason ? `${prefix}: ${reason}` : prefix;
+            if (generation === this.generation) {
+                runInAction(() => {
+                    this.redeeming = false;
+                    this.error = true;
+                    this.error_msg = errorMsg;
+                });
+            }
+            return {
+                rejected: false,
+                credited: creditedSats > 0,
+                creditedSats,
+                errorMsg
+            };
+        }
+
+        if (generation !== this.generation) {
+            return {
+                rejected: false,
+                credited: creditedSats > 0,
+                creditedSats
+            };
         }
 
         // The payment is redeemed at this point; nothing below may report it
@@ -838,7 +944,11 @@ export default class LightningAddressStore {
             );
         }
 
-        return true;
+        return {
+            rejected: false,
+            credited: creditedSats > 0,
+            creditedSats
+        };
     };
 
     @action
@@ -871,28 +981,96 @@ export default class LightningAddressStore {
         }
     };
 
+    public redeemAllOpenPaymentsCashu = (
+        localNotification?: boolean
+    ): Promise<void> => {
+        if (this.redeemAllInFlight) {
+            const generation = this.generation;
+            return this.redeemAllInFlight.then((rejected) => {
+                // an automatic startup batch stays silent on mint
+                // rejections, so surface one to a manual caller that
+                // joined it
+                if (rejected && generation === this.generation) {
+                    this.rejectUntrustedMint(localNotification);
+                }
+            });
+        }
+        // Clear `redeemAllInFlight` synchronously inside `finally` rather than
+        // in an outer `.finally()` microtask so a `catchUp` resuming right as
+        // the loop finishes cannot join an already-finished batch and miss
+        // quotes it just refreshed into `this.paid`.
+        let finished = false;
+        let batch: Promise<boolean> | undefined;
+        batch = this.runRedeemAllOpenPaymentsCashu(localNotification, () => {
+            finished = true;
+            // after a reset this slot may belong to a newer batch
+            if (this.redeemAllInFlight === batch) {
+                this.redeemAllInFlight = undefined;
+            }
+        });
+        if (!finished) {
+            this.redeemAllInFlight = batch;
+        }
+        return batch.then(() => undefined);
+    };
+
     @action
-    public redeemAllOpenPaymentsCashu = async (localNotification?: boolean) => {
+    private runRedeemAllOpenPaymentsCashu = async (
+        localNotification: boolean | undefined,
+        onFinish: () => void
+    ): Promise<boolean> => {
         const generation = this.generation;
         this.redeemingAll = true;
-        // Each redeemCashu call clears the error first, so a mint rejection
-        // would be wiped by the next payment. redeemCashu only returns
-        // false on a mint rejection; surface it once the loop is done.
+        this.clearRedeemAllTotalTimer();
+        this.showRedeemAllTotal = false;
+        this.redeemAllTotal = 0;
+        this.redeemAllRedeemed = 0;
+        this.redeemAllAmountMsat = 0;
+        // Each redeemQuote call clears the error first, so a mint rejection or
+        // an earlier quote error would be wiped by the next payment; surface
+        // them once the loop is done.
         let rejected = false;
+        let lastError: string | undefined;
 
         try {
-            const openPaymentsToProcess = this.paid.slice().reverse();
-            const totalPayments = openPaymentsToProcess.length;
+            // Track attempted quotes and re-read `this.paid` after each item so
+            // payments added mid-batch (e.g. by a reconnect `catchUp`) are
+            // redeemed in this run instead of skipped when `catchUp` joins it.
+            const attempted = new Set<any>();
+            const remaining = () => {
+                const seen = new Set<any>();
+                const items: any[] = [];
+                for (let i = (this.paid?.length || 0) - 1; i >= 0; i--) {
+                    const item = this.paid[i];
+                    const key = isOpenCashuPayment(item) ? item.quote_id : item;
+                    if (attempted.has(key) || seen.has(key)) continue;
+                    seen.add(key);
+                    items.push(item);
+                }
+                return items;
+            };
 
-            for (let i = 0; i < totalPayments; i++) {
+            let queue = remaining();
+            while (queue.length > 0) {
                 if (generation !== this.generation) break;
-                const item = openPaymentsToProcess[i];
-                const isLast = i === totalPayments - 1; // True if this is the last item
+                const item = queue[0];
+                const isLast = queue.length === 1;
+                const key = isOpenCashuPayment(item) ? item.quote_id : item;
+                attempted.add(key);
+                const total = Math.max(
+                    this.redeemAllTotal,
+                    attempted.size + queue.length - 1
+                );
+                if (total !== this.redeemAllTotal) {
+                    runInAction(() => {
+                        this.redeemAllTotal = total;
+                    });
+                }
 
                 // The list is server-supplied: one bad item must not stop the
                 // remaining payments from being redeemed.
                 try {
-                    const redeemed = await this.redeemCashu(
+                    const redeemPromise = this.redeemCashu(
                         item.quote_id,
                         item.mint_url,
                         item.amount_msat,
@@ -900,15 +1078,38 @@ export default class LightningAddressStore {
                         localNotification,
                         !isLast // skipMintCheck
                     );
-                    if (redeemed === false) rejected = true;
+                    const redeemed = await redeemPromise;
+                    const result = this.redeemCashuResults.get(redeemPromise);
+                    if (redeemed === false || result?.rejected) rejected = true;
+                    if (result?.errorMsg) lastError = result.errorMsg;
+                    // Count only payments that newly credited funds to the
+                    // wallet, using the per-quote result so an unrelated
+                    // concurrent operation cannot clobber it via `this.error`.
+                    // A reset during the await moved on to another wallet.
+                    if (result?.credited && generation === this.generation) {
+                        runInAction(() => {
+                            this.redeemAllRedeemed += 1;
+                            this.redeemAllAmountMsat +=
+                                result.creditedSats * 1000;
+                        });
+                    }
                 } catch (e) {
                     console.log('Error redeeming open payment', e);
                 }
+
+                if (generation !== this.generation) break;
+                queue = remaining();
             }
         } finally {
             // after a reset, the next wallet's state is not this run's to
             // report on or clear
             if (generation === this.generation) {
+                if (lastError) {
+                    runInAction(() => {
+                        this.error = true;
+                        this.error_msg = lastError;
+                    });
+                }
                 if (rejected) this.rejectUntrustedMint(localNotification);
                 runInAction(() => {
                     this.status(true).catch((e) =>
@@ -918,9 +1119,25 @@ export default class LightningAddressStore {
                         )
                     );
                     this.redeemingAll = false;
+                    if (this.redeemAllTotal > 1 && this.redeemAllRedeemed > 0) {
+                        this.showRedeemAllTotal = true;
+                        this.redeemAllTotalTimer = setTimeout(() => {
+                            runInAction(() => {
+                                this.showRedeemAllTotal = false;
+                            });
+                            this.redeemAllTotalTimer = undefined;
+                        }, REDEEM_ALL_TOTAL_HOLD_MS);
+                    }
                 });
             }
+            onFinish();
         }
+        return rejected;
+    };
+
+    private clearRedeemAllTotalTimer = () => {
+        if (this.redeemAllTotalTimer) clearTimeout(this.redeemAllTotalTimer);
+        this.redeemAllTotalTimer = undefined;
     };
 
     private cashuSocketConnectHandler?: () => Promise<void>;
@@ -1084,6 +1301,8 @@ export default class LightningAddressStore {
         // a redeem still running belongs to the previous connection, so
         // the next one does not wait for it
         this.redeemingQuotes.clear();
+        this.redeemAllInFlight = undefined;
+        this.redeeming = false;
         this.redeemingAll = false;
         if (this.socket && this.cashuSocketConnectHandler) {
             this.socket.off('connect', this.cashuSocketConnectHandler);
@@ -1101,6 +1320,11 @@ export default class LightningAddressStore {
         this.perks = [];
         this.preferenceSaves = 0;
         this.unsavedPreferences = {};
+        this.clearRedeemAllTotalTimer();
+        this.showRedeemAllTotal = false;
+        this.redeemAllTotal = 0;
+        this.redeemAllRedeemed = 0;
+        this.redeemAllAmountMsat = 0;
     };
 
     @action
