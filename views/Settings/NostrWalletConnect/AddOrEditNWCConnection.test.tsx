@@ -99,6 +99,19 @@ jest.mock('../../../components/text/Body', () => ({
         return <Text>{children}</Text>;
     }
 }));
+jest.mock('../../../components/GlassButtonGroup', () => {
+    const { Pressable } = require('react-native');
+    return ({ buttons, onPress }: any) =>
+        buttons.map((button: any, index: number) => (
+            <Pressable
+                key={index}
+                accessibilityRole="button"
+                onPress={() => onPress(index)}
+            >
+                {button.element()}
+            </Pressable>
+        ));
+});
 jest.mock('@rneui/themed', () => {
     const { Pressable } = require('react-native');
     return {

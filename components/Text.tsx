@@ -68,6 +68,8 @@ interface TextProps {
     children?: string;
     numberOfLines?: number;
     ellipsizeMode?: 'head' | 'middle' | 'tail' | 'clip';
+    adjustsFontSizeToFit?: boolean;
+    minimumFontScale?: number;
     infoModalText?: string | Array<string>;
     infoModalLink?: string;
     infoModalAdditionalButtons?: Array<{
@@ -85,6 +87,8 @@ export default class ZeusText extends React.Component<TextProps, {}> {
             style,
             numberOfLines,
             ellipsizeMode,
+            adjustsFontSizeToFit,
+            minimumFontScale,
             infoModalText,
             infoModalLink,
             infoModalAdditionalButtons,
@@ -119,6 +123,8 @@ export default class ZeusText extends React.Component<TextProps, {}> {
                     <Text
                         numberOfLines={numberOfLines}
                         ellipsizeMode={ellipsizeMode}
+                        adjustsFontSizeToFit={adjustsFontSizeToFit}
+                        minimumFontScale={minimumFontScale}
                         style={[
                             styles.baseText,
                             { color: labelColor },
@@ -142,6 +148,8 @@ export default class ZeusText extends React.Component<TextProps, {}> {
             <Text
                 numberOfLines={numberOfLines}
                 ellipsizeMode={ellipsizeMode}
+                adjustsFontSizeToFit={adjustsFontSizeToFit}
+                minimumFontScale={minimumFontScale}
                 style={[styles.baseText, { color: themeColor('text') }, style]}
             >
                 {children}

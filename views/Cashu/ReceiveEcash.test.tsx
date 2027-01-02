@@ -29,12 +29,16 @@ jest.mock('../../utils/LocaleUtils', () => ({
 jest.mock('../../utils/ThemeUtils', () => ({
     themeColor: () => '#000000'
 }));
+jest.mock('../../utils/LiquidGlassUtils', () => ({
+    isGlassEffectEnabled: () => false
+}));
 jest.mock('../../components/AmountInput', () => ({
     __esModule: true,
     default: 'AmountInput',
     getSatAmount: (amount: string) => Number(amount || 0)
 }));
 jest.mock('../../components/Button', () => 'Button');
+jest.mock('../../components/GlassButtonGroup', () => 'ButtonGroup');
 jest.mock('../../components/CollapsedQR', () => 'CollapsedQR');
 jest.mock('../../components/EcashMintPicker', () => 'EcashMintPicker');
 jest.mock('../../components/Header', () => 'Header');

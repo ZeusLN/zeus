@@ -14,13 +14,17 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 
 import { ChannelsHeader } from '../../components/Channels/ChannelsHeader';
 import { ChannelItem } from '../../components/Channels/ChannelItem';
+import GlassChannelsTabBar from '../../components/Channels/GlassChannelsTabBar';
 import { PeerItem } from '../../components/Channels/PeerItem';
 import ChannelsFilter from '../../components/Channels/ChannelsFilter';
 import LoadingIndicator from '../../components/LoadingIndicator';
 import WalletHeader from '../../components/WalletHeader';
 import { Spacer } from '../../components/layout/Spacer';
 // nav
-import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import {
+    BottomTabBarProps,
+    createBottomTabNavigator
+} from '@react-navigation/bottom-tabs';
 import {
     DefaultTheme,
     NavigationContainer,
@@ -43,6 +47,7 @@ import {
     getRenewalInfo
 } from '../../utils/LeaseUtils';
 import { themeColor } from '../../utils/ThemeUtils';
+import { isGlassEffectEnabled } from '../../utils/LiquidGlassUtils';
 
 import Channel from '../../models/Channel';
 import { Status } from '../../models/Status';
@@ -413,6 +418,14 @@ export default class ChannelsPane extends React.PureComponent<
             initialRoute = CLOSED_TAB_ROUTE;
         }
 
+        const glass = isGlassEffectEnabled();
+        const isChannelsView =
+            ChannelsStore?.channelsView === ChannelsView.Channels;
+
+        const renderGlassTabBar = (tabBarProps: BottomTabBarProps) => (
+            <GlassChannelsTabBar {...tabBarProps} visible={isChannelsView} />
+        );
+
         const getTabScreenOptions = ({ route }: { route: any }) => {
             let label: string;
             if (route.name === PENDING_TAB_ROUTE) {
@@ -423,22 +436,25 @@ export default class ChannelsPane extends React.PureComponent<
                 label = openChannelsTabLabel;
             }
             return {
+                title: label,
                 headerShown: false,
                 tabBarActiveTintColor: themeColor('text'),
                 tabBarInactiveTintColor: 'gray',
                 tabBarShowLabel: true,
-                tabBarStyle: {
-                    backgroundColor: 'transparent',
-                    elevation: 0,
-                    borderTopWidth: 0.2,
-                    borderTopColor: themeColor('secondaryText'),
-                    paddingTop: 10,
-                    paddingBottom: 10,
-                    height: 70
-                },
-                tabBarItemStyle: {
-                    justifyContent: 'center' as const
-                },
+                ...(!glass && {
+                    tabBarStyle: {
+                        backgroundColor: 'transparent',
+                        elevation: 0,
+                        borderTopWidth: 0.2,
+                        borderTopColor: themeColor('secondaryText'),
+                        paddingTop: 10,
+                        paddingBottom: 10,
+                        height: 70
+                    },
+                    tabBarItemStyle: {
+                        justifyContent: 'center' as const
+                    }
+                }),
                 tabBarIconStyle: {
                     display: 'none' as const
                 },
@@ -464,9 +480,6 @@ export default class ChannelsPane extends React.PureComponent<
                 animation: 'shift' as const
             };
         };
-
-        const isChannelsView =
-            ChannelsStore?.channelsView === ChannelsView.Channels;
 
         const viewContainerStyle = (visible: boolean) =>
             visible ? { flex: 1 } : HIDDEN_VIEW_STYLE;
@@ -500,6 +513,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
@@ -547,6 +565,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
@@ -583,6 +606,11 @@ export default class ChannelsPane extends React.PureComponent<
                                         initialRouteName={initialRoute}
                                         backBehavior="none"
                                         screenOptions={getTabScreenOptions}
+                                        tabBar={
+                                            glass
+                                                ? renderGlassTabBar
+                                                : undefined
+                                        }
                                     >
                                         <Tab.Screen
                                             name={OPEN_TAB_ROUTE}
