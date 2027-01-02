@@ -34,7 +34,11 @@ jest.mock('../../components/Header', () => {
     return ({ rightComponent }: any) => <View>{rightComponent}</View>;
 });
 jest.mock('../../components/LoadingIndicator', () => () => null);
-jest.mock('./ActivityListItem', () => () => null);
+const mockActivityListItem = jest.fn((_props: any) => null);
+jest.mock(
+    './ActivityListItem',
+    () => (props: any) => mockActivityListItem(props)
+);
 jest.mock('./ActivityToCsv', () => () => null);
 // prints the colour the icon is given
 jest.mock('../../assets/images/SVG/Filter On.svg', () => {
@@ -403,5 +407,77 @@ describe('Activity pagination wiring', () => {
             await onFocus?.();
         });
         expect(getActivityAndFilter).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('Activity image cache on focus', () => {
+    beforeEach(() => {
+        mockActivityListItem.mockClear();
+    });
+
+    it('prunes cached misses on focus while keeping cached hits', async () => {
+        let onFocus: (() => Promise<void>) | undefined;
+        const navigation = {
+            addListener: jest.fn((event: string, cb: () => Promise<void>) => {
+                if (event === 'focus') onFocus = cb;
+                return jest.fn();
+            }),
+            navigate: jest.fn()
+        };
+        const makeProps = (displayedActivity: any[]) => ({
+            navigation: navigation as any,
+            ActivityStore: {
+                filters: DEFAULT_FILTERS,
+                filteredActivity: displayedActivity,
+                displayedActivity,
+                getFilters: jest.fn().mockResolvedValue(DEFAULT_FILTERS),
+                getEffectiveFilters: jest.fn(() => DEFAULT_FILTERS),
+                getActivityAndFilter: jest.fn().mockResolvedValue(undefined)
+            } as any,
+            FiatStore: {} as any,
+            PosStore: { recordPayment: jest.fn() } as any,
+            SettingsStore: {
+                implementation: 'ldk-node',
+                settings: { locale: 'en', fiat: 'USD' }
+            } as any,
+            SwapStore: {} as any,
+            ChannelsStore: { enrichedChannels: [] } as any,
+            NodeInfoStore: { testnet: false } as any,
+            SpliceStore: {} as any,
+            route: { params: {} } as any
+        });
+
+        const item = { model: 'Payment' };
+        const renderer = await render(<Activity {...makeProps([item])} />);
+        await waitFor(() => expect(onFocus).toBeDefined());
+        await waitFor(() =>
+            expect(screen.queryByText(/^filter:/)).not.toBeNull()
+        );
+
+        const initialCache =
+            mockActivityListItem.mock.calls[
+                mockActivityListItem.mock.calls.length - 1
+            ][0].imageCache;
+        initialCache.set('hit', {
+            status: 'hit',
+            promise: Promise.resolve({ ok: true, transaction: {} })
+        });
+        initialCache.set('miss', {
+            status: 'miss',
+            promise: Promise.resolve({ ok: true, transaction: undefined })
+        });
+
+        await act(async () => {
+            await onFocus!();
+        });
+        await renderer.rerender(<Activity {...makeProps([item])} />);
+
+        const lastCall =
+            mockActivityListItem.mock.calls[
+                mockActivityListItem.mock.calls.length - 1
+            ][0];
+        expect(lastCall.imageCache).not.toBe(initialCache);
+        expect(lastCall.imageCache.has('hit')).toBe(true);
+        expect(lastCall.imageCache.has('miss')).toBe(false);
     });
 });

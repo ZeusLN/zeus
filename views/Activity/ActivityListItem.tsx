@@ -4,6 +4,7 @@ import { ListItem } from '@rneui/themed';
 import { observer } from 'mobx-react';
 
 import Amount from '../../components/Amount';
+import ActivityIcon, { ActivityImageCache } from './ActivityIcon';
 
 import ZapIcon from '../../components/ZapIcon';
 
@@ -45,6 +46,7 @@ export interface ActivityListItemProps {
     order?: Order;
     swapStore: SwapStore;
     spliceStore?: SpliceStore;
+    imageCache: ActivityImageCache;
 }
 
 const ActivityListItem = observer(
@@ -54,9 +56,11 @@ const ActivityListItem = observer(
         onItemPress,
         order,
         swapStore,
-        spliceStore
+        spliceStore,
+        imageCache
     }: ActivityListItemProps) => {
         const note = item.getNote;
+        const amountColor = getRightTitleTheme(item);
         let displayName = item.model;
         let subTitle = item.model;
 
@@ -285,6 +289,11 @@ const ActivityListItem = observer(
                 }}
                 onPress={() => onItemPress(item)}
             >
+                <ActivityIcon
+                    item={item}
+                    imageCache={imageCache}
+                    colorTheme={amountColor}
+                />
                 <ListItem.Content>
                     <View style={styles.row}>
                         <ListItem.Title
@@ -323,7 +332,7 @@ const ActivityListItem = observer(
                                             : item.getAmount
                                     }
                                     sensitive
-                                    color={getRightTitleTheme(item)}
+                                    color={amountColor}
                                 />
                             )}
                             {!!item.getFee && item.getFee != 0 && (
@@ -339,7 +348,7 @@ const ActivityListItem = observer(
                                     <Amount
                                         sats={item.getFee}
                                         sensitive
-                                        color={getRightTitleTheme(item)}
+                                        color={amountColor}
                                         fee
                                         roundAmount
                                     />

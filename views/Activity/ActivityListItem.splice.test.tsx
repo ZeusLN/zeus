@@ -24,6 +24,8 @@ jest.mock('@rneui/themed', () => {
     return { ListItem };
 });
 
+jest.mock('./ActivityIcon', () => () => null);
+
 import ActivityListItem from './ActivityListItem';
 import Splice from '../../models/Splice';
 
@@ -48,6 +50,7 @@ const renderRow = (
             onItemPress={jest.fn()}
             swapStore={{} as any}
             spliceStore={spliceStore}
+            imageCache={new Map()}
         />
     );
 
