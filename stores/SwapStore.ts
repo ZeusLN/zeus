@@ -178,6 +178,50 @@ const pickFields = (source: any, fields: string[]): { [key: string]: any } => {
     return picked;
 };
 
+/**
+ * Parses a swap-creation HTTP response into its expected fields. Non-JSON
+ * responses (for example HTML gateway/rate-limit pages or empty 404 bodies)
+ * and non-2xx responses without a provider `error` string populate `error`
+ * with a clear message instead of throwing a raw SyntaxError.
+ */
+const parseSwapCreationResponse = (
+    response: any,
+    fields: string[]
+): { [key: string]: any } => {
+    const httpStatus = response?.info?.()?.status;
+    const isHttpError =
+        typeof httpStatus === 'number' &&
+        httpStatus >= 100 &&
+        (httpStatus < 200 || httpStatus >= 300);
+    const fallbackError = () =>
+        isHttpError
+            ? localeString('views.Swaps.createSwapHttpError', {
+                  status: httpStatus
+              })
+            : localeString('views.Swaps.createSwapInvalidResponse');
+
+    let parsed: any;
+    try {
+        parsed = JSON.parse(response?.data);
+    } catch {
+        // parsed stays undefined
+    }
+
+    const data = pickFields(parsed, fields);
+    if (!data.error && (isHttpError || parsed === undefined)) {
+        const hostMessage =
+            parsed &&
+            typeof parsed === 'object' &&
+            typeof parsed.message === 'string' &&
+            parsed.message.trim()
+                ? parsed.message.trim()
+                : undefined;
+        data.error = hostMessage || fallbackError();
+    }
+
+    return data;
+};
+
 const hasPreimage = (swap: any) => !!preimageHexFrom(swap?.preimage);
 
 // The amount in sats of a stored swap's invoice, or undefined when there is
@@ -346,14 +390,14 @@ export default class SwapStore {
         reaction(
             () => this.getHost,
             (host) => {
-                // only refetch when rates were already fetched this
+                // only refetch once rates have been requested this
                 // session; getHost also changes on startup as settings
                 // load and node info resolves, and rates must not be
                 // fetched on startup. Never on testnet: swaps are mainnet
                 // only, and switching to a testnet wallet after loading
                 // mainnet rates would otherwise fetch from a dead host
                 if (
-                    this.fetchedRatesHost &&
+                    this.swapFeesRequest > 0 &&
                     this.fetchedRatesHost !== host &&
                     !this.nodeInfoStore?.nodeInfo?.isTestNet
                 ) {
@@ -516,6 +560,18 @@ export default class SwapStore {
         this.apiError = '';
         const host = this.getHost;
         console.log(`Fetching fees from: ${host}`);
+        const parse403Error = (response: any) => {
+            try {
+                const data = response.json();
+                return data?.error || data?.message;
+            } catch {
+                return undefined;
+            }
+        };
+        const httpStatusError = (status: unknown) =>
+            typeof status === 'number' && status >= 100
+                ? localeString('views.Swaps.createSwapHttpError', { status })
+                : localeString('views.Swaps.fetchFeesFailed');
         try {
             const response = await ReactNativeBlobUtil.fetch(
                 'GET',
@@ -535,19 +591,26 @@ export default class SwapStore {
                         'Unexpected submarine swap fee response:',
                         JSON.stringify(data)
                     );
+                    this.subInfo = {};
                     this.apiError = localeString('views.Swaps.fetchFeesFailed');
                 }
             } else if (status == 403) {
-                const data = response.json();
-                this.apiError = data?.error || data?.message;
+                this.subInfo = {};
+                this.reverseInfo = {};
+                this.fetchedRatesHost = undefined;
+                this.fetchedRatesAt = undefined;
+                this.apiError =
+                    parse403Error(response) || httpStatusError(status);
                 this.loading = false;
                 return;
             } else {
-                this.apiError = localeString('views.Swaps.fetchFeesFailed');
+                this.subInfo = {};
+                this.apiError = httpStatusError(status);
             }
         } catch (e) {
             if (superseded()) return;
             console.error('Error fetching submarine swap fees:', e);
+            this.subInfo = {};
             this.apiError = localeString('views.Swaps.fetchFeesFailed');
         }
 
@@ -570,19 +633,25 @@ export default class SwapStore {
                         'Unexpected reverse swap fee response:',
                         JSON.stringify(data)
                     );
+                    this.reverseInfo = {};
                     this.apiError = localeString('views.Swaps.fetchFeesFailed');
                 }
             } else if (status == 403) {
-                const data = response.json();
-                this.apiError = data?.error || data?.message;
+                this.reverseInfo = {};
+                this.fetchedRatesHost = undefined;
+                this.fetchedRatesAt = undefined;
+                this.apiError =
+                    parse403Error(response) || httpStatusError(status);
                 this.loading = false;
                 return;
             } else {
-                this.apiError = localeString('views.Swaps.fetchFeesFailed');
+                this.reverseInfo = {};
+                this.apiError = httpStatusError(status);
             }
         } catch (e) {
             if (superseded()) return;
             console.error('Error fetching reverse swap fees:', e);
+            this.reverseInfo = {};
             this.apiError = localeString('views.Swaps.fetchFeesFailed');
         }
         // only record the host once both fetches succeed, so a failed
@@ -590,6 +659,9 @@ export default class SwapStore {
         if (!this.apiError) {
             this.fetchedRatesHost = host;
             this.fetchedRatesAt = Date.now();
+        } else {
+            this.fetchedRatesHost = undefined;
+            this.fetchedRatesAt = undefined;
         }
         this.loading = false;
     };
@@ -933,8 +1005,8 @@ export default class SwapStore {
                 })
             );
 
-            const responseData = pickFields(
-                JSON.parse(response.data),
+            const responseData = parseSwapCreationResponse(
+                response,
                 SUBMARINE_SWAP_FIELDS
             );
             console.log('Parsed Response Data:', responseData);
@@ -1128,6 +1200,14 @@ export default class SwapStore {
         const fees = this.reverseInfo?.fees;
         const pairHash = this.reverseInfo?.hash;
 
+        if (!fees) {
+            runInAction(() => {
+                this.apiError = localeString('views.Swaps.fetchFeesFailed');
+                this.loading = false;
+            });
+            return;
+        }
+
         // Decided once, before the invoice exists, and stored with the
         // swap: the Swaps screen showed this fee, and the claim pays it
         const claimMinerFee = this.getReverseClaimMinerFee(fee);
@@ -1190,8 +1270,8 @@ export default class SwapStore {
                 data
             );
 
-            const responseData = pickFields(
-                JSON.parse(response.data),
+            const responseData = parseSwapCreationResponse(
+                response,
                 REVERSE_SWAP_FIELDS
             );
             console.log('Created reverse swap:', responseData);

@@ -310,11 +310,47 @@ describe('SwapStore host selection', () => {
 
 describe('SwapStore host-change rate refetch', () => {
     beforeEach(() => jest.clearAllMocks());
+    afterEach(() => (ReactNativeBlobUtil.fetch as jest.Mock).mockReset());
 
     const MAINNET_HOST = 'https://satsrouting.exchange/v2';
+    const okRates = () => ({
+        info: () => ({ status: 200 }),
+        json: () => ({
+            BTC: {
+                BTC: {
+                    fees: {
+                        percentage: 0.5,
+                        minerFees: { claim: 300, lockup: 400 }
+                    }
+                }
+            }
+        })
+    });
 
     // observable stores so the constructor's getHost reaction actually fires
-    const buildReactiveStore = () => {
+    const buildReactiveStore = async () => {
+        const nodeInfoStore: any = observable({
+            nodeInfo: { isTestNet: false }
+        });
+        const settingsStore: any = observable({
+            settings: {
+                swaps: {
+                    hostMainnet: MAINNET_HOST,
+                    hostTestnet: 'https://api.testnet.boltz.exchange/v2',
+                    customHost: ''
+                }
+            }
+        });
+        const store = new SwapStore(nodeInfoStore, settingsStore);
+        (ReactNativeBlobUtil.fetch as jest.Mock)
+            .mockResolvedValueOnce(okRates())
+            .mockResolvedValueOnce(okRates());
+        await store.getSwapFees();
+        (ReactNativeBlobUtil.fetch as jest.Mock).mockClear();
+        return { store, nodeInfoStore, settingsStore };
+    };
+
+    it('does not fetch on host change before rates have been requested', () => {
         const nodeInfoStore: any = observable({
             nodeInfo: { isTestNet: false }
         });
@@ -326,18 +362,20 @@ describe('SwapStore host-change rate refetch', () => {
                 }
             }
         });
-        const store = new SwapStore(nodeInfoStore, settingsStore);
-        runInAction(() => {
-            // rates already loaded from mainnet this session
-            store.fetchedRatesHost = MAINNET_HOST;
-        });
-        return { store, nodeInfoStore, settingsStore };
-    };
+        new SwapStore(nodeInfoStore, settingsStore);
 
-    it('refetches when the mainnet host changes', () => {
+        runInAction(() => {
+            settingsStore.settings.swaps.hostMainnet =
+                'https://swap.coinos.io/v2';
+        });
+
+        expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+    });
+
+    it('refetches when the mainnet host changes', async () => {
         // control: proves the reaction fires in this harness, so the
         // testnet case below cannot pass vacuously
-        const { settingsStore } = buildReactiveStore();
+        const { settingsStore } = await buildReactiveStore();
 
         runInAction(() => {
             settingsStore.settings.swaps.hostMainnet =
@@ -351,8 +389,38 @@ describe('SwapStore host-change rate refetch', () => {
         );
     });
 
-    it('does not fetch rates after switching to a testnet wallet', () => {
-        const { nodeInfoStore } = buildReactiveStore();
+    it('refetches when a custom host URL is saved after a failed fetch', async () => {
+        const { store, settingsStore } = await buildReactiveStore();
+        const fetchMock = ReactNativeBlobUtil.fetch as jest.Mock;
+        fetchMock.mockRejectedValue(new Error('invalid host'));
+
+        // Selecting Custom with no URL triggers a fetch that fails and clears
+        // fetchedRatesHost
+        runInAction(() => {
+            settingsStore.settings.swaps.hostMainnet = 'Custom';
+        });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        expect(store.fetchedRatesHost).toBeUndefined();
+
+        fetchMock.mockReset();
+        fetchMock
+            .mockResolvedValueOnce(okRates())
+            .mockResolvedValueOnce(okRates());
+
+        runInAction(() => {
+            settingsStore.settings.swaps.customHost =
+                'https://my-boltz.local/v2';
+        });
+
+        expect(fetchMock).toHaveBeenCalledWith(
+            'GET',
+            'https://my-boltz.local/v2/swap/submarine',
+            undefined
+        );
+    });
+
+    it('does not fetch rates after switching to a testnet wallet', async () => {
+        const { nodeInfoStore } = await buildReactiveStore();
 
         runInAction(() => {
             nodeInfoStore.nodeInfo.isTestNet = true;
@@ -446,7 +514,70 @@ describe('SwapStore.getSwapFees', () => {
 
             await store.getSwapFees();
 
-            expect(store.apiError).toBe('views.Swaps.fetchFeesFailed');
+            expect(store.apiError).toBe('views.Swaps.createSwapHttpError');
+            expect(store.fetchedRatesHost).toBeUndefined();
+            expect(store.fetchedRatesAt).toBeUndefined();
+            expect(store.loading).toBe(false);
+        }
+    );
+
+    it('clears previously loaded rates when fetching from a new host fails', async () => {
+        const store = buildStore();
+        const fetchMock = ReactNativeBlobUtil.fetch as jest.Mock;
+        fetchMock
+            .mockResolvedValueOnce(ratesResponse(300))
+            .mockResolvedValueOnce(ratesResponse(300));
+        await store.getSwapFees();
+        expect(store.subInfo.fees).toBeDefined();
+        expect(store.reverseInfo.fees).toBeDefined();
+        expect(store.fetchedRatesHost).toBe('https://satsrouting.exchange/v2');
+
+        fetchMock
+            .mockResolvedValueOnce({
+                info: () => ({ status: 404 }),
+                json: () => ({})
+            })
+            .mockResolvedValueOnce({
+                info: () => ({ status: 404 }),
+                json: () => ({})
+            });
+        await store.getSwapFees();
+
+        expect(store.apiError).toBe('views.Swaps.createSwapHttpError');
+        expect(store.subInfo).toEqual({});
+        expect(store.reverseInfo).toEqual({});
+        expect(store.fetchedRatesHost).toBeUndefined();
+        expect(store.fetchedRatesAt).toBeUndefined();
+        expect(store.loading).toBe(false);
+    });
+
+    it.each([
+        ['empty JSON body', () => ({})],
+        [
+            'non-JSON body',
+            () => {
+                throw new SyntaxError('Unexpected token <');
+            }
+        ]
+    ])(
+        'clears stale rates on HTTP 403 with %s and reports HTTP error',
+        async (_, jsonImpl) => {
+            const store = buildStore();
+            const fetchMock = ReactNativeBlobUtil.fetch as jest.Mock;
+            fetchMock
+                .mockResolvedValueOnce(ratesResponse(300))
+                .mockResolvedValueOnce(ratesResponse(300));
+            await store.getSwapFees();
+
+            fetchMock.mockResolvedValueOnce({
+                info: () => ({ status: 403 }),
+                json: jsonImpl
+            });
+            await store.getSwapFees();
+
+            expect(store.apiError).toBe('views.Swaps.createSwapHttpError');
+            expect(store.subInfo).toEqual({});
+            expect(store.reverseInfo).toEqual({});
             expect(store.fetchedRatesHost).toBeUndefined();
             expect(store.fetchedRatesAt).toBeUndefined();
             expect(store.loading).toBe(false);
@@ -961,7 +1092,9 @@ describe('SwapStore swap shortcuts', () => {
             });
             await store.fetchSwapFeesForShortcut();
 
-            expect(store.fetchedRatesHost).toBe(HOST);
+            expect(store.fetchedRatesHost).toBeUndefined();
+            expect(store.subInfo).toEqual({});
+            expect(store.reverseInfo).toEqual({});
             expect(store.canReverseSwap(50000)).toBe(false);
             expect(store.canSubmarineSwap(100000)).toBe(false);
         });

@@ -263,15 +263,15 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
         const { reverse, invoice, inputSats, outputSats } = this.state;
         const { SwapStore } = this.props;
 
-        if (SwapStore.loading || !SwapStore.subInfo || !SwapStore.reverseInfo) {
+        const { subInfo, reverseInfo } = SwapStore;
+        const info: any = reverse ? reverseInfo : subInfo;
+
+        if (SwapStore.loading || !info?.fees) {
             if (this.state.isValid) {
                 this.setState({ isValid: false });
             }
             return;
         }
-
-        const { subInfo, reverseInfo } = SwapStore;
-        const info: any = reverse ? reverseInfo : subInfo;
 
         const serviceFeePct = info?.fees?.percentage || 0;
         const networkFee = this.networkFeeSats(this.state.reverse);
@@ -2743,7 +2743,7 @@ export default class Swap extends React.PureComponent<SwapProps, SwapState> {
                                                       }
                                                   }
                                                 : {})}
-                                            disabled={!isValid}
+                                            disabled={!isValid || !info?.fees}
                                         />
                                     </View>
                                 </>
