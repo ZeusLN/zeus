@@ -45,8 +45,7 @@ import {
 } from '../utils/StreamRequestUtils';
 import VersionUtils from '../utils/VersionUtils';
 import {
-    DEFAULT_MAX_TRANSACTIONS,
-    getNewestTransactions,
+    getOnchainTransactions,
     TransactionPageRequest
 } from '../utils/OnchainTransactionUtils';
 
@@ -319,54 +318,34 @@ export default class LightningNodeConnect {
     };
 
     getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
-        const fetchRawPage = async (request: TransactionPageRequest) =>
-            await this.lnc.lnd.lightning
-                .getTransactions({
-                    startHeight: request.start_height,
-                    endHeight: request.end_height,
-                    ...(request.index_offset !== undefined && {
-                        indexOffset: request.index_offset
-                    }),
-                    maxTransactions: request.max_transactions
-                })
-                .then((res: lnrpc.TransactionDetails) => {
-                    const snaked = snakeize(res);
-                    return {
-                        transactions: snaked.transactions || [],
-                        ...(snaked.first_index !== undefined && {
-                            first_index: snaked.first_index
+        const page = await getOnchainTransactions({
+            fetchPage: async (request: TransactionPageRequest) =>
+                await this.lnc.lnd.lightning
+                    .getTransactions({
+                        startHeight: request.start_height,
+                        endHeight: request.end_height,
+                        ...(request.index_offset !== undefined && {
+                            indexOffset: request.index_offset
                         }),
-                        ...(snaked.last_index !== undefined && {
-                            last_index: snaked.last_index
-                        })
-                    };
-                });
-        if (
-            data?.start_height !== undefined ||
-            data?.end_height !== undefined ||
-            data?.index_offset !== undefined
-        ) {
-            const page = await fetchRawPage({
-                start_height: data.start_height,
-                end_height: data.end_height,
-                ...(data.index_offset !== undefined && {
-                    index_offset: data.index_offset
-                }),
-                max_transactions:
-                    data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
-            });
-            return {
-                ...page,
-                transactions: page.transactions.reverse()
-            };
-        }
-        const transactions = await getNewestTransactions({
-            fetchPage: (request) =>
-                fetchRawPage(request).then((page) => page.transactions),
-            limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+                        maxTransactions: request.max_transactions
+                    })
+                    .then((res: lnrpc.TransactionDetails) => {
+                        const snaked = snakeize(res);
+                        return {
+                            transactions: snaked.transactions || [],
+                            ...(snaked.first_index !== undefined && {
+                                first_index: snaked.first_index
+                            }),
+                            ...(snaked.last_index !== undefined && {
+                                last_index: snaked.last_index
+                            })
+                        };
+                    }),
+            data
         });
         return {
-            transactions: transactions.reverse()
+            ...page,
+            transactions: page.transactions.reverse()
         };
     };
     getChannels = async () =>

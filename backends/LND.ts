@@ -18,7 +18,7 @@ import {
 } from './../utils/PaymentLookupUtils';
 import {
     DEFAULT_MAX_TRANSACTIONS,
-    getNewestTransactions,
+    getOnchainTransactions,
     TransactionPageRequest
 } from './../utils/OnchainTransactionUtils';
 import { sha256Bytes } from './../utils/HashingUtils';
@@ -202,32 +202,11 @@ export default class LND {
                 last_index: data.last_index
             })
         }));
-    getTransactions = async (data?: Partial<TransactionPageRequest> | null) => {
-        // callers that pick their own range or offset get exactly that page
-        if (
-            data?.start_height !== undefined ||
-            data?.end_height !== undefined ||
-            data?.index_offset !== undefined
-        ) {
-            return await this.getTransactionsPage({
-                start_height: data.start_height,
-                end_height: data.end_height,
-                ...(data.index_offset !== undefined && {
-                    index_offset: data.index_offset
-                }),
-                max_transactions:
-                    data.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
-            });
-        }
-        const transactions = await getNewestTransactions({
-            fetchPage: (request) =>
-                this.getTransactionsPage(request).then(
-                    (page: any) => page.transactions
-                ),
-            limit: data?.max_transactions ?? DEFAULT_MAX_TRANSACTIONS
+    getTransactions = async (data?: Partial<TransactionPageRequest> | null) =>
+        await getOnchainTransactions({
+            fetchPage: this.getTransactionsPage,
+            data
         });
-        return { transactions };
-    };
     getChannels = () => this.getRequest('/v1/channels');
     getPendingChannels = () => this.getRequest('/v1/channels/pending');
     getClosedChannels = () => this.getRequest('/v1/channels/closed');
