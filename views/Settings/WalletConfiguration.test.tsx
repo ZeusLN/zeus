@@ -183,14 +183,6 @@ const pressButton = (name: string) =>
 
 const save = () => pressButton('views.Settings.WalletConfiguration.saveWallet');
 
-// Save on a config without certificate verification asks first
-const saveWithoutCertVerification = async () => {
-    await save();
-    await pressButton(
-        'views.Settings.WalletConfiguration.certificateUnderstand'
-    );
-};
-
 const interfaceDropdown = () =>
     screen.container.queryAll(
         (n) =>
@@ -1078,7 +1070,7 @@ describe('WalletConfiguration', () => {
             });
         });
 
-        it('asks about the certificate after an import over an lndhub config', async () => {
+        it('keeps certificate verification on after an import over an lndhub config', async () => {
             (Clipboard.getString as jest.Mock).mockResolvedValue(
                 LNDCONNECT_IMPORT
             );
@@ -1099,11 +1091,14 @@ describe('WalletConfiguration', () => {
             await save();
 
             expect(
-                screen.getByText(
+                screen.queryByText(
                     'views.Settings.AddEditNode.certificateWarning1'
                 )
-            ).toBeOnTheScreen();
-            expect(updateSettings).not.toHaveBeenCalled();
+            ).not.toBeOnTheScreen();
+            expect(savedNode(updateSettings)).toMatchObject({
+                implementation: 'lnd',
+                certVerification: true
+            });
         });
 
         // Only lndhub forces certVerification. Elsewhere it is the user's
@@ -1188,7 +1183,7 @@ describe('WalletConfiguration', () => {
             );
 
             await pressButton('views.Settings.AddEditNode.import');
-            await saveWithoutCertVerification();
+            await save();
 
             expect(savedNode(updateSettings)).toMatchObject({
                 implementation: 'lnd',
@@ -2720,6 +2715,49 @@ describe('WalletConfiguration saved lndhub account QR', () => {
         expect(qrCodes[0].props).toMatchObject({
             value: 'lndhub://alice:secret@https://lndhub.example.com',
             sensitive: true
+        });
+    });
+});
+
+describe('WalletConfiguration certificate install instructions', () => {
+    // Minimal valid DER SEQUENCE (0x30 0x03 0x01 0x02 0x03) as base64url
+    const DER_CERT_B64URL = 'MAMBAgM';
+    const LNDCONNECT_WITH_CERT = `${LNDCONNECT_IMPORT}&cert=${DER_CERT_B64URL}`;
+    const certInstallButton = () =>
+        screen.queryByRole('button', {
+            name: 'views.Settings.AddEditNode.certificateButton'
+        });
+
+    it('hides Certificate Install Instructions while a cert is pinned from a connection string and restores it after removing the pin', async () => {
+        (Clipboard.getString as jest.Mock).mockResolvedValue(
+            LNDCONNECT_WITH_CERT
+        );
+        const { updateSettings } = await renderView(LND_NODE, {
+            clipboard: true
+        });
+
+        // Unpinned config with cert verification on shows the instructions
+        expect(certInstallButton()).toBeOnTheScreen();
+
+        await pressButton('views.Settings.AddEditNode.import');
+
+        expect(
+            screen.getByText('views.Settings.AddEditNode.certificatePinned')
+        ).toBeOnTheScreen();
+        expect(certInstallButton()).not.toBeOnTheScreen();
+
+        await pressButton('views.Settings.AddEditNode.removePinnedCertificate');
+
+        expect(
+            screen.queryByText('views.Settings.AddEditNode.certificatePinned')
+        ).not.toBeOnTheScreen();
+        expect(certInstallButton()).toBeOnTheScreen();
+
+        await save();
+
+        expect(savedNode(updateSettings)).toMatchObject({
+            certVerification: true,
+            pinnedCerts: undefined
         });
     });
 });
