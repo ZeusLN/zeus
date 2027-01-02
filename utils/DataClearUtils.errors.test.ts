@@ -185,6 +185,9 @@ jest.mock('../stores/NostrWalletConnectStore', () => ({
 jest.mock('../utils/SpliceUtils', () => ({
     SPLICES_KEY: 'zeus-splices'
 }));
+jest.mock('../stores/TorStore', () => ({
+    TOR_PERSISTENT_SERVICE_ENABLED: 'persistentTorServiceEnabled'
+}));
 jest.mock('../utils/RatingUtils', () => ({
     PAYMENT_COUNT_KEY: 'successfulPaymentCount',
     RATING_DISMISSED_KEY: 'ratingDismissedPermanently'
