@@ -120,6 +120,15 @@ export const getActivityItemKey = (item: any, index: number): string => {
         return `${prefix}-${index}`;
     }
 
+    // Swaps can gain a refund `txid` after creation (SwapStore.updateSwapOnRefund);
+    // prefer the stable swap `id` so the row key does not change on refund.
+    if (item.model === localeString('views.Swaps.title')) {
+        const swapId = normalizeNonZeroId(item.id);
+        if (swapId) {
+            return `${prefix}:${swapId}`;
+        }
+    }
+
     const paymentHashKey =
         normalizeKeyPart(item.paymentHash) ??
         normalizeKeyPart(item.r_hash) ??

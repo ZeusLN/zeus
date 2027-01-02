@@ -4,6 +4,7 @@ jest.mock('./LocaleUtils', () => ({
 }));
 
 import { LSPOrderState } from '../models/LSP';
+import Swap, { SwapState, SwapType } from '../models/Swap';
 import Transaction from '../models/Transaction';
 import {
     getActivityItemKey,
@@ -330,6 +331,30 @@ describe('ActivityUtils', () => {
                 1
             );
             expect(failedAttempt).not.toBe(succeededAttempt);
+        });
+
+        it('keeps the same key for a Swap before and after a refund txid is assigned', () => {
+            const beforeRefund = new Swap({
+                id: 'swap-abc123',
+                type: SwapType.Submarine,
+                status: SwapState.TransactionConfirmed,
+                createdAt: 1700000000,
+                invoice: 'lnbc100n1...'
+            });
+            const afterRefund = new Swap({
+                id: 'swap-abc123',
+                type: SwapType.Submarine,
+                status: SwapState.TransactionRefunded,
+                createdAt: 1700000000,
+                invoice: 'lnbc100n1...',
+                txid: 'deadbeef0123456789'
+            });
+
+            const keyBefore = getActivityItemKey(beforeRefund, 0);
+            const keyAfter = getActivityItemKey(afterRefund, 0);
+
+            expect(keyBefore).toBe('views.Swaps.title:swap-abc123');
+            expect(keyAfter).toBe(keyBefore);
         });
     });
 });
