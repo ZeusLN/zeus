@@ -1054,10 +1054,8 @@ describe('CashuStore.mintToken online', () => {
         expect(result).toBeUndefined();
         expect(store.mintingTokenError).toBe(true);
         expect(store.error_msg).toBe('keychain full');
-        // the token is still in memory until the next restart
-        expect(store.sentTokens!.map((t) => t.encodedToken)).toEqual([
-            'cashuBtoken'
-        ]);
+        // the token is not added to observable state when persistence fails
+        expect(store.sentTokens).toEqual([]);
     });
 });
 
