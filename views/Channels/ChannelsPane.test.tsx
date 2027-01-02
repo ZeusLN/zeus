@@ -97,12 +97,27 @@ jest.mock('@react-navigation/native', () => ({
     NavigationContainer: ({ children }: any) => children,
     NavigationIndependentTree: ({ children }: any) => children
 }));
+const mockNavigator: {
+    rendered: boolean;
+    initialRouteName?: string;
+    screens: Array<{ name: string; listeners?: { focus?: () => void } }>;
+} = {
+    rendered: false,
+    initialRouteName: undefined,
+    screens: []
+};
 jest.mock('@react-navigation/bottom-tabs', () => {
-    const { createElement } = require('react');
+    const { Children, createElement } = require('react');
     return {
         createBottomTabNavigator: () => ({
             Navigator: ({ children, initialRouteName }: any) => {
-                const screens = [].concat(children).filter(Boolean);
+                const screens = Children.toArray(children);
+                mockNavigator.rendered = true;
+                mockNavigator.initialRouteName = initialRouteName;
+                mockNavigator.screens = screens.map((s: any) => ({
+                    name: s.props.name,
+                    listeners: s.props.listeners
+                }));
                 const screen: any =
                     screens.find(
                         (s: any) => s.props.name === initialRouteName
@@ -117,6 +132,7 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 import BackendUtils from '../../utils/BackendUtils';
 import Channel from '../../models/Channel';
+import { ChannelsType } from '../../stores/ChannelsStore';
 import ChannelsPane from './ChannelsPane';
 
 const LSP_SCID = '800000x1x0';
@@ -325,3 +341,130 @@ describe('ChannelsPane splicing status', () => {
         expect(mockRowMounts.count).toBe(1);
     });
 });
+
+describe.each([
+    {
+        label: 'pending and closed (LND / LDK / LNC)',
+        supportsPending: true,
+        supportsClosed: true,
+        expectedTabs: [
+            { name: 'open', type: ChannelsType.Open, channelText: 'lsp: none' },
+            {
+                name: 'pending',
+                type: ChannelsType.Pending,
+                channelText: 'pending-chan: none'
+            },
+            {
+                name: 'closed',
+                type: ChannelsType.Closed,
+                channelText: 'closed-chan: none'
+            }
+        ]
+    },
+    {
+        label: 'pending only',
+        supportsPending: true,
+        supportsClosed: false,
+        expectedTabs: [
+            { name: 'open', type: ChannelsType.Open, channelText: 'lsp: none' },
+            {
+                name: 'pending',
+                type: ChannelsType.Pending,
+                channelText: 'pending-chan: none'
+            }
+        ]
+    },
+    {
+        label: 'closed only (CLN REST)',
+        supportsPending: false,
+        supportsClosed: true,
+        expectedTabs: [
+            { name: 'open', type: ChannelsType.Open, channelText: 'lsp: none' },
+            {
+                name: 'closed',
+                type: ChannelsType.Closed,
+                channelText: 'closed-chan: none'
+            }
+        ]
+    },
+    {
+        label: 'neither pending nor closed (LndHub / NWC)',
+        supportsPending: false,
+        supportsClosed: false,
+        expectedTabs: []
+    }
+])(
+    'ChannelsPane tab capabilities: $label',
+    ({ supportsPending, supportsClosed, expectedTabs }) => {
+        const pendingChannel = new Channel({
+            remote_pubkey: 'pending-peer',
+            displayName: 'pending-chan',
+            pendingOpen: true,
+            pending_htlcs: []
+        });
+        const closedChannel = new Channel({
+            remote_pubkey: 'closed-peer',
+            displayName: 'closed-chan',
+            pending_htlcs: []
+        });
+
+        const makeCapabilityStores = (channelsType = ChannelsType.Open) => {
+            const stores = makeStores(850000, []);
+            stores.ChannelsStore.channelsType = channelsType;
+            stores.ChannelsStore.filteredPendingChannels = [pendingChannel];
+            stores.ChannelsStore.filteredClosedChannels = [closedChannel];
+            return stores;
+        };
+
+        beforeEach(() => {
+            mockNavigator.rendered = false;
+            mockNavigator.initialRouteName = undefined;
+            mockNavigator.screens = [];
+            jest.mocked(BackendUtils.supportsPendingChannels).mockReturnValue(
+                supportsPending
+            );
+            jest.mocked(BackendUtils.supportsClosedChannels).mockReturnValue(
+                supportsClosed
+            );
+        });
+
+        it('renders the expected navigator screens or plain open list', async () => {
+            const stores = makeCapabilityStores();
+            await renderPane(stores);
+
+            if (expectedTabs.length > 0) {
+                expect(mockNavigator.rendered).toBe(true);
+                expect(mockNavigator.screens.map((s) => s.name)).toEqual(
+                    expectedTabs.map((t) => t.name)
+                );
+            } else {
+                expect(mockNavigator.rendered).toBe(false);
+                expect(screen.getByText('lsp: none')).toBeOnTheScreen();
+                expect(screen.queryByText('pending-chan: none')).toBeNull();
+                expect(screen.queryByText('closed-chan: none')).toBeNull();
+            }
+        });
+
+        if (expectedTabs.length > 0) {
+            it.each(expectedTabs)(
+                'selects $name as initial route and updates channelsType on focus',
+                async ({ name, type, channelText }) => {
+                    const stores = makeCapabilityStores(type);
+                    await renderPane(stores);
+
+                    expect(mockNavigator.initialRouteName).toBe(name);
+                    expect(screen.getByText(channelText)).toBeOnTheScreen();
+
+                    const tabScreen = mockNavigator.screens.find(
+                        (s) => s.name === name
+                    );
+                    tabScreen?.listeners?.focus?.();
+
+                    expect(
+                        stores.ChannelsStore.setChannelsType
+                    ).toHaveBeenCalledWith(type);
+                }
+            );
+        }
+    }
+);

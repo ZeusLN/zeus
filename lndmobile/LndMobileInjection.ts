@@ -31,10 +31,8 @@ import {
     lookupInvoice,
     listPeers,
     neutrinoKitStatus,
-    readLndLog,
     sendPaymentV2Sync,
     trackPaymentV2,
-    IReadLndLogResponse,
     listPayments,
     listInvoices,
     subscribeChannelGraph,
@@ -221,7 +219,6 @@ export interface ILndMobileInjections {
         listInvoices: (
             params?: LndInvoiceListParams
         ) => Promise<lnrpc.ListInvoiceResponse>;
-        readLndLog: () => Promise<IReadLndLogResponse>;
         sendPaymentV2Sync: ({
             payment_request,
             amt,
@@ -676,7 +673,6 @@ export default {
         lookupInvoice,
         listPeers,
         neutrinoKitStatus,
-        readLndLog,
         sendPaymentV2Sync,
         trackPaymentV2,
         queryRoutes,
