@@ -33,6 +33,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
     // started with, so a build that was waiting on VSS when the wallet was
     // stopped or switched cannot install the old wallet's node afterwards.
     private var buildGeneration = 0L
+    // The latest fail-hard (restore) buildNode() of each storage dir, by
+    // path, guarded by nodeLock. Only those builds remove the dir when they
+    // fail. Completed once that build is done with the dir, including that
+    // removal. The next build of the same dir waits for it, so an old
+    // build's cleanup cannot delete files a newer build has written. One
+    // entry is kept per dir.
+    private val storageDirBuilds = HashMap<String, StorageDirBuild>()
     private var logFileObserver: LogFileObserver? = null
 
     // Stored config values for building with custom Config
@@ -363,8 +370,25 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     // Node Build Methods
 
+    // A fail-hard build of a storage dir: done is completed once the build
+    // is done with the dir. vssTimeoutSeconds is how long that build waits
+    // in its dual-store build call, which bounds how long a later build of
+    // the dir has to wait for it.
+    private class StorageDirBuild(val done: CompletableDeferred<Unit>, val vssTimeoutSeconds: Long)
+
     private fun isCurrentBuild(generation: Long): Boolean =
         synchronized(nodeLock) { generation == buildGeneration }
+
+    // Marks a build as done with its storage dir. A build that gave up
+    // waiting for the previous build of the dir does not free the dir
+    // before that build has.
+    private fun releaseStorageDir(buildDone: CompletableDeferred<Unit>, previousBuild: CompletableDeferred<Unit>?) {
+        if (previousBuild == null) {
+            buildDone.complete(Unit)
+        } else {
+            previousBuild.invokeOnCompletion { buildDone.complete(Unit) }
+        }
+    }
 
     // Drops a node built by a build that stop() or a newer buildNode()
     // superseded. The builder and stored config may already belong to the
@@ -385,11 +409,21 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
     @ReactMethod
     fun buildNode(mnemonic: String, passphrase: String?, promise: Promise) {
+        // Read while the stored config is still this build's own: by the
+        // time the build runs, a stop and the next wallet's setup may have
+        // replaced the stored values
+        val storageDirPath = this.storedStorageDirPath
+        val failHard = this.storedVssFailOnError
+        val vssTimeoutSeconds = this.storedVssBuildTimeoutSeconds
+        // For a fail-hard build: completed when it is done with
+        // storageDirPath, including the removal of the dir if it fails
+        val buildDone = if (failHard) CompletableDeferred<Unit>() else null
+
         // Stop and release any existing node before building a new one.
         // Call stop() on this (non-Tokio) thread, then keep the reference
         // alive briefly so internal Tokio tasks can drop their Arc refs
         // before ours — preventing the Runtime-dropped-on-worker panic.
-        val generation = synchronized(nodeLock) {
+        val (generation, previousDirBuild) = synchronized(nodeLock) {
             this@LdkNodeModule.node?.let { existingNode ->
                 this@LdkNodeModule.logFileObserver?.stopObserving()
                 this@LdkNodeModule.logFileObserver = null
@@ -401,12 +435,40 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     existingRef.hashCode() // prevent GC before sleep finishes
                 }.start()
             }
-            ++this@LdkNodeModule.buildGeneration
+            // Queue behind the last fail-hard build of the same dir. A
+            // fail-hard build takes its place.
+            val previous = this@LdkNodeModule.storageDirBuilds[storageDirPath]
+            if (buildDone != null) {
+                this@LdkNodeModule.storageDirBuilds[storageDirPath] = StorageDirBuild(buildDone, vssTimeoutSeconds)
+            }
+            Pair(++this@LdkNodeModule.buildGeneration, previous)
         }
+        val previousBuild = previousDirBuild?.done
+        val previousBuildVssTimeoutSeconds = previousDirBuild?.vssTimeoutSeconds ?: 0L
 
         moduleScope.launch {
+            // Set when the dual-store thread outlives the timeout. That
+            // thread then releases the dir after its own cleanup.
+            var dualThreadReleasesDir = false
             try {
                 this@LdkNodeModule.builder ?: throw Exception("Builder not initialized")
+
+                // The last fail-hard build of this storage dir may still be
+                // running, or removing the dir after a failed restore.
+                // Building over the dir before it finishes would let that
+                // cleanup delete this build's files. That build can spend up
+                // to its own VSS timeout (180 s for a restore) in its build
+                // call, so wait that long plus 10 s for its cleanup.
+                if (previousBuild != null && !previousBuild.isCompleted) {
+                    val waitSeconds = previousBuildVssTimeoutSeconds + 10
+                    Log.w("LdkNodeModule", "buildNode: waiting up to ${waitSeconds}s for a previous build of this storage dir to finish")
+                    if (withTimeoutOrNull(waitSeconds * 1000) { previousBuild.await() } == null) {
+                        withContext(Dispatchers.Main) {
+                            promise.reject("build_in_progress", "A previous node build is still waiting on the VSS server. Please wait a moment and try again.")
+                        }
+                        return@launch
+                    }
+                }
 
                 // A previous dual-store build may still be blocked in the FFI
                 // after its timeout was rejected. It stops its node and removes
@@ -426,6 +488,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                     this@LdkNodeModule.pendingDualBuildThread = null
                 }
 
+                // stop() or a newer build may have run during the waits above,
+                // and the stored config may now be the next wallet's
+                if (!isCurrentBuild(generation)) {
+                    rejectSupersededBuild(null, promise)
+                    return@launch
+                }
+
                 // Always create a Config with anchor channels enabled to ensure proper channel type negotiation
                 // Create AnchorChannelsConfig (required for LSP zero-conf anchor channels)
                 val anchorConfig = AnchorChannelsConfig(
@@ -435,7 +504,7 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
 
                 // Create a Config with anchorChannelsConfig always set
                 val config = Config(
-                    storageDirPath = this@LdkNodeModule.storedStorageDirPath,
+                    storageDirPath = storageDirPath,
                     network = this@LdkNodeModule.storedNetwork,
                     listeningAddresses = this@LdkNodeModule.storedListeningAddresses,
                     announcementAddresses = null,
@@ -449,10 +518,6 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                 val nodeEntropy = NodeEntropy.fromBip39Mnemonic(mnemonic, passphrase)
                 val vssUrl = this@LdkNodeModule.storedVssUrl
                 val vssStoreId = this@LdkNodeModule.storedVssStoreId
-                // Read before the VSS wait: by the time it returns, a stop and
-                // the next wallet's setup may have replaced the stored values
-                val failHard = this@LdkNodeModule.storedVssFailOnError
-                val storageDirPath = config.storageDirPath
 
                 var builtNode: Node? = null
                 var vssError: String? = null
@@ -481,9 +546,11 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                             try {
                                 dualNode = dualBuilder.buildWithDualStoreAndFixedHeaders(nodeEntropy, vssUrl, vssStoreId, this@LdkNodeModule.storedVssHeaders)
                                 Log.d("LdkNodeModule", "[timing] FFI buildWithDualStore completed in ${System.currentTimeMillis() - ffiStartMs}ms")
-                            } catch (e: Exception) {
+                            } catch (e: Throwable) {
+                                // Also an Error from the FFI: the latch and the
+                                // orphan cleanup below must still run
                                 Log.e("LdkNodeModule", "[timing] FFI buildWithDualStore failed in ${System.currentTimeMillis() - ffiStartMs}ms: ${e.message}")
-                                dualBuildError = e
+                                dualBuildError = e as? Exception ?: Exception(e)
                             }
                             latch.countDown()
 
@@ -500,12 +567,13 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                                 if (failHard) {
                                     try { java.io.File(storageDirPath).deleteRecursively() } catch (_: Exception) {}
                                 }
+                                buildDone?.let { releaseStorageDir(it, previousBuild) }
                             }
                         }
                         dualThread.start()
                         this@LdkNodeModule.pendingDualBuildThread = dualThread
 
-                        var completed = latch.await(this@LdkNodeModule.storedVssBuildTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
+                        var completed = latch.await(vssTimeoutSeconds, java.util.concurrent.TimeUnit.SECONDS)
                         if (!completed && !resultClaimed.compareAndSet(false, true)) {
                             // The FFI finished in the instant between the await timing
                             // out and our claim — the thread won't clean up, so take
@@ -516,9 +584,10 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
                             this@LdkNodeModule.pendingDualBuildThread = null
                         }
                         if (!completed) {
+                            dualThreadReleasesDir = true
                             vssBuildPending = true
                             val elapsedMs = System.currentTimeMillis() - dualStoreStartMs
-                            vssError = "VSS server at $vssUrl did not respond within ${this@LdkNodeModule.storedVssBuildTimeoutSeconds}s"
+                            vssError = "VSS server at $vssUrl did not respond within ${vssTimeoutSeconds}s"
                             Log.e("LdkNodeModule", "[timing] Dual store timed out at ${elapsedMs}ms — $vssError")
                         } else if (dualBuildError != null) {
                             throw dualBuildError!!
@@ -590,6 +659,11 @@ class LdkNodeModule(reactContext: ReactApplicationContext) : ReactContextBaseJav
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
                     promise.reject("error", errorMessage(e))
+                }
+            } finally {
+                // Runs after the failure cleanup above
+                if (buildDone != null && !dualThreadReleasesDir) {
+                    releaseStorageDir(buildDone, previousBuild)
                 }
             }
         }
