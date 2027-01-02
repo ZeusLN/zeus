@@ -242,6 +242,99 @@ describe('LightningAddressStore', () => {
             expect(store.error_msg).toBe('invalid signature');
             expect(store.loading).toBe(false);
         });
+
+        // A /status request still in flight when reset() runs (wallet
+        // switch) belongs to the previous wallet: its delayed reply or
+        // failure must not overwrite the next wallet's state.
+        const deferredFetch = () => {
+            let resolve!: (value: any) => void;
+            let reject!: (reason?: any) => void;
+            (ReactNativeBlobUtil.fetch as jest.Mock).mockReturnValue(
+                new Promise((res, rej) => {
+                    resolve = res;
+                    reject = rej;
+                })
+            );
+            return { resolve, reject };
+        };
+
+        const populateNextWallet = (store: any) => {
+            store.reset();
+            store.lightningAddress = 'next@zeuspay.com';
+            store.lightningAddressHandle = 'next';
+            store.lightningAddressDomain = 'zeuspay.com';
+            store.lightningAddressType = 'nwc';
+            store.paid = [];
+            store.minimumSats = 42;
+            store.loading = true;
+        };
+
+        it('ignores a delayed status success completing after reset', async () => {
+            const store = statusStore();
+            const { resolve } = deferredFetch();
+
+            const pending = store.status();
+            await flushPromises();
+            populateNextWallet(store);
+            resolve({
+                info: () => ({ status: 200 }),
+                json: () => ({
+                    success: true,
+                    handle: 'satoshi',
+                    domain: 'zeuspay.com',
+                    addressType: 'cashu',
+                    minimumSats: 1,
+                    paid: [{ quote_id: 'q1' }]
+                })
+            });
+            await pending;
+
+            expect(store.lightningAddress).toBe('next@zeuspay.com');
+            expect(store.lightningAddressHandle).toBe('next');
+            expect(store.lightningAddressType).toBe('nwc');
+            expect(store.paid).toEqual([]);
+            expect(store.minimumSats).toBe(42);
+            // the stale reply does not clear the next wallet's loading
+            expect(store.loading).toBe(true);
+            expect(store.error).toBe(false);
+        });
+
+        it('ignores a delayed status failure completing after reset', async () => {
+            const store = statusStore();
+            const { resolve } = deferredFetch();
+
+            const pending = store.status();
+            await flushPromises();
+            populateNextWallet(store);
+            resolve({
+                info: () => ({ status: 400 }),
+                json: () => ({ success: false, error: 'invalid signature' })
+            });
+
+            // the rejection contract for awaiting callers is preserved
+            await expect(pending).rejects.toBe('invalid signature');
+            expect(store.lightningAddress).toBe('next@zeuspay.com');
+            expect(store.error).toBe(false);
+            expect(store.error_msg).toBe('');
+            expect(store.loading).toBe(true);
+        });
+
+        it('does not call status when reset runs during auth', async () => {
+            const store = newStore();
+            let resolveAuth!: (value: any) => void;
+            jest.spyOn(store as any, 'getAuthData').mockReturnValue(
+                new Promise((res) => {
+                    resolveAuth = res;
+                })
+            );
+
+            const pending = store.status();
+            store.reset();
+            resolveAuth({ verification: 'v', signature: 's' });
+            await pending;
+
+            expect(ReactNativeBlobUtil.fetch).not.toHaveBeenCalled();
+        });
     });
 
     describe('preference saves', () => {
