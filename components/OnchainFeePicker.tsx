@@ -14,8 +14,9 @@ import {
     FeePreset,
     isPlausibleSatPerVbyte,
     MAX_SAT_PER_VBYTE,
-    MIN_SAT_PER_VBYTE,
-    presetForFee
+    minSatPerVbyte,
+    presetForFee,
+    sanitizeFeeRateInput
 } from '../utils/FeeUtils';
 import { localeString } from '../utils/LocaleUtils';
 import { themeColor } from '../utils/ThemeUtils';
@@ -24,13 +25,25 @@ interface OnchainFeePickerProps {
     fee?: string;
     onChangeFee: (fee: string) => void;
     title?: string;
+    // the backend picks its own fee rate when none is set, so an empty
+    // field is valid
+    autoFeeRate?: boolean;
+    // the backend accepts rates below 1 sat/vB (down to MIN_SUB_SAT_PER_VBYTE)
+    subSatFeeRate?: boolean;
 }
 
 // The same labels EditFee and the preferred rate setting use
 const presetLabel = (preset: FeePreset) =>
     localeString(`views.EditFee.${preset}`);
 
-function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
+function OnchainFeePicker({
+    fee,
+    onChangeFee,
+    title,
+    autoFeeRate,
+    subSatFeeRate
+}: OnchainFeePickerProps) {
+    const minRate = minSatPerVbyte(subSatFeeRate);
     const { settings } = settingsStore;
     const enableMempoolRates = settings?.privacy?.enableMempoolRates;
     const preferred = settings?.payments?.preferredMempoolRate || 'fastestFee';
@@ -152,33 +165,52 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
             ]
         });
 
-    const rateInput = (value: string, onChange: (text: string) => void) => (
-        <>
-            <TextInput
-                ref={rateInputRef}
-                keyboardType="numeric"
-                placeholder={localeString(
-                    'components.OnchainFeeInput.placeholder'
-                )}
-                value={value}
-                onChangeText={onChange}
-                error={!value || !isPlausibleSatPerVbyte(value)}
-                style={{ backgroundColor: themeColor('background') }}
-            />
-            {!!value && !isPlausibleSatPerVbyte(value) && (
-                <Text
-                    style={{
-                        ...styles.text,
-                        color: themeColor('warning')
-                    }}
-                >
-                    {localeString('views.EditFee.customFeeOutOfRange')
-                        .replace('{min}', String(MIN_SAT_PER_VBYTE))
-                        .replace('{max}', String(MAX_SAT_PER_VBYTE))}
-                </Text>
-            )}
-        </>
-    );
+    const rateInput = (value: string, onChange: (text: string) => void) => {
+        const isUnset = !value || value === '0';
+        return (
+            <>
+                <TextInput
+                    ref={rateInputRef}
+                    keyboardType="numeric"
+                    placeholder={
+                        autoFeeRate
+                            ? localeString('general.automatic')
+                            : localeString(
+                                  'components.OnchainFeeInput.placeholder'
+                              )
+                    }
+                    value={value}
+                    onChangeText={(text: string) =>
+                        onChange(
+                            subSatFeeRate
+                                ? sanitizeFeeRateInput(text, true)
+                                : text
+                        )
+                    }
+                    error={
+                        isUnset
+                            ? !autoFeeRate
+                            : !isPlausibleSatPerVbyte(value, minRate)
+                    }
+                    style={{ backgroundColor: themeColor('background') }}
+                />
+                {!!value &&
+                    !(autoFeeRate && value === '0') &&
+                    !isPlausibleSatPerVbyte(value, minRate) && (
+                        <Text
+                            style={{
+                                ...styles.text,
+                                color: themeColor('warning')
+                            }}
+                        >
+                            {localeString('views.EditFee.customFeeOutOfRange')
+                                .replace('{min}', String(minRate))
+                                .replace('{max}', String(MAX_SAT_PER_VBYTE))}
+                        </Text>
+                    )}
+            </>
+        );
+    };
 
     const summary = () => {
         if (loading) {
@@ -188,7 +220,16 @@ function OnchainFeePicker({ fee, onChangeFee, title }: OnchainFeePickerProps) {
                 <LoadingIndicator size={30} />
             );
         }
-        if (!fee || !isPlausibleSatPerVbyte(fee)) {
+        if ((!fee || fee === '0') && autoFeeRate) {
+            return (
+                <Text
+                    style={{ ...styles.summaryText, color: themeColor('text') }}
+                >
+                    {localeString('general.automatic')}
+                </Text>
+            );
+        }
+        if (!fee || !isPlausibleSatPerVbyte(fee, minRate)) {
             return (
                 <Text style={{ ...styles.text, color: themeColor('warning') }}>
                     {localeString(
