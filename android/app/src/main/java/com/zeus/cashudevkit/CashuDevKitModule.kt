@@ -1787,7 +1787,7 @@ class CashuDevKitModule(private val reactContext: ReactApplicationContext) :
 
                 // The token's mint is added on demand, matching the 0.14.x
                 // MultiMintWallet behavior of allowUntrusted: true
-                val wallet = getWallet(token.mintUrl(, capturedRepo, capturedUnit).url)
+                val wallet = getWallet(token.mintUrl().url, capturedRepo, capturedUnit)
                 val amount = wallet.receive(token, receiveOptions)
 
                 withContext(Dispatchers.Main) {

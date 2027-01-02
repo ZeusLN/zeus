@@ -145,7 +145,11 @@ describe('Android CashuDevKitModule queued operation wallet binding (source scan
                 'captureInitializedWallet(promise)'
             );
             const launchIdx = body.indexOf('scope.launch');
-            const getWalletIdx = body.indexOf(', capturedRepo, capturedUnit)');
+            const expectedCall =
+                name === 'receive'
+                    ? 'getWallet(token.mintUrl().url, capturedRepo, capturedUnit)'
+                    : 'getWallet(mintUrl, capturedRepo, capturedUnit)';
+            const getWalletIdx = body.indexOf(expectedCall);
             expect(captureIdx).toBeGreaterThan(-1);
             expect(launchIdx).toBeGreaterThan(captureIdx);
             expect(getWalletIdx).toBeGreaterThan(launchIdx);
