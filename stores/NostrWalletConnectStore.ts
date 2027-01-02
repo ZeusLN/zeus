@@ -113,6 +113,13 @@ const PENDING_PAYMENT_STATUS_MIN_AGE_MS = 5_000;
 /** Per-connection debounce for pending pay_invoice status refresh in getActivities */
 const PENDING_PAYMENT_STATUS_REFRESH_MS = 30_000;
 /**
+ * How long past its expiry a make_invoice missing from the LndHub list stays
+ * pending. LNbits drops an unpaid invoice after it expires, so for an invoice
+ * this far past expiry a miss in a list that held every invoice is the only
+ * answer the hub will give. A miss in a list cut at its limit never counts
+ */
+const LNDHUB_LIST_MISS_EXPIRY_GRACE_MS = 24 * 60 * 60 * 1000;
+/**
  * How long a pending pay_invoice lookup waits on TrackPaymentV2 before
  * falling back to the payment list scan. LND REST holds the track request
  * open for as long as the payment is in flight, and list_transactions
@@ -5419,7 +5426,8 @@ export default class NostrWalletConnectStore {
 
         const lookedUp = await NostrConnectUtils.lookupInvoicePaidFromNode({
             paymentRequest: invoice.getPaymentRequest,
-            rHash: invoice.getRHash
+            rHash: invoice.getRHash,
+            listMissIsUnpaid: this.isPastListMissExpiryGrace(requestActivity)
         });
         const settled = lookedUp || invoice.isPaid;
 
@@ -5450,7 +5458,10 @@ export default class NostrWalletConnectStore {
             requestActivity
         );
         // Only close the invoice when the node answered "unpaid": a failed
-        // lookup (Tor drop, node still starting) leaves it pending to retry
+        // lookup (Tor drop, node still starting) leaves it pending to retry.
+        // A miss in the LndHub list counts as "unpaid" only once the invoice
+        // is a day past its expiry, and only if that list was not cut at its
+        // limit
         if (invoice.isExpired && lookedUp === false) {
             runInAction(() => {
                 if (activity.status === 'pending') {
@@ -5459,6 +5470,15 @@ export default class NostrWalletConnectStore {
             });
         }
         return activity;
+    }
+
+    private isPastListMissExpiryGrace(activity: ConnectionActivity): boolean {
+        if (!activity.expiresAt) return false;
+        const expiresAtMs = new Date(activity.expiresAt).getTime();
+        return (
+            Number.isFinite(expiresAtMs) &&
+            Date.now() - expiresAtMs > LNDHUB_LIST_MISS_EXPIRY_GRACE_MS
+        );
     }
 
     private async backfillStalePaidLightningMakeInvoice(

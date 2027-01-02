@@ -29,7 +29,10 @@ import Base64Utils from './Base64Utils';
 import { sha256StringToHex } from './HashingUtils';
 import { FAILURE_REASON_LOCALE_KEYS } from './ErrorUtils';
 import { localeString } from './LocaleUtils';
-import { isInvoiceNotFoundError } from './PaymentLookupUtils';
+import {
+    isCompleteInvoiceListMiss,
+    isInvoiceNotFoundError
+} from './PaymentLookupUtils';
 import dateTimeUtils from './DateTimeUtils';
 import Bolt11Utils from './Bolt11Utils';
 import BackendUtils from './BackendUtils';
@@ -911,11 +914,17 @@ export default class NostrConnectUtils {
      * when the node answered, and undefined when it could not be asked (no
      * hash, transport error, node down), so a caller never treats a failed
      * lookup as "unpaid". A node that has no such invoice (one that deletes
-     * its expired invoices) has answered: that is false.
+     * its expired invoices) has answered: that is false. A miss in the list
+     * LndHub returned is not an answer, unless the caller passes
+     * listMissIsUnpaid and that list held every invoice of the wallet: a
+     * paid invoice stays in it, so the miss then means it was not paid. A
+     * miss in a list cut at its limit stays undefined, since newer invoices
+     * may have pushed a paid one off.
      */
     static async lookupInvoicePaidFromNode(options: {
         paymentRequest?: string;
         rHash?: string;
+        listMissIsUnpaid?: boolean;
     }): Promise<boolean | undefined> {
         const pr = options.paymentRequest?.trim() || '';
         let hash: string | undefined;
@@ -935,7 +944,11 @@ export default class NostrConnectUtils {
             if (!result || typeof result !== 'object') return undefined;
             return new Invoice(result).isPaid;
         } catch (error) {
-            return isInvoiceNotFoundError(error) ? false : undefined;
+            if (isInvoiceNotFoundError(error)) return false;
+            if (options.listMissIsUnpaid && isCompleteInvoiceListMiss(error)) {
+                return false;
+            }
+            return undefined;
         }
     }
 

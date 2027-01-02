@@ -59,6 +59,7 @@ import Invoice from '../models/Invoice';
 import Base64Utils from './Base64Utils';
 import {
     invoiceNotFoundError,
+    invoiceNotInListError,
     isInvoiceNotFoundError
 } from './PaymentLookupUtils';
 import dateTimeUtils from './DateTimeUtils';
@@ -3160,6 +3161,66 @@ describe('NostrConnectUtils.lookupInvoicePaidFromNode', () => {
             NostrConnectUtils.lookupInvoicePaidFromNode({ rHash })
         ).resolves.toBeUndefined();
     });
+
+    it('returns undefined for the error LndHub throws on a list miss', async () => {
+        (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+            invoiceNotInListError(LNDHUB_NOT_IN_LIST)
+        );
+        await expect(
+            NostrConnectUtils.lookupInvoicePaidFromNode({ rHash })
+        ).resolves.toBeUndefined();
+    });
+
+    it('returns undefined for a miss in a complete LndHub list unless the caller takes it as unpaid', async () => {
+        (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+            invoiceNotInListError(LNDHUB_NOT_IN_LIST, true)
+        );
+        await expect(
+            NostrConnectUtils.lookupInvoicePaidFromNode({ rHash })
+        ).resolves.toBeUndefined();
+    });
+
+    it('returns false for a miss in a complete LndHub list when the caller takes it as unpaid', async () => {
+        (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+            invoiceNotInListError(LNDHUB_NOT_IN_LIST, true)
+        );
+        await expect(
+            NostrConnectUtils.lookupInvoicePaidFromNode({
+                rHash,
+                listMissIsUnpaid: true
+            })
+        ).resolves.toBe(false);
+    });
+
+    // a paid invoice pushed off a list cut at its limit misses the same way
+    it('returns undefined for a miss in a LndHub list cut at its limit, even when a miss is taken as unpaid', async () => {
+        (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
+            invoiceNotInListError(LNDHUB_NOT_IN_LIST, false)
+        );
+        await expect(
+            NostrConnectUtils.lookupInvoicePaidFromNode({
+                rHash,
+                listMissIsUnpaid: true
+            })
+        ).resolves.toBeUndefined();
+    });
+
+    it.each([
+        ['a transport error', new Error('Network request failed')],
+        // the code marks the miss, not the translated text
+        ['the LndHub text without the code', new Error(LNDHUB_NOT_IN_LIST)]
+    ])(
+        'returns undefined for %s even when a list miss is taken as unpaid',
+        async (_name, error) => {
+            (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(error);
+            await expect(
+                NostrConnectUtils.lookupInvoicePaidFromNode({
+                    rHash,
+                    listMissIsUnpaid: true
+                })
+            ).resolves.toBeUndefined();
+        }
+    );
 
     it('returns undefined for an error that is not a not-found answer', async () => {
         (BackendUtils.lookupInvoice as jest.Mock).mockRejectedValue(
