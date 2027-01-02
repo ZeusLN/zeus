@@ -22,7 +22,11 @@ import ContactStore from '../../stores/ContactStore';
 
 import { themeColor } from '../../utils/ThemeUtils';
 import { localeString } from '../../utils/LocaleUtils';
-import { resolveLockTarget } from '../../utils/CashuUtils';
+import {
+    cashuLockDurationToSeconds,
+    formatCashuLockDuration,
+    resolveLockTarget
+} from '../../utils/CashuUtils';
 
 export interface SendEcashParams {
     amount?: string;
@@ -136,10 +140,11 @@ export default class SendEcash extends React.Component<
                 params,
                 this.state
             );
+            const nextDuration = params.duration ?? this.state.duration;
             const stateUpdate: Partial<SendEcashState> = {
                 pubkey,
-                duration: params.duration ?? this.state.duration,
-                locktime: this.convertDurationToSeconds(params.duration),
+                duration: nextDuration,
+                locktime: cashuLockDurationToSeconds(nextDuration),
                 memo: params.memo ?? this.state.memo,
                 contactName,
                 showCustomDuration:
@@ -163,41 +168,8 @@ export default class SendEcash extends React.Component<
         }
     };
 
-    convertDurationToSeconds = (
-        duration: string | undefined
-    ): number | undefined => {
-        if (!duration || duration === '') return undefined;
-        if (duration === 'forever') {
-            return undefined;
-        }
-        const parts = duration.split(' ');
-        if (parts.length !== 2) return 0;
-        const value = parseInt(parts[0], 10);
-        const unit = parts[1];
-        if (isNaN(value) || value <= 0) return 0;
-        switch (unit) {
-            case 'Hour':
-            case 'Hours':
-                return value * 3600;
-            case 'Day':
-            case 'Days':
-                return value * 86400;
-            case 'Week':
-            case 'Weeks':
-                return value * 604800;
-            case 'Month':
-            case 'Months':
-                return value * 2592000;
-            case 'Year':
-            case 'Years':
-                return value * 31536000;
-            default:
-                return 0;
-        }
-    };
-
     handleLockSettingsSave = (pubkey: string, duration: string) => {
-        const locktime = this.convertDurationToSeconds(duration);
+        const locktime = cashuLockDurationToSeconds(duration);
 
         this.setState({
             pubkey,
@@ -260,10 +232,8 @@ export default class SendEcash extends React.Component<
             return '';
         return `${pubkey.slice(0, 6)}...${pubkey.slice(-4)}`;
     };
-    formatDuration = (duration: string | undefined): string => {
-        if (!duration) return localeString('cashu.noDuration');
-        return duration;
-    };
+    formatDuration = (duration: string | undefined): string =>
+        formatCashuLockDuration(duration, localeString);
     onBack = () => {
         const { navigation } = this.props;
         navigation.popTo('Wallet');
@@ -291,8 +261,8 @@ export default class SendEcash extends React.Component<
 
         const handleMintEcashToken = () => {
             const lockSeconds = pubkey
-                ? this.convertDurationToSeconds(duration)
-                : 0;
+                ? cashuLockDurationToSeconds(duration)
+                : undefined;
 
             const params = {
                 memo,
