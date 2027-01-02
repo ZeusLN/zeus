@@ -61,6 +61,7 @@ export function getExternalUnconfirmedBalance(
     const externalTransactions: ExternalUnconfirmedTransaction[] = [];
     for (const tx of transactions) {
         if (!tx) continue;
+        if (tx.status === 'failed') continue;
         const isConfirmed =
             toNumber(tx.num_confirmations) > 0 || tx.status === 'confirmed';
         if (isConfirmed) continue;
