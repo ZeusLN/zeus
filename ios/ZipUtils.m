@@ -13,6 +13,11 @@
 // ZipUtils: a channel backup is lnd's graph directory, usually tens to a few
 // hundred MB on a mobile node
 #define ZIP_MAX_UNZIP_BYTES (4ULL * 1024 * 1024 * 1024)
+// Upper bound on the entries unzipFile reads, matching Android ZipUtils.java.
+// A channel backup contains the top-level files in lnd's graph directory
+// (six at most); 64 leaves headroom while stopping archives of thousands of
+// empty or aliased entries.
+#define ZIP_MAX_UNZIP_ENTRIES 64
 // Upper bound on the size of a file decryptFile reads, as in the Android
 // ZipUtils. Its inputs are node-config exports (a few KB of JSON) and
 // Olympus channel backups, which the Olympus server limits to 15 MiB of
@@ -279,6 +284,9 @@ RCT_EXPORT_METHOD(unzipFile:(NSString *)zipPath
     if (entryCount == 0) {
         return @"Zip file has no entries";
     }
+    if (entryCount > ZIP_MAX_UNZIP_ENTRIES) {
+        return [NSString stringWithFormat:@"Zip file has more than %d entries", ZIP_MAX_UNZIP_ENTRIES];
+    }
 
     if (![fm fileExistsAtPath:destDirPath]) {
         NSError *error;
@@ -292,6 +300,7 @@ RCT_EXPORT_METHOD(unzipFile:(NSString *)zipPath
     NSMutableArray<NSString *> *written = [NSMutableArray array];
     NSString *failure = nil;
     unsigned long long total = 0;
+    uint64_t compressedTotal = 0;
     uint64_t cdEnd = (uint64_t)cdOffset + cdSize;
     uint64_t pos = cdOffset;
     size_t bufferSize = 64 * 1024;
@@ -358,6 +367,14 @@ RCT_EXPORT_METHOD(unzipFile:(NSString *)zipPath
             failure = [NSString stringWithFormat:@"Size mismatch for: %@", entryName];
             break;
         }
+
+        // Disjoint entries cannot consume more compressed bytes than the area
+        // before the central directory, even when they produce zero output.
+        if (compSize > cdOffset - compressedTotal) {
+            failure = @"Invalid zip file: compressed data exceeds archive size";
+            break;
+        }
+        compressedTotal += compSize;
 
         // No more than uncompSize bytes are written for an entry, so the
         // declared sizes bound what this call writes
