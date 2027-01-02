@@ -10589,6 +10589,365 @@ describe('NostrWalletConnectStore handleLightningPayInvoice fee cap', () => {
     });
 });
 
+describe('NostrWalletConnectStore pay_invoice hold before the send', () => {
+    const invoice = 'lnbc1holdbeforesend';
+    const paymentHash = hex64('c');
+
+    const storedActivity = () => persistedConnections()[0].activity;
+
+    const settledPayment = () =>
+        new Payment({
+            payment_request: invoice,
+            payment_hash: paymentHash,
+            status: 'SUCCEEDED',
+            value_sat: 5000,
+            fee_sat: '10',
+            payment_preimage: hex64('d')
+        });
+
+    const failedActivity = () => ({
+        id: invoice,
+        type: 'pay_invoice',
+        payment_source: 'lightning',
+        status: 'failed',
+        error: 'error.failureReasonNoRoute',
+        satAmount: 5000,
+        paymentHash,
+        createdAt: new Date(Date.now() - 60_000)
+    });
+
+    beforeEach(() => {
+        (BackendUtils.decodePaymentRequest as jest.Mock).mockResolvedValue({
+            timestamp: String(Math.floor(Date.now() / 1000) - 60),
+            expiry: '3600'
+        });
+        jest.spyOn(NostrConnectUtils, 'decodeInvoiceTags').mockResolvedValue({
+            paymentRequest: invoice,
+            paymentHash,
+            descriptionHash: '',
+            description: '',
+            amount: 5000,
+            expiryTime: 0,
+            createdAt: 0,
+            isExpired: false,
+            network: 'bitcoin'
+        });
+        jest.spyOn(
+            NostrConnectUtils,
+            'resolvePayInvoiceAmount'
+        ).mockResolvedValue({ amountSats: 5000, zeroAmountInvoice: false });
+        jest.spyOn(
+            NostrConnectUtils,
+            'getPayInvoiceAmountSats'
+        ).mockResolvedValue(5000);
+        jest.spyOn(
+            NostrConnectUtils,
+            'notifyOutgoingNwcPayment'
+        ).mockImplementation(() => undefined);
+        jest.spyOn(
+            NostrConnectUtils,
+            'notifyOutgoingNwcPaymentFailed'
+        ).mockImplementation(() => undefined);
+    });
+
+    describe('over Lightning', () => {
+        async function buildStore(activity: any[] = []) {
+            const harness = createStore({
+                transactionsStore: {
+                    sendPaymentSilently: jest.fn().mockResolvedValue({}),
+                    getPaymentOutcome: jest.fn().mockReturnValue({})
+                }
+            });
+            const connection = addConnection(harness.store, {
+                permissions: ['pay_invoice'],
+                maxAmountSats: 6000,
+                activity
+            });
+            await harness.store.saveConnections();
+            const pay = (isCurrent = () => true) =>
+                (harness.store as any).handleLightningPayInvoice(
+                    connection,
+                    { invoice },
+                    isCurrent
+                );
+            return { ...harness, connection, pay };
+        }
+
+        it('stores the hold before the payment is sent', async () => {
+            const { transactionsStore, pay } = await buildStore();
+            let atSend: any[] = [];
+            transactionsStore.sendPaymentSilently.mockImplementation(
+                async () => {
+                    atSend = storedActivity();
+                    return {};
+                }
+            );
+            transactionsStore.getPaymentOutcome.mockReturnValue({
+                payment_preimage: hex64('d'),
+                payment_fee: 10
+            });
+
+            const response = await pay();
+
+            expect(atSend).toHaveLength(1);
+            expect(atSend[0]).toMatchObject({
+                id: invoice,
+                status: 'pending',
+                satAmount: 5000,
+                feeLimitSats: 1000,
+                paymentHash
+            });
+            expect(response.result?.preimage).toBe(hex64('d'));
+            expect(storedActivity()).toHaveLength(1);
+            expect(storedActivity()[0].status).toBe('success');
+            expect(persistedConnections()[0].totalSpendSats).toBe(5010);
+        });
+
+        it('debits a payment once that settled after the app was stopped', async () => {
+            const { transactionsStore, pay } = await buildStore();
+            const send = holdNextCall(transactionsStore.sendPaymentSilently);
+            void pay();
+            await send.entered;
+
+            // a new process, with only what was stored
+            const { store } = createStore({
+                paymentsStore: {
+                    payments: [settledPayment()],
+                    getPayments: jest.fn().mockResolvedValue([settledPayment()])
+                }
+            });
+            await store.loadConnections();
+            const [connection] = store.connections;
+            expect(connection.canSpend(5000)).toBe(false);
+
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+            await (store as any).reconcilePendingPayInvoiceActivities(
+                connection
+            );
+
+            expect(connection.activity[0].status).toBe('success');
+            expect(connection.totalSpendSats).toBe(5010);
+            expect(connection.pendingSpendSats).toBe(0);
+        });
+
+        it('does not send when the hold cannot be stored', async () => {
+            silence('error');
+            const { connection, transactionsStore, pay } = await buildStore([
+                failedActivity()
+            ]);
+            failWrites(NWC_CONNECTIONS_KEY, { once: true });
+
+            const response = await pay();
+
+            expect(
+                transactionsStore.sendPaymentSilently
+            ).not.toHaveBeenCalled();
+            expect(response.error?.code).toBe(Nip47ErrorCode.INTERNAL_ERROR);
+            expect(connection.pendingSpendSats).toBe(0);
+            // the earlier attempt's row is back
+            expect(connection.activity).toHaveLength(1);
+            expect(connection.activity[0]).toMatchObject({
+                status: 'failed',
+                error: 'error.failureReasonNoRoute'
+            });
+        });
+
+        it('does not send when the wallet is switched while the hold is stored', async () => {
+            const { settingsStore, transactionsStore, pay } =
+                await buildStore();
+            const write = holdNextWrite(NWC_CONNECTIONS_KEY);
+            const paying = pay(settingsStore.getConnectionGuard());
+            await write.entered;
+            settingsStore.connectionSeq++;
+            write.release();
+
+            const response = await paying;
+
+            expect(response.error?.message).toBe(
+                'stores.NostrWalletConnectStore.error.walletIdentityUnavailable'
+            );
+            expect(
+                transactionsStore.sendPaymentSilently
+            ).not.toHaveBeenCalled();
+            expect(storedActivity()).toEqual([]);
+        });
+
+        it('stores the failure in place of the hold', async () => {
+            const { connection, transactionsStore, pay } = await buildStore();
+            transactionsStore.getPaymentOutcome.mockReturnValue({
+                error: true,
+                payment_error: 'error.failureReasonNoRoute',
+                status: 'FAILED'
+            });
+
+            const response = await pay();
+
+            expect(response.error?.code).toBe(
+                Nip47ErrorCode.FAILED_TO_PAY_INVOICE
+            );
+            expect(connection.pendingSpendSats).toBe(0);
+            expect(storedActivity()).toHaveLength(1);
+            expect(storedActivity()[0].status).toBe('failed');
+        });
+
+        it('removes the hold when the node refuses the send for another payment', async () => {
+            const { transactionsStore, pay } = await buildStore();
+            transactionsStore.getPaymentOutcome.mockReturnValue({
+                error: true,
+                payment_error: 'invoice is already paid'
+            });
+
+            const response = await pay();
+
+            expect(response.error?.code).toBe(Nip47ErrorCode.INVALID_INVOICE);
+            expect(storedActivity()).toEqual([]);
+        });
+
+        it('keeps the hold while sending when the node still lists the earlier failed attempt', async () => {
+            const { store, connection, transactionsStore, paymentsStore, pay } =
+                await buildStore([failedActivity()]);
+            paymentsStore.payments = [
+                new Payment({
+                    payment_request: invoice,
+                    payment_hash: paymentHash,
+                    status: 'FAILED',
+                    value_sat: 5000
+                })
+            ];
+            const send = holdNextCall(transactionsStore.sendPaymentSilently);
+            transactionsStore.getPaymentOutcome.mockReturnValue({
+                payment_preimage: hex64('d'),
+                payment_fee: 10
+            });
+            const paying = pay();
+            await send.entered;
+
+            await (store as any).handleListTransactions(connection, {});
+
+            expect(connection.activity[0].status).toBe('pending');
+            expect(connection.pendingSpendSats).toBeGreaterThanOrEqual(5000);
+
+            send.release({});
+            await paying;
+            expect(connection.activity[0].status).toBe('success');
+            expect(connection.totalSpendSats).toBe(5010);
+        });
+    });
+
+    describe('over Cashu', () => {
+        async function buildStore() {
+            const cashuStore: any = {
+                selectedMintUrl: 'https://mint.example',
+                spendableBalanceSats: 100_000,
+                getPayReq: jest.fn().mockResolvedValue({
+                    paymentRequest: invoice,
+                    payReq: new Invoice({
+                        payment_request: invoice,
+                        num_satoshis: '5000'
+                    } as any),
+                    meltQuote: { quote: 'q-1', amount: 5000, fee_reserve: 50 },
+                    feeEstimate: 50,
+                    meltQuotes: [],
+                    multiMint: false
+                }),
+                payLnInvoiceFromEcash: jest.fn(),
+                isProperlyConfigured: () => true,
+                cdkInitialized: true,
+                payments: [],
+                pendingMelts: []
+            };
+            const harness = createStore({ cashuStore });
+            harness.store.cashuEnabled = true;
+            const connection = addConnection(harness.store, {
+                permissions: ['pay_invoice'],
+                maxAmountSats: 6000
+            });
+            await harness.store.saveConnections();
+            const pay = () =>
+                (harness.store as any).handleCashuPayInvoice(
+                    connection,
+                    { invoice },
+                    () => true
+                );
+            return { ...harness, connection, pay };
+        }
+
+        const settledMelt = () =>
+            new CashuPayment({
+                bolt11: invoice,
+                amount: 5000,
+                fee: 7,
+                status: 'SUCCEEDED',
+                payment_preimage: hex64('b')
+            } as any);
+
+        it('stores the hold before the melt and keeps it until the melt returns', async () => {
+            const { store, connection, cashuStore, pay } = await buildStore();
+            const melt = holdNextCall<CashuPayment>(
+                cashuStore.payLnInvoiceFromEcash
+            );
+            const paying = pay();
+            await melt.entered;
+
+            expect(storedActivity()[0]).toMatchObject({
+                status: 'pending',
+                payment_source: 'cashu',
+                satAmount: 5000,
+                feeLimitSats: 50
+            });
+            // CashuStore does not track the melt yet
+            await (store as any).handleListTransactions(connection, {});
+            expect(connection.pendingSpendSats).toBe(5050);
+
+            melt.release(settledMelt());
+            await paying;
+            expect(connection.pendingSpendSats).toBe(0);
+            expect(connection.totalSpendSats).toBe(5007);
+        });
+
+        it.each([
+            ['debits a melt that settled', [settledMelt()], 'success', 5007],
+            ['releases a melt that was never made', [], 'failed', 0]
+        ])(
+            '%s after the app was stopped',
+            async (_name, payments, status, spent) => {
+                const { cashuStore, pay } = await buildStore();
+                const melt = holdNextCall(cashuStore.payLnInvoiceFromEcash);
+                void pay();
+                await melt.entered;
+
+                const { store } = createStore({
+                    cashuStore: { ...cashuStore, payments }
+                });
+                await store.loadConnections();
+                const [connection] = store.connections;
+                await (store as any).reconcilePendingPayInvoiceActivities(
+                    connection
+                );
+
+                expect(connection.activity[0].status).toBe(status);
+                expect(connection.totalSpendSats).toBe(spent);
+                expect(connection.pendingSpendSats).toBe(0);
+            }
+        );
+
+        it('replaces the hold with the failure when the melt fails', async () => {
+            const { connection, cashuStore, pay } = await buildStore();
+            cashuStore.payLnInvoiceFromEcash.mockResolvedValue(undefined);
+            cashuStore.paymentErrorMsg = 'mint refused';
+
+            const response = await pay();
+
+            expect(response.error?.message).toBe('mint refused');
+            expect(connection.pendingSpendSats).toBe(0);
+            expect(storedActivity()).toHaveLength(1);
+            expect(storedActivity()[0].status).toBe('failed');
+        });
+    });
+});
+
 describe('NostrWalletConnectStore handleLightningPayInvoice payments refresh failure', () => {
     beforeEach(() => {
         (BackendUtils.decodePaymentRequest as jest.Mock).mockResolvedValue({

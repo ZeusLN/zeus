@@ -199,6 +199,16 @@ interface LightningPaymentState {
     refusedAsDuplicate: boolean;
 }
 
+// A pay_invoice hold written before the payment is sent
+interface PaymentHold {
+    connection: NWCConnection;
+    id: string;
+    paymentHash?: string;
+    // the row the hold replaced (an earlier failed attempt), put back when
+    // the payment is not sent
+    previous?: ConnectionActivity;
+}
+
 export interface CreateConnectionParams {
     id?: string; // For Regenerating connections with the same Id
     name: string;
@@ -249,6 +259,10 @@ export default class NostrWalletConnectStore {
     @observable public iosAudioKeepAliveDisconnects: number = 0;
     // Tail of the payment-handler queue; see enqueuePayment
     private paymentQueue: Promise<unknown> = Promise.resolve();
+    // Holds whose payment is being sent. The node or CashuStore may not have
+    // the payment yet, or only an earlier attempt, so a reconcile leaves
+    // these rows to the pay handler.
+    private sendingHolds = new Set<PaymentHold>();
     private iosAudioUptimeInterval: ReturnType<typeof setInterval> | null =
         null;
     private iosAudioInterruptedUnsub: (() => void) | null = null;
@@ -4402,12 +4416,28 @@ export default class NostrWalletConnectStore {
               )
             : PAYMENT_FEE_LIMIT_SATS;
 
-        const paymentState = await this.sendLightningPayment(
-            request.invoice,
-            // nodes reject an amount for an invoice that already has one
-            zeroAmountInvoice ? amountSats.toString() : undefined,
-            feeLimitSats
-        );
+        const { hold, rejection } = await this.holdPaymentBeforeSend({
+            id: paymentRequest || request.invoice,
+            connection,
+            isCurrent,
+            amountSats,
+            feeLimitSats: enforcesFeeLimit ? feeLimitSats : feeReserveSats,
+            payment_source: 'lightning',
+            paymentHash: decodedPaymentHash
+        });
+        if (rejection) return rejection;
+
+        let paymentState: LightningPaymentState;
+        try {
+            paymentState = await this.sendLightningPayment(
+                request.invoice,
+                // nodes reject an amount for an invoice that already has one
+                zeroAmountInvoice ? amountSats.toString() : undefined,
+                feeLimitSats
+            );
+        } finally {
+            this.sendingHolds.delete(hold);
+        }
 
         // The node refused this send because it already has a payment for
         // the hash, so this send sent nothing. With no record for the
@@ -4432,6 +4462,7 @@ export default class NostrWalletConnectStore {
             refusedForAnotherPayment &&
             !existing
         ) {
+            await this.releaseUnsentHold(hold);
             const inTransition = [
                 paymentState.payment_error,
                 paymentState.error_msg
@@ -4540,6 +4571,7 @@ export default class NostrWalletConnectStore {
                               { feeLimit: feeLimitSats.toString() }
                           )}`
                         : message;
+                this.removeHold(hold);
                 await this.recordFailedPayment({
                     rawInvoice: request.invoice,
                     connection,
@@ -4547,6 +4579,7 @@ export default class NostrWalletConnectStore {
                     payment_source: 'lightning',
                     errorMessage
                 });
+                await this.flushScheduledSave();
                 return NostrConnectUtils.createNip47Error(
                     errorMessage,
                     Nip47ErrorCode.FAILED_TO_PAY_INVOICE
@@ -4773,10 +4806,29 @@ export default class NostrWalletConnectStore {
 
         // The quote payLnInvoiceFromEcash melts, from this request's plan
         const meltQuoteId = plan.meltQuote?.quote;
-        const cashuInvoice = await this.cashuStore.payLnInvoiceFromEcash({
-            amount: amountSats.toString(),
-            plan
+        const { hold, rejection } = await this.holdPaymentBeforeSend({
+            id: paymentRequest || request.invoice,
+            connection,
+            isCurrent,
+            amountSats,
+            feeLimitSats:
+                Math.ceil(
+                    Number(plan.feeEstimate ?? plan.meltQuote?.fee_reserve)
+                ) || 0,
+            payment_source: 'cashu',
+            paymentHash: decodedPaymentHash
         });
+        if (rejection) return rejection;
+
+        let cashuInvoice: CashuPayment | undefined;
+        try {
+            cashuInvoice = await this.cashuStore.payLnInvoiceFromEcash({
+                amount: amountSats.toString(),
+                plan
+            });
+        } finally {
+            this.sendingHolds.delete(hold);
+        }
 
         // The mint took the melt but has not settled it. Hold the amount
         // plus the fee reserve, as the lightning leg holds an in-transit
@@ -4826,6 +4878,7 @@ export default class NostrWalletConnectStore {
                 localeString(
                     'stores.NostrWalletConnectStore.error.failedToPayInvoice'
                 );
+            this.removeHold(hold);
             await this.recordFailedPayment({
                 rawInvoice: request.invoice,
                 connection,
@@ -4833,6 +4886,7 @@ export default class NostrWalletConnectStore {
                 payment_source: 'cashu',
                 errorMessage: paymentErrorMsg
             });
+            await this.flushScheduledSave();
             return NostrConnectUtils.createNip47Error(
                 paymentErrorMsg,
                 Nip47ErrorCode.FAILED_TO_PAY_INVOICE
@@ -4999,8 +5053,10 @@ export default class NostrWalletConnectStore {
     ): Promise<boolean> {
         let changed = false;
 
-        const pending = connection.activity.filter((a) =>
-            connection.isUnresolvedPayInvoiceActivity(a)
+        const pending = connection.activity.filter(
+            (a) =>
+                connection.isUnresolvedPayInvoiceActivity(a) &&
+                !this.isSendingPayment(connection, a)
         );
         if (pending.length === 0) return false;
 
@@ -5020,6 +5076,7 @@ export default class NostrWalletConnectStore {
 
         for (const activity of pending) {
             if (activity.payment_source !== 'cashu') continue;
+            if (this.isSendingPayment(stored, activity)) continue;
             const current =
                 stored.findPayInvoiceActivity(
                     activity.id,
@@ -5031,6 +5088,8 @@ export default class NostrWalletConnectStore {
         }
 
         for (const activity of lightningPending) {
+            // a new attempt may have started during the fetch
+            if (this.isSendingPayment(stored, activity)) continue;
             const payment = NostrConnectUtils.findPaymentForInvoice(
                 activity.id,
                 payments,
@@ -5704,6 +5763,137 @@ export default class NostrWalletConnectStore {
                 notifyActivity
             );
         }
+    }
+
+    /**
+     * Holds the budget for a payment and writes the hold to storage before
+     * the payment is sent. The app can be stopped while the send is out (up
+     * to PAYMENT_TIMEOUT_SECONDS, e.g. for a hodl invoice), and without a
+     * stored hold nothing would show after a restart that the payment was
+     * made: it would never be debited. Reconcile settles or releases a hold
+     * left behind that way.
+     *
+     * Returns a rejection, with nothing held, when the hold could not be
+     * written or the request may no longer be paid. On success the hold is in
+     * sendingHolds; the caller removes it from there once the send returns.
+     */
+    private async holdPaymentBeforeSend({
+        id,
+        connection,
+        isCurrent,
+        amountSats,
+        feeLimitSats,
+        payment_source,
+        paymentHash
+    }: {
+        id: string;
+        connection: NWCConnection;
+        isCurrent: () => boolean;
+        amountSats: number;
+        feeLimitSats?: number;
+        payment_source: ConnectionPaymentSourceType;
+        paymentHash?: string;
+    }): Promise<
+        | { hold: PaymentHold; rejection?: undefined }
+        | { hold?: undefined; rejection: Nip47ErrorResponse }
+    > {
+        const previous = connection.findPayInvoiceActivity(id, paymentHash);
+        const hold: PaymentHold = {
+            connection,
+            id,
+            paymentHash,
+            previous: previous ? { ...previous } : undefined
+        };
+        this.sendingHolds.add(hold);
+        this.upsertPayInvoiceActivity(connection, {
+            id,
+            type: 'pay_invoice',
+            satAmount: amountSats,
+            feeLimitSats,
+            status: 'pending',
+            payment_source,
+            createdAt: new Date(),
+            ...(paymentHash ? { paymentHash } : {})
+        });
+
+        let rejection: Nip47ErrorResponse | undefined;
+        try {
+            // not flushScheduledSave, which does not report a failed write
+            await this.saveConnections();
+            // the wallet may have been switched, or the connection deleted
+            // or updated, during the write
+            rejection = this.payRequestRejection(isCurrent, connection);
+            // If the list was emptied and built again from storage during
+            // the write, the stored connection may lack the hold, and its
+            // next save would remove it. Let the client try again.
+            if (
+                !rejection &&
+                !this.storedConnection(connection).findPayInvoiceActivity(
+                    id,
+                    paymentHash
+                )
+            ) {
+                rejection = NostrConnectUtils.createNip47Error(
+                    localeString(
+                        'stores.NostrWalletConnectStore.error.connectionUpdating'
+                    ),
+                    Nip47ErrorCode.RATE_LIMITED
+                );
+            }
+        } catch (error) {
+            console.error('NWC: pay_invoice hold was not saved:', error);
+            rejection = NostrConnectUtils.createNip47Error(
+                localeString(
+                    'stores.NostrWalletConnectStore.error.failedToSaveConnections'
+                ),
+                Nip47ErrorCode.INTERNAL_ERROR
+            );
+        }
+        if (!rejection) return { hold };
+
+        this.sendingHolds.delete(hold);
+        await this.releaseUnsentHold(hold);
+        return { rejection };
+    }
+
+    private isSendingPayment(
+        connection: NWCConnection,
+        activity: ConnectionActivity
+    ): boolean {
+        return [...this.sendingHolds].some(
+            (hold) =>
+                hold.connection.id === connection.id &&
+                (hold.id === activity.id ||
+                    (!!hold.paymentHash &&
+                        hold.paymentHash === activity.paymentHash))
+        );
+    }
+
+    /** Takes back a hold whose payment was not sent, or failed. */
+    @action
+    private removeHold(hold: PaymentHold): void {
+        // The connections may have been reloaded since the hold was made
+        const connection = this.storedConnection(hold.connection);
+        const index = connection.findPayInvoiceActivityIndex(
+            hold.id,
+            hold.paymentHash
+        );
+        // a reconcile may have settled or failed the row since the send
+        if (index === -1 || connection.activity[index].status !== 'pending') {
+            return;
+        }
+        if (hold.previous) {
+            connection.activity[index] = hold.previous;
+        } else {
+            connection.activity.splice(index, 1);
+        }
+        this.findAndUpdateConnection(connection);
+    }
+
+    private async releaseUnsentHold(hold: PaymentHold): Promise<void> {
+        this.removeHold(hold);
+        // the hold is in storage, so write its removal now as well
+        await this.flushScheduledSave();
     }
 
     private async recordPendingPayment({
