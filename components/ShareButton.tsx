@@ -27,30 +27,56 @@ interface ShareButtonProps {
     onPress: () => Promise<void>;
     onShareComplete?: () => void;
     onShareGiftLink?: () => void;
+    hideShareQR?: boolean;
     iconContainerStyle?: ViewStyle;
 }
 
 export default class ShareButton extends React.Component<ShareButtonProps> {
     handlePress = async () => {
-        const { onPress, onShareGiftLink } = this.props;
-        await onPress();
+        if (!this.props.hideShareQR) {
+            await this.props.onPress();
+        }
+        const { onShareGiftLink, hideShareQR } = this.props;
+        const shareGiftLink = onShareGiftLink ? this.shareGiftLink : undefined;
+        if (hideShareQR) {
+            if (shareGiftLink) {
+                modalStore.toggleShareModal({
+                    onShareText: this.shareText,
+                    onShareGiftLink: shareGiftLink
+                });
+            } else {
+                await this.shareText();
+            }
+            return;
+        }
         modalStore.toggleShareModal({
             onShareQR: this.shareQR,
             onShareText: this.shareText,
-            onShareGiftLink
+            onShareGiftLink: shareGiftLink
         });
     };
 
+    shareGiftLink = () => this.props.onShareGiftLink?.();
+
     shareQR = async () => {
-        const { value, qrRef, onShareComplete } = this.props;
         try {
-            if (!qrRef?.current) return;
+            if (this.props.hideShareQR || !this.props.qrRef?.current) return;
+
+            const { value } = this.props;
+            const qrTarget = this.props.qrRef.current;
+            const isStale = () =>
+                this.props.hideShareQR ||
+                this.props.value !== value ||
+                this.props.qrRef?.current !== qrTarget;
 
             if (Platform.OS === 'ios') await sleep(500);
-            const base64Data = await captureRef(qrRef.current, {
+            if (isStale()) return;
+
+            const base64Data = await captureRef(qrTarget, {
                 format: 'png',
                 quality: 1
             });
+            if (isStale()) return;
 
             await duringShareSheet(() =>
                 Share.open({
@@ -62,7 +88,7 @@ export default class ShareButton extends React.Component<ShareButtonProps> {
             // Share API throws error when share sheet closes, regardless of success
             console.log('Error in shareContent:', error);
         } finally {
-            onShareComplete?.();
+            this.props.onShareComplete?.();
         }
     };
 

@@ -4,6 +4,7 @@ import UREncoder from '@ngraveio/bc-ur/dist/urEncoder';
 
 interface BCUREncoder {
     nextPart(): string;
+    readonly fragmentsLength: number;
 }
 import { CryptoPSBT } from '@keystonehq/bc-ur-registry';
 
@@ -31,6 +32,7 @@ interface UseQRAnimationResult {
     qrAnimationSpeed: QRAnimationSpeed;
     setQRAnimationSpeed: (speed: QRAnimationSpeed) => void;
     isMultiFrame: boolean;
+    isBcurMultiFrame: boolean;
 }
 
 export const useQRAnimation = ({
@@ -42,14 +44,34 @@ export const useQRAnimation = ({
     const [frameIndex, setFrameIndex] = useState(0);
     const [bbqrParts, setBbqrParts] = useState<string[]>([]);
     const [bcurPart, setBcurPart] = useState('');
+    const [isBcurMultiFrame, setIsBcurMultiFrame] = useState(false);
+    const [encodedSourceKey, setEncodedSourceKey] = useState('');
     const [qrAnimationSpeed, setQRAnimationSpeed] =
         useState<QRAnimationSpeed>(initialSpeed);
 
     const bcurEncoderRef = useRef<BCUREncoder | null>(null);
     const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+    const sourceKey = data ? `${encoderType}:${fileType}:${data}` : '';
+
+    const clearFrames = useCallback(() => {
+        if (intervalRef.current) {
+            clearInterval(intervalRef.current);
+            intervalRef.current = null;
+        }
+        bcurEncoderRef.current = null;
+        setBbqrParts([]);
+        setFrameIndex(0);
+        setBcurPart('');
+        setIsBcurMultiFrame(false);
+        setEncodedSourceKey('');
+    }, []);
+
     const generateInfo = useCallback(() => {
-        if (!data) return;
+        if (!data) {
+            clearFrames();
+            return;
+        }
 
         // this runs from a render effect with no error boundary above it;
         // a throw on malformed data would take down the whole app
@@ -61,16 +83,16 @@ export const useQRAnimation = ({
                 fileType,
                 DEFAULT_SPLIT_OPTIONS
             );
-            setBbqrParts(splitResult.parts);
 
             // BC-UR encoding
             const maxFragmentLength = 200;
             const firstSeqNum = 0;
+            let encoder: BCUREncoder;
 
             if (encoderType === 'psbt') {
                 const messageBuffer = Buffer.from(data, 'base64');
                 const cryptoPSBT = new CryptoPSBT(messageBuffer);
-                bcurEncoderRef.current = cryptoPSBT.toUREncoder(
+                encoder = cryptoPSBT.toUREncoder(
                     maxFragmentLength,
                     firstSeqNum
                 );
@@ -80,41 +102,53 @@ export const useQRAnimation = ({
                         ? Buffer.from(data, 'utf-8')
                         : Buffer.from(data, 'hex');
                 const ur = UR.fromBuffer(messageBuffer);
-                bcurEncoderRef.current = new UREncoder(
-                    ur,
-                    maxFragmentLength,
-                    firstSeqNum
-                );
+                encoder = new UREncoder(ur, maxFragmentLength, firstSeqNum);
             }
 
-            // Set initial bcurPart
-            if (bcurEncoderRef.current) {
-                const part = bcurEncoderRef.current.nextPart();
-                setBcurPart(encoderType === 'psbt' ? part.toUpperCase() : part);
-            }
+            const bcurIsMultiFrame = (encoder.fragmentsLength ?? 0) > 1;
+            const firstBcurPart = encoder.nextPart();
+            const initialBcurPart =
+                encoderType === 'psbt'
+                    ? firstBcurPart.toUpperCase()
+                    : firstBcurPart;
 
             // Clear any existing interval
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
+                intervalRef.current = null;
             }
 
-            // Start animation interval
-            const length = splitResult.parts.length;
-            const interval = getQRAnimationInterval(qrAnimationSpeed);
+            bcurEncoderRef.current = encoder;
+            setBbqrParts(splitResult.parts);
+            setFrameIndex(0);
+            setIsBcurMultiFrame(bcurIsMultiFrame);
+            setBcurPart(initialBcurPart);
+            setEncodedSourceKey(sourceKey);
 
-            intervalRef.current = setInterval(() => {
-                setFrameIndex((prev) => (prev === length - 1 ? 0 : prev + 1));
-                if (bcurEncoderRef.current) {
-                    const part = bcurEncoderRef.current.nextPart();
-                    setBcurPart(
-                        encoderType === 'psbt' ? part.toUpperCase() : part
-                    );
-                }
-            }, interval);
+            // Start animation interval only when at least one format has multiple frames
+            const length = splitResult.parts.length;
+            if (length > 1 || bcurIsMultiFrame) {
+                const interval = getQRAnimationInterval(qrAnimationSpeed);
+
+                intervalRef.current = setInterval(() => {
+                    if (length > 1) {
+                        setFrameIndex((prev) =>
+                            prev >= length - 1 ? 0 : prev + 1
+                        );
+                    }
+                    if (bcurEncoderRef.current && bcurIsMultiFrame) {
+                        const part = bcurEncoderRef.current.nextPart();
+                        setBcurPart(
+                            encoderType === 'psbt' ? part.toUpperCase() : part
+                        );
+                    }
+                }, interval);
+            }
         } catch (e) {
             console.log('useQRAnimation: failed to generate QR frames', e);
+            clearFrames();
         }
-    }, [data, encoderType, fileType, qrAnimationSpeed]);
+    }, [clearFrames, data, encoderType, fileType, qrAnimationSpeed, sourceKey]);
 
     // Generate info when data or speed changes
     useEffect(() => {
@@ -122,16 +156,21 @@ export const useQRAnimation = ({
         return () => {
             if (intervalRef.current) {
                 clearInterval(intervalRef.current);
+                intervalRef.current = null;
             }
         };
     }, [generateInfo]);
 
+    const hasCurrentFrames =
+        Boolean(sourceKey) && encodedSourceKey === sourceKey;
+
     return {
-        frameIndex,
-        bbqrParts,
-        bcurPart,
+        frameIndex: hasCurrentFrames ? frameIndex : 0,
+        bbqrParts: hasCurrentFrames ? bbqrParts : [],
+        bcurPart: hasCurrentFrames ? bcurPart : '',
         qrAnimationSpeed,
         setQRAnimationSpeed,
-        isMultiFrame: bbqrParts.length > 1
+        isMultiFrame: hasCurrentFrames && bbqrParts.length > 1,
+        isBcurMultiFrame: hasCurrentFrames && isBcurMultiFrame
     };
 };

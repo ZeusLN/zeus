@@ -30,16 +30,22 @@ export default class ShareModal extends React.Component<ShareModalProps, {}> {
             shareQR,
             shareText,
             shareGiftLink,
+            onShareQR,
+            onShareText,
             onShareGiftLink,
             closeVisibleModalDialog
         } = ModalStore;
+
+        const optionCount = [onShareQR, onShareText, onShareGiftLink].filter(
+            Boolean
+        ).length;
 
         return (
             <ModalBox
                 style={{
                     ...styles.modal,
                     backgroundColor: themeColor('background'),
-                    height: onShareGiftLink ? 330 : 250
+                    height: 90 + Math.max(optionCount, 1) * 80
                 }}
                 swipeToClose={true}
                 backButtonClose={true}
@@ -61,70 +67,74 @@ export default class ShareModal extends React.Component<ShareModalProps, {}> {
                     >
                         {localeString('general.share')}
                     </Text>
-                    <TouchableOpacity
-                        key="share-qr"
-                        onPress={async () => {
-                            shareQR();
-                            closeVisibleModalDialog();
-                        }}
-                        style={{
-                            ...styles.sendOption,
-                            backgroundColor: themeColor('secondary')
-                        }}
-                    >
-                        <Row>
-                            <View style={{ marginRight: 15 }}>
-                                <QR
-                                    fill={
-                                        themeColor('action') ||
-                                        themeColor('highlight')
-                                    }
-                                    width={30}
-                                    height={30}
-                                />
-                            </View>
-                            <Text
-                                style={{
-                                    ...styles.sendOptionLabel,
-                                    color: themeColor('text')
-                                }}
-                            >
-                                {localeString('general.qr')}
-                            </Text>
-                        </Row>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                        key="share-text"
-                        onPress={async () => {
-                            shareText();
-                            closeVisibleModalDialog();
-                        }}
-                        style={{
-                            ...styles.sendOption,
-                            backgroundColor: themeColor('secondary')
-                        }}
-                    >
-                        <Row>
-                            <View style={{ marginRight: 15 }}>
-                                <TextSVG
-                                    fill={
-                                        themeColor('action') ||
-                                        themeColor('highlight')
-                                    }
-                                    width={30}
-                                    height={30}
-                                />
-                            </View>
-                            <Text
-                                style={{
-                                    ...styles.sendOptionLabel,
-                                    color: themeColor('text')
-                                }}
-                            >
-                                {localeString('general.text')}
-                            </Text>
-                        </Row>
-                    </TouchableOpacity>
+                    {onShareQR && (
+                        <TouchableOpacity
+                            key="share-qr"
+                            onPress={async () => {
+                                shareQR();
+                                closeVisibleModalDialog();
+                            }}
+                            style={{
+                                ...styles.sendOption,
+                                backgroundColor: themeColor('secondary')
+                            }}
+                        >
+                            <Row>
+                                <View style={{ marginRight: 15 }}>
+                                    <QR
+                                        fill={
+                                            themeColor('action') ||
+                                            themeColor('highlight')
+                                        }
+                                        width={30}
+                                        height={30}
+                                    />
+                                </View>
+                                <Text
+                                    style={{
+                                        ...styles.sendOptionLabel,
+                                        color: themeColor('text')
+                                    }}
+                                >
+                                    {localeString('general.qr')}
+                                </Text>
+                            </Row>
+                        </TouchableOpacity>
+                    )}
+                    {onShareText && (
+                        <TouchableOpacity
+                            key="share-text"
+                            onPress={async () => {
+                                shareText();
+                                closeVisibleModalDialog();
+                            }}
+                            style={{
+                                ...styles.sendOption,
+                                backgroundColor: themeColor('secondary')
+                            }}
+                        >
+                            <Row>
+                                <View style={{ marginRight: 15 }}>
+                                    <TextSVG
+                                        fill={
+                                            themeColor('action') ||
+                                            themeColor('highlight')
+                                        }
+                                        width={30}
+                                        height={30}
+                                    />
+                                </View>
+                                <Text
+                                    style={{
+                                        ...styles.sendOptionLabel,
+                                        color: themeColor('text')
+                                    }}
+                                >
+                                    {localeString('general.text')}
+                                </Text>
+                            </Row>
+                        </TouchableOpacity>
+                    )}
                     {onShareGiftLink && (
                         <TouchableOpacity
                             key="share-gift-link"
