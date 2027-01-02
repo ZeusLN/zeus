@@ -10,6 +10,9 @@ import Splice from '../models/Splice';
 export const ACTIVITY_PAGE_SIZE = 50;
 export const MAX_FILTER_FETCH_ROUNDS = 5;
 export const MAX_DRAIN_PAGES = 200;
+// One page with nothing new is expected when a full page of new items arrives
+// mid-scroll on an offset-based source, so a source is only stopped after two.
+export const MAX_CONSECUTIVE_DUPLICATE_PAGES = 2;
 
 export type ActivityExportLimitAction = 'continue' | 'partial' | 'cancel';
 
@@ -59,6 +62,7 @@ interface SourceState {
     buffer: any[];
     cursor?: number | string;
     hasMore: boolean;
+    duplicatePages: number;
     failed: boolean;
     lastError?: unknown;
 }
@@ -300,6 +304,7 @@ export class ActivityPager {
             buffer: [],
             cursor: undefined,
             hasMore: true,
+            duplicatePages: 0,
             failed: false
         }));
         this.localBuffer = sortNewestFirst(localItems);
@@ -348,14 +353,25 @@ export class ActivityPager {
                 const prevCursor = source.cursor;
                 try {
                     const page = await source.fetchPage(prevCursor);
-                    const accepted = this.ingestItems(page.items || []);
+                    const items = page.items || [];
+                    const accepted = this.ingestItems(items);
                     source.buffer.push(...accepted);
+
+                    // Offset cursors keep advancing even when the backend
+                    // ignores them and returns the same page again.
+                    source.duplicatePages =
+                        items.length > 0 && accepted.length === 0
+                            ? source.duplicatePages + 1
+                            : 0;
+                    const repeating =
+                        source.duplicatePages >=
+                        MAX_CONSECUTIVE_DUPLICATE_PAGES;
 
                     const cursorStalled =
                         page.hasMore &&
                         prevCursor !== undefined &&
                         page.nextCursor === prevCursor;
-                    if (cursorStalled || !page.hasMore) {
+                    if (cursorStalled || repeating || !page.hasMore) {
                         source.hasMore = false;
                         source.cursor = undefined;
                     } else {

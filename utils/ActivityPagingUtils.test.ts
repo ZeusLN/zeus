@@ -597,6 +597,97 @@ describe('ActivityPager', () => {
         ]);
     });
 
+    // A backend that ignores `offset`: the same full page every time, while
+    // the offset keeps advancing.
+    const repeatingSource = () =>
+        jest.fn(async (cursor?: number | string) => ({
+            items: [item('a', 100), item('b', 90)],
+            nextCursor: Number(cursor || 0) + 2,
+            hasMore: true
+        }));
+
+    it('stops a source that keeps returning the same page', async () => {
+        const fetchPage = repeatingSource();
+        const pager = new ActivityPager({
+            sources: [{ name: 'payments', fetchPage }],
+            pageSize: 10
+        });
+
+        const page = await pager.loadNextPage();
+
+        expect(page.map((x) => x.id)).toEqual(['a', 'b']);
+        expect(fetchPage).toHaveBeenCalledTimes(3);
+        expect(pager.hasMore).toBe(false);
+    });
+
+    it('drains a source that keeps returning the same page', async () => {
+        const fetchPage = repeatingSource();
+        const pager = new ActivityPager({
+            sources: [{ name: 'payments', fetchPage }],
+            pageSize: 2
+        });
+
+        const all = await pager.drainAll(10);
+
+        expect(all.map((x) => x.id)).toEqual(['a', 'b']);
+        expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps paging after a single page with nothing new', async () => {
+        const fetchPage = jest
+            .fn()
+            .mockResolvedValueOnce({
+                items: [item('a', 100), item('b', 90)],
+                nextCursor: 2,
+                hasMore: true
+            })
+            .mockResolvedValueOnce({
+                items: [item('a', 100), item('b', 90)],
+                nextCursor: 4,
+                hasMore: true
+            })
+            .mockResolvedValueOnce({
+                items: [item('c', 80)],
+                hasMore: false
+            });
+        const pager = new ActivityPager({
+            sources: [{ name: 'payments', fetchPage }],
+            pageSize: 10
+        });
+
+        const page = await pager.loadNextPage();
+
+        expect(page.map((x) => x.id)).toEqual(['a', 'b', 'c']);
+        expect(fetchPage).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps paging while each page brings at least one new item', async () => {
+        // Every page repeats the last item of the page before it.
+        const pages = [
+            [item('a', 100), item('b', 90)],
+            [item('b', 90), item('c', 80)],
+            [item('c', 80), item('d', 70)],
+            [item('d', 70), item('e', 60)]
+        ];
+        const fetchPage = jest.fn(async (cursor?: number | string) => {
+            const index = Number(cursor || 0);
+            return {
+                items: pages[index],
+                nextCursor: index + 1,
+                hasMore: index + 1 < pages.length
+            };
+        });
+        const pager = new ActivityPager({
+            sources: [{ name: 'payments', fetchPage }],
+            pageSize: 10
+        });
+
+        const page = await pager.loadNextPage();
+
+        expect(page.map((x) => x.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+        expect(fetchPage).toHaveBeenCalledTimes(4);
+    });
+
     it('detects overlap via hasSeenAny across both emitted and buffered items', async () => {
         const pay1 = { id: 'p1', getTimestamp: 500 };
         const pay2 = { id: 'p2', getTimestamp: 400 };
