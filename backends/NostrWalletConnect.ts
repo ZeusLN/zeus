@@ -370,6 +370,9 @@ export default class NostrWalletConnect {
     supportsLightningSends = () => true;
     supportsKeysend = () => false;
     supportsPaymentLookup = () => true;
+    // getPayments does not ask for unpaid transactions, and NIP-47 wallets
+    // leave them out by default
+    supportsIncompletePayments = () => false;
     supportsChannelManagement = () => false;
     supportsCircularRebalancing = () => false;
     supportsForceClose = () => false;

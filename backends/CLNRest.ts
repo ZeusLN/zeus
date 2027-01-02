@@ -1088,6 +1088,7 @@ export default class CLNRest {
     supportsLightningSends = () => true;
     supportsKeysend = () => true;
     supportsPaymentLookup = () => true;
+    supportsIncompletePayments = () => true;
     supportsChannelManagement = () => true;
     supportsCircularRebalancing = () => true;
     supportsForceClose = () => false;

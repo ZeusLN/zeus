@@ -1456,6 +1456,7 @@ export default class LightningNodeConnect {
     supportsLightningSends = () => this.permSendLN;
     supportsKeysend = () => true;
     supportsPaymentLookup = () => true;
+    supportsIncompletePayments = () => true;
     supportsChannelManagement = () => this.permOpenChannel;
     supportsCircularRebalancing = () => true;
     supportsForceClose = () => true;

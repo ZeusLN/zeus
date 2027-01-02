@@ -1098,6 +1098,8 @@ export default class LND {
     supportsLightningSends = () => true;
     supportsKeysend = () => true;
     supportsPaymentLookup = () => true;
+    // getPayments also lists payments that are pending or failed
+    supportsIncompletePayments = () => true;
     supportsChannelManagement = () => true;
     supportsCircularRebalancing = () => true;
     supportsForceClose = () => true;

@@ -17,7 +17,8 @@ jest.mock('../../utils/BackendUtils', () => ({
     supportsLSPScustomMessage: jest.fn(),
     supportsLSPS1rest: jest.fn(),
     supportsLSPS7native: jest.fn(),
-    supportsSplicing: jest.fn()
+    supportsSplicing: jest.fn(),
+    supportsIncompletePayments: jest.fn()
 }));
 // mobx-react's main entry needs react-dom; the stores arrive as props here
 jest.mock('mobx-react', () => ({
@@ -122,6 +123,8 @@ const ON_CHAIN = 'views.ActivityFilter.onChainPayments';
 const UNCONFIRMED = 'general.unconfirmed';
 const CASHU = 'views.ActivityFilter.cashuPayments';
 const SPLICES = 'views.ActivityFilter.splices';
+const IN_TRANSIT = 'views.ActivityFilter.inTransit';
+const FAILED = 'views.ActivityFilter.isFailed';
 
 const filtersWith = (override: any = {}) => ({
     ...cloneDeep(DEFAULT_FILTERS),
@@ -295,6 +298,33 @@ describe('ActivityFilter visibility', () => {
         expect(shown(LSPS1)).toBe(false);
         expect(shown(LSPS7)).toBe(true);
     });
+
+    it.each([
+        ['LND', LND],
+        ['embedded LND', EMBEDDED_LND],
+        ['LDK Node', LDK_NODE],
+        ['Core Lightning', CLN]
+    ])('shows the In transit and Failed rows on %s', async (_name, backend) => {
+        setBackend(backend);
+        await renderFilter();
+
+        expect(shown(IN_TRANSIT)).toBe(true);
+        expect(shown(FAILED)).toBe(true);
+    });
+
+    it.each([
+        ['LndHub', LNDHUB],
+        ['NWC', NWC]
+    ])(
+        'hides the In transit and Failed rows on %s, which lists no such payments',
+        async (_name, backend) => {
+            setBackend(backend);
+            await renderFilter();
+
+            expect(shown(IN_TRANSIT)).toBe(false);
+            expect(shown(FAILED)).toBe(false);
+        }
+    );
 
     it('shows the splices row on LDK Node', async () => {
         setBackend(LDK_NODE);

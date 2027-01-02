@@ -1490,6 +1490,7 @@ describe('NostrWalletConnect capability flags', () => {
         supportsSettingInvoiceExpiration: false,
         supportsNostrWalletConnectService: false,
         supportsPaymentLookup: true,
+        supportsIncompletePayments: false,
         supportsChannelMemo: false,
         supportsActivityPaging: true,
         supportsActivityDateFilter: true

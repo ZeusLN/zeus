@@ -819,7 +819,8 @@ describe('LND capability flags', () => {
         ['supportsAddressMessageSigning', true],
         ['supportsSettingInvoiceExpiration', true],
         ['supportsNostrWalletConnectService', true],
-        ['supportsPaymentLookup', true]
+        ['supportsPaymentLookup', true],
+        ['supportsIncompletePayments', true]
     ];
 
     it.each(staticFlags)('%s() returns %s', (flag, expected) => {

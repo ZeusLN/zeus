@@ -13,7 +13,8 @@ jest.mock('./BackendUtils', () => ({
         supportsLightningAddress: jest.fn(),
         supportsKeysend: jest.fn(),
         supportsCircularRebalancing: jest.fn(),
-        supportsSplicing: jest.fn()
+        supportsSplicing: jest.fn(),
+        supportsIncompletePayments: jest.fn()
     }
 }));
 
@@ -61,6 +62,8 @@ describe('getSupportedActivityFilters', () => {
             swaps: true,
             lsps1: false,
             lsps7: false,
+            inTransit: false,
+            isFailed: false,
             unconfirmed: false,
             standardInvoices: false,
             ampInvoices: false,
@@ -69,6 +72,45 @@ describe('getSupportedActivityFilters', () => {
             circularRebalance: false,
             splices: false
         });
+    });
+
+    const LISTS_NO_INCOMPLETE = ['lndhub', 'nostr-wallet-connect'];
+
+    it.each(
+        Object.keys(BACKEND_CAPABILITIES).filter(
+            (backend) => !LISTS_NO_INCOMPLETE.includes(backend)
+        )
+    )('shows the In transit and Failed filters on %s', (backend) => {
+        expect(supportedFor(backend)).toMatchObject({
+            inTransit: true,
+            isFailed: true
+        });
+    });
+
+    it.each(LISTS_NO_INCOMPLETE)(
+        'hides the In transit and Failed filters on %s, which lists no such payments',
+        (backend) => {
+            expect(supportedFor(backend)).toMatchObject({
+                inTransit: false,
+                isFailed: false
+            });
+        }
+    );
+
+    it('shows the In transit and Failed filters for Cashu payments when ecash is on', () => {
+        // both backends with ecash list such payments themselves, so this pins
+        // the Cashu clause rather than a real combination
+        const nodeListsNone = { supportsIncompletePayments: false };
+
+        expect(
+            supportedFor('ldk-node', { cashuEnabled: true }, nodeListsNone)
+        ).toMatchObject({ inTransit: true, isFailed: true });
+        expect(
+            supportedFor('ldk-node', { cashuEnabled: false }, nodeListsNone)
+        ).toMatchObject({ inTransit: false, isFailed: false });
+        expect(
+            supportedFor('lnd', { cashuEnabled: true }, nodeListsNone)
+        ).toMatchObject({ inTransit: false, isFailed: false });
     });
 
     it('shows no on-chain filters on LndHub, which only receives on-chain', () => {
@@ -237,6 +279,7 @@ describe('neutralizeUnsupportedFilters', () => {
     const defaults: any = {
         sent: true,
         inTransit: false,
+        isFailed: false,
         keysend: true,
         circularRebalance: true,
         zeusPay: true,
@@ -259,6 +302,8 @@ describe('neutralizeUnsupportedFilters', () => {
         swaps: true,
         lsps1: true,
         lsps7: true,
+        inTransit: true,
+        isFailed: true,
         unconfirmed: true,
         standardInvoices: true,
         ampInvoices: true,
@@ -271,6 +316,7 @@ describe('neutralizeUnsupportedFilters', () => {
         ...defaults,
         sent: false,
         inTransit: true,
+        isFailed: true,
         keysend: false,
         circularRebalance: false,
         zeusPay: false,
@@ -318,8 +364,18 @@ describe('neutralizeUnsupportedFilters', () => {
         });
 
         expect(out.sent).toBe(false);
-        expect(out.inTransit).toBe(true);
         expect(out.minimumAmount).toBe(100);
+    });
+
+    it('turns In transit and Failed off when they are not supported', () => {
+        const out: any = neutralizeUnsupportedFilters(userFilters(), defaults, {
+            ...allSupported,
+            inTransit: false,
+            isFailed: false
+        });
+
+        expect(out.inTransit).toBe(false);
+        expect(out.isFailed).toBe(false);
     });
 
     it('resets the swap filters together when swaps are not supported', () => {

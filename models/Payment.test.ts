@@ -651,6 +651,26 @@ describe('Payment status from backends without htlcs', () => {
     });
 });
 
+describe('Payment status of an LndHub /gettxs row', () => {
+    // The activity filters hide In transit and Failed on LndHub because of this
+    it.each([
+        ['with a preimage', { payment_preimage: 'ab'.repeat(32) }],
+        ['without a preimage', {}]
+    ])('is neither in transit nor failed %s', (_name, extra) => {
+        const payment = new Payment({
+            type: 'paid_invoice',
+            value: 1000,
+            fee: 1,
+            timestamp: 1700000000,
+            memo: 'coffee',
+            ...extra
+        });
+
+        expect(payment.isInTransit).toBe(false);
+        expect(payment.isFailed).toBe(false);
+    });
+});
+
 describe('Payment.enhancedPath', () => {
     const hop = (
         pub_key: string,
