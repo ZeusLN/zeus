@@ -16,6 +16,7 @@ import {
     getOffchainBalance,
     getSpliceHistory as getChainSpliceHistory,
     getUTXOs as getChainUTXOs,
+    knownWalletTxids,
     listPeers,
     listClosedChannels,
     listPeerChannels
@@ -255,9 +256,20 @@ export default class CLNRest {
         return data;
     };
     getBlockchainBalance = () =>
-        this.postRequest('/v1/listfunds').then((res) => {
-            return getBalance(res);
-        });
+        // listtransactions has to be read after listfunds returns, not
+        // alongside it: a deposit listfunds saw must then already be in
+        // listtransactions, so a genuine new coin is never mistaken for a
+        // resurrected one (see CoreLightningRequestHandler)
+        this.postRequest('/v1/listfunds').then((listfunds: any) =>
+            this.postRequest('/v1/listtransactions')
+                // Drop coins a buggy CLN migration resurrected, but only when
+                // listtransactions came back to check against; otherwise keep
+                // the old behavior rather than risk hiding real funds
+                .then((listTxs: any) =>
+                    getBalance(listfunds, knownWalletTxids(listTxs))
+                )
+                .catch(() => getBalance(listfunds))
+        );
     getLightningBalance = () =>
         this.postRequest('/v1/listfunds').then((res) => {
             return getOffchainBalance(res);
