@@ -531,7 +531,6 @@ export default class AddOrEditNWCConnection extends React.Component<
             form,
             budgetInput,
             maxBudgetSats,
-            maxBudgetSource,
             original,
             originalConnection,
             saving
@@ -547,7 +546,6 @@ export default class AddOrEditNWCConnection extends React.Component<
                 form={form}
                 input={budgetInput}
                 maxBudgetSats={maxBudgetSats}
-                maxBudgetSource={maxBudgetSource}
                 spentSats={
                     originalConnection
                         ? keepsPeriod
